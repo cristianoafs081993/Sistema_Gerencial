@@ -1727,3 +1727,13 @@ Consumido por:
 - [ImrDocumentacao.tsx](../../src/pages/ImrDocumentacao.tsx)
 - [ImrCompetenciaDetalhe.tsx](../../src/pages/ImrCompetenciaDetalhe.tsx)
 - [imr-upload-bridge.js](../../SUAP-Atividades-Scraper-1.9/imr-upload-bridge.js)
+
+## Servidor MCP
+
+Migration `20261128230000_mcp_access_tokens.sql` (aditiva). Usada pela Edge Function `mcp`; detalhes em [MCP_SERVER](../integrations/MCP_SERVER.md).
+
+| Objeto | Uso |
+| --- | --- |
+| `mcp_access_tokens` | Tokens pessoais: só `token_hash` (SHA-256), `token_prefix`, validade, último uso e revogação. Criados por `create_mcp_token(token_name, valid_days)` (fase 1: só superadmin, 1 a 365 dias) e revogados por `revoke_mcp_token(target_id)` (dono ou superadmin). O navegador lê só as colunas descritivas dos próprios tokens; `token_hash` não tem `GRANT` para `authenticated` |
+| `mcp_session_cache` | Sessão Supabase do dono do token reaproveitada pela função; sem policies nem grants (só service role); apagada ao revogar |
+| `mcp_audit_log` | Uma linha por chamada de tool (usuário, token, tool, argumentos resumidos, sucesso, erro, duração). Leitura do próprio registro (superadmin vê todos); escrita só pela função |
