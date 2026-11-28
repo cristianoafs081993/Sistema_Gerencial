@@ -102,3 +102,7 @@ verify_jwt = false
 # Internal cron secret or service_role, validated in handler.
 [functions.cleanup-siafi-capturas]
 verify_jwt = false
+
+# Servidor MCP: valida o token pessoal siages_mcp_ (não é JWT do Supabase) e abre sessão do dono.
+[functions.mcp]
+verify_jwt = false

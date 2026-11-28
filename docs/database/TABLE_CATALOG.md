@@ -1607,3 +1607,21 @@ Consumido por:
 | `atividade_empenho_vinculos` | Líquido confirmado por atividade / NE; view security_invoker |
 
 Chaves, autorização e RPCs de aplicação/reversão: [SUAP_RD_SYNC](../ops/SUAP_RD_SYNC.md).
+
+## Servidor MCP
+
+### `mcp_access_tokens`
+
+- tokens pessoais do servidor MCP; guarda só `token_hash` (SHA-256), `token_prefix`, validade, último uso e revogação
+- criados pela RPC `create_mcp_token(token_name, valid_days)` (fase 1: só superadmin; validade de 1 a 365 dias) e revogados por `revoke_mcp_token(target_id)` (dono ou superadmin)
+- leitura pelo navegador só das colunas descritivas do próprio usuário (superadmin vê todos); `token_hash` não tem `GRANT` para `authenticated`
+
+### `mcp_session_cache`
+
+- sessão Supabase do dono do token, reaproveitada pela Edge Function `mcp`; sem policies nem grants (somente service role); apagada ao revogar o token
+
+### `mcp_audit_log`
+
+- uma linha por chamada de tool: usuário, token, tool, argumentos resumidos, sucesso, erro e duração
+- leitura do próprio registro (superadmin vê todos); escrita só pela Edge Function com service role
+- migration `20261128230000_mcp_access_tokens.sql` (aditiva)
