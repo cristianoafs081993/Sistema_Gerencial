@@ -15,7 +15,7 @@
   'use strict';
 
   const STORAGE_KEY = 'siages-user-preferences';
-  const VERSION = 1;
+  const VERSION = 2;
   const MAX_FORWARD_SHORTCUTS = 15;
   const MAX_UPLOAD_SHORTCUTS = 15;
   const MAX_DOCUMENT_SHORTCUTS = 15;
@@ -28,41 +28,42 @@
   const RESERVED_SHORTCUTS = Object.freeze([
     'upload', 'doc', 'upld', 'anexar',
     'enc', 'encaminhar', 'despacho', 'tramitar',
-    'encs', 'semdespacho', 'encsem', 'tramitarsem', 'sem',
-    'capa', 'proc', 'processo', 'processos', 'home',
+    'proc', 'processo', 'processos',
     'vis', 'docs', 'arvore', 'timeline',
-    'desp', 'add', 'novo', 'texto',
     'cie', 'ciencia', 'notificar',
     'ne', 'empenho', 'condh', 'con', 'contrato', 'contratos',
     'alu', 'aluno', 'alunos', 'mat', 'matricula',
-    'docto', 'documento', 'documentos', 'tela', 'modulo', 'acao', 'atalho',
-    'dedcod', 'codded', 'deducao', 'print', 'printup', 'solrecfin', 'sincronizar',
+    'docto', 'documento', 'documentos', 'tela', 'modulo',
+    'dedcod', 'codded', 'deducao', 'ddf', 'print', 'printup', 'solrecfin', 'sincronizar',
+  ]);
+
+  const PALETTE_COMMAND_SYSTEMS = Object.freeze([
+    Object.freeze({ id: 'suap', label: 'SUAP', description: 'Processos, buscas e sincronização' }),
+    Object.freeze({ id: 'siafi', label: 'SIAFI', description: 'Deduções, capturas e solicitação financeira' }),
+    Object.freeze({ id: 'siages', label: 'SIAGES', description: 'Empenhos, RP/NP, contratos e módulos' }),
   ]);
 
   // Comandos fixos da paleta (command-palette.js). Só o atalho é configurável: a paleta troca o atalho
   // do servidor pelo atalho padrão antes de ler o texto, então o padrão continua funcionando.
   const PALETTE_COMMANDS = Object.freeze([
-    Object.freeze({ id: 'enc', shortcut: 'enc', label: 'Encaminhar processo', description: 'Encaminhamento com despacho', example: 'enc 498930' }),
-    Object.freeze({ id: 'encs', shortcut: 'encs', label: 'Encaminhar sem despacho', description: 'Tramitação direta', example: 'encs 498930' }),
-    Object.freeze({ id: 'capa', shortcut: 'capa', label: 'Capa do processo', description: 'Página principal do processo', example: 'capa 498930' }),
-    Object.freeze({ id: 'vis', shortcut: 'vis', label: 'Árvore de documentos', description: 'Documentos e linha do tempo', example: 'vis 498930' }),
-    Object.freeze({ id: 'desp', shortcut: 'desp', label: 'Adicionar despacho', description: 'Novo despacho ou documento no processo', example: 'desp 498930' }),
-    Object.freeze({ id: 'cie', shortcut: 'cie', label: 'Solicitar ciência', description: 'Notifica os interessados', example: 'cie 498930' }),
-    Object.freeze({ id: 'upload', shortcut: 'upload', label: 'Upload padrão', description: 'Upload com o primeiro atalho de Uploads', example: 'upload 498930' }),
-    Object.freeze({ id: 'ne', shortcut: 'ne', label: 'Buscar empenho', description: 'Saldo e dados da nota de empenho', example: 'ne 2026NE000123' }),
-    Object.freeze({ id: 'condh', shortcut: 'condh', label: 'Consultar RP/NP', description: 'Documentos hábeis por CPF/CNPJ ou número', example: 'condh 12345678000190' }),
-    Object.freeze({ id: 'con', shortcut: 'con', label: 'Buscar contrato', description: 'Contratos e dossiê', example: 'con 12/2026' }),
-    Object.freeze({ id: 'proc', shortcut: 'proc', label: 'Buscar processo', description: 'Consulta de processos no SUAP', example: 'proc 23035.000123/2026-11' }),
-    Object.freeze({ id: 'alu', shortcut: 'alu', label: 'Buscar aluno', description: 'Registro acadêmico no SUAP', example: 'alu maria' }),
-    Object.freeze({ id: 'doc', shortcut: 'doc', label: 'Buscar documento', description: 'Documentos eletrônicos no SUAP', example: 'doc despacho' }),
-    Object.freeze({ id: 'tela', shortcut: 'tela', label: 'Buscar tela do SIAGES', description: 'Módulos do SIAGES', example: 'tela empenhos' }),
-    Object.freeze({ id: 'acao', shortcut: 'acao', label: 'Buscar ação rápida', description: 'Ações da paleta', example: 'acao print' }),
-    Object.freeze({ id: 'dedcod', shortcut: 'dedcod', label: 'Códigos históricos de dedução', description: 'Situações, DARF e natureza por CNPJ', example: 'dedcod' }),
-    Object.freeze({ id: 'deducao', shortcut: 'deducao', label: 'Preencher dedução DOB035', description: 'No SIAFI, item aberto', example: 'deducao' }),
-    Object.freeze({ id: 'print', shortcut: 'print', label: 'Capturar liquidação', description: 'No SIAFI, PDF e JSON', example: 'print' }),
-    Object.freeze({ id: 'printup', shortcut: 'printup', label: 'Capturar e anexar no SUAP', description: 'No SIAFI, abre o upload do processo', example: 'printup' }),
-    Object.freeze({ id: 'solrecfin', shortcut: 'solrecfin', label: 'Solicitar financeiro', description: 'Soma das capturas por código e fonte', example: 'solrecfin' }),
-    Object.freeze({ id: 'sincronizar', shortcut: 'sincronizar', label: 'Sincronizar processos agora', description: 'No SUAP, lê as caixas configuradas', example: 'sincronizar' }),
+    Object.freeze({ id: 'enc', system: 'suap', shortcut: 'enc', label: 'Encaminhar processo', description: 'Encaminhamento com despacho', example: 'enc 498930' }),
+    Object.freeze({ id: 'vis', system: 'suap', shortcut: 'vis', label: 'Árvore de documentos', description: 'Documentos e linha do tempo', example: 'vis 498930' }),
+    Object.freeze({ id: 'cie', system: 'suap', shortcut: 'cie', label: 'Solicitar ciência', description: 'Notifica os interessados', example: 'cie 498930' }),
+    Object.freeze({ id: 'upload', system: 'suap', shortcut: 'upload', label: 'Upload padrão', description: 'Upload com o primeiro atalho de Uploads', example: 'upload 498930' }),
+    Object.freeze({ id: 'proc', system: 'suap', shortcut: 'proc', label: 'Buscar processo', description: 'Consulta de processos no SUAP', example: 'proc 23035.000123/2026-11' }),
+    Object.freeze({ id: 'alu', system: 'suap', shortcut: 'alu', label: 'Buscar aluno', description: 'Registro acadêmico no SUAP', example: 'alu maria' }),
+    Object.freeze({ id: 'doc', system: 'suap', shortcut: 'doc', label: 'Buscar documento', description: 'Documentos eletrônicos no SUAP', example: 'doc despacho' }),
+    Object.freeze({ id: 'sincronizar', system: 'suap', shortcut: 'sincronizar', label: 'Sincronizar processos agora', description: 'No SUAP, lê as caixas configuradas', example: 'sincronizar' }),
+    Object.freeze({ id: 'dedcod', system: 'siafi', shortcut: 'dedcod', label: 'Códigos históricos de dedução', description: 'Situações, DARF e natureza por CNPJ', example: 'dedcod' }),
+    Object.freeze({ id: 'deducao', system: 'siafi', shortcut: 'deducao', label: 'Preencher dedução DOB035', description: 'No SIAFI, item aberto (também dob035)', example: 'deducao' }),
+    Object.freeze({ id: 'ddf055', system: 'siafi', shortcut: 'ddf055', label: 'Preencher dedução DDF055', description: 'No SIAFI, código DARF, natureza, vencimento e valor', example: 'ddf055' }),
+    Object.freeze({ id: 'print', system: 'siafi', shortcut: 'print', label: 'Capturar liquidação', description: 'No SIAFI, PDF e JSON', example: 'print' }),
+    Object.freeze({ id: 'printup', system: 'siafi', shortcut: 'printup', label: 'Capturar e anexar no SUAP', description: 'No SIAFI, abre o upload do processo', example: 'printup' }),
+    Object.freeze({ id: 'solrecfin', system: 'siafi', shortcut: 'solrecfin', label: 'Solicitar financeiro', description: 'Soma das capturas por código e fonte', example: 'solrecfin' }),
+    Object.freeze({ id: 'ne', system: 'siages', shortcut: 'ne', label: 'Buscar empenho', description: 'Saldo e dados da nota de empenho', example: 'ne 2026NE000123' }),
+    Object.freeze({ id: 'condh', system: 'siages', shortcut: 'condh', label: 'Consultar RP/NP', description: 'Documentos hábeis por CPF/CNPJ ou número', example: 'condh 12345678000190' }),
+    Object.freeze({ id: 'con', system: 'siages', shortcut: 'con', label: 'Buscar contrato', description: 'Contratos e dossiê', example: 'con 12/2026' }),
+    Object.freeze({ id: 'tela', system: 'siages', shortcut: 'tela', label: 'Buscar tela do SIAGES', description: 'Módulos do SIAGES', example: 'tela empenhos' }),
   ]);
   const PALETTE_COMMAND_DEFAULTS = PALETTE_COMMANDS.map((command) => command.shortcut);
   const isReservedShortcut = (shortcut) => RESERVED_SHORTCUTS.includes(shortcut) || PALETTE_COMMAND_DEFAULTS.includes(shortcut);
@@ -70,9 +71,19 @@
   const DEFAULT_FORWARD_SHORTCUT = Object.freeze({
     shortcut: 'encdg',
     title: 'Encaminhar à DG para Autorização de Pagamento',
+    semDespacho: false,
     despacho: 'Ao Diretor geral para autorização de pagamento',
     campus: Object.freeze({ id: '3', text: 'CN' }),
     setor: Object.freeze({ id: '841', text: 'DG/CN' }),
+    papel: '',
+  });
+  const DEFAULT_SEM_DESPACHO_SHORTCUT = Object.freeze({
+    shortcut: 'encs',
+    title: 'Encaminhar sem despacho',
+    semDespacho: true,
+    despacho: '',
+    campus: null,
+    setor: null,
     papel: '',
   });
   const MAX_PAPEL_ORDER = 10;
@@ -219,10 +230,12 @@
   }
 
   function normalizeForwardShortcut(raw) {
+    const semDespacho = Boolean(raw?.semDespacho);
     return {
       shortcut: normalizeShortcut(raw?.shortcut),
       title: singleLine(raw?.title, 120),
-      despacho: multiLine(raw?.despacho, 2000),
+      semDespacho,
+      despacho: semDespacho ? '' : multiLine(raw?.despacho, 2000),
       campus: normalizeOption(raw?.campus),
       setor: normalizeOption(raw?.setor),
       papel: singleLine(raw?.papel, 120),
@@ -274,6 +287,11 @@
   function validateForwardShortcut(item, others = []) {
     const nameError = validateShortcutName(item, others);
     if (nameError) return nameError;
+    if (item.semDespacho) {
+      if (item.campus && !item.setor) return 'Escolha o setor de destino na lista do SUAP (ou deixe o campus em branco).';
+      if (item.setor && !item.campus) return 'Escolha o campus de destino na lista do SUAP.';
+      return '';
+    }
     if (!item.campus) return 'Escolha o campus de destino na lista do SUAP.';
     if (!item.setor) return 'Escolha o setor de destino na lista do SUAP.';
     return '';
@@ -295,7 +313,11 @@
   }
 
   function forwardTitle(item) {
-    return item?.title || `Encaminhar para ${item?.setor?.text || 'o setor configurado'}`;
+    if (item?.title) return item.title;
+    if (item?.semDespacho) {
+      return item?.setor?.text ? `Encaminhar sem despacho para ${item.setor.text}` : 'Encaminhar sem despacho';
+    }
+    return `Encaminhar para ${item?.setor?.text || 'o setor configurado'}`;
   }
 
   function uploadTitle(item) {
@@ -331,13 +353,18 @@
     return normalizeForwardShortcut(DEFAULT_FORWARD_SHORTCUT);
   }
 
+  function cloneDefaultSemDespacho() {
+    return normalizeForwardShortcut(DEFAULT_SEM_DESPACHO_SHORTCUT);
+  }
+
   function campusSiglaForUasg(uasg) {
     return CAMPUS_SIGLA_BY_UASG[String(uasg ?? '').trim()] || '';
   }
 
   /** encdg ainda como veio de fábrica (nome e despacho padrão, destino na DG de algum campus). */
   function isCampusDefaultForward(item) {
-    return item?.shortcut === DEFAULT_FORWARD_SHORTCUT.shortcut
+    return !item?.semDespacho
+      && item?.shortcut === DEFAULT_FORWARD_SHORTCUT.shortcut
       && item.title === DEFAULT_FORWARD_SHORTCUT.title
       && item.despacho === DEFAULT_FORWARD_SHORTCUT.despacho
       && Boolean(item.campus?.text)
@@ -378,8 +405,19 @@
       commandShortcuts[command.id] = shortcut;
       taken.push({ shortcut });
     }
+    let rawForwards = Array.isArray(source.forwardShortcuts)
+      ? source.forwardShortcuts
+      : [DEFAULT_FORWARD_SHORTCUT, DEFAULT_SEM_DESPACHO_SHORTCUT];
+    // Migração v1 → v2: traz "encs" para Encaminhamentos, preservando o atalho personalizado se existir.
+    if (source.version === 1 && Array.isArray(source.forwardShortcuts)) {
+      const legacyShortcut = normalizeShortcut(source.commandShortcuts?.encs) || DEFAULT_SEM_DESPACHO_SHORTCUT.shortcut;
+      const hasSemDespacho = source.forwardShortcuts.some((entry) => Boolean(entry?.semDespacho) || normalizeShortcut(entry?.shortcut) === legacyShortcut);
+      if (!hasSemDespacho) {
+        rawForwards = [...source.forwardShortcuts, { ...DEFAULT_SEM_DESPACHO_SHORTCUT, shortcut: legacyShortcut }];
+      }
+    }
     const forwardShortcuts = normalizeList(
-      Array.isArray(source.forwardShortcuts) ? source.forwardShortcuts : [DEFAULT_FORWARD_SHORTCUT],
+      rawForwards,
       MAX_FORWARD_SHORTCUTS, normalizeForwardShortcut, validateForwardShortcut, taken,
     );
 
@@ -519,11 +557,13 @@
     formatPapelOrder,
     describePapel,
     allShortcuts,
+    PALETTE_COMMAND_SYSTEMS,
     PALETTE_COMMANDS,
     validateCommandShortcut,
     commandShortcut,
     documentContentHtml,
     cloneDefaultForward,
+    cloneDefaultSemDespacho,
     cloneDefaultUpload,
     campusSiglaForUasg,
     isCampusDefaultForward,

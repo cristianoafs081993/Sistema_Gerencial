@@ -23,6 +23,7 @@
       const option = (value) => (value?.id ? { id: String(value.id), text: clean(value.text) } : null);
       return {
         suapId: String(payload.suapId || ''),
+        ...(payload.semDespacho ? { semDespacho: true } : {}),
         despacho: cleanMultiline(payload.despacho),
         campus: option(payload.campus),
         setor: option(payload.setor),
@@ -37,7 +38,11 @@
     if (window.history?.replaceState) window.history.replaceState(null, document.title, `${window.location.pathname}${window.location.search}`);
   }
 
-  const form = () => document.getElementById('tramite_formencaminharparasetor') || document.querySelector('form');
+  const form = () => document.getElementById('tramite_formencaminharparasetor')
+    || document.querySelector('[name="destinatario_setor_autocompletar"]')?.closest('form')
+    || document.querySelector('[name="destinatario_setor"]')?.closest('form')
+    || document.querySelector('[name="destinatario_uo"]')?.closest('form')
+    || document.querySelector('form');
   const field = (name) => form()?.querySelector(`[name="${name}"]`) || null;
 
   function fire(element, type) {
@@ -130,11 +135,13 @@
   }
 
   async function run(payload) {
+    const isSemDespachoPage = /\/processo_eletronico\/processo\/encaminhar_sem_despacho\/\d+\/?$/.test(window.location.pathname);
     const fields = () => {
       const despacho = field('despacho_corpo');
       const campus = field('destinatario_uo');
-      const setor = field('destinatario_setor_autocompletar');
-      return despacho && campus && setor ? { despacho, campus, setor } : null;
+      const setor = field('destinatario_setor_autocompletar') || field('destinatario_setor');
+      const needDespacho = !payload.semDespacho && !isSemDespachoPage;
+      return campus && setor && (!needDespacho || despacho) ? { despacho, campus, setor } : null;
     };
     // Wait until the page has initialized select2, when jQuery is available.
     const ready = await waitFor(() => {
@@ -147,7 +154,7 @@
       return false;
     }
 
-    if (payload.despacho) fillTextarea(ready.despacho, payload.despacho);
+    if (!payload.semDespacho && payload.despacho && ready.despacho) fillTextarea(ready.despacho, payload.despacho);
     const autocomplete = form().querySelector('input[name="tipo_busca_setor"][value="autocompletar"]');
     if (autocomplete && !autocomplete.checked) autocomplete.click();
     if (payload.campus) selectOption(ready.campus, payload.campus);
@@ -169,23 +176,27 @@
     await delay(350);
     if (payload.setor && ready.setor.value !== payload.setor.id) selectOption(ready.setor, payload.setor);
 
-    field('senha')?.focus();
+    const senha = field('senha');
+    senha?.focus();
     const destino = payload.setor?.text ? ` para ${payload.setor.text}` : '';
+    const finalAction = senha ? 'informe a senha e clique em Salvar.' : 'confira os dados e clique em Salvar.';
+    const finalActionCapitalized = senha ? 'Informe a senha e clique em Salvar.' : 'Confira os dados e clique em Salvar.';
     showNotice(
       papelManual
-        ? `SIAGES: encaminhamento${destino} preenchido. Escolha o perfil manualmente, informe a senha e clique em Salvar.`
-        : `SIAGES: encaminhamento${destino} preenchido. Informe a senha e clique em Salvar.`,
+        ? `SIAGES: encaminhamento${destino} preenchido. Escolha o perfil manualmente, ${finalAction}`
+        : `SIAGES: encaminhamento${destino} preenchido. ${finalActionCapitalized}`,
       'success',
     );
     return true;
   }
 
   async function init() {
-    if (!/\/processo_eletronico\/processo\/encaminhar\/\d+\/?$/.test(window.location.pathname)) return;
+    const match = window.location.pathname.match(/\/processo_eletronico\/processo\/(?:encaminhar|encaminhar_sem_despacho)\/(\d+)\/?$/);
+    if (!match) return;
     const payload = parsePayloadFromHash(window.location.hash);
     if (!payload) return;
     stripHash();
-    const pageId = window.location.pathname.match(/\/encaminhar\/(\d+)/)?.[1];
+    const pageId = match[1];
     if (payload.suapId && pageId && payload.suapId !== pageId) return;
     await run(payload);
   }

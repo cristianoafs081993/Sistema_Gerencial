@@ -46,7 +46,10 @@ describe('pacote da extensao Suape 1.9', () => {
     });
     const forwardProcess = manifest.content_scripts.find((entry: { js: string[] }) => entry.js.includes('forward-process-main.js'));
     expect(forwardProcess).toMatchObject({
-      matches: ['https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar/*'],
+      matches: [
+        'https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar/*',
+        'https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar_sem_despacho/*',
+      ],
       js: ['forward-process-main.js'],
       run_at: 'document_idle',
       world: 'MAIN',
@@ -147,7 +150,8 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(cpScript).toContain("'upload'");
     expect(cpScript).toContain('getUploadShortcuts');
     expect(cpScript).toContain("'enc'");
-    expect(cpScript).toContain("'encs'");
+    expect(cpScript).toContain('getForwardShortcuts');
+    expect(fs.readFileSync(extensionFixturePath('user-preferences.js'), 'utf8')).toContain("'encs'");
     expect(cpScript).toContain('suape-cp-chip-processo');
     expect(cpScript).toContain('suape-cp-kbd-shortcut');
 
@@ -286,7 +290,10 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(cpScript).toContain("id: 'action-suap-sync-now'");
     expect(cpScript).toContain("title: 'Sincronizar processos agora'");
     expect(cpScript).toContain("type: 'sync-now'");
-    expect(cpScript).toContain('if (act.suapOnly && !IS_SUAP_PAGE) return false;');
+    // Fora do SUAP, a sincronização só aparece como aviso quando o atalho é digitado por inteiro.
+    expect(cpScript).toContain('act.suapOnly && !IS_SUAP_PAGE');
+    expect(cpScript).toContain("'Disponível só nas páginas do SUAP.'");
+    expect(cpScript).toContain('result.data.unavailableReason');
   });
 
   it('injeta a paleta global no Comprasnet sem duplicar a paleta nativa do SIAGES', () => {

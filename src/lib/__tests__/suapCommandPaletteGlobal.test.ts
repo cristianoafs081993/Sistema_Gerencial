@@ -421,7 +421,7 @@ describe('paleta global da extensao Suape', () => {
     fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
     const encsInput = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
     fireEvent.input(encsInput, { target: { value: '498930 encs' } });
-    expect(document.body.textContent).toContain('Encaminhar Sem Despacho');
+    expect(document.body.textContent).toContain('Encaminhar sem despacho');
     fireEvent.keyDown(encsInput, { key: 'Enter' });
     expect(assignedUrl).toBe('https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar_sem_despacho/498930/');
 
@@ -442,14 +442,25 @@ describe('paleta global da extensao Suape', () => {
       setor: { id: '841', text: 'DG/CN' },
     });
 
-    // 4. Apenas o ID '498930' lista todas as ações do processo
+    // 4. Apenas o ID '498930' lista as ações do processo (sem capa e desp, que foram excluídos)
     fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
     const idInput = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
     fireEvent.input(idInput, { target: { value: '498930' } });
     expect(document.body.textContent).toContain('Ações do Processo #498930');
     expect(document.body.textContent).toContain('Fazer Upload de Documento');
     expect(document.body.textContent).toContain('Encaminhar Processo');
-    expect(document.body.textContent).toContain('Ver Capa do Processo');
+    expect(document.body.textContent).toContain('Encaminhar sem despacho');
+    expect(document.body.textContent).toContain('Visualizar Árvore de Documentos');
+    expect(document.body.textContent).not.toContain('Ver Capa do Processo');
+    expect(document.body.textContent).not.toContain('Adicionar Despacho / Documento');
+
+    // 5. Comandos removidos (capa, desp, acao) não abrem mais ações da paleta
+    fireEvent.input(idInput, { target: { value: 'capa 498930' } });
+    expect(document.body.textContent).not.toContain('Ver Capa do Processo');
+    fireEvent.input(idInput, { target: { value: 'desp 498930' } });
+    expect(document.body.textContent).not.toContain('Adicionar Despacho / Documento');
+    fireEvent.input(idInput, { target: { value: 'acao print' } });
+    expect(document.body.textContent).not.toContain('Capturar liquidação');
   });
 
   it('usa os atalhos de encaminhamento e o upload configurados pelo servidor no popup', async () => {
@@ -535,6 +546,43 @@ describe('paleta global da extensao Suape', () => {
     input = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
     fireEvent.input(input, { target: { value: 'encgab 498930' } });
     expect(document.body.textContent).toContain('Encaminhar ao Gabinete');
+
+    // Encaminhar sem despacho configurado com destino envia semDespacho: true no hash.
+    storageListeners.forEach((listener) => listener({
+      'siages-user-preferences': {
+        newValue: {
+          ...preferences,
+          forwardShortcuts: [
+            ...preferences.forwardShortcuts,
+            {
+              shortcut: 'encs',
+              title: 'Encaminhar sem despacho à COFIN',
+              semDespacho: true,
+              despacho: 'texto ignorado',
+              campus: { id: '3', text: 'CN' },
+              setor: { id: '900', text: 'COFIN/CN' },
+              papel: 'CONTADOR',
+            },
+          ],
+        },
+      },
+    }, 'sync'));
+    fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
+    input = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
+    fireEvent.input(input, { target: { value: 'encs 498930' } });
+    expect(document.body.textContent).toContain('Encaminhar sem despacho à COFIN');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(assignedUrl).toContain('https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar_sem_despacho/498930/#siagesEncaminhar=');
+    expect(JSON.parse(decodeURIComponent(assignedUrl.split('#siagesEncaminhar=')[1]))).toEqual({
+      source: 'siages',
+      version: 1,
+      action: 'suap_forward_process',
+      suapId: '498930',
+      semDespacho: true,
+      campus: { id: '3', text: 'CN' },
+      setor: { id: '900', text: 'COFIN/CN' },
+      papel: 'CONTADOR',
+    });
   });
 
   it('usa atalhos de upload e de documento configurados no popup', async () => {
@@ -699,6 +747,103 @@ describe('paleta global da extensao Suape', () => {
     // Ação: "sf" encontra a solicitação financeira.
     fireEvent.input(input, { target: { value: 'sf' } });
     expect(document.body.textContent).toContain('Solicitar financeiro (solrecfin)');
+  });
+
+  it('mostra os comandos enquanto os dados do SIAGES ainda carregam', async () => {
+    installExtensionAuth();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    window.eval(contentScript);
+    const input = openPalette();
+    await flushMicrotasks();
+
+    fireEvent.input(input, { target: { value: 'enc 498930' } });
+    expect(document.body.textContent).toContain('Encaminhar Processo');
+    // O aviso de carregamento fica no fim da lista, depois dos comandos.
+    expect(document.querySelector('.suape-cp-list .suape-cp-item')).not.toBeNull();
+    expect(document.querySelector('.suape-cp-loading-note')).toHaveTextContent('Carregando dados do SIAGES');
+    fireEvent.input(input, { target: { value: 'dedcod' } });
+    expect(document.body.textContent).toContain('Consultar códigos históricos de dedução');
+    fireEvent.input(input, { target: { value: 'solrecfin' } });
+    expect(document.body.textContent).toContain('Solicitar financeiro (solrecfin)');
+    // Empenho depende dos dados do SIAGES: continua aguardando.
+    fireEvent.input(input, { target: { value: 'ne 2026NE000123' } });
+    expect(document.body.textContent).toContain('Carregando dados');
+  });
+
+  it('põe o atalho exato primeiro e avisa quando o comando é de outro site', async () => {
+    installExtensionAuth();
+    const { fetchMock } = createFetchMock();
+    vi.stubGlobal('fetch', fetchMock);
+    let assignedUrl = '';
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { hostname: 'example.com', pathname: '/', search: '', set href(url: string) { assignedUrl = url; } },
+    });
+    window.eval(contentScript);
+    let input = openPalette();
+    await flushMicrotasks();
+
+    // "deducao" é o DOB035, não a consulta de códigos históricos (que só cita a palavra).
+    fireEvent.input(input, { target: { value: 'deducao' } });
+    const titles = () => Array.from(document.querySelectorAll('.suape-cp-screen-title')).map((item) => item.textContent);
+    expect(titles()[0]).toBe('Preencher dedução DOB035');
+    expect(document.body.textContent).toContain('Disponível no SIAFI, com um documento hábil aberto.');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(document.getElementById('suape-process-sync-notice')?.textContent).toBe('Preencher dedução DOB035: Disponível no SIAFI, com um documento hábil aberto.');
+    expect(assignedUrl).toBe('');
+
+    fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
+    input = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
+    fireEvent.input(input, { target: { value: 'sincronizar' } });
+    expect(titles()[0]).toBe('Sincronizar processos agora');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(document.getElementById('suape-process-sync-notice')?.textContent).toBe('Sincronizar processos agora: Disponível só nas páginas do SUAP.');
+
+    // Fora do atalho exato, a ação de outro site não aparece na busca comum.
+    fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
+    input = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
+    fireEvent.input(input, { target: { value: 'captura' } });
+    expect(titles()).not.toContain('Capturar liquidação (PDF e JSON)');
+  });
+
+  it('abre DDF055 e DOB035 pelo atalho exato no SIAFI, inclusive com atalho personalizado', async () => {
+    Object.defineProperty(window, 'location', { configurable: true, value: {
+      protocol: 'https:', hostname: 'siafi.tesouro.gov.br', pathname: '/siafi/editarDH', href: 'https://siafi.tesouro.gov.br/siafi/editarDH',
+    } });
+    installExtensionAuth();
+    vi.stubGlobal('SiagesSiafiEvidence', { available: () => true, isRunning: () => false, start: vi.fn() });
+    const open = vi.fn();
+    vi.stubGlobal('SiagesDeducoesAssistidas', { open });
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    vi.stubGlobal('chrome', {
+      runtime: {},
+      storage: {
+        local: { get: (_keys: unknown, callback?: (data: object) => void) => callback?.({}), set: (_data: unknown, callback?: () => void) => callback?.() },
+        sync: { get: vi.fn(async () => ({ 'siages-user-preferences': { commandShortcuts: { ddf055: 'retencao' } } })) },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    await flushMicrotasks();
+    const titles = () => Array.from(document.querySelectorAll('.suape-cp-screen-title')).map((item) => item.textContent);
+    const run = async (value: string) => {
+      fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
+      const input = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
+      await flushMicrotasks();
+      fireEvent.input(input, { target: { value } });
+      const first = titles()[0];
+      fireEvent.keyDown(input, { key: 'Enter' });
+      return first;
+    };
+
+    // A consulta de códigos históricos também cita "ddf055" e "dob035", mas o atalho exato vem primeiro.
+    expect(await run('ddf055')).toBe('Preencher dedução DDF055');
+    expect(open).toHaveBeenLastCalledWith('DDF055');
+    expect(await run('retencao')).toBe('Preencher dedução DDF055');
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(await run('dob035')).toBe('Preencher dedução DOB035');
+    expect(await run('deducao')).toBe('Preencher dedução DOB035');
   });
 
   it('injeta badges com ID do processo na tela de caixas de processos com clique para copiar', async () => {

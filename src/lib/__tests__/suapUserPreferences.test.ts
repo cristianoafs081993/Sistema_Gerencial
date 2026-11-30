@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { extensionFixturePath } from '@/test/extensionFixtures';
 
-type ForwardShortcut = { shortcut: string; title: string; despacho: string; campus: { id: string; text: string } | null; setor: { id: string; text: string } | null; papel: string };
+type ForwardShortcut = { shortcut: string; title: string; semDespacho?: boolean; despacho: string; campus: { id: string; text: string } | null; setor: { id: string; text: string } | null; papel: string };
 type UploadShortcut = { shortcut: string; title: string; tipoConferencia: string; tipoDocumento: string; assunto: string };
 type DocumentShortcut = { shortcut: string; title: string; templateId: string; assunto: string; texto: string };
 type Preferences = { version: number; forwardShortcuts: ForwardShortcut[]; uploadShortcuts: UploadShortcut[]; documentShortcuts: DocumentShortcut[]; upload: Record<string, string>; despacho: Record<string, string>; hiddenSummaryBlocks: string[] };
@@ -39,16 +39,28 @@ beforeAll(() => {
 });
 
 describe('preferências do servidor na extensão', () => {
-  it('começa com o encdg da DG/CN e os valores atuais do upload, sem textos de despacho personalizados', () => {
+  it('começa com o encdg da DG/CN, o encs sem despacho e os valores atuais do upload, sem textos de despacho personalizados', () => {
     const preferences = api.normalize(null);
-    expect(preferences.forwardShortcuts).toEqual([{
-      shortcut: 'encdg',
-      title: 'Encaminhar à DG para Autorização de Pagamento',
-      despacho: 'Ao Diretor geral para autorização de pagamento',
-      campus: { id: '3', text: 'CN' },
-      setor: { id: '841', text: 'DG/CN' },
-      papel: '',
-    }]);
+    expect(preferences.forwardShortcuts).toEqual([
+      {
+        shortcut: 'encdg',
+        title: 'Encaminhar à DG para Autorização de Pagamento',
+        semDespacho: false,
+        despacho: 'Ao Diretor geral para autorização de pagamento',
+        campus: { id: '3', text: 'CN' },
+        setor: { id: '841', text: 'DG/CN' },
+        papel: '',
+      },
+      {
+        shortcut: 'encs',
+        title: 'Encaminhar sem despacho',
+        semDespacho: true,
+        despacho: '',
+        campus: null,
+        setor: null,
+        papel: '',
+      },
+    ]);
     expect(preferences.uploadShortcuts).toEqual([{ shortcut: 'up', title: 'Upload de liquidação', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação' }]);
     expect(preferences.upload).toEqual({ tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação' });
     expect(preferences.documentShortcuts).toEqual([]);
@@ -81,7 +93,11 @@ describe('preferências do servidor na extensão', () => {
   it('explica por que um atalho não pode ser salvo', () => {
     const others = [api.normalizeForwardShortcut(forward())];
     expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ shortcut: 'e' })))).toContain('2 a 15 letras');
-    expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ shortcut: 'encs' })))).toContain('já é um comando da paleta');
+    expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ shortcut: 'enc' })))).toContain('já é um comando da paleta');
+    expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ shortcut: 'encs' })))).toBe('');
+    expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ shortcut: 'capa' })))).toBe('');
+    expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ shortcut: 'desp' })))).toBe('');
+    expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ shortcut: 'acao' })))).toBe('');
     expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward()), others)).toContain('já está em uso');
     expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ campus: null })))).toContain('campus');
     expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ setor: { id: 'abc', text: 'X' } })))).toContain('setor');
@@ -149,7 +165,8 @@ describe('preferências do servidor na extensão', () => {
     expect(api.validateDocumentShortcut(doc())).toBe('');
     expect(api.validateDocumentShortcut(doc({ templateId: 'abc' }))).toContain('ID do documento modelo');
     expect(api.validateDocumentShortcut(doc({ assunto: '' }))).toContain('assunto');
-    expect(api.validateDocumentShortcut(doc({ shortcut: 'desp' }))).toContain('já é um comando da paleta');
+    expect(api.validateDocumentShortcut(doc({ shortcut: 'vis' }))).toContain('já é um comando da paleta');
+    expect(api.validateDocumentShortcut(doc({ shortcut: 'desp' }))).toBe('');
     expect(api.documentTitle(doc())).toBe('Documento: Liquidação');
 
     const preferences = api.normalize({
@@ -216,10 +233,10 @@ describe('preferências do servidor na extensão', () => {
       commandShortcut: (raw: unknown, id: string) => string;
     };
     const normalized = api.normalize({
-      commandShortcuts: { condh: ' RP ', solrecfin: 'sf', vis: 'rp', enc: 'enc', capa: 'cie', inexistente: 'xx' },
+      commandShortcuts: { condh: ' RP ', solrecfin: 'sf', vis: 'rp', enc: 'enc', upload: 'cie', capa: 'aa', desp: 'bb', acao: 'cc', encs: 'dd', inexistente: 'xx' },
       forwardShortcuts: [forward({ shortcut: 'sf' }), forward({ shortcut: 'encfin' })],
     }) as unknown as { commandShortcuts: Record<string, string>; forwardShortcuts: ForwardShortcut[] };
-    // Comando repetido (vale o primeiro da lista de comandos), igual ao padrão, reservado ou desconhecido é
+    // Comando repetido (vale o primeiro da lista de comandos), igual ao padrão, reservado, removido ou desconhecido é
     // descartado; a lista de encaminhamentos não repete o atalho.
     expect(normalized.commandShortcuts).toEqual({ vis: 'rp', solrecfin: 'sf' });
     expect(normalized.forwardShortcuts.map((item) => item.shortcut)).toEqual(['encfin']);
@@ -230,6 +247,76 @@ describe('preferências do servidor na extensão', () => {
     expect(prefs.validateCommandShortcut('ne', 'print')).toContain('já é um comando da paleta');
     expect(prefs.validateCommandShortcut('ne', 'x')).toContain('2 a 15 letras');
     expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ shortcut: 'solrecfin' })))).toContain('já é um comando da paleta');
+  });
+
+  it('agrupa cada comando fixo da paleta pelo sistema em que é usado', () => {
+    const prefs = api as unknown as {
+      PALETTE_COMMAND_SYSTEMS: Array<{ id: string; label: string; description: string }>;
+      PALETTE_COMMANDS: Array<{ id: string; system: string; shortcut: string }>;
+    };
+    const systemIds = prefs.PALETTE_COMMAND_SYSTEMS.map((system) => system.id);
+    expect(systemIds).toEqual(['suap', 'siafi', 'siages']);
+    expect(prefs.PALETTE_COMMANDS.every((command) => systemIds.includes(command.system))).toBe(true);
+    const ids = prefs.PALETTE_COMMANDS.map((command) => command.id);
+    expect(ids).not.toContain('capa');
+    expect(ids).not.toContain('desp');
+    expect(ids).not.toContain('acao');
+    expect(ids).not.toContain('encs');
+    expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'suap')).toHaveLength(8);
+    expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'siafi')).toHaveLength(6);
+    expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'siages')).toHaveLength(4);
+  });
+
+  it('suporta encaminhamento sem despacho opcional e migra encs da versão 1', () => {
+    const prefs = api as unknown as {
+      isCampusDefaultForward: (item: unknown) => boolean;
+      cloneDefaultSemDespacho: () => ForwardShortcut;
+    };
+    const bareSemDespacho = api.normalizeForwardShortcut({ shortcut: 'encs', semDespacho: true, despacho: 'ignorado' });
+    expect(bareSemDespacho).toEqual({
+      shortcut: 'encs',
+      title: '',
+      semDespacho: true,
+      despacho: '',
+      campus: null,
+      setor: null,
+      papel: '',
+    });
+    expect(api.validateForwardShortcut(bareSemDespacho)).toBe('');
+    expect(api.forwardTitle(bareSemDespacho)).toBe('Encaminhar sem despacho');
+
+    const campusOnly = api.normalizeForwardShortcut({ shortcut: 'encs', semDespacho: true, campus: { id: '3', text: 'CN' } });
+    expect(api.validateForwardShortcut(campusOnly)).toContain('setor');
+    const setorOnly = api.normalizeForwardShortcut({ shortcut: 'encs', semDespacho: true, setor: { id: '900', text: 'COFIN/CN' } });
+    expect(api.validateForwardShortcut(setorOnly)).toContain('campus');
+
+    const withDest = api.normalizeForwardShortcut({
+      shortcut: 'encs',
+      semDespacho: true,
+      campus: { id: '3', text: 'CN' },
+      setor: { id: '841', text: 'DG/CN' },
+      papel: 'CONTADOR',
+    });
+    expect(api.validateForwardShortcut(withDest)).toBe('');
+    expect(api.forwardTitle(withDest)).toBe('Encaminhar sem despacho para DG/CN');
+    expect(prefs.isCampusDefaultForward(withDest)).toBe(false);
+    expect(prefs.cloneDefaultSemDespacho().shortcut).toBe('encs');
+
+    const migratedCustom = api.normalize({
+      version: 1,
+      forwardShortcuts: [forward({ shortcut: 'encdg' })],
+      commandShortcuts: { encs: 'semd' },
+    });
+    expect(migratedCustom.forwardShortcuts.map((item) => ({ shortcut: item.shortcut, semDespacho: item.semDespacho }))).toEqual([
+      { shortcut: 'encdg', semDespacho: false },
+      { shortcut: 'semd', semDespacho: true },
+    ]);
+
+    const migratedEmpty = api.normalize({ version: 1, forwardShortcuts: [] });
+    expect(migratedEmpty.forwardShortcuts.map((item) => item.shortcut)).toEqual(['encs']);
+
+    const v2Empty = api.normalize({ version: 2, forwardShortcuts: [] });
+    expect(v2Empty.forwardShortcuts).toEqual([]);
   });
 
   it('guarda só os blocos do Resumo conhecidos que o servidor ocultou', () => {

@@ -1591,6 +1591,7 @@ const forwardRefreshButton = document.getElementById('btn-forward-refresh');
 const forwardFields = {
   shortcut: document.getElementById('forward-shortcut'),
   title: document.getElementById('forward-title'),
+  semDespacho: document.getElementById('forward-sem-despacho'),
   despacho: document.getElementById('forward-despacho'),
   campus: document.getElementById('forward-campus'),
   setorSearch: document.getElementById('forward-setor-search'),
@@ -1598,6 +1599,7 @@ const forwardFields = {
   setor: document.getElementById('forward-setor'),
   papel: document.getElementById('forward-papel'),
 };
+const forwardDespachoField = document.getElementById('forward-despacho-field');
 const uploadFields = {
   shortcut: document.getElementById('upload-shortcut'),
   title: document.getElementById('upload-title'),
@@ -2300,8 +2302,17 @@ function setFormMessage(element, message, isError = false) {
 }
 
 function describeForwardDestination(item) {
-  const parts = [`Para ${item.setor?.text || '—'}`];
-  if (item.campus?.text) parts.push(`campus ${item.campus.text}`);
+  const parts = [];
+  if (item.semDespacho) parts.push('Sem despacho');
+  if (item.setor?.text) {
+    parts.push(`Para ${item.setor.text}`);
+    if (item.campus?.text) parts.push(`campus ${item.campus.text}`);
+  } else if (item.semDespacho) {
+    parts.push('tramitação direta');
+  } else {
+    parts.push('Para —');
+    if (item.campus?.text) parts.push(`campus ${item.campus.text}`);
+  }
   const papelLabel = preferencesApi?.describePapel ? preferencesApi.describePapel(item.papel) : (item.papel ? `perfil ${item.papel}` : '');
   if (papelLabel) parts.push(papelLabel);
   return parts.join(' · ');
@@ -2507,11 +2518,19 @@ function createShortcutListController(config) {
   return { render, open, close };
 }
 
+function syncForwardDespachoVisibility() {
+  if (forwardDespachoField) {
+    forwardDespachoField.hidden = Boolean(forwardFields.semDespacho?.checked);
+  }
+}
+
 function readForwardForm() {
+  const semDespacho = Boolean(forwardFields.semDespacho?.checked);
   return preferencesApi.normalizeForwardShortcut({
     shortcut: forwardFields.shortcut.value,
     title: forwardFields.title.value,
-    despacho: forwardFields.despacho.value,
+    semDespacho,
+    despacho: semDespacho ? '' : forwardFields.despacho.value,
     campus: getSelectedSuapOption(forwardFields.campus),
     setor: getSelectedSuapOption(forwardFields.setor),
     papel: forwardFields.papel.value,
@@ -2540,13 +2559,15 @@ const forwardShortcutList = createShortcutListController({
   meta: (item) => describeForwardDestination(item),
   // Num atalho novo, o campus costuma ser o mesmo do primeiro atalho; o perfil começa em branco.
   blank: () => {
-    const base = userPreferences.forwardShortcuts[0];
-    return { shortcut: '', title: '', despacho: '', campus: base?.campus || null, setor: null, papel: '' };
+    const base = userPreferences.forwardShortcuts.find((item) => item.campus);
+    return { shortcut: '', title: '', semDespacho: false, despacho: '', campus: base?.campus || null, setor: null, papel: '' };
   },
   fill: (item) => {
     forwardFields.shortcut.value = item.shortcut;
     forwardFields.title.value = item.title;
+    if (forwardFields.semDespacho) forwardFields.semDespacho.checked = Boolean(item.semDespacho);
     forwardFields.despacho.value = item.despacho;
+    syncForwardDespachoVisibility();
     setorCombobox.reset();
     renderCampusSelect(item.campus);
     renderSetorSelect(item.campus?.id || '', item.setor, {
@@ -2649,7 +2670,7 @@ let commandEditing = '';
 function renderPaletteCommands() {
   if (!commandListEl || !userPreferences || !preferencesApi?.PALETTE_COMMANDS) return;
   const editorOpen = commandEditor && !commandEditor.hidden;
-  commandListEl.replaceChildren(...preferencesApi.PALETTE_COMMANDS.map((command) => {
+  const buildCommandRow = (command) => {
     const shortcut = preferencesApi.commandShortcut(userPreferences, command.id);
     const customized = shortcut !== command.shortcut;
     return createShortcutRow({
@@ -2666,6 +2687,60 @@ function renderPaletteCommands() {
         onClick: () => { void saveCommandShortcut(command.id, command.shortcut); },
       },
     });
+  };
+
+  const systems = preferencesApi.PALETTE_COMMAND_SYSTEMS || [];
+  const knownSystemIds = new Set(systems.map((system) => system.id));
+  const groups = [
+    ...systems.map((system) => ({
+      ...system,
+      commands: preferencesApi.PALETTE_COMMANDS.filter((command) => command.system === system.id),
+    })),
+    {
+      id: 'outros',
+      label: 'Outros',
+      description: '',
+      commands: preferencesApi.PALETTE_COMMANDS.filter((command) => !knownSystemIds.has(command.system)),
+    },
+  ].filter((group) => group.commands.length > 0);
+
+  commandListEl.replaceChildren(...groups.map((group) => {
+    const section = document.createElement('section');
+    section.className = 'panel command-group';
+    section.dataset.system = group.id;
+    const titleId = `command-group-title-${group.id}`;
+    section.setAttribute('aria-labelledby', titleId);
+
+    const heading = document.createElement('div');
+    heading.className = 'panel-heading';
+
+    const titleGroup = document.createElement('div');
+    titleGroup.className = 'command-group-heading';
+
+    const title = document.createElement('h3');
+    title.id = titleId;
+    title.textContent = group.label;
+    titleGroup.append(title);
+
+    if (group.description) {
+      const description = document.createElement('span');
+      description.className = 'command-group-description';
+      description.textContent = group.description;
+      titleGroup.append(description);
+    }
+
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.textContent = `${group.commands.length} ${group.commands.length === 1 ? 'comando' : 'comandos'}`;
+    heading.append(titleGroup, badge);
+
+    const list = document.createElement('div');
+    list.className = 'shortcut-list';
+    list.setAttribute('aria-labelledby', titleId);
+    list.replaceChildren(...group.commands.map(buildCommandRow));
+
+    section.append(heading, list);
+    return section;
   }));
 }
 
@@ -3027,6 +3102,7 @@ async function initializeTemplates() {
 document.getElementById('btn-document-template-capture')?.addEventListener('click', () => { void captureDocumentTemplate(); });
 forwardRefreshButton?.addEventListener('click', () => { void refreshSuapCatalog({ force: true, campusId: forwardFields.campus?.value || '' }); });
 forwardFields.campus?.addEventListener('change', handleForwardCampusChange);
+forwardFields.semDespacho?.addEventListener('change', syncForwardDespachoVisibility);
 despachoForm?.addEventListener('submit', (event) => { void saveDespachoModel(event); });
 document.getElementById('btn-despacho-cancel')?.addEventListener('click', closeDespachoEditor);
 document.getElementById('btn-despacho-reset')?.addEventListener('click', () => { if (despachoEditing) void restoreDespachoModel(despachoEditing); });

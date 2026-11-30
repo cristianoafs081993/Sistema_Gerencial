@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extensionFixturePath } from '@/test/extensionFixtures';
 
-type ForwardPayload = { suapId: string; despacho: string; campus: { id: string; text: string } | null; setor: { id: string; text: string } | null; papel: string };
+type ForwardPayload = { suapId: string; semDespacho?: boolean; despacho: string; campus: { id: string; text: string } | null; setor: { id: string; text: string } | null; papel: string };
 type ForwardWindow = typeof window & {
   __SIAGES_SUAP_FORWARD_TEST__?: boolean;
   __siagesForwardProcessLoaded?: boolean;
@@ -160,5 +160,57 @@ describe('automação do encaminhamento à DG/CN (encdg)', () => {
     await expect(task).resolves.toBe(true);
     expect((document.getElementById('id_papel') as HTMLSelectElement).value).toBe('');
     expect(document.getElementById('siages-suap-forward-notice')).toHaveTextContent('Informe a senha');
+  });
+
+  it('lê e preenche encaminhamento sem despacho mesmo sem campo de despacho nem senha no formulário', async () => {
+    document.body.innerHTML = `
+      <form id="suap-search-form"><input name="q"></form>
+      <form id="encaminhar_sem_despacho_form" method="POST">
+        <input type="radio" name="tipo_busca_setor" value="autocompletar" id="id_tipo_busca_setor_0">
+        <input type="radio" name="tipo_busca_setor" value="arvore" id="id_tipo_busca_setor_1" checked>
+        <select id="destinatario_uo" name="destinatario_uo"><option value="3" selected>CN</option></select>
+        <select id="destinatario_setor_autocompletar" name="destinatario_setor_autocompletar"></select>
+        <select name="papel" id="id_papel">
+          <option value="" selected>---------</option>
+          <option value="19532">ASSISTENTE EM ADMINISTRACAO</option>
+        </select>
+      </form>`;
+    const api = (window as ForwardWindow).__siagesForwardProcess!;
+    const semDespachoPayload = {
+      source: 'siages',
+      version: 1,
+      action: 'suap_forward_process',
+      suapId: '501333',
+      semDespacho: true,
+      campus: { id: '3', text: 'CN' },
+      setor: { id: '900', text: 'COFIN/CN' },
+      papel: 'ASSISTENTE EM ADMINISTRACAO',
+    };
+    const parsed = api.parsePayloadFromHash(`#siagesEncaminhar=${encodeURIComponent(JSON.stringify(semDespachoPayload))}`)!;
+    expect(parsed).toEqual({
+      suapId: '501333',
+      semDespacho: true,
+      despacho: '',
+      campus: { id: '3', text: 'CN' },
+      setor: { id: '900', text: 'COFIN/CN' },
+      papel: 'ASSISTENTE EM ADMINISTRACAO',
+    });
+
+    const originalPathname = window.location.pathname;
+    window.history.replaceState({}, '', '/processo_eletronico/processo/encaminhar_sem_despacho/501333/');
+    try {
+      const task = api.run(parsed);
+      await vi.advanceTimersByTimeAsync(2000);
+      await expect(task).resolves.toBe(true);
+      const form = document.getElementById('encaminhar_sem_despacho_form') as HTMLFormElement;
+      const data = new FormData(form);
+      expect(data.get('tipo_busca_setor')).toBe('autocompletar');
+      expect(data.get('destinatario_uo')).toBe('3');
+      expect(data.get('destinatario_setor_autocompletar')).toBe('900');
+      expect(data.get('papel')).toBe('19532');
+      expect(document.getElementById('siages-suap-forward-notice')).toHaveTextContent('SIAGES: encaminhamento para COFIN/CN preenchido. Confira os dados e clique em Salvar.');
+    } finally {
+      window.history.replaceState({}, '', originalPathname);
+    }
   });
 });

@@ -14,6 +14,7 @@
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     /* Em aba ocupa 100% da janela; no SIAFI, 800 × 580 px em popup flutuante */
     html, body { width: 100%; height: 100%; }
     body { margin: 0; overflow: hidden; background: var(--background); color: var(--foreground); font: 13px/1.5 Manrope, 'Segoe UI', Arial, sans-serif; }
@@ -35,6 +36,8 @@
     html[data-mode="popup"] .content > .view, html[data-mode="popup"] .content > .sync-section > .view { max-width: none; margin: 0; }
     html[data-mode="full"] .panel { padding: 20px 22px; }
     html[data-mode="full"] .panel + .panel { margin-top: 16px; }
+    html[data-mode="full"] .command-groups { gap: 16px; }
+    html[data-mode="full"] #command-editor { margin-top: 16px; }
     html[data-mode="full"] .shortcut-row { grid-template-columns: 104px minmax(0, 1.1fr) minmax(0, 1fr) auto; }
     html[data-mode="full"] #forward-despacho { min-height: 110px; }
     html[data-mode="full"] #document-texto { min-height: 170px; }
@@ -187,12 +190,19 @@
     .template-field-row button { margin-bottom: 12px; }
     #document-texto { min-height: 120px; }
     .undo-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-    .undo-row:has(.form-message:empty):has(.link-button[hidden]) { display: none; }
+    .undo-row:has(.form-message:empty):has(.link-button[hidden]),
+    .undo-row:has(> .form-message:empty:only-child) { display: none; }
     .undo-row .form-message { margin: 0; }
+    .command-groups { display: flex; flex-direction: column; gap: 12px; }
+    .command-groups .panel + .panel { margin-top: 0; }
+    .command-group-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+    .command-group-description { color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
+    #command-editor { margin-top: 12px; }
     .link-button { min-height: 0; padding: 0; border: 0; background: none; color: var(--primary); font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
     .link-button:hover { background: none; color: var(--primary-strong); }
     .destination { margin: 4px 0 12px; padding: 12px 14px 2px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); }
     .destination legend { padding: 0 6px; font-size: 12px; font-weight: 700; }
+    .forward-mode-option { margin: 2px 0 12px; color: var(--foreground); }
     .capture-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .capture-row p { margin: 0; color: var(--muted-foreground); font-size: 12px; }
     .capture-row button { flex-shrink: 0; }
@@ -466,7 +476,11 @@
           <label>Atalho<input id="forward-shortcut" placeholder="encfin" autocomplete="off" spellcheck="false" maxlength="15"></label>
           <label>Nome na paleta<input id="forward-title" placeholder="Encaminhar para o setor escolhido" maxlength="120"></label>
         </div>
-        <label>Texto do despacho<textarea id="forward-despacho" placeholder="Ex.: Ao Diretor-Geral para autorização de pagamento" maxlength="2000"></textarea></label>
+        <label class="sync-option forward-mode-option">
+          <input id="forward-sem-despacho" type="checkbox">
+          Encaminhar sem despacho (tramitação direta; campus e setor opcionais)
+        </label>
+        <label id="forward-despacho-field">Texto do despacho<textarea id="forward-despacho" placeholder="Ex.: Ao Diretor-Geral para autorização de pagamento" maxlength="2000"></textarea></label>
         <fieldset class="destination">
           <legend>Destino no SUAP</legend>
           <div class="capture-row">
@@ -606,14 +620,10 @@
   </section>
 
   <section class="view" id="templates-commands-panel" data-section="templates-commands" aria-labelledby="command-list-title">
-    <div class="panel">
-      <div class="panel-heading">
-        <h3 id="command-list-title">Comandos da paleta</h3>
-      </div>
-      <div id="command-list" class="shortcut-list" aria-labelledby="command-list-title"></div>
-      <div class="undo-row">
-        <p id="command-message" class="helper form-message" role="status" aria-live="polite"></p>
-      </div>
+    <h2 id="command-list-title" class="sr-only">Comandos da paleta</h2>
+    <div id="command-list" class="command-groups" aria-labelledby="command-list-title"></div>
+    <div class="undo-row">
+      <p id="command-message" class="helper form-message" role="status" aria-live="polite"></p>
     </div>
 
     <div class="panel" id="command-editor" hidden>

@@ -20,7 +20,7 @@ const rowMeta = (listId: string) => Array.from(document.querySelectorAll(`#${lis
 const clickLabel = (label: string) => (document.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement).click();
 const DOCUMENT_URL = 'https://suap.ifrn.edu.br/documento_eletronico/visualizar_documento/1026154/';
 type StoredPreferences = {
-  forwardShortcuts: Array<{ shortcut: string; title: string; despacho: string; campus: { id: string; text: string } | null; setor: { id: string; text: string } | null; papel: string }>;
+  forwardShortcuts: Array<{ shortcut: string; title: string; semDespacho?: boolean; despacho: string; campus: { id: string; text: string } | null; setor: { id: string; text: string } | null; papel: string }>;
   uploadShortcuts: Array<{ shortcut: string; title: string; tipoConferencia: string; tipoDocumento: string; assunto: string }>;
   documentShortcuts: Array<{ shortcut: string; title: string; templateId: string; assunto: string; texto: string }>;
   upload: Record<string, string>;
@@ -212,11 +212,11 @@ it('separa encaminhamentos, modelos de documentos e uploads em submenus e mostra
   expect(element('templates-forwards-panel').classList.contains('is-active')).toBe(true);
   expect(element('templates-documents-panel').classList.contains('is-active')).toBe(false);
   expect(element('templates-uploads-panel').classList.contains('is-active')).toBe(false);
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
   // Cada atalho é uma linha: atalho, nome, resumo, Editar e Excluir.
   const row = document.querySelector('#forward-list .shortcut-row')!;
   expect(row.querySelector('.shortcut-name')?.textContent).toBe('Encaminhar à DG para Autorização de Pagamento');
-  expect(rowMeta('forward-list')).toEqual(['Para DG/CN · campus CN']);
+  expect(rowMeta('forward-list')).toEqual(['Para DG/CN · campus CN', 'Sem despacho · tramitação direta']);
   expect(Array.from(row.querySelectorAll('.row-actions button')).map((button) => button.getAttribute('aria-label'))).toEqual(['Editar encdg', 'Excluir encdg']);
 
   (document.querySelector('.nav-item[data-section="templates-documents"]') as HTMLButtonElement).click();
@@ -238,7 +238,7 @@ it('separa encaminhamentos, modelos de documentos e uploads em submenus e mostra
 
 it('carrega campi, setores e perfis direto do SUAP, filtra setores e salva o atalho sem IDs manuais', async () => {
   const { stored } = openPopup({ tabUrl: FORWARD_URL });
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
   element('btn-forward-new').click();
   expect(element('forward-editor').hidden).toBe(false);
   expect(document.getElementById('forward-campus-id')).toBeNull();
@@ -281,17 +281,17 @@ it('carrega campi, setores e perfis direto do SUAP, filtra setores e salva o ata
   input('forward-shortcut').value = ' EncFin ';
   fireEvent.submit(element('forward-form'));
 
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encfin']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs', 'encfin']));
   expect(element('forward-editor').hidden).toBe(true);
-  expect(stored().forwardShortcuts[1]).toEqual({
-    shortcut: 'encfin', title: '', despacho: 'Para pagamento.', campus: { id: '3', text: 'CN' }, setor: { id: '900', text: 'COFIN/CN' }, papel: 'CONTADOR',
+  expect(stored().forwardShortcuts[2]).toEqual({
+    shortcut: 'encfin', title: '', semDespacho: false, despacho: 'Para pagamento.', campus: { id: '3', text: 'CN' }, setor: { id: '900', text: 'COFIN/CN' }, papel: 'CONTADOR',
   });
   expect(element('forward-message').textContent).toContain('encfin <ID do processo>');
 });
 
 it('oferece perfis numerados pela ordem do SUAP quando não consegue buscar os perfis e permite deixar em branco', async () => {
   const { stored } = openPopup({ withoutPapeis: true });
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
   element('btn-forward-new').click();
   await waitFor(() => expect(optionValues('forward-setor')).toHaveLength(3));
 
@@ -315,17 +315,17 @@ it('oferece perfis numerados pela ordem do SUAP quando não consegue buscar os p
   input('forward-shortcut').value = 'encord';
   fireEvent.submit(element('forward-form'));
 
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encord']));
-  expect(stored().forwardShortcuts[1]).toMatchObject({ shortcut: 'encord', papel: '#2' });
-  expect(rowMeta('forward-list')[1]).toBe('Para COFIN/CN · campus CN · 2º perfil');
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs', 'encord']));
+  expect(stored().forwardShortcuts[2]).toMatchObject({ shortcut: 'encord', papel: '#2' });
+  expect(rowMeta('forward-list')[2]).toBe('Para COFIN/CN · campus CN · 2º perfil');
 
   // Permite editar e deixar o perfil em branco.
   clickLabel('Editar encord');
   expect(select('forward-papel').value).toBe('#2');
   select('forward-papel').value = '';
   fireEvent.submit(element('forward-form'));
-  await waitFor(() => expect(stored().forwardShortcuts[1].papel).toBe(''));
-  await waitFor(() => expect(rowMeta('forward-list')[1]).toBe('Para COFIN/CN · campus CN'));
+  await waitFor(() => expect(stored().forwardShortcuts[2].papel).toBe(''));
+  await waitFor(() => expect(rowMeta('forward-list')[2]).toBe('Para COFIN/CN · campus CN'));
 });
 
 it('mantém um perfil salvo pela ordem legível quando os perfis reais do SUAP são carregados depois', async () => {
@@ -351,7 +351,7 @@ it('mantém um perfil salvo pela ordem legível quando os perfis reais do SUAP s
 
 it('carrega todos os setores do campus mesmo com páginas curtas e sem total, e pesquisa por clique', async () => {
   openPopup();
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
   element('btn-forward-new').click();
   await waitFor(() => expect(optionValues('forward-campus').map((opt) => opt.value)).toContain('16'));
   select('forward-campus').value = '16';
@@ -378,7 +378,7 @@ it('carrega todos os setores do campus mesmo com páginas curtas e sem total, e 
 
 it('pesquisa o setor também no SUAP quando ele não está na lista carregada', async () => {
   const { fetchMock } = openPopup();
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
   element('btn-forward-new').click();
   await waitFor(() => expect(optionValues('forward-setor')).toHaveLength(3));
   const search = input('forward-setor-search');
@@ -394,7 +394,7 @@ it('pesquisa o setor também no SUAP quando ele não está na lista carregada', 
 
 it('atualiza a lista de setores ao trocar o campus selecionado', async () => {
   openPopup();
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
   element('btn-forward-new').click();
   await waitFor(() => expect(optionValues('forward-campus').map((opt) => opt.value)).toContain('1'));
 
@@ -408,12 +408,12 @@ it('atualiza a lista de setores ao trocar o campus selecionado', async () => {
 
 it('avisa quando o SUAP pede login e recusa atalho reservado ou sem setor', async () => {
   const { sync } = openPopup({ loginRequired: true });
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
   element('btn-forward-new').click();
   await waitFor(() => expect(element('forward-catalog-status').textContent).toContain('Faça login no SUAP'));
   expect(element('forward-catalog-status').dataset.error).toBe('true');
 
-  input('forward-shortcut').value = 'encs';
+  input('forward-shortcut').value = 'enc';
   fireEvent.submit(element('forward-form'));
   await waitFor(() => expect(element('forward-form-message').textContent).toContain('já é um comando da paleta'));
   input('forward-shortcut').value = 'encfin';
@@ -424,21 +424,56 @@ it('avisa quando o SUAP pede login e recusa atalho reservado ou sem setor', asyn
 
 it('edita, remove e desfaz a remoção de um atalho', async () => {
   const { stored } = openPopup();
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
   (document.querySelector('[aria-label="Editar encdg"]') as HTMLButtonElement).click();
   expect(element('forward-editor-title').textContent).toBe('Editar atalho encdg');
   input('forward-shortcut').value = 'encdir';
   input('forward-title').value = 'Encaminhar à Direção-Geral';
   fireEvent.submit(element('forward-form'));
-  await waitFor(() => expect(shortcuts()).toEqual(['encdir']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdir', 'encs']));
   expect(stored().forwardShortcuts[0]).toMatchObject({ shortcut: 'encdir', title: 'Encaminhar à Direção-Geral', setor: { id: '841', text: 'DG/CN' } });
 
   clickLabel('Excluir encdir');
-  await waitFor(() => expect(shortcuts()).toEqual([]));
-  expect(stored().forwardShortcuts).toEqual([]);
+  await waitFor(() => expect(shortcuts()).toEqual(['encs']));
+  expect(stored().forwardShortcuts).toHaveLength(1);
   expect(element('btn-forward-undo').hidden).toBe(false);
   element('btn-forward-undo').click();
-  await waitFor(() => expect(shortcuts()).toEqual(['encdir']));
+  await waitFor(() => expect(shortcuts()).toEqual(['encdir', 'encs']));
+});
+
+it('edita o atalho encs em Encaminhamentos, oculta o texto de despacho e salva destino opcional', async () => {
+  const { stored } = openPopup({ tabUrl: FORWARD_URL });
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
+  expect(rowMeta('forward-list')[1]).toBe('Sem despacho · tramitação direta');
+
+  clickLabel('Editar encs');
+  expect(element('forward-editor-title').textContent).toBe('Editar atalho encs');
+  expect(input('forward-sem-despacho').checked).toBe(true);
+  expect(element('forward-despacho-field').hidden).toBe(true);
+
+  await waitFor(() => expect(optionValues('forward-campus').map((opt) => opt.value)).toContain('3'));
+  select('forward-campus').value = '3';
+  fireEvent.change(select('forward-campus'));
+  await waitFor(() => expect(optionValues('forward-setor').map((opt) => opt.value)).toContain('900'));
+  const search = input('forward-setor-search');
+  fireEvent.focus(search);
+  search.value = 'cofin';
+  fireEvent.input(search);
+  fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(optionValues('forward-papel').map((opt) => opt.value)).toContain('CONTADOR'));
+  select('forward-papel').value = 'CONTADOR';
+  fireEvent.submit(element('forward-form'));
+
+  await waitFor(() => expect(stored().forwardShortcuts[1]).toEqual({
+    shortcut: 'encs',
+    title: 'Encaminhar sem despacho',
+    semDespacho: true,
+    despacho: '',
+    campus: { id: '3', text: 'CN' },
+    setor: { id: '900', text: 'COFIN/CN' },
+    papel: 'CONTADOR',
+  }));
+  await waitFor(() => expect(rowMeta('forward-list')[1]).toBe('Sem despacho · Para COFIN/CN · campus CN · perfil CONTADOR'));
 });
 
 it('oferece restaurar encdg e up quando as listas foram esvaziadas', async () => {
@@ -465,7 +500,7 @@ it('aponta o encdg de fábrica para a Direção-Geral do campus configurado em S
     setor: { id: '1500', text: 'DG/MO' },
     papel: '',
   }));
-  await waitFor(() => expect(rowMeta('forward-list')).toEqual(['Para DG/MO · campus MO']));
+  await waitFor(() => expect(rowMeta('forward-list')).toEqual(['Para DG/MO · campus MO', 'Sem despacho · tramitação direta']));
   expect(element('forward-message').textContent).toContain('DG/MO');
 });
 
@@ -553,7 +588,7 @@ it('cria atalhos de documento com o documento modelo da aba aberta, edita e excl
 
   clickLabel('Editar despliq');
   expect(input('document-texto').value).toBe('À Direção-Geral.\n\nAtenciosamente,');
-  input('document-shortcut').value = 'desp';
+  input('document-shortcut').value = 'vis';
   fireEvent.submit(element('document-form'));
   await waitFor(() => expect(element('document-form-message').textContent).toContain('já é um comando da paleta'));
   input('document-shortcut').value = 'despdg';
@@ -625,9 +660,31 @@ it('lista os comandos fixos da paleta e permite trocar só o atalho', async () =
   (document.querySelector('.nav-item[data-section="templates-commands"]') as HTMLButtonElement).click();
   expect(element('templates-commands-panel').classList.contains('is-active')).toBe(true);
   await waitFor(() => expect(rowShortcuts('command-list')).toContain('condh'));
-  expect(rowShortcuts('command-list')).toEqual([
-    'enc', 'encs', 'capa', 'vis', 'desp', 'cie', 'upload', 'ne', 'condh', 'con', 'proc', 'alu', 'doc', 'tela', 'acao',
-    'dedcod', 'deducao', 'print', 'printup', 'solrecfin', 'sincronizar',
+  const groups = Array.from(document.querySelectorAll<HTMLElement>('#command-list .command-group'));
+  expect(groups.map((group) => ({
+    system: group.dataset.system,
+    title: group.querySelector('h3')?.textContent,
+    count: group.querySelector('.badge')?.textContent,
+    shortcuts: Array.from(group.querySelectorAll('.shortcut-row .snippet-trigger')).map((item) => item.textContent),
+  }))).toEqual([
+    {
+      system: 'suap',
+      title: 'SUAP',
+      count: '8 comandos',
+      shortcuts: ['enc', 'vis', 'cie', 'upload', 'proc', 'alu', 'doc', 'sincronizar'],
+    },
+    {
+      system: 'siafi',
+      title: 'SIAFI',
+      count: '6 comandos',
+      shortcuts: ['dedcod', 'deducao', 'ddf055', 'print', 'printup', 'solrecfin'],
+    },
+    {
+      system: 'siages',
+      title: 'SIAGES',
+      count: '4 comandos',
+      shortcuts: ['ne', 'condh', 'con', 'tela'],
+    },
   ]);
   // Comando fixo não pode ser excluído; Restaurar fica inativo até o atalho mudar.
   expect(document.querySelector('[aria-label="Excluir condh"]')).toBeNull();
