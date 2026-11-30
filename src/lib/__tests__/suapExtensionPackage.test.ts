@@ -286,7 +286,10 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(cpScript).toContain("id: 'action-suap-sync-now'");
     expect(cpScript).toContain("title: 'Sincronizar processos agora'");
     expect(cpScript).toContain("type: 'sync-now'");
-    expect(cpScript).toContain('if (act.suapOnly && !IS_SUAP_PAGE) return false;');
+    // Fora do SUAP, a sincronização só aparece como aviso quando o atalho é digitado por inteiro.
+    expect(cpScript).toContain('act.suapOnly && !IS_SUAP_PAGE');
+    expect(cpScript).toContain("'Disponível só nas páginas do SUAP.'");
+    expect(cpScript).toContain('result.data.unavailableReason');
   });
 
   it('injeta a paleta global no Comprasnet sem duplicar a paleta nativa do SIAGES', () => {

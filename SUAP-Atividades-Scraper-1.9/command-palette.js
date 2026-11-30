@@ -849,6 +849,13 @@
       icon: 'search', color: '#1976d2',
     },
     {
+      id: 'action-siafi-ddf055',
+      title: 'Preencher dedução DDF055',
+      subtitle: 'Códigos DARF, natureza, vencimento e valor',
+      keywords: 'DDF055 055 ddf 6190 6147 retenção imposto darf natureza vencimento',
+      icon: 'fileText', color: '#1976d2', siafiOnly: true,
+    },
+    {
       id: 'action-siafi-deducao',
       title: 'Preencher dedução DOB035',
       subtitle: 'Informar dados conferidos para o item aberto',
@@ -986,6 +993,23 @@
       return target ? `${idPrefix}${target}` : match;
     });
   }
+
+  // Atalho padrão das ações rápidas (o mesmo de PALETTE_COMMANDS em user-preferences.js).
+  const SYSTEM_ACTION_SHORTCUTS = Object.freeze({
+    'action-siafi-codigos-historicos': 'dedcod',
+    'action-siafi-deducao': 'deducao',
+    'action-siafi-ddf055': 'ddf055',
+    'action-siafi-print': 'print',
+    'action-siafi-printup': 'printup',
+    'action-solrecfin': 'solrecfin',
+    'action-suap-sync-now': 'sincronizar',
+  });
+
+  // Códigos da situação também valem como atalho exato (a consulta de códigos históricos só cita as palavras).
+  const SYSTEM_ACTION_ALIASES = Object.freeze({
+    'action-siafi-deducao': ['dob035'],
+    'action-siafi-ddf055': ['ddf'],
+  });
 
   // Atalho que a paleta mostra para um comando fixo (o personalizado, se houver).
   function commandBadge(defaultShortcut) {
@@ -2432,12 +2456,23 @@
     let matchingActions = [];
     if (scope === 'all' || scope === 'actions') {
       const qLower = query.toLowerCase();
-      matchingActions = systemActions.filter((act) => {
-        if (act.suapOnly && !IS_SUAP_PAGE) return false;
-        if (act.siafiOnly && !globalThis.SiagesSiafiEvidence?.available()) return false;
-        if (!qLower) return true;
-        return act.title.toLowerCase().includes(qLower) || act.keywords.toLowerCase().includes(qLower) || act.subtitle.toLowerCase().includes(qLower);
+      // Ação de outro site (SIAFI/SUAP) some da busca comum, mas aparece com o aviso quando o texto é o
+      // próprio atalho; o atalho exato vem antes das ações que só citam a palavra.
+      matchingActions = systemActions.flatMap((act) => {
+        const shortcut = SYSTEM_ACTION_SHORTCUTS[act.id] || '';
+        const exact = Boolean(qLower && (shortcut === qLower || (SYSTEM_ACTION_ALIASES[act.id] || []).includes(qLower)));
+        const unavailableReason = act.suapOnly && !IS_SUAP_PAGE
+          ? 'Disponível só nas páginas do SUAP.'
+          : act.siafiOnly && !globalThis.SiagesSiafiEvidence?.available()
+            ? 'Disponível no SIAFI, com um documento hábil aberto.'
+            : '';
+        if (unavailableReason) return exact ? [{ ...act, shortcut, exact, subtitle: unavailableReason, unavailableReason }] : [];
+        if (!qLower || exact || act.title.toLowerCase().includes(qLower) || act.keywords.toLowerCase().includes(qLower) || act.subtitle.toLowerCase().includes(qLower)) {
+          return [{ ...act, shortcut, exact }];
+        }
+        return [];
       });
+      matchingActions.sort((left, right) => Number(Boolean(right.exact)) - Number(Boolean(left.exact)));
       // Atalhos de documento entram na frente quando o texto é o próprio atalho.
       const documentActions = getDocumentActions().filter((act) => !qLower
         || act.title.toLowerCase().includes(qLower) || act.keywords.toLowerCase().includes(qLower));
@@ -2620,7 +2655,13 @@
       return;
     }
 
-    if (isFetching && !empenhosCache && !contratosCache && !matchingActions.some(action => action.siafiOnly || action.localOnly)) {
+    // Comandos (processo, ações, telas e buscas no SUAP) não dependem dos dados do SIAGES: aparecem já.
+    // O aviso de carregamento fica só quando nada além de empenhos e contratos pode responder.
+    const hasCommandResults = matchingProcessActions.length > 0 || matchingActions.length > 0
+      || groupedScreens.some((group) => group.screens.length > 0)
+      || Boolean((isExplicitStudentSearch && suapStudentAction) || (isExplicitDocumentSearch && suapDocumentSearchAction)
+        || (isExplicitProcessSearch && suapProcessSearchAction) || (isExplicitContractSearch && suapContractSearchAction));
+    if (isFetching && !empenhosCache && !contratosCache && !hasCommandResults) {
       setElementHtml(listEl, `
         <div class="suape-cp-empty">
           <div class="suape-cp-spinner"></div>
@@ -3146,6 +3187,16 @@
       html += renderDocumentBlock();
     }
 
+    // Dados do SIAGES ainda chegando: os comandos já aparecem e o aviso fica no fim da lista.
+    if (isFetching && !empenhosCache && !contratosCache) {
+      html += `
+        <div class="suape-cp-empty suape-cp-loading-note">
+          <div class="suape-cp-spinner"></div>
+          <p class="suape-cp-empty-desc">Carregando dados do SIAGES (empenhos e contratos)...</p>
+        </div>
+      `;
+    }
+
     setElementHtml(listEl, html);
 
     // Attach click and hover events
@@ -3163,6 +3214,17 @@
 
   // Open Results Detail or Navigate
   async function openResultDetail(result, e) {
+    if (result.type === 'action' && result.data.unavailableReason) {
+      closePalette();
+      showProcessSyncNotice(`${result.data.title}: ${result.data.unavailableReason}`);
+      return;
+    }
+    if (result.type === 'action' && result.data.id === 'action-siafi-ddf055') {
+      if (!globalThis.SiagesDeducoesAssistidas) return;
+      closePalette();
+      globalThis.SiagesDeducoesAssistidas.open('DDF055');
+      return;
+    }
     if (result.type === 'action' && result.data.id === 'action-siafi-codigos-historicos') {
       closePalette();
       const cnpj = globalThis.prompt('Informe o CNPJ do fornecedor para consultar o histórico:');

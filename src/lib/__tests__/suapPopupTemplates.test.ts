@@ -627,7 +627,7 @@ it('lista os comandos fixos da paleta e permite trocar só o atalho', async () =
   await waitFor(() => expect(rowShortcuts('command-list')).toContain('condh'));
   expect(rowShortcuts('command-list')).toEqual([
     'enc', 'encs', 'capa', 'vis', 'desp', 'cie', 'upload', 'ne', 'condh', 'con', 'proc', 'alu', 'doc', 'tela', 'acao',
-    'dedcod', 'deducao', 'print', 'printup', 'solrecfin', 'sincronizar',
+    'dedcod', 'deducao', 'ddf055', 'print', 'printup', 'solrecfin', 'sincronizar',
   ]);
   // Comando fixo não pode ser excluído; Restaurar fica inativo até o atalho mudar.
   expect(document.querySelector('[aria-label="Excluir condh"]')).toBeNull();

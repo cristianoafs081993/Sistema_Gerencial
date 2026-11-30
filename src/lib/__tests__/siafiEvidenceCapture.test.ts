@@ -219,7 +219,11 @@ describe('coletor completo de comprovantes SIAFI',()=>{
     paletteListeners = listeners.mock.calls;
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     fireEvent.input(document.querySelector('.suape-cp-input')!, { target: { value: 'print' } });
-    expect(document.querySelector('.suape-cp-list')).not.toHaveTextContent('Capturar liquidação');
+    // Só aparece como aviso: Enter não inicia a captura.
+    expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Disponível no SIAFI, com um documento hábil aberto.');
+    fireEvent.keyDown(document.querySelector('.suape-cp-input')!, { key: 'Enter' });
+    expect(document.getElementById('siages-siafi-evidence')).toBeNull();
+    expect(screenshots).not.toHaveBeenCalled();
     await vi.runAllTimersAsync();
   });
   it('captura todas as partes do pré-doc fixo com body bloqueado, sem depender de rolagem da janela',async()=>{

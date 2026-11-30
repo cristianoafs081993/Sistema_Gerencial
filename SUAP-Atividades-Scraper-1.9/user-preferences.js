@@ -36,7 +36,7 @@
     'ne', 'empenho', 'condh', 'con', 'contrato', 'contratos',
     'alu', 'aluno', 'alunos', 'mat', 'matricula',
     'docto', 'documento', 'documentos', 'tela', 'modulo', 'acao', 'atalho',
-    'dedcod', 'codded', 'deducao', 'print', 'printup', 'solrecfin', 'sincronizar',
+    'dedcod', 'codded', 'deducao', 'ddf', 'print', 'printup', 'solrecfin', 'sincronizar',
   ]);
 
   // Comandos fixos da paleta (command-palette.js). Só o atalho é configurável: a paleta troca o atalho
@@ -58,7 +58,8 @@
     Object.freeze({ id: 'tela', shortcut: 'tela', label: 'Buscar tela do SIAGES', description: 'Módulos do SIAGES', example: 'tela empenhos' }),
     Object.freeze({ id: 'acao', shortcut: 'acao', label: 'Buscar ação rápida', description: 'Ações da paleta', example: 'acao print' }),
     Object.freeze({ id: 'dedcod', shortcut: 'dedcod', label: 'Códigos históricos de dedução', description: 'Situações, DARF e natureza por CNPJ', example: 'dedcod' }),
-    Object.freeze({ id: 'deducao', shortcut: 'deducao', label: 'Preencher dedução DOB035', description: 'No SIAFI, item aberto', example: 'deducao' }),
+    Object.freeze({ id: 'deducao', shortcut: 'deducao', label: 'Preencher dedução DOB035', description: 'No SIAFI, item aberto (também dob035)', example: 'deducao' }),
+    Object.freeze({ id: 'ddf055', shortcut: 'ddf055', label: 'Preencher dedução DDF055', description: 'No SIAFI, código DARF, natureza, vencimento e valor', example: 'ddf055' }),
     Object.freeze({ id: 'print', shortcut: 'print', label: 'Capturar liquidação', description: 'No SIAFI, PDF e JSON', example: 'print' }),
     Object.freeze({ id: 'printup', shortcut: 'printup', label: 'Capturar e anexar no SUAP', description: 'No SIAFI, abre o upload do processo', example: 'printup' }),
     Object.freeze({ id: 'solrecfin', shortcut: 'solrecfin', label: 'Solicitar financeiro', description: 'Soma das capturas por código e fonte', example: 'solrecfin' }),
