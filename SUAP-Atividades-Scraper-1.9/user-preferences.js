@@ -44,8 +44,9 @@
     despacho: 'Ao Diretor geral para autorização de pagamento',
     campus: Object.freeze({ id: '3', text: 'CN' }),
     setor: Object.freeze({ id: '841', text: 'DG/CN' }),
-    papel: 'ASSISTENTE EM ADMINISTRACAO',
+    papel: '',
   });
+  const MAX_PAPEL_ORDER = 10;
 
   // UASG do campus vinculado em "Sua conta" → sigla do campus no SUAP. O encdg inicial vai para a
   // Direção-Geral desse campus (setor DG/<sigla>). A Reitoria não tem DG e fica sem destino automático.
@@ -168,6 +169,24 @@
   function normalizeTemplateId(value) {
     const id = singleLine(value, 20);
     return /^\d+$/.test(id) ? id : '';
+  }
+
+  /** Posição 1-based do perfil na lista do SUAP ("#1", "#2"…), ou 0 quando for nome ou vazio. */
+  function parsePapelOrder(value) {
+    const match = singleLine(value, 20).match(/^#([1-9]\d*)$/);
+    return match ? Number(match[1]) : 0;
+  }
+
+  function formatPapelOrder(order) {
+    const num = Number(order);
+    return Number.isInteger(num) && num >= 1 ? `#${num}` : '';
+  }
+
+  function describePapel(value) {
+    const clean = singleLine(value, 120);
+    if (!clean) return '';
+    const order = parsePapelOrder(clean);
+    return order > 0 ? `${order}º perfil` : `perfil ${clean}`;
   }
 
   function normalizeForwardShortcut(raw) {
@@ -425,6 +444,7 @@
     MAX_FORWARD_SHORTCUTS,
     MAX_UPLOAD_SHORTCUTS,
     MAX_DOCUMENT_SHORTCUTS,
+    MAX_PAPEL_ORDER,
     RESERVED_SHORTCUTS,
     DEFAULT_UPLOAD,
     DESPACHO_PLACEHOLDERS,
@@ -444,6 +464,9 @@
     forwardTitle,
     uploadTitle,
     documentTitle,
+    parsePapelOrder,
+    formatPapelOrder,
+    describePapel,
     allShortcuts,
     documentContentHtml,
     cloneDefaultForward,

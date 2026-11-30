@@ -1835,7 +1835,9 @@ async function fetchSuapPapeisAndControls() {
     }
   }
 
+  const tried = new Set();
   for (const id of candidateIds.slice(0, 2)) {
+    tried.add(id);
     const html = await fetchSuapHtmlPage(`/processo_eletronico/processo/encaminhar/${id}/`);
     const meta = parseForwardPageMetadata(html);
     if (meta?.papeis?.length) return meta;
@@ -1858,6 +1860,8 @@ async function fetchSuapPapeisAndControls() {
 
   let fallbackMeta = null;
   for (const id of candidateIds.slice(0, 6)) {
+    if (tried.has(id)) continue;
+    tried.add(id);
     const html = await fetchSuapHtmlPage(`/processo_eletronico/processo/encaminhar/${id}/`);
     const meta = parseForwardPageMetadata(html);
     if (!meta) continue;
@@ -2087,26 +2091,58 @@ const setorCombobox = (() => {
   return { sync, reset, choose, setSearching };
 })();
 
+const SUAP_FALLBACK_PAPEL_COUNT = preferencesApi?.MAX_PAPEL_ORDER || 10;
+
+function parsePapelOrderValue(value) {
+  if (typeof preferencesApi?.parsePapelOrder === 'function') {
+    return preferencesApi.parsePapelOrder(value);
+  }
+  const match = cleanSingleLine(value).match(/^#([1-9]\d*)$/);
+  return match ? Number(match[1]) : 0;
+}
+
 function renderPapelSelect(selectedPapel) {
   const select = forwardFields.papel;
   if (!select) return;
-  const known = new Set(suapCatalog.papeis);
-  for (const shortcut of userPreferences?.forwardShortcuts || []) {
-    if (shortcut.papel) known.add(shortcut.papel);
-  }
-  if (selectedPapel) known.add(selectedPapel);
-  const list = Array.from(known).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const placeholder = document.createElement('option');
-  placeholder.value = '';
-  placeholder.textContent = 'Não preencher automaticamente';
-  const options = [placeholder, ...list.map((papel) => {
+  const current = cleanSingleLine(selectedPapel);
+  const options = [];
+  const addedValues = new Set();
+
+  const addOption = (value, text) => {
+    if (addedValues.has(value)) return;
+    addedValues.add(value);
     const opt = document.createElement('option');
-    opt.value = papel;
-    opt.textContent = papel;
-    return opt;
-  })];
+    opt.value = value;
+    opt.textContent = text;
+    options.push(opt);
+  };
+
+  addOption('', 'Em branco (não preencher automaticamente)');
+
+  if (suapCatalog.papeis.length) {
+    // Perfis reais do usuário no SUAP, preservando exatamente a ordem retornada.
+    suapCatalog.papeis.forEach((papel, index) => {
+      addOption(papel, `${index + 1}º — ${papel}`);
+    });
+  } else {
+    // Fallback quando o SUAP não retorna perfis: numeração correspondente à ordem dos perfis no SUAP.
+    for (let order = 1; order <= SUAP_FALLBACK_PAPEL_COUNT; order += 1) {
+      addOption(`#${order}`, `${order}º perfil no SUAP`);
+    }
+  }
+
+  if (current && !addedValues.has(current)) {
+    const order = parsePapelOrderValue(current);
+    if (order > 0) {
+      const resolved = suapCatalog.papeis[order - 1];
+      addOption(current, resolved ? `${order}º perfil no SUAP (${resolved})` : `${order}º perfil no SUAP`);
+    } else {
+      addOption(current, current);
+    }
+  }
+
   select.replaceChildren(...options);
-  select.value = selectedPapel || '';
+  select.value = current || '';
 }
 
 function summarizeSuapCatalogStatus(campusId) {
@@ -2119,7 +2155,7 @@ function summarizeSuapCatalogStatus(campusId) {
   if (suapCatalog.papeis.length) parts.push(`${suapCatalog.papeis.length} perfis`);
   if (!parts.length) return 'Listas carregadas direto do SUAP.';
   if (!suapCatalog.papeis.length) {
-    return `Listas do SUAP (${parts.join(' · ')}). Para carregar seus perfis, abra um processo para encaminhar no SUAP e clique em “Atualizar do SUAP”.`;
+    return `Listas do SUAP (${parts.join(' · ')}). Perfis não carregados: escolha pela ordem no SUAP, deixe em branco ou abra um encaminhamento e clique em “Atualizar do SUAP”.`;
   }
   return `Listas carregadas do SUAP (${parts.join(' · ')}).`;
 }
@@ -2230,7 +2266,7 @@ async function refreshSuapCatalog({ force = false, campusId = '' } = {}) {
 
     const currentCampus = getSelectedSuapOption(forwardFields.campus) || activeCampus;
     const currentSetor = getSelectedSuapOption(forwardFields.setor) || activeSetor;
-    const currentPapel = forwardFields.papel?.value || activePapel;
+    const currentPapel = forwardFields.papel ? forwardFields.papel.value : activePapel;
     renderCampusSelect(currentCampus);
     renderSetorSelect(currentCampus?.id || targetCampusId, currentSetor);
     renderPapelSelect(currentPapel);
@@ -2265,7 +2301,8 @@ function setFormMessage(element, message, isError = false) {
 function describeForwardDestination(item) {
   const parts = [`Para ${item.setor?.text || '—'}`];
   if (item.campus?.text) parts.push(`campus ${item.campus.text}`);
-  if (item.papel) parts.push(`perfil ${item.papel}`);
+  const papelLabel = preferencesApi?.describePapel ? preferencesApi.describePapel(item.papel) : (item.papel ? `perfil ${item.papel}` : '');
+  if (papelLabel) parts.push(papelLabel);
   return parts.join(' · ');
 }
 
@@ -2500,10 +2537,10 @@ const forwardShortcutList = createShortcutListController({
   defaultItem: () => resolveCampusDefaultForward({ required: true }),
   title: (item) => preferencesApi.forwardTitle(item),
   meta: (item) => describeForwardDestination(item),
-  // Num atalho novo, campus e perfil costumam ser os mesmos do primeiro atalho.
+  // Num atalho novo, o campus costuma ser o mesmo do primeiro atalho; o perfil começa em branco.
   blank: () => {
     const base = userPreferences.forwardShortcuts[0];
-    return { shortcut: '', title: '', despacho: '', campus: base?.campus || null, setor: null, papel: base?.papel || '' };
+    return { shortcut: '', title: '', despacho: '', campus: base?.campus || null, setor: null, papel: '' };
   },
   fill: (item) => {
     forwardFields.shortcut.value = item.shortcut;

@@ -20,6 +20,9 @@ type PreferencesApi = {
   uploadTitle: (item: Partial<UploadShortcut>) => string;
   documentTitle: (item: Partial<DocumentShortcut>) => string;
   forwardTitle: (item: ForwardShortcut) => string;
+  parsePapelOrder: (value: unknown) => number;
+  formatPapelOrder: (order: number) => string;
+  describePapel: (value: unknown) => string;
   despachoModelo: (raw: unknown) => Record<string, string> | null;
   load: (storage: { get: (key: string) => Promise<Record<string, unknown>> }) => Promise<Preferences>;
   save: (raw: unknown, storage: { set: (value: Record<string, unknown>) => Promise<void> }) => Promise<Preferences>;
@@ -44,7 +47,7 @@ describe('preferências do servidor na extensão', () => {
       despacho: 'Ao Diretor geral para autorização de pagamento',
       campus: { id: '3', text: 'CN' },
       setor: { id: '841', text: 'DG/CN' },
-      papel: 'ASSISTENTE EM ADMINISTRACAO',
+      papel: '',
     }]);
     expect(preferences.uploadShortcuts).toEqual([{ shortcut: 'up', title: 'Upload de liquidação', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação' }]);
     expect(preferences.upload).toEqual({ tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação' });
@@ -88,6 +91,18 @@ describe('preferências do servidor na extensão', () => {
   it('usa o setor no nome quando o servidor não define um título', () => {
     expect(api.forwardTitle(api.normalizeForwardShortcut(forward()))).toBe('Encaminhar para COFIN/CN');
     expect(api.forwardTitle(api.normalizeForwardShortcut(forward({ title: 'Mandar à COFIN' })))).toBe('Mandar à COFIN');
+  });
+
+  it('interpreta e descreve perfil em branco, por nome ou pela ordem no SUAP', () => {
+    expect(api.parsePapelOrder('')).toBe(0);
+    expect(api.parsePapelOrder('CONTADOR')).toBe(0);
+    expect(api.parsePapelOrder('#0')).toBe(0);
+    expect(api.parsePapelOrder('#2')).toBe(2);
+    expect(api.formatPapelOrder(3)).toBe('#3');
+    expect(api.formatPapelOrder(0)).toBe('');
+    expect(api.describePapel('')).toBe('');
+    expect(api.describePapel('#2')).toBe('2º perfil');
+    expect(api.describePapel('CONTADOR')).toBe('perfil CONTADOR');
   });
 
   it('envia ao SIAGES só os textos de despacho personalizados', () => {

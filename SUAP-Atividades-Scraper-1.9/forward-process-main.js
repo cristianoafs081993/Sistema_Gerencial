@@ -80,6 +80,29 @@
     return true;
   }
 
+  function parsePapelOrder(value) {
+    const match = clean(value).match(/^#?([1-9]\d*)$/);
+    return match ? Number(match[1]) : 0;
+  }
+
+  function selectPapelByOrder(select, order) {
+    const validOptions = Array.from(select.options).filter((item) => {
+      const text = clean(item.textContent);
+      return clean(item.value) !== '' && text && !/^-+$/.test(text);
+    });
+    const option = validOptions[order - 1];
+    if (!option) return false;
+    select.value = option.value;
+    fire(select, 'change');
+    return true;
+  }
+
+  function selectPapel(select, value) {
+    const order = parsePapelOrder(value);
+    if (order > 0) return selectPapelByOrder(select, order);
+    return selectByText(select, value);
+  }
+
   function showNotice(message, type) {
     document.getElementById(NOTICE_ID)?.remove();
     const notice = document.createElement('div');
@@ -124,7 +147,6 @@
       return false;
     }
 
-    const missing = [];
     if (payload.despacho) fillTextarea(ready.despacho, payload.despacho);
     const autocomplete = form().querySelector('input[name="tipo_busca_setor"][value="autocompletar"]');
     if (autocomplete && !autocomplete.checked) autocomplete.click();
@@ -132,17 +154,29 @@
     // The sector widget filters by campus; let the campus change settle before choosing it.
     await delay(150);
     if (payload.setor) selectOption(ready.setor, payload.setor);
+    // Perfil é opcional: se não for possível preencher, segue sem interromper para o usuário escolher manualmente.
     const papel = field('papel');
-    if (payload.papel && !(papel && selectByText(papel, payload.papel))) missing.push(`perfil ${payload.papel}`);
+    let papelManual = false;
+    if (payload.papel) {
+      try {
+        papelManual = !(papel && selectPapel(papel, payload.papel));
+      } catch (_) {
+        papelManual = true;
+      }
+    }
 
     // Reapply the sector in case a campus change handler cleared it.
     await delay(350);
     if (payload.setor && ready.setor.value !== payload.setor.id) selectOption(ready.setor, payload.setor);
 
     field('senha')?.focus();
-    showNotice(missing.length
-      ? `SIAGES: formulário preenchido, mas não encontrei ${missing.join(', ')}. Confira antes de salvar.`
-      : `SIAGES: encaminhamento${payload.setor?.text ? ` para ${payload.setor.text}` : ''} preenchido. Informe a senha e clique em Salvar.`, missing.length ? 'error' : 'success');
+    const destino = payload.setor?.text ? ` para ${payload.setor.text}` : '';
+    showNotice(
+      papelManual
+        ? `SIAGES: encaminhamento${destino} preenchido. Escolha o perfil manualmente, informe a senha e clique em Salvar.`
+        : `SIAGES: encaminhamento${destino} preenchido. Informe a senha e clique em Salvar.`,
+      'success',
+    );
     return true;
   }
 

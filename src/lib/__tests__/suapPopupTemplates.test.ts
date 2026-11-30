@@ -78,7 +78,7 @@ const SUAP_FORWARD_HTML = `
     </select>
   </form>`;
 
-function createSuapFetch({ loginRequired = false }: { loginRequired?: boolean } = {}) {
+function createSuapFetch({ loginRequired = false, withoutPapeis = false }: { loginRequired?: boolean; withoutPapeis?: boolean } = {}) {
   return vi.fn(async (rawUrl: string) => {
     const url = new URL(String(rawUrl));
     if (loginRequired) {
@@ -139,7 +139,7 @@ function createSuapFetch({ loginRequired = false }: { loginRequired?: boolean } 
         redirected: false,
         url: url.href,
         headers: new Headers({ 'content-type': 'text/html' }),
-        text: async () => '<a href="/processo_eletronico/processo/encaminhar/498930/">Encaminhar</a>',
+        text: async () => (withoutPapeis ? '<div>Sem processos na caixa</div>' : '<a href="/processo_eletronico/processo/encaminhar/498930/">Encaminhar</a>'),
       };
     }
     if (url.pathname === '/processo_eletronico/processo/encaminhar/498930/') {
@@ -149,18 +149,18 @@ function createSuapFetch({ loginRequired = false }: { loginRequired?: boolean } 
         redirected: false,
         url: url.href,
         headers: new Headers({ 'content-type': 'text/html' }),
-        text: async () => SUAP_FORWARD_HTML,
+        text: async () => (withoutPapeis ? '<form></form>' : SUAP_FORWARD_HTML),
       };
     }
     return { ok: false, status: 404, redirected: false, url: url.href, headers: new Headers(), json: async () => ({}), text: async () => '' };
   });
 }
 
-function openPopup({ stored, tabUrl = 'https://example.com', loginRequired = false, campusUasg }: { stored?: unknown; tabUrl?: string; loginRequired?: boolean; campusUasg?: string } = {}) {
+function openPopup({ stored, tabUrl = 'https://example.com', loginRequired = false, withoutPapeis = false, campusUasg }: { stored?: unknown; tabUrl?: string; loginRequired?: boolean; withoutPapeis?: boolean; campusUasg?: string } = {}) {
   document.body.innerHTML = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)![1];
   const sync: Record<string, unknown> = stored ? { [KEY]: stored } : {};
   const local: Record<string, unknown> = campusUasg ? { 'siages-user-campus-uasg': campusUasg } : {};
-  const fetchMock = createSuapFetch({ loginRequired });
+  const fetchMock = createSuapFetch({ loginRequired, withoutPapeis });
   vi.stubGlobal('chrome', {
     runtime: { sendMessage: vi.fn(async () => ({ ok: true })) },
     storage: {
@@ -215,7 +215,7 @@ it('separa encaminhamentos, modelos de documentos e uploads em submenus e mostra
   // Cada atalho é uma linha: atalho, nome, resumo, Editar e Excluir.
   const row = document.querySelector('#forward-list .shortcut-row')!;
   expect(row.querySelector('.shortcut-name')?.textContent).toBe('Encaminhar à DG para Autorização de Pagamento');
-  expect(rowMeta('forward-list')).toEqual(['Para DG/CN · campus CN · perfil ASSISTENTE EM ADMINISTRACAO']);
+  expect(rowMeta('forward-list')).toEqual(['Para DG/CN · campus CN']);
   expect(Array.from(row.querySelectorAll('.row-actions button')).map((button) => button.getAttribute('aria-label'))).toEqual(['Editar encdg', 'Excluir encdg']);
 
   (document.querySelector('.nav-item[data-section="templates-documents"]') as HTMLButtonElement).click();
@@ -243,16 +243,22 @@ it('carrega campi, setores e perfis direto do SUAP, filtra setores e salva o ata
   expect(document.getElementById('forward-campus-id')).toBeNull();
   expect(document.getElementById('forward-setor-id')).toBeNull();
 
-  // Campus e perfil partem do primeiro atalho e carregam as listas completas do SUAP.
+  // Campus parte do primeiro atalho e o perfil começa em branco, sem valor fixo.
   expect(select('forward-campus').value).toBe('3');
-  expect(select('forward-papel').value).toBe('ASSISTENTE EM ADMINISTRACAO');
+  expect(select('forward-papel').value).toBe('');
   await waitFor(() => expect(optionValues('forward-campus').map((opt) => opt.value)).toEqual(['', '3', '9', '16', '1']));
   await waitFor(() => expect(optionValues('forward-setor').map((opt) => opt.text)).toEqual([
     'Escolha o setor',
     'COFIN/CN — Coordenação de Finanças e Contratos',
     'DG/CN — Direção-Geral',
   ]));
-  await waitFor(() => expect(optionValues('forward-papel').map((opt) => opt.value)).toContain('CONTADOR'));
+  // Perfis vindos do SUAP mantêm exatamente a ordem da página de encaminhamento.
+  await waitFor(() => expect(optionValues('forward-papel')).toEqual([
+    { value: '', text: 'Em branco (não preencher automaticamente)' },
+    { value: 'ASSISTENTE EM ADMINISTRACAO', text: '1º — ASSISTENTE EM ADMINISTRACAO' },
+    { value: 'DIRETOR(A) DE DIRETORIA - SUB-CHEFIA - DIAD/CN', text: '2º — DIRETOR(A) DE DIRETORIA - SUB-CHEFIA - DIAD/CN' },
+    { value: 'CONTADOR', text: '3º — CONTADOR' },
+  ]));
 
   // A pesquisa acontece no próprio seletor: sem filtro separado, a lista abre abaixo do campo.
   expect(document.getElementById('forward-setor-filter')).toBeNull();
@@ -280,6 +286,66 @@ it('carrega campi, setores e perfis direto do SUAP, filtra setores e salva o ata
     shortcut: 'encfin', title: '', despacho: 'Para pagamento.', campus: { id: '3', text: 'CN' }, setor: { id: '900', text: 'COFIN/CN' }, papel: 'CONTADOR',
   });
   expect(element('forward-message').textContent).toContain('encfin <ID do processo>');
+});
+
+it('oferece perfis numerados pela ordem do SUAP quando não consegue buscar os perfis e permite deixar em branco', async () => {
+  const { stored } = openPopup({ withoutPapeis: true });
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg']));
+  element('btn-forward-new').click();
+  await waitFor(() => expect(optionValues('forward-setor')).toHaveLength(3));
+
+  expect(optionValues('forward-papel').slice(0, 4)).toEqual([
+    { value: '', text: 'Em branco (não preencher automaticamente)' },
+    { value: '#1', text: '1º perfil no SUAP' },
+    { value: '#2', text: '2º perfil no SUAP' },
+    { value: '#3', text: '3º perfil no SUAP' },
+  ]);
+  expect(optionValues('forward-papel')).toHaveLength(11);
+  expect(optionValues('forward-papel').map((opt) => opt.value)).not.toContain('ASSISTENTE EM ADMINISTRACAO');
+  expect(element('forward-catalog-status').textContent).toContain('escolha pela ordem no SUAP');
+
+  // Escolhe o 2º perfil pela ordem e salva.
+  const search = input('forward-setor-search');
+  fireEvent.focus(search);
+  search.value = 'cofin';
+  fireEvent.input(search);
+  fireEvent.keyDown(search, { key: 'Enter' });
+  select('forward-papel').value = '#2';
+  input('forward-shortcut').value = 'encord';
+  fireEvent.submit(element('forward-form'));
+
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encord']));
+  expect(stored().forwardShortcuts[1]).toMatchObject({ shortcut: 'encord', papel: '#2' });
+  expect(rowMeta('forward-list')[1]).toBe('Para COFIN/CN · campus CN · 2º perfil');
+
+  // Permite editar e deixar o perfil em branco.
+  clickLabel('Editar encord');
+  expect(select('forward-papel').value).toBe('#2');
+  select('forward-papel').value = '';
+  fireEvent.submit(element('forward-form'));
+  await waitFor(() => expect(stored().forwardShortcuts[1].papel).toBe(''));
+  await waitFor(() => expect(rowMeta('forward-list')[1]).toBe('Para COFIN/CN · campus CN'));
+});
+
+it('mantém um perfil salvo pela ordem legível quando os perfis reais do SUAP são carregados depois', async () => {
+  openPopup({
+    tabUrl: FORWARD_URL,
+    stored: {
+      forwardShortcuts: [{
+        shortcut: 'encord',
+        title: 'Encaminhar com 2º perfil',
+        despacho: 'Para análise.',
+        campus: { id: '3', text: 'CN' },
+        setor: { id: '900', text: 'COFIN/CN' },
+        papel: '#2',
+      }],
+    },
+  });
+  await waitFor(() => expect(shortcuts()).toEqual(['encord']));
+  clickLabel('Editar encord');
+  await waitFor(() => expect(optionValues('forward-papel').map((opt) => opt.value)).toContain('CONTADOR'));
+  expect(select('forward-papel').value).toBe('#2');
+  expect(optionValues('forward-papel').find((opt) => opt.value === '#2')?.text).toBe('2º perfil no SUAP (DIRETOR(A) DE DIRETORIA - SUB-CHEFIA - DIAD/CN)');
 });
 
 it('carrega todos os setores do campus mesmo com páginas curtas e sem total, e pesquisa por clique', async () => {
@@ -396,9 +462,9 @@ it('aponta o encdg de fábrica para a Direção-Geral do campus configurado em S
     shortcut: 'encdg',
     campus: { id: '9', text: 'MO' },
     setor: { id: '1500', text: 'DG/MO' },
-    papel: 'ASSISTENTE EM ADMINISTRACAO',
+    papel: '',
   }));
-  await waitFor(() => expect(rowMeta('forward-list')).toEqual(['Para DG/MO · campus MO · perfil ASSISTENTE EM ADMINISTRACAO']));
+  await waitFor(() => expect(rowMeta('forward-list')).toEqual(['Para DG/MO · campus MO']));
   expect(element('forward-message').textContent).toContain('DG/MO');
 });
 

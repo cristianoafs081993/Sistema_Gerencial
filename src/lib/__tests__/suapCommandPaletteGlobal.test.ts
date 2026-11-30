@@ -440,7 +440,6 @@ describe('paleta global da extensao Suape', () => {
       despacho: 'Ao Diretor geral para autorização de pagamento',
       campus: { id: '3', text: 'CN' },
       setor: { id: '841', text: 'DG/CN' },
-      papel: 'ASSISTENTE EM ADMINISTRACAO',
     });
 
     // 4. Apenas o ID '498930' lista todas as ações do processo

@@ -101,12 +101,64 @@ describe('automação do encaminhamento à DG/CN (encdg)', () => {
     expect(document.getElementById('siages-suap-forward-notice')).toHaveTextContent('encaminhamento para COFIN/CN preenchido');
   });
 
-  it('avisa quando o perfil não existe para o usuário', async () => {
+  it('prossegue sem erro quando o perfil não existe para o usuário, deixando a escolha manual', async () => {
     const api = (window as ForwardWindow).__siagesForwardProcess!;
     const task = api.run({ ...api.parsePayloadFromHash(`#siagesEncaminhar=${encodeURIComponent(JSON.stringify(payload))}`)!, papel: 'PERFIL INEXISTENTE' });
     await vi.advanceTimersByTimeAsync(2000);
-    await task;
-    expect(document.getElementById('siages-suap-forward-notice')).toHaveTextContent('não encontrei perfil PERFIL INEXISTENTE');
+    await expect(task).resolves.toBe(true);
+    const notice = document.getElementById('siages-suap-forward-notice') as HTMLElement;
+    expect(notice).toHaveTextContent('encaminhamento para DG/CN preenchido. Escolha o perfil manualmente');
+    expect(notice.style.background).toBe('rgb(5, 150, 105)');
+    expect((document.getElementById('id_despacho_corpo') as HTMLTextAreaElement).value).toBe(payload.despacho);
+    expect((document.querySelector('[name="destinatario_setor_autocompletar"]') as HTMLSelectElement).value).toBe('841');
     expect((document.getElementById('id_papel') as HTMLSelectElement).value).toBe('');
+    expect(document.activeElement).toBe(document.getElementById('id_senha'));
+  });
+
+  it('seleciona o perfil pela ordem numérica ignorando a opção vazia e segue manualmente quando a posição não existe', async () => {
+    const api = (window as ForwardWindow).__siagesForwardProcess!;
+    const base = api.parsePayloadFromHash(`#siagesEncaminhar=${encodeURIComponent(JSON.stringify(payload))}`)!;
+
+    const firstTask = api.run({ ...base, papel: '#2' });
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(firstTask).resolves.toBe(true);
+    expect((document.getElementById('id_papel') as HTMLSelectElement).value).toBe('110853');
+    expect(document.getElementById('siages-suap-forward-notice')).toHaveTextContent('Informe a senha');
+
+    (document.getElementById('id_papel') as HTMLSelectElement).value = '';
+    const missingTask = api.run({ ...base, papel: '#3' });
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(missingTask).resolves.toBe(true);
+    expect((document.getElementById('id_papel') as HTMLSelectElement).value).toBe('');
+    const notice = document.getElementById('siages-suap-forward-notice') as HTMLElement;
+    expect(notice).toHaveTextContent('Escolha o perfil manualmente');
+    expect(notice.style.background).toBe('rgb(5, 150, 105)');
+  });
+
+  it('não interrompe o preenchimento quando o campo de perfil não está presente no formulário', async () => {
+    document.getElementById('id_papel')?.remove();
+    const api = (window as ForwardWindow).__siagesForwardProcess!;
+    const base = api.parsePayloadFromHash(`#siagesEncaminhar=${encodeURIComponent(JSON.stringify(payload))}`)!;
+
+    const task = api.run(base);
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(task).resolves.toBe(true);
+    expect((document.getElementById('id_despacho_corpo') as HTMLTextAreaElement).value).toBe(payload.despacho);
+    expect((document.querySelector('[name="destinatario_setor_autocompletar"]') as HTMLSelectElement).value).toBe('841');
+    const notice = document.getElementById('siages-suap-forward-notice') as HTMLElement;
+    expect(notice).toHaveTextContent('Escolha o perfil manualmente');
+    expect(notice.style.background).toBe('rgb(5, 150, 105)');
+  });
+
+  it('permite deixar o perfil em branco sem alterar o campo nem exibir erro', async () => {
+    const api = (window as ForwardWindow).__siagesForwardProcess!;
+    const base = api.parsePayloadFromHash(`#siagesEncaminhar=${encodeURIComponent(JSON.stringify({ ...payload, papel: '' }))}`)!;
+    expect(base.papel).toBe('');
+
+    const task = api.run(base);
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(task).resolves.toBe(true);
+    expect((document.getElementById('id_papel') as HTMLSelectElement).value).toBe('');
+    expect(document.getElementById('siages-suap-forward-notice')).toHaveTextContent('Informe a senha');
   });
 });
