@@ -36,6 +36,9 @@ const COMMAND_PALETTE_SOURCE = 'siages-command-palette';
 const PROCESS_BOX_SYNC_ALARM = 'siages-extension-process-box-sync';
 const PROCESS_BOX_SYNC_STORAGE_KEY = 'siages-process-box-sync-state';
 const PROCESS_BOX_SYNC = globalThis.SuapeScheduledProcessSync;
+const SETTINGS_PAGE_PATH = 'popup.html';
+const SETTINGS_WINDOW_SOURCE = 'siages-extension-settings';
+const SIAFI_HOST = 'siafi.tesouro.gov.br';
 
 let refreshInFlight = null;
 let sessionGeneration = 0;
@@ -752,8 +755,99 @@ function isSuapUrl(value) {
   try { return new URL(value).origin === SUAP_ORIGIN; } catch { return false; }
 }
 
+function isSiafiPageUrl(url) {
+  try {
+    return new URL(String(url || '')).hostname === SIAFI_HOST;
+  } catch {
+    return false;
+  }
+}
+
+function getSettingsPageUrl() {
+  return chrome?.runtime?.getURL ? chrome.runtime.getURL(SETTINGS_PAGE_PATH) : '';
+}
+
+function isExtensionPopupPageUrl(url) {
+  const baseUrl = getSettingsPageUrl();
+  if (!baseUrl || !url) return false;
+  try {
+    const parsed = new URL(String(url));
+    const expected = new URL(baseUrl);
+    return parsed.origin === expected.origin && parsed.pathname === expected.pathname;
+  } catch {
+    return false;
+  }
+}
+
+function buildSettingsTabUrl({ sourceTabId, sourceWindowId, section } = {}) {
+  const baseUrl = getSettingsPageUrl();
+  const params = new URLSearchParams({ mode: 'full' });
+  if (Number.isInteger(sourceTabId) && sourceTabId >= 0) params.set('sourceTabId', String(sourceTabId));
+  if (Number.isInteger(sourceWindowId) && sourceWindowId >= 0) params.set('sourceWindowId', String(sourceWindowId));
+  if (typeof section === 'string' && section.trim()) params.set('section', section.trim());
+  return `${baseUrl || SETTINGS_PAGE_PATH}?${params.toString()}`;
+}
+
 async function queryTabs(query) {
   try { return (await chrome.tabs.query(query)) || []; } catch { return []; }
+}
+
+async function syncActionPopupForTab(tab) {
+  if (!chrome?.action?.setPopup || !Number.isInteger(tab?.id)) return;
+  try {
+    await chrome.action.setPopup({
+      tabId: tab.id,
+      popup: isSiafiPageUrl(tab.url) ? `${SETTINGS_PAGE_PATH}?mode=popup` : '',
+    });
+  } catch {
+    // Aba pode ter sido fechada durante a atualização.
+  }
+}
+
+async function syncActionPopupForAllTabs() {
+  if (!chrome?.action?.setPopup || !chrome?.tabs?.query) return;
+  const tabs = await queryTabs({});
+  await Promise.all(tabs.map((tab) => syncActionPopupForTab(tab)));
+}
+
+async function openSettingsTab(sourceTab, { section } = {}) {
+  if (sourceTab?.url && isExtensionPopupPageUrl(sourceTab.url)) {
+    return { tabId: sourceTab.id, reused: true };
+  }
+  const allTabs = await queryTabs({});
+  const settingsTabs = allTabs.filter((tab) => isExtensionPopupPageUrl(tab?.url));
+  const existing = (Number.isInteger(sourceTab?.windowId)
+    ? settingsTabs.find((tab) => tab.windowId === sourceTab.windowId)
+    : null) || settingsTabs[0] || null;
+
+  const sourceTabId = Number.isInteger(sourceTab?.id) && sourceTab.id >= 0 ? sourceTab.id : undefined;
+  const sourceWindowId = Number.isInteger(sourceTab?.windowId) && sourceTab.windowId >= 0 ? sourceTab.windowId : undefined;
+
+  if (existing && Number.isInteger(existing.id)) {
+    if (Number.isInteger(existing.windowId) && chrome?.windows?.update) {
+      try { await Promise.resolve(chrome.windows.update(existing.windowId, { focused: true })); } catch { /* Janela indisponível. */ }
+    }
+    try { await Promise.resolve(chrome.tabs.update(existing.id, { active: true })); } catch { /* Aba indisponível. */ }
+    const contextMessage = {
+      source: SETTINGS_WINDOW_SOURCE,
+      type: 'update-context',
+      ...(sourceTabId !== undefined ? { sourceTabId } : {}),
+      ...(sourceWindowId !== undefined ? { sourceWindowId } : {}),
+      ...(typeof section === 'string' && section.trim() ? { section: section.trim() } : {}),
+    };
+    if (chrome?.tabs?.sendMessage) {
+      try { await Promise.resolve(chrome.tabs.sendMessage(existing.id, contextMessage)); } catch { /* Aba ainda carregando. */ }
+    }
+    return { tabId: existing.id, reused: true };
+  }
+
+  const created = await chrome.tabs.create({
+    url: buildSettingsTabUrl({ sourceTabId, sourceWindowId, section }),
+    active: true,
+    ...(sourceWindowId !== undefined ? { windowId: sourceWindowId } : {}),
+    ...(Number.isInteger(sourceTab?.index) ? { index: sourceTab.index + 1 } : {}),
+  });
+  return { tabId: created?.id, reused: false };
 }
 
 function assertSiafiSender(sender) {
@@ -993,8 +1087,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch(error => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha ao anexar a captura SIAFI.' }));
     return true;
   }
+  if (message?.source === SETTINGS_WINDOW_SOURCE && message.type === 'open-full-tab') {
+    if (!isExtensionPopupPageUrl(sender?.url)) {
+      sendResponse({ ok: false, error: 'Origem não autorizada para abrir as configurações.' });
+      return undefined;
+    }
+    void (async () => {
+      let sourceTab = null;
+      if (Number.isInteger(message.sourceTabId) && message.sourceTabId >= 0 && chrome?.tabs?.get) {
+        try { sourceTab = await Promise.resolve(chrome.tabs.get(message.sourceTabId)); } catch { sourceTab = null; }
+      }
+      if (!sourceTab) {
+        const [activeTab] = await queryTabs({ active: true, currentWindow: true });
+        sourceTab = activeTab || null;
+      }
+      return openSettingsTab(sourceTab, { section: message.section });
+    })()
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha ao abrir as configurações.' }));
+    return true;
+  }
   if (message?.source === 'siages-extension-rd-sync') {
-    if (sender?.url !== chrome.runtime.getURL('popup.html')) {
+    if (!isExtensionPopupPageUrl(sender?.url)) {
       sendResponse({ ok: false, error: 'Acione a coleta pelo popup da extensão.' });
       return undefined;
     }
@@ -1195,6 +1309,43 @@ async function handleRdSyncMessage(message) {
       await saveRdStatus(unit, { run: latest?.run, running: false, error: error instanceof Error ? error.message : 'Coleta interrompida. Retome pela extensão.' });
     }).finally(() => rdJobs.delete(unit));
   return { started: true };
+}
+
+if (chrome?.action?.onClicked) {
+  chrome.action.onClicked.addListener(async (tab) => {
+    try {
+      if (tab?.id && isSiafiPageUrl(tab.url)) {
+        await syncActionPopupForTab(tab);
+        if (typeof chrome.action?.openPopup === 'function') {
+          try {
+            await chrome.action.openPopup(Number.isInteger(tab.windowId) ? { windowId: tab.windowId } : {});
+            return;
+          } catch {
+            // Se openPopup falhar ou não estiver disponível, abre em aba completa.
+          }
+        }
+      }
+      await openSettingsTab(tab);
+    } catch {
+      // Ignora erro ao abrir configurações.
+    }
+  });
+}
+
+if (chrome?.tabs?.onUpdated && chrome?.action?.setPopup) {
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (changeInfo?.url || changeInfo?.status === 'loading' || changeInfo?.status === 'complete') {
+      void syncActionPopupForTab({ id: tabId, url: changeInfo?.url || tab?.url });
+    }
+  });
+}
+
+if (chrome?.tabs?.onActivated && chrome?.action?.setPopup && chrome?.tabs?.get) {
+  chrome.tabs.onActivated.addListener((activeInfo) => {
+    void Promise.resolve(chrome.tabs.get(activeInfo.tabId))
+      .then((tab) => syncActionPopupForTab(tab))
+      .catch(() => undefined);
+  });
 }
 
 if (chrome?.tabs?.onActivated) {
@@ -1685,6 +1836,7 @@ function scheduleSessionRefresh() {
   void refreshSessionIfNeeded().catch(() => undefined);
   void snippetsSync?.reconcile();
   void publishOpenProcessTabs().catch(() => undefined);
+  void syncActionPopupForAllTabs().catch(() => undefined);
 }
 
 // Edição de atalhos neste perfil (painel do SUAP) sobe para o SIAGES; o que acabou de chegar de lá não retorna.
@@ -1699,6 +1851,7 @@ chrome.tabs?.onUpdated?.addListener?.((tabId, changeInfo, tab) => {
 
 void ensureSessionRefreshAlarm();
 void scheduleProcessBoxSync().catch(() => undefined);
+void syncActionPopupForAllTabs().catch(() => undefined);
 chrome.runtime.onInstalled.addListener(scheduleSessionRefresh);
 chrome.runtime.onStartup.addListener(scheduleSessionRefresh);
 chrome.alarms.onAlarm.addListener((alarm) => {

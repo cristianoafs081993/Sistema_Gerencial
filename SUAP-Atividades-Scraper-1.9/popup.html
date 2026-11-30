@@ -14,19 +14,39 @@
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    /* 800 × 580: perto do limite de 800 × 600 que o Chrome permite para popups */
-    html, body { height: 580px; }
-    body { width: 800px; margin: 0; overflow: hidden; background: var(--background); color: var(--foreground); font: 13px/1.5 Manrope, 'Segoe UI', Arial, sans-serif; }
+    /* Em aba ocupa 100% da janela; no SIAFI, 800 × 580 px em popup flutuante */
+    html, body { width: 100%; height: 100%; }
+    body { margin: 0; overflow: hidden; background: var(--background); color: var(--foreground); font: 13px/1.5 Manrope, 'Segoe UI', Arial, sans-serif; }
+    html[data-mode="popup"], html[data-mode="popup"] body { width: 800px; height: 580px; }
     a { color: var(--primary); text-underline-offset: 3px; }
     svg { flex-shrink: 0; }
 
-    /* Estrutura: menu lateral fixo e conteúdo com rolagem própria */
-    .shell { display: grid; grid-template-columns: 248px 1fr; height: 100%; }
+    /* Estrutura: menu lateral fixo, barra superior no modo tela cheia e conteúdo com rolagem própria */
+    .shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); height: 100%; }
+    html[data-mode="popup"] .shell { grid-template-columns: 248px minmax(0, 1fr); }
     .sidebar { display: flex; flex-direction: column; min-height: 0; padding: 16px 10px 12px; background: var(--card); border-right: 1px solid var(--border); }
-    .content { min-width: 0; overflow-y: auto; padding: 22px 26px 26px; scrollbar-gutter: stable; }
+    .workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
+    .workspace-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; height: 54px; padding: 0 32px; background: var(--card); border-bottom: 1px solid var(--border); }
+    .workspace-title { font-size: 14px; font-weight: 800; letter-spacing: -.01em; color: var(--foreground); }
+    .close-button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 14px; }
+    .content { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 28px 36px 40px; scrollbar-gutter: stable; }
+    .content > .view, .content > .sync-section > .view { max-width: 960px; margin: 0 auto; }
+    html[data-mode="popup"] .content { padding: 22px 26px 26px; }
+    html[data-mode="popup"] .content > .view, html[data-mode="popup"] .content > .sync-section > .view { max-width: none; margin: 0; }
+    html[data-mode="full"] .panel { padding: 20px 22px; }
+    html[data-mode="full"] .panel + .panel { margin-top: 16px; }
+    html[data-mode="full"] .shortcut-row { grid-template-columns: 104px minmax(0, 1.1fr) minmax(0, 1fr) auto; }
+    html[data-mode="full"] #forward-despacho { min-height: 110px; }
+    html[data-mode="full"] #document-texto { min-height: 170px; }
+    html[data-mode="full"] #despacho-corpo { min-height: 210px; }
+    @media (max-width: 740px) {
+      html[data-mode="full"] .shell { grid-template-columns: 210px minmax(0, 1fr); }
+      html[data-mode="full"] .workspace-header { padding: 0 18px; }
+      html[data-mode="full"] .content { padding: 20px 18px 28px; }
+    }
 
     /* Marca */
-    .brand { padding: 0 8px 14px; }
+    .brand { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 14px; }
     .brand-mark { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .brand-mark img { width: 28px; height: 28px; object-fit: contain; }
     h1 { margin: 0; color: var(--primary); font-size: 19px; font-weight: 800; letter-spacing: -.5px; }
@@ -160,6 +180,8 @@
     .icon-button.danger:hover { background: #fdecec; color: var(--danger); }
     .add-button { border-color: var(--border); background: var(--card); color: var(--primary); }
     .add-button:hover { border-color: #b9d4f1; background: var(--accent); color: var(--primary-strong); }
+    .expand-button { border-color: var(--border); background: var(--card); color: var(--muted-foreground); }
+    .expand-button:hover { border-color: #b9d4f1; background: var(--accent); color: var(--primary); }
     .template-field-row { display: flex; align-items: flex-end; gap: 8px; }
     .template-field-row label { flex: 1; }
     .template-field-row button { margin-bottom: 12px; }
@@ -222,6 +244,7 @@
   <aside class="sidebar">
     <header class="brand">
       <div class="brand-mark"><img src="logo-transparent.png" alt="Logo do SIAGES"><h1>SIAGES</h1></div>
+      <button id="btn-expand-fullscreen" type="button" class="icon-button expand-button" title="Abrir em tela cheia" aria-label="Abrir em tela cheia" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg></button>
     </header>
     <nav class="nav" aria-label="Seções da extensão">
       <p class="nav-label">Geral</p>
@@ -289,6 +312,14 @@
     </footer>
   </aside>
 
+  <div class="workspace">
+  <header id="workspace-header" class="workspace-header" hidden>
+    <span id="workspace-section-title" class="workspace-title">Sua conta</span>
+    <button id="btn-close-settings" type="button" class="secondary close-button" aria-label="Fechar configurações">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      <span>Fechar</span>
+    </button>
+  </header>
   <main id="popup-content" class="content">
   <section class="view account-card is-active" data-section="account" aria-labelledby="extension-auth-title">
     <header class="view-header">
@@ -664,6 +695,7 @@
   </section>
   </div>
   </main>
+  </div>
   </div>
   <script src="extension-auth-client.js"></script>
   <script src="user-preferences.js"></script>

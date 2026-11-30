@@ -353,4 +353,19 @@ describe('pacote da extensao Suape 1.9', () => {
       expect(entry.exclude_matches).toEqual(expect.arrayContaining(authExclusions));
     }
   });
+
+  it('configura abertura em aba cheia e popup condicional no SIAFI com controles de expansão e fechamento', () => {
+    const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
+    const backgroundScript = fs.readFileSync(extensionFixturePath('background.js'), 'utf8');
+    const popupHtml = fs.readFileSync(extensionFixturePath('popup.html'), 'utf8');
+
+    expect(manifest.action.default_popup).toBeUndefined();
+    expect(manifest.options_ui).toEqual({ page: 'popup.html', open_in_tab: true });
+    expect(manifest.permissions).toContain('tabs');
+    expect(backgroundScript).toContain('chrome?.action?.onClicked');
+    expect(backgroundScript).toContain('setPopup');
+    expect(popupHtml).toContain('id="workspace-header"');
+    expect(popupHtml).toContain('id="btn-close-settings"');
+    expect(popupHtml).toContain('id="btn-expand-fullscreen"');
+  });
 });

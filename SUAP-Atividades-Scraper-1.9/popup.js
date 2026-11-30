@@ -59,6 +59,19 @@ let siafiActiveTab = null;
 const SECTION_STORAGE_KEY = 'siages-popup-section';
 const DEFAULT_SECTION = 'account';
 const SECTION_ALIASES = { templates: 'templates-forwards' };
+const SETTINGS_WINDOW_SOURCE = 'siages-extension-settings';
+const SECTION_TITLES = {
+  account: 'Sua conta',
+  siafi: 'Favorecidos SIAFI',
+  snippets: 'Atalhos de texto',
+  'templates-forwards': 'Encaminhamentos',
+  'templates-documents': 'Modelos de documentos',
+  'templates-uploads': 'Uploads',
+  'process-panel': 'Painel do processo',
+  'process-box': 'Caixas de processos',
+  plan: 'Atividades — Plano 8',
+  rds: 'RDs — Requisições de despesas',
+};
 const navItems = Array.from(document.querySelectorAll('.nav-item[data-section]'));
 const navSubmenuToggles = Array.from(document.querySelectorAll('.nav-parent[aria-controls]'));
 const sectionViews = Array.from(document.querySelectorAll('.view[data-section]'));
@@ -66,12 +79,151 @@ const navSiafiItem = document.getElementById('nav-siafi');
 const navSyncGroup = document.getElementById('nav-sync-group');
 const navAccountPresence = document.getElementById('nav-account-presence');
 const popupContent = document.getElementById('popup-content');
+const workspaceHeader = document.getElementById('workspace-header');
+const workspaceSectionTitle = document.getElementById('workspace-section-title');
+const closeSettingsButton = document.getElementById('btn-close-settings');
+const expandFullscreenButton = document.getElementById('btn-expand-fullscreen');
 const extensionAuthAvatar = document.getElementById('extension-auth-avatar');
-let desiredSection = resolveSection(readSavedSection()) || DEFAULT_SECTION;
-let visibleSection = null;
 
 function resolveSection(name) {
   return SECTION_ALIASES[name] || name;
+}
+
+function parseTabId(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+const pageParams = new URLSearchParams(window.location?.search || '');
+const requestedMode = pageParams.get('mode');
+let viewMode = requestedMode === 'popup' ? 'popup' : requestedMode === 'full' ? 'full' : 'auto';
+let sourceTabId = parseTabId(pageParams.get('sourceTabId'));
+let sourceWindowId = parseTabId(pageParams.get('sourceWindowId'));
+let initialRequestedSection = resolveSection(pageParams.get('section') || '');
+
+let desiredSection = initialRequestedSection || resolveSection(readSavedSection()) || DEFAULT_SECTION;
+if (initialRequestedSection && initialRequestedSection !== 'siafi') {
+  saveSection(initialRequestedSection);
+}
+let visibleSection = null;
+let userSelectedSection = false;
+
+function applyViewMode(nextMode) {
+  const resolved = nextMode === 'full' ? 'full' : 'popup';
+  viewMode = resolved;
+  const isFull = resolved === 'full';
+  document.documentElement.dataset.mode = resolved;
+  if (workspaceHeader) workspaceHeader.hidden = !isFull;
+  if (expandFullscreenButton) expandFullscreenButton.hidden = isFull;
+  document.title = isFull ? 'SIAGES — Configurações' : 'SIAGES';
+}
+
+function initializeViewMode() {
+  if (viewMode === 'full' || viewMode === 'popup') {
+    applyViewMode(viewMode);
+    return;
+  }
+  if (typeof chrome?.tabs?.getCurrent === 'function') {
+    void Promise.resolve(chrome.tabs.getCurrent())
+      .then((tab) => applyViewMode(tab?.id != null ? 'full' : 'popup'))
+      .catch(() => applyViewMode('popup'));
+    return;
+  }
+  applyViewMode('popup');
+}
+
+function isOwnExtensionTab(tab) {
+  if (!tab?.url) return false;
+  const ownUrl = chrome?.runtime?.getURL?.('popup.html');
+  if (!ownUrl) return false;
+  try {
+    const parsed = new URL(tab.url);
+    const expected = new URL(ownUrl);
+    return parsed.origin === expected.origin && parsed.pathname === expected.pathname;
+  } catch {
+    return false;
+  }
+}
+
+async function getTargetTab() {
+  if (sourceTabId !== null && typeof chrome?.tabs?.get === 'function') {
+    try {
+      const sourceTab = await Promise.resolve(chrome.tabs.get(sourceTabId));
+      if (sourceTab && !isOwnExtensionTab(sourceTab)) return sourceTab;
+    } catch {
+      // Aba de origem foi fechada ou está inacessível.
+    }
+  }
+  if (typeof chrome?.tabs?.query !== 'function') return null;
+  try {
+    const [activeTab] = (await Promise.resolve(chrome.tabs.query({ active: true, currentWindow: true }))) || [];
+    return activeTab && !isOwnExtensionTab(activeTab) ? activeTab : null;
+  } catch {
+    return null;
+  }
+}
+
+async function closeSettingsView() {
+  if (sourceTabId !== null && typeof chrome?.tabs?.get === 'function' && typeof chrome?.tabs?.update === 'function') {
+    try {
+      const sourceTab = await Promise.resolve(chrome.tabs.get(sourceTabId));
+      if (sourceTab?.id != null && !isOwnExtensionTab(sourceTab)) {
+        if (sourceTab.windowId != null && typeof chrome?.windows?.update === 'function') {
+          await Promise.resolve(chrome.windows.update(sourceTab.windowId, { focused: true })).catch(() => undefined);
+        }
+        await Promise.resolve(chrome.tabs.update(sourceTab.id, { active: true })).catch(() => undefined);
+      }
+    } catch {
+      // Aba de origem não existe mais.
+    }
+  }
+  if (typeof chrome?.tabs?.getCurrent === 'function' && typeof chrome?.tabs?.remove === 'function') {
+    try {
+      const currentTab = await Promise.resolve(chrome.tabs.getCurrent());
+      if (currentTab?.id != null) {
+        await Promise.resolve(chrome.tabs.remove(currentTab.id));
+        return;
+      }
+    } catch {
+      // Cai para window.close().
+    }
+  }
+  window.close?.();
+}
+
+async function expandToFullTab() {
+  const activeTab = await getTargetTab();
+  const payload = {
+    source: SETTINGS_WINDOW_SOURCE,
+    type: 'open-full-tab',
+    ...(Number.isInteger(activeTab?.id) ? { sourceTabId: activeTab.id } : {}),
+    ...(visibleSection ? { section: visibleSection } : {}),
+  };
+  if (typeof chrome?.runtime?.sendMessage === 'function') {
+    try {
+      const response = await Promise.resolve(chrome.runtime.sendMessage(payload));
+      if (response?.ok) {
+        window.close?.();
+        return;
+      }
+    } catch {
+      // Tenta criar a aba diretamente abaixo.
+    }
+  }
+  if (typeof chrome?.tabs?.create === 'function') {
+    const baseUrl = chrome?.runtime?.getURL?.('popup.html') || 'popup.html';
+    const params = new URLSearchParams({ mode: 'full' });
+    if (Number.isInteger(activeTab?.id)) params.set('sourceTabId', String(activeTab.id));
+    if (Number.isInteger(activeTab?.windowId)) params.set('sourceWindowId', String(activeTab.windowId));
+    if (visibleSection) params.set('section', visibleSection);
+    try {
+      await Promise.resolve(chrome.tabs.create({ url: `${baseUrl}?${params.toString()}`, active: true }));
+    } catch {
+      // Ignora erro ao abrir nova aba.
+    }
+    window.close?.();
+  }
 }
 
 function readSavedSection() {
@@ -95,6 +247,7 @@ function isSectionAvailable(name) {
 
 function renderSection() {
   const name = isSectionAvailable(desiredSection) ? desiredSection : DEFAULT_SECTION;
+  if (workspaceSectionTitle) workspaceSectionTitle.textContent = SECTION_TITLES[name] || 'SIAGES';
   if (name === visibleSection) return;
   visibleSection = name;
   sectionViews.forEach((view) => view.classList.toggle('is-active', view.dataset.section === name));
@@ -154,7 +307,10 @@ function clearSyncNavBadges() {
 }
 
 navItems.forEach((item) => {
-  item.addEventListener('click', () => selectSection(item.dataset.section));
+  item.addEventListener('click', () => {
+    userSelectedSection = true;
+    selectSection(item.dataset.section);
+  });
 });
 navSubmenuToggles.forEach((toggle) => {
   toggle.addEventListener('click', () => {
@@ -162,7 +318,42 @@ navSubmenuToggles.forEach((toggle) => {
     setSubmenuExpanded(toggle, !expanded);
   });
 });
+closeSettingsButton?.addEventListener('click', () => { void closeSettingsView(); });
+expandFullscreenButton?.addEventListener('click', () => { void expandToFullTab(); });
+initializeViewMode();
 renderSection();
+
+chrome?.runtime?.onMessage?.addListener((message, _sender, sendResponse) => {
+  if (message?.source !== SETTINGS_WINDOW_SOURCE || message?.type !== 'update-context') return undefined;
+  if ('sourceTabId' in message) sourceTabId = parseTabId(message.sourceTabId);
+  if ('sourceWindowId' in message) sourceWindowId = parseTabId(message.sourceWindowId);
+  const requestedSection = typeof message.section === 'string' && message.section.trim()
+    ? resolveSection(message.section.trim())
+    : '';
+  if (requestedSection) {
+    userSelectedSection = false;
+    initialRequestedSection = requestedSection;
+    selectSection(requestedSection, { remember: requestedSection !== 'siafi' });
+  }
+  try {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('mode', viewMode === 'popup' ? 'popup' : 'full');
+    if (sourceTabId !== null) nextUrl.searchParams.set('sourceTabId', String(sourceTabId));
+    else nextUrl.searchParams.delete('sourceTabId');
+    if (sourceWindowId !== null) nextUrl.searchParams.set('sourceWindowId', String(sourceWindowId));
+    else nextUrl.searchParams.delete('sourceWindowId');
+    if (requestedSection) nextUrl.searchParams.set('section', requestedSection);
+    window.history?.replaceState?.(null, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+  } catch {
+    // Atualização de URL opcional.
+  }
+  void initializeSiafiFiller({ autoSelect: requestedSection === 'siafi' });
+  if (canViewSync) {
+    void initializeRdControls().catch(() => undefined);
+  }
+  sendResponse?.({ ok: true });
+  return undefined;
+});
 
 function setExtensionAuthStatus(message, isError = false, isNotice = false) {
   extensionAuthStatus.textContent = message;
@@ -522,15 +713,25 @@ async function initializeRdControls() {
   if (!canViewSync) return;
   await updateAllRdStatus();
   if (!canViewSync) return;
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const tab = await getTargetTab();
   if (!canViewSync) return;
-  if (!tab?.url || new URL(tab.url).origin !== 'https://suap.ifrn.edu.br') return;
+  let isSuapTab = false;
+  try { isSuapTab = Boolean(tab?.url && new URL(tab.url).origin === 'https://suap.ifrn.edu.br'); } catch { isSuapTab = false; }
+  if (!isSuapTab) {
+    rdUnit = null;
+    btnCollectRds.disabled = true;
+    return;
+  }
   const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => ({
     unit: document.querySelector('#id_unidade_gestora')?.value || new URL(location.href).searchParams.get('unidade_gestora') || '',
   }) });
   const unit = results?.[0]?.result?.unit;
   if (!canViewSync) return;
-  if (!/^\d+$/.test(String(unit))) return;
+  if (!/^\d+$/.test(String(unit))) {
+    rdUnit = null;
+    btnCollectRds.disabled = true;
+    return;
+  }
   rdUnit = String(unit);
   btnCollectRds.disabled = false;
   await updateRdStatus();
@@ -985,7 +1186,7 @@ async function handleSiafiFill(mode = 'fill') {
     siafiListSelect.disabled = true;
     if (siafiBatchSelect) siafiBatchSelect.disabled = true;
     siafiRefreshButton.disabled = true;
-    const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const activeTab = await getTargetTab();
     if (!activeTab?.id || !isSiafiUrl(activeTab.url)) throw new Error('Abra uma transacao do SIAFI antes de preencher os favorecidos.');
     const selected = siafiLists.find((list) => list.id === siafiListSelect.value);
     if (!selected) throw new Error('Selecione uma lista salva da LC.');
@@ -1060,15 +1261,22 @@ async function handleSiafiFill(mode = 'fill') {
   }
 }
 
-async function initializeSiafiFiller() {
+async function initializeSiafiFiller({ autoSelect = true } = {}) {
   if (!siafiFavorecidosCard) return;
-  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!isSiafiUrl(activeTab?.url)) return;
+  const activeTab = await getTargetTab();
+  if (!isSiafiUrl(activeTab?.url)) {
+    siafiActiveTab = null;
+    siafiFavorecidosCard.hidden = true;
+    updateNavVisibility();
+    return;
+  }
   siafiActiveTab = activeTab;
   siafiFavorecidosCard.hidden = false;
   updateNavVisibility();
   // No SIAFI, o preenchimento é a ferramenta da vez; não substitui a seção salva.
-  selectSection('siafi', { remember: false });
+  if (autoSelect && !userSelectedSection && (!initialRequestedSection || initialRequestedSection === 'siafi')) {
+    selectSection('siafi', { remember: false });
+  }
   await loadSiafiLists();
 }
 async function applyPlanPreview() {
@@ -1110,7 +1318,7 @@ async function handleExtraction(scope = 'campus') {
     btnExtractAll.disabled = true;
     btnApplyPlan.disabled = true;
     statusEl.innerHTML = '';
-    const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const activeTab = await getTargetTab();
     if (!activeTab?.url || (!isSuapPlanUrl(activeTab.url) && !isCampusUrl(activeTab.url))) {
       throw new Error('Abra o Plano 8 do SUAP ou a pagina Campus do SIAGES antes de sincronizar.');
     }
@@ -1191,7 +1399,8 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 });
 btnCollectRds.addEventListener('click', async () => {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = await getTargetTab();
+    if (!tab?.id) throw new Error('Abra o SUAP autenticado antes de coletar as RDs.');
     await startRdCollection(tab, rdUnit);
   } catch (error) { rdStatusEl.textContent = formatExtensionAuthError(error); }
 });
@@ -1204,7 +1413,8 @@ btnApplyRds.addEventListener('click', async () => {
 });
 btnCollectAllRds.addEventListener('click', async () => {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = await getTargetTab();
+    if (!tab?.id) throw new Error('Abra o SUAP autenticado antes de coletar as RDs.');
     await startAllRdCollection(tab);
   } catch (error) { rdAllStatusEl.textContent = formatExtensionAuthError(error); }
 });
@@ -2449,7 +2659,7 @@ function applyCampusDefaultForward(uasg = '') {
 // O ID do documento modelo vem da aba aberta, quando ela mostra um documento do SUAP.
 async function captureDocumentTemplate() {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = await getTargetTab();
     const match = String(tab?.url || '').match(SUAP_DOCUMENT_PAGE_REGEX);
     if (!match) {
       setFormMessage(documentFormMessage, 'Abra no SUAP o documento que servirá de modelo e tente de novo.', true);

@@ -107,4 +107,12 @@ describe('worker de RDs',()=>{
     expect(fetcher).toHaveBeenCalledOnce();
     expect(instance.values['siages-suap-rd-status:19']).toMatchObject({run:{id:'r19',status:'applied'}});
   });
+  it('aceita mensagens vindas do popup em aba cheia ou modo popup e recusa outras origens', async () => {
+    const fetcher = vi.fn();
+    const instance = worker(fetcher);
+    await expect(instance.send({ type: 'status', unit: '19' }, 'chrome-extension://test/popup.html?mode=full&sourceTabId=5')).resolves.toMatchObject({ ok: true, running: false });
+    await expect(instance.send({ type: 'status', unit: '19' }, 'chrome-extension://test/popup.html?mode=popup')).resolves.toMatchObject({ ok: true, running: false });
+    await expect(instance.send({ type: 'status', unit: '19' }, 'https://evil.test/popup.html')).resolves.toMatchObject({ ok: false });
+    await expect(instance.send({ type: 'status', unit: '19' }, 'chrome-extension://test/other.html')).resolves.toMatchObject({ ok: false });
+  });
 });
