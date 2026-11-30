@@ -65,7 +65,8 @@ export function DashboardFiltersSheet({
       <SheetTrigger asChild>
         <Button variant="outline" className={buttonClassName}>
           <SlidersHorizontal className="h-4 w-4" />
-          Filtros
+          {/* Em telas muito estreitas o botão fica só com o ícone para caber na linha das abas. */}
+          <span className="max-[399px]:sr-only">Filtros</span>
           {activeFiltersCount > 0 && (
             <Badge variant="secondary" className="ml-1 absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary p-0 text-primary-foreground">
               {activeFiltersCount}
