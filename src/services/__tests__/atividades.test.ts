@@ -150,5 +150,17 @@ describe('isolamento do planejamento SUAP na leitura', () => {
 
     expect(visible.map((item) => item.id)).toEqual(['zona-leste', 'proen']);
   });
+
+  it('não soma Jucurutu nem o Polo ao planejado consolidado de Currais Novos', () => {
+    const visible = filterAtividadeRowsForRead([
+      row({ id: 'currais', suap_unit_code: '19', campus_uasg: '158366' }),
+      row({ id: 'legado', suap_unit_code: null, campus_uasg: '158366' }),
+      row({ id: 'jucurutu', suap_unit_code: '25', campus_uasg: '158366' }),
+      row({ id: 'polo', suap_unit_code: '36', campus_uasg: '158366' }),
+      row({ id: 'manual', sync_source: null, suap_unit_code: null, campus_uasg: '158366' }),
+    ], 'all');
+
+    expect(visible.map((item) => item.id)).toEqual(['currais', 'legado', 'manual']);
+  });
 });
 

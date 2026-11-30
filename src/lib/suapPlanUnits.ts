@@ -66,8 +66,10 @@ const UNIT_DEFINITIONS: Array<[string, string, string, string]> = [
 export const DEFAULT_SUAP_PLAN_UNIT = '19';
 
 /**
- * Lê o planejamento de todas as unidades SUAP da UG. A NE é emitida pela UG e não identifica a
- * unidade, então o painel consolida o plano da UG inteira (Reitoria tem 16 unidades sob 158155).
+ * Lê o planejamento consolidado da UG: a unidade principal do campus mais as unidades sistêmicas
+ * (pró-reitorias, diretorias) que empenham por ela. A NE é emitida pela UG e não identifica a unidade,
+ * por isso a Reitoria (158155) soma as suas unidades sistêmicas. Campi que só compartilham o UASG-pai
+ * (Jucurutu e Polo de Inovação em 158366) têm plano próprio e não entram no planejado de Currais Novos.
  */
 export const ALL_SUAP_PLAN_UNITS = 'all';
 
@@ -117,4 +119,11 @@ export function parseSuapPlanUnitFromSourceUrl(value: string): string | null {
 /** Unidades SUAP cujo planejamento é gravado na UG informada. */
 export function getSuapPlanUnitsForCampus(campusUasg: string | null | undefined): SuapPlanUnit[] {
   return SUAP_PLAN_UNITS.filter((unit) => unit.parentUasg === campusUasg);
+}
+
+/** Unidades SUAP somadas no planejado consolidado da UG (ver ALL_SUAP_PLAN_UNITS). */
+export function getConsolidatedSuapPlanUnitsForCampus(campusUasg: string | null | undefined): SuapPlanUnit[] {
+  const units = getSuapPlanUnitsForCampus(campusUasg);
+  const primary = units.find((unit) => unit.kind === 'campus');
+  return units.filter((unit) => unit.kind === 'systemic' || unit.value === primary?.value);
 }

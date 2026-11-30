@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSuapPlanSourceUrl,
   DEFAULT_SUAP_PLAN_UNIT,
+  getConsolidatedSuapPlanUnitsForCampus,
   getSuapPlanUnit,
   getSuapPlanUnitForCampus,
   getSuapPlanUnitsForCampus,
@@ -79,5 +80,13 @@ describe('unidades por UG', () => {
     expect(getSuapPlanUnitsForCampus('158155')).toHaveLength(19);
     expect(getSuapPlanUnitsForCampus('158155').map((unit) => unit.value)).toContain('12');
     expect(getSuapPlanUnitsForCampus('158366').map((unit) => unit.value)).toEqual(['19', '25', '36']);
+  });
+
+  it('consolida só a unidade principal e as sistêmicas da UG no planejado do painel', () => {
+    expect(getConsolidatedSuapPlanUnitsForCampus('158366').map((unit) => unit.value)).toEqual(['19']);
+    const reitoria = getConsolidatedSuapPlanUnitsForCampus('158155').map((unit) => unit.value);
+    expect(reitoria).toHaveLength(19);
+    expect(reitoria).toContain('12');
+    expect(getConsolidatedSuapPlanUnitsForCampus('158882').map((unit) => unit.value)).toEqual(['29']);
   });
 });
