@@ -1882,7 +1882,7 @@ export default function Dashboard() {
           title="Painel de execução"
           actions={
             <DashboardFiltersSheet
-              buttonClassName="relative h-9 gap-2 border-border bg-card text-sm text-foreground shadow-xs hover:bg-muted"
+              buttonClassName="relative h-9 gap-2 border-border max-[399px]:w-9 max-[399px]:px-0 bg-card text-sm text-foreground shadow-xs hover:bg-muted"
               filterOrigem={filterOrigem}
               filterPlanoInterno={filterPlanoInterno}
               dateStart={dateStart}
@@ -1902,10 +1902,10 @@ export default function Dashboard() {
             />
           }
           toolbar={
-            <TabsList aria-label="Visões do painel">
-              <TabsTrigger value="corrente">Orçamento</TabsTrigger>
-              <TabsTrigger value="rap">RAP</TabsTrigger>
-              <TabsTrigger value="contratos">Contratos</TabsTrigger>
+            <TabsList aria-label="Visões do painel" className="shrink-0">
+              <TabsTrigger value="corrente" className="px-3 sm:px-4">Orçamento</TabsTrigger>
+              <TabsTrigger value="rap" className="px-3 sm:px-4">RAP</TabsTrigger>
+              <TabsTrigger value="contratos" className="px-3 sm:px-4">Contratos</TabsTrigger>
             </TabsList>
           }
         />

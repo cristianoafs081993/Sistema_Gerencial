@@ -14,7 +14,7 @@ Callout de indisponibilidade no Layout com `role="alert"` e botão de tentativa 
 
 ### `PageHeader`
 
-Cabeçalho padrão de página: eyebrow (módulo), título `h1`, descrição, `actions` e `toolbar`. Sem `title`/`eyebrow`, usa o nome da tela e do grupo de `appScreens` para a rota atual. Com `compact`, omite eyebrow, título visível e descrição e mostra `toolbar` e `actions` numa única linha (título `sr-only`). Ao ser montado dentro do `Layout`, registra-se para suprimir o `AutoPageHeader`.
+Cabeçalho padrão de página: eyebrow (módulo), título `h1`, descrição, `actions` e `toolbar`. Sem `title`/`eyebrow`, usa o nome da tela e do grupo de `appScreens` para a rota atual. Com `compact`, omite eyebrow, título visível e descrição e mostra `toolbar` e `actions` numa única linha (título `sr-only`), inclusive no celular: a linha não quebra, e a `toolbar` encolhe e rola na horizontal se faltar espaço (a partir de `sm` volta a poder quebrar). Ao ser montado dentro do `Layout`, registra-se para suprimir o `AutoPageHeader`.
 
 ### `SegmentedControl`
 
@@ -60,7 +60,7 @@ Skeleton reutilizavel para linhas tabulares.
 ### Estados de carregamento
 
 Três níveis, do mais amplo ao mais local:
-- `AppSplash`: tela de abertura (logotipo, nome, barra indeterminada e mensagem) para a carga inicial, a validação de sessão (`ProtectedRoute`) e rotas fora do `Layout`.
+- `AppSplash`: tela de abertura (logotipo, nome e barra indeterminada; a mensagem fica só em `sr-only`, sem frase visível) para a carga inicial, a validação de sessão (`ProtectedRoute`) e rotas fora do `Layout`.
 - `PageLoadingSkeleton`: esqueleto de página (seletor/ações, 4 indicadores e painel de tabela) exibido dentro do `Layout` enquanto a rota lazy carrega, sem mover sidebar nem header.
 - `LoadingState` e `TableSkeletonRows`: carregamento dentro de painéis e tabelas já renderizados.
 

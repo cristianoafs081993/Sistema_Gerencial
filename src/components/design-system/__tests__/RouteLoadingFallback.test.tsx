@@ -30,11 +30,11 @@ describe('RouteLoadingFallback', () => {
 });
 
 describe('estados de carregamento compartilhados', () => {
-  it('AppSplash exibe descrição opcional', () => {
+  it('AppSplash mantém a mensagem só para leitores de tela', () => {
     render(<AppSplash label="Validando sessão" description="Confirmando permissões." />);
 
-    expect(screen.getByText('Validando sessão')).toBeInTheDocument();
-    expect(screen.getByText('Confirmando permissões.')).toBeInTheDocument();
+    expect(screen.getByText('Validando sessão').closest('.sr-only')).not.toBeNull();
+    expect(screen.getByText('Confirmando permissões.').closest('.sr-only')).not.toBeNull();
   });
 
   it('PageLoadingSkeleton esconde os blocos decorativos dos leitores de tela', () => {

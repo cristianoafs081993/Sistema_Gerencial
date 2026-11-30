@@ -84,11 +84,12 @@ function PageHeaderView({
     }
     return (
       <header
-        className={cn('mb-6 flex flex-wrap items-center justify-between gap-3', className)}
+        className={cn('mb-6 flex flex-nowrap items-center justify-between gap-2 sm:gap-3', className)}
         data-testid="page-header"
       >
         {resolvedTitle ? <h1 className="sr-only">{resolvedTitle}</h1> : null}
-        <div className="flex flex-wrap items-center gap-2">{toolbar}</div>
+        {/* No celular a barra e as ações ficam na mesma linha: a barra encolhe e rola na horizontal se faltar espaço. */}
+        <div className="flex min-w-0 items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible">{toolbar}</div>
         {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </header>
     );

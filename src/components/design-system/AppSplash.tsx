@@ -9,6 +9,7 @@ interface AppSplashProps {
 
 /**
  * Tela de abertura (antes do shell existir): logotipo, nome do sistema e barra indeterminada.
+ * A mensagem (`label`/`description`) fica só para leitores de tela, sem frase visível.
  * Usada na carga inicial, na validação de sessão e em rotas fora do Layout.
  */
 export function AppSplash({ label = 'Carregando...', description, className }: AppSplashProps) {
@@ -24,9 +25,10 @@ export function AppSplash({ label = 'Carregando...', description, className }: A
         <span className="text-xl font-extrabold tracking-[-0.04em] text-foreground">SIAGES</span>
       </div>
       <div className="loading-bar" aria-hidden="true" />
-      <div className="space-y-1">
-        <p className="m-0 text-sm font-semibold text-foreground">{label}</p>
-        {description ? <p className="m-0 max-w-xs text-xs text-muted-foreground">{description}</p> : null}
+      {/* Texto só para leitores de tela: visualmente a abertura mostra apenas logotipo, nome e barra. */}
+      <div className="sr-only">
+        <p>{label}</p>
+        {description ? <p>{description}</p> : null}
       </div>
     </div>
   );
