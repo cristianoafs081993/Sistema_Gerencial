@@ -54,7 +54,7 @@ export function validarChaveNfe(bruto: string | null | undefined, contexto: Chav
   if (!texto) return null;
 
   const chave = soDigitos(texto);
-  const somenteNumerica = /^[\d\s.\-]+$/.test(texto);
+  const somenteNumerica = /^[\d\s.-]+$/.test(texto);
 
   // Códigos alfanuméricos e números curtos são de outros documentos (ex.: NFS-e municipal).
   if (!somenteNumerica || chave.length < 30) return { estado: 'nao-nfe', motivo: 'Não é uma chave de NF-e (código de outro tipo de nota)' };
