@@ -60,7 +60,7 @@ Skeleton reutilizavel para linhas tabulares.
 ### Estados de carregamento
 
 Três níveis, do mais amplo ao mais local:
-- `AppSplash`: tela de abertura (logotipo, nome, barra indeterminada e mensagem) para a carga inicial, a validação de sessão (`ProtectedRoute`) e rotas fora do `Layout`.
+- `AppSplash`: tela de abertura (logotipo, nome e barra indeterminada; a mensagem fica só em `sr-only`, sem frase visível) para a carga inicial, a validação de sessão (`ProtectedRoute`) e rotas fora do `Layout`.
 - `PageLoadingSkeleton`: esqueleto de página (seletor/ações, 4 indicadores e painel de tabela) exibido dentro do `Layout` enquanto a rota lazy carrega, sem mover sidebar nem header.
 - `LoadingState` e `TableSkeletonRows`: carregamento dentro de painéis e tabelas já renderizados.
 
