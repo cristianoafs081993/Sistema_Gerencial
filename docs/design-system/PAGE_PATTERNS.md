@@ -64,7 +64,7 @@ Estrutura:
 ## Padrão 4: dashboard analítico
 
 Estrutura:
-1. `PageHeader` com descrição da visão ativa, filtros (`DashboardFiltersSheet`) nas ações e `Tabs` das visões na barra secundária;
+1. `PageHeader` com descrição da visão ativa, filtros (`DashboardFiltersSheet`) nas ações e `Tabs` das visões na barra secundária; no celular o botão Filtros fica na mesma linha das abas (abas com `px-3` abaixo de `sm` e, abaixo de 400px, botão só com ícone e contador, com o rótulo em `sr-only`);
 2. Uma única linha com até 4 `StatCard` no padrão "metric" — cada número aparece uma só vez na tela;
 3. Velocímetros (`GaugeChart`) de Empenhado/Descentralizado e Liquidado/Descentralizado;
 4. `ChartPanel` principal (evolução) ao lado do funil de execução (Planejado → Descentralizado → Empenhado → Liquidado → Pago, mesmas etapas do app mobile), com as razões entre etapas;
