@@ -53,14 +53,62 @@ export async function recordAuditEvent(event: AuditEvent): Promise<void> {
 // Helpers para os dois eventos obrigatórios (inciso V)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Registra entrada no sistema. Chamado no AuthContext após login bem-sucedido. */
-export function auditLogin(orgId?: string | null) {
-  return recordAuditEvent({ orgId, eventType: 'login', resourceType: 'session' });
+export const AUDITED_LOGIN_STORAGE_KEY = 'siages.audit.loginSession';
+
+/**
+ * Id estável da sessão de login do Supabase (claim `session_id` do JWT). Ele não muda quando o
+ * token é renovado nem quando a página é recarregada, e muda a cada novo login.
+ */
+export function getAuthSessionKey(accessToken?: string | null): string | null {
+  if (!accessToken) return null;
+  try {
+    const payload = accessToken.split('.')[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const claims = JSON.parse(atob(padded)) as { session_id?: unknown };
+    return typeof claims.session_id === 'string' && claims.session_id ? claims.session_id : null;
+  } catch {
+    return null;
+  }
 }
 
-/** Registra saída do sistema. Chamado no AuthContext ao detectar SIGNED_OUT. */
-export function auditLogout(orgId?: string | null) {
-  return recordAuditEvent({ orgId, eventType: 'logout', resourceType: 'session' });
+type KeyStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+function defaultStorage(): KeyStorage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Diz se este login ainda não foi auditado e o marca como auditado. Recarregar a página, abrir outra
+ * aba ou renovar o token não contam como novo login. Sem `session_id` (token antigo), audita.
+ */
+export function claimLoginAudit(sessionKey: string | null, storage: KeyStorage | null = defaultStorage()): boolean {
+  if (!sessionKey) return true;
+  try {
+    if (storage?.getItem(AUDITED_LOGIN_STORAGE_KEY) === sessionKey) return false;
+    storage?.setItem(AUDITED_LOGIN_STORAGE_KEY, sessionKey);
+  } catch {
+    // Sem armazenamento: audita (pode repetir, mas não perde o login).
+  }
+  return true;
+}
+
+/** Registra entrada no sistema. Chamado no AuthContext uma vez por login (ver claimLoginAudit). */
+export function auditLogin(orgId?: string | null, metadata?: Record<string, unknown>) {
+  return recordAuditEvent({ orgId, eventType: 'login', resourceType: 'session', metadata });
+}
+
+/**
+ * Registra saída do sistema. Precisa rodar ANTES de `supabase.auth.signOut()`: depois dele não há
+ * mais usuário para identificar e o evento não é gravado.
+ */
+export function auditLogout(orgId?: string | null, metadata?: Record<string, unknown>) {
+  return recordAuditEvent({ orgId, eventType: 'logout', resourceType: 'session', metadata });
 }
 
 /** Registra ações administrativas do superadmin (criar usuário, alterar módulos, etc.). */

@@ -574,3 +574,10 @@ Na aba corrente do Dashboard, `Empenhado`, `Liquidado`, `Pago`, o percentual exe
 ### Pessoal e benefícios
 
 Os PTRES planejados exclusivamente pela DIGPE (unidade SUAP `6`, UG `158155`) e qualquer NE de natureza `31` (pessoal e encargos) saem de Planejado, Empenhado, Liquidado, Pago, percentual e série mensal e vão para o cartão "Pessoal e benefícios", com planejado e empenhado próprios (`getOrigensDePessoal` em `src/utils/empenhosForaDoPlano.ts`). O crédito de folha é suplementado ao longo do ano: em 27/11/2026 a Reitoria tinha R$ 887,8 mi planejados e R$ 921,5 mi empenhados em pessoal, contra R$ 41,2 mi planejados e R$ 36,9 mi empenhados (89,5%) no restante.
+
+## Observabilidade de uso
+
+- `src/components/UsageTelemetry.tsx`, montado em `App.tsx` dentro do `BrowserRouter`, liga o rastreador (`src/lib/usageTelemetry.ts`, `src/services/usageTelemetry.ts`) quando há usuário logado e informa a tela atual por `getScreenForPath`.
+- O cliente Supabase (`src/lib/supabase.ts`) usa `observedFetch` (`src/lib/supabaseFetchObserver.ts`): mede chamadas a `/functions/v1/*` e `/rest/v1/rpc/*` sem alterar requisição nem resposta, e registra só falhas 5xx/rede de tabelas.
+- Os dados vão a `record_usage_batch` a cada minuto e ao esconder/fechar a aba. `signOut()` do `AuthContext` audita o logout e encerra a sessão de uso antes do `supabase.auth.signOut()`.
+- Leitura: `src/pages/UsoSistema.tsx` via `get_usage_report` (`src/services/usageReportService.ts`), com exportação XLSX. Detalhes em [USAGE_OBSERVABILITY](../ops/USAGE_OBSERVABILITY.md).

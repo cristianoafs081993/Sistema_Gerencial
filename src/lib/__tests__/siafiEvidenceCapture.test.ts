@@ -61,7 +61,7 @@ beforeEach(() => {
   vi.stubGlobal('Image',class {width=1024;height=768;onload?:()=>void;set src(_value:string){queueMicrotask(()=>this.onload?.());}});
   URL.createObjectURL=vi.fn().mockReturnValue('blob:test'); URL.revokeObjectURL=vi.fn();
   setup();
-  const testWindow=window as TestWindow; testWindow.__SIAGES_SIAFI_EVIDENCE_TEST__=true; testWindow.chrome={runtime:{sendMessage:screenshots}};
+  const testWindow=window as TestWindow; testWindow.__SIAGES_SIAFI_EVIDENCE_TEST__=true; testWindow.chrome={runtime:{sendMessage:(message: unknown, ...rest: unknown[]) => (message as { source?: string })?.source === 'siages-usage-telemetry' ? undefined : screenshots(message, ...rest)}}; // contadores de uso da paleta não são capturas
   for (const file of ['siafi-evidence-core.js','siafi-evidence-pdf.js','siafi-evidence.js']) window.eval(readFileSync(extensionFixturePath(file),'utf8'));
 });
 afterEach(() => {

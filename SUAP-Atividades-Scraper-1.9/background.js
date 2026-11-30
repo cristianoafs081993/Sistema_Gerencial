@@ -5,6 +5,7 @@ if (typeof importScripts === 'function') importScripts('siafi-analysis-backgroun
 if (typeof importScripts === 'function') importScripts('process-registry-sync.js');
 if (typeof importScripts === 'function') importScripts('siafi-upload-bridge.js');
 if (typeof importScripts === 'function') importScripts('snippets-sync.js');
+if (typeof importScripts === 'function') importScripts('usage-telemetry.js');
 
 const SUPABASE_URL = 'https://mnqhwyrzhgykjlyyqodd.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1ucWh3eXJ6aGd5a2pseXlxb2RkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyNzk4NjIsImV4cCI6MjA4NTg1NTg2Mn0.g9h5nF0l8yKG-yjQRI8i_mq084IzKTrH64F2FpreVIg';
@@ -513,6 +514,22 @@ const snippetsSync = SNIPPETS_SYNC?.createSnippetsSync({
   fetchRest: (path, accessToken, options) => fetchSupabaseRest(path, accessToken, options),
   defaults: DEFAULT_SNIPPETS,
 });
+
+// Observabilidade de uso: paleta, comandos, atalhos de texto e teclas (só contadores; ver usage-telemetry.js).
+const USAGE_TELEMETRY = globalThis.SiagesUsageTelemetry;
+const usageTelemetry = USAGE_TELEMETRY?.createUsageTelemetry({
+  storage: chrome.storage.local,
+  getAccessToken: async () => (await refreshSessionIfNeeded())?.accessToken || null,
+  fetchRest: (path, accessToken, options) => fetchSupabaseRest(path, accessToken, options),
+});
+
+function trackExtensionUsage(kind, name, url) {
+  try {
+    void usageTelemetry?.track({ kind, name, url }).catch(() => undefined);
+  } catch (_) {
+    // Telemetria nunca interrompe a extensão.
+  }
+}
 
 const processRecency = (item) => Number(item?.openedAt || item?.activeAt || item?.updatedAt || 0);
 
@@ -1174,6 +1191,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha no registro de processos.' }));
     return true;
   }
+  if (USAGE_TELEMETRY && message?.source === USAGE_TELEMETRY.SOURCE && message.type === 'track') {
+    // Só aceita eventos dos scripts da própria extensão.
+    if (sender?.id && sender.id !== chrome.runtime.id) return undefined;
+    const name = message.kind === 'palette_command'
+      ? USAGE_TELEMETRY.paletteResultName({ type: message.resultType, data: { id: message.resultId } })
+      : message.name;
+    trackExtensionUsage(message.kind, name, sender?.tab?.url || sender?.url || '');
+    sendResponse({ ok: true });
+    return undefined;
+  }
   if (message?.source === SNIPPETS_SYNC_SOURCE) {
     if (!snippetsSync) {
       sendResponse({ ok: false, error: 'Sincronização de atalhos indisponível.' });
@@ -1389,6 +1416,7 @@ if (chrome?.tabs?.onRemoved) {
 
 if (chrome?.commands?.onCommand) {
   chrome.commands.onCommand.addListener(async (command, tab) => {
+    trackExtensionUsage('keyboard_command', command, tab?.url || '');
     if (command === 'open-command-palette' || command === 'toggle-command-palette') {
       try {
         await triggerCommandPaletteInTab(tab);
@@ -1858,6 +1886,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === SESSION_REFRESH_ALARM) {
     void refreshSessionIfNeeded().catch(() => undefined);
     void snippetsSync?.reconcileIfStale();
+    void usageTelemetry?.flush().catch(() => undefined);
     void publishOpenProcessTabs().catch(() => undefined);
   }
   if (alarm.name === PROCESS_BOX_SYNC_ALARM) {

@@ -3213,7 +3213,25 @@
   }
 
   // Open Results Detail or Navigate
+  // Observabilidade de uso: só o tipo e o id do comando (nunca o texto digitado ou dados da página).
+  function reportPaletteUsage(kind, result) {
+    try {
+      if (!globalThis.chrome?.runtime?.sendMessage) return;
+      chrome.runtime.sendMessage({
+        source: 'siages-usage-telemetry',
+        type: 'track',
+        kind,
+        resultType: result ? String(result.type || '') : undefined,
+        resultId: result && ['action', 'process_action', 'screen'].includes(result.type) ? String(result.data?.id || '') : undefined,
+        name: kind === 'palette_open' ? 'ctrl_k' : undefined,
+      }, () => { void chrome.runtime.lastError; });
+    } catch (_) {
+      // Extensão recarregada com a aba aberta: ignora.
+    }
+  }
+
   async function openResultDetail(result, e) {
+    reportPaletteUsage('palette_command', result);
     if (result.type === 'action' && result.data.unavailableReason) {
       closePalette();
       showProcessSyncNotice(`${result.data.title}: ${result.data.unavailableReason}`);
@@ -3759,6 +3777,7 @@
     }
     createPaletteDOM();
     if (!overlayEl || !inputEl) return;
+    reportPaletteUsage('palette_open');
     if (IS_SIAFI_PAGE || localCommand) {
       activeScope = 'all';
       overlayEl.querySelectorAll('.suape-cp-chip').forEach(chip => chip.classList.toggle('suape-cp-chip-active', chip.dataset.scope === 'all'));

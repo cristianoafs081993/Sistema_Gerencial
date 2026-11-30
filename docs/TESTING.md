@@ -1,5 +1,13 @@
 # Testes
 
+Observabilidade de uso (site, extensão 1.9.107 e relatório):
+- `usageTelemetry.test.ts`: sessão compartilhada entre abas e renovada após 30 min parado, tempo ativo só com aba visível e interação recente, sem sinal vazio em aba parada, agregação de funções/exportações, teto e deduplicação de erros, fim da sessão no logout e falha de envio silenciosa.
+- `supabaseFetchObserver.test.ts`: classificação de funções/RPCs/tabelas, exclusão da própria telemetria, resposta intacta, cancelamento e ouvinte quebrado isolado.
+- `auditLogLogin.test.ts`: login auditado uma vez por `session_id` do JWT (não a cada recarga/aba) e fallback que prefere auditar.
+- `suapUsageTelemetry.test.ts`: contexto por sistema, nome do comando sem dados da página, fila agregada, envio, fila mantida sem login ou com falha, descarte após 7 dias e avisos da paleta e do expansor.
+- `usageReportService.test.ts` e `usageObservabilityMigration.test.ts`: planilha do relatório final e contrato da migration.
+- PGlite: `node scripts/test-usage-observability-db.mjs` (com `SIAFI_SQL_RUNTIME`) executa a migration e valida gravação, tetos, isolamento entre usuários, IP da auditoria, relatório do superadmin e manutenção.
+
 Tela de configurações da extensão em aba cheia e popup condicional no SIAFI:
 - `suapExtensionSettingsTab.test.ts`: cobre abertura em aba cheia (`popup.html?mode=full&sourceTabId=...`) ao clicar no ícone fora do SIAFI, reaproveitamento da aba já aberta via `update-context` sem recarregar nem sobrescrever rascunhos, proteção contra auto-referência quando a própria aba de configurações está ativa, alternância de `chrome.action.setPopup` para `popup.html?mode=popup` em abas do SIAFI (`tabs.onUpdated`/`tabs.onActivated`/`openPopup` com fallback), e expansão `open-full-tab` com validação de origem.
 - `suapPopupNavigation.test.ts`: cobre barra superior com **Fechar** devolvendo o foco à aba de origem (incluindo fallback `window.close()` e origem encerrada), abertura via `options_ui` em aba, botão **Abrir em tela cheia** no modo `?mode=popup` preservando a seção ativa, e atualização de contexto via `update-context` preservando o formulário digitado e atualizando `sourceTabId` em *Usar documento aberto* e *Fechar*.

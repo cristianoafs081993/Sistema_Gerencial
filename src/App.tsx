@@ -7,6 +7,7 @@ import { Layout } from '@/components/Layout';
 import { Toaster as Sonner } from '@/components/ui/sonner';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { UsageTelemetry } from '@/components/UsageTelemetry';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { DataProvider } from '@/contexts/DataContext';
 
@@ -60,6 +61,7 @@ const Almoxarifado = lazy(() => import('./pages/Almoxarifado'));
 const RefeitorioInsumos = lazy(() => import('./pages/RefeitorioInsumos'));
 const ControleOrgaos = lazy(() => import('./pages/ControleOrgaos'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
+const UsoSistema = lazy(() => import('./pages/UsoSistema'));
 const PublicFeedback = lazy(() => import('./pages/PublicFeedback'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -135,6 +137,7 @@ const App = () => {
                 v7_relativeSplatPath: true,
               }}
             >
+              <UsageTelemetry />
               <MaintenanceGate>
                 <Suspense fallback={<RouteLoadingFallback mode="screen" />}>
               <Routes>
@@ -210,6 +213,7 @@ const App = () => {
                   {/* Multi-órgão e auditoria — apenas superadmin */}
                   <Route path="/controle-orgaos" element={<ControleOrgaos />} />
                   <Route path="/audit-log" element={<AuditLog />} />
+                  <Route path="/uso-sistema" element={<UsoSistema />} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
               </Route>
