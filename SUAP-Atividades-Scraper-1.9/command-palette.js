@@ -845,8 +845,8 @@
       id: 'action-siafi-codigos-historicos',
       title: 'Consultar códigos históricos de dedução',
       subtitle: 'Buscar situações, DARF e natureza por CNPJ',
-      keywords: 'siafi deducao códigos historicos fornecedor cnpj darf natureza ddf050 ddf055 dob001 dob035 dgr001',
-      icon: 'search', color: '#1976d2', siafiOnly: true,
+      keywords: 'dedcod codded siafi deducao códigos historicos fornecedor cnpj darf natureza ddf050 ddf055 dob001 dob035 dgr001',
+      icon: 'search', color: '#1976d2',
     },
     {
       id: 'action-siafi-deducao',
