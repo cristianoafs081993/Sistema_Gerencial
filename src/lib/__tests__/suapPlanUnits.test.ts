@@ -89,4 +89,15 @@ describe('unidades por UG', () => {
     expect(reitoria).toContain('12');
     expect(getConsolidatedSuapPlanUnitsForCampus('158882').map((unit) => unit.value)).toEqual(['29']);
   });
+
+  // Regressão de 27/11/2026: o painel somou Jucurutu e o Polo ao planejado de Currais Novos
+  // (R$ 3,41 mi virou R$ 7,12 mi). Nenhuma UG pode consolidar o plano de mais de um campus.
+  it.each([...new Set(SUAP_PLAN_UNITS.map((unit) => unit.parentUasg))])(
+    'a UG %s consolida no máximo um campus no planejado do painel',
+    (uasg) => {
+      const campi = getConsolidatedSuapPlanUnitsForCampus(uasg).filter((unit) => unit.kind === 'campus');
+      expect(campi.length).toBeLessThanOrEqual(1);
+      if (campi.length === 1) expect(campi[0].value).toBe(getSuapPlanUnitForCampus(uasg).value);
+    },
+  );
 });
