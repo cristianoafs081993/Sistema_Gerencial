@@ -67,6 +67,7 @@ const SECTION_TITLES = {
   'templates-forwards': 'Encaminhamentos',
   'templates-documents': 'Modelos de documentos',
   'templates-uploads': 'Uploads',
+  'templates-commands': 'Comandos da paleta',
   'process-panel': 'Painel do processo',
   'process-box': 'Caixas de processos',
   plan: 'Atividades — Plano 8',
@@ -1572,7 +1573,7 @@ void initializeSnippets();
 // Modelos e preenchimentos: atalhos de encaminhamento, de upload e de documento da paleta, e
 // partes fixas do despacho de liquidação. Regras e padrões ficam em user-preferences.js.
 const preferencesApi = globalThis.SiagesUserPreferences || null;
-const templatesViews = ['templates-forwards-panel', 'templates-documents-panel', 'templates-uploads-panel']
+const templatesViews = ['templates-forwards-panel', 'templates-documents-panel', 'templates-uploads-panel', 'templates-commands-panel']
   .map((id) => document.getElementById(id))
   .filter(Boolean);
 const navTemplatesGroup = document.getElementById('nav-templates-group');
@@ -2632,7 +2633,97 @@ function renderShortcutLists() {
   forwardShortcutList.render();
   uploadShortcutList.render();
   documentShortcutList.render();
+  renderPaletteCommands();
 }
+
+// Comandos fixos da paleta (condh, solrecfin, enc...): uma linha por comando; só o atalho é configurável.
+const commandListEl = document.getElementById('command-list');
+const commandEditor = document.getElementById('command-editor');
+const commandEditorTitle = document.getElementById('command-editor-title');
+const commandForm = document.getElementById('command-form');
+const commandShortcutInput = document.getElementById('command-shortcut');
+const commandMessage = document.getElementById('command-message');
+const commandFormMessage = document.getElementById('command-form-message');
+let commandEditing = '';
+
+function renderPaletteCommands() {
+  if (!commandListEl || !userPreferences || !preferencesApi?.PALETTE_COMMANDS) return;
+  const editorOpen = commandEditor && !commandEditor.hidden;
+  commandListEl.replaceChildren(...preferencesApi.PALETTE_COMMANDS.map((command) => {
+    const shortcut = preferencesApi.commandShortcut(userPreferences, command.id);
+    const customized = shortcut !== command.shortcut;
+    return createShortcutRow({
+      shortcut,
+      name: command.label,
+      meta: customized ? `Padrão: ${command.shortcut} · ${command.description}` : command.description,
+      editing: editorOpen && commandEditing === command.id,
+      onEdit: () => openCommandEditor(command.id),
+      secondaryAction: {
+        kind: 'restore',
+        name: `comando ${command.label}`,
+        label: `Restaurar o atalho padrão de ${command.label}`,
+        disabled: !customized,
+        onClick: () => { void saveCommandShortcut(command.id, command.shortcut); },
+      },
+    });
+  }));
+}
+
+function openCommandEditor(id) {
+  const command = preferencesApi.PALETTE_COMMANDS.find((item) => item.id === id);
+  if (!command || !commandEditor) return;
+  commandEditing = id;
+  commandShortcutInput.value = preferencesApi.commandShortcut(userPreferences, id);
+  commandShortcutInput.placeholder = command.shortcut;
+  commandEditorTitle.textContent = `Atalho de ${command.label}`;
+  setFormMessage(commandFormMessage, '');
+  commandEditor.hidden = false;
+  renderPaletteCommands();
+  commandEditor.scrollIntoView?.({ block: 'nearest' });
+  commandShortcutInput.focus();
+  commandShortcutInput.select?.();
+}
+
+function closeCommandEditor() {
+  commandEditing = '';
+  setFormMessage(commandFormMessage, '');
+  if (commandEditor) commandEditor.hidden = true;
+  renderPaletteCommands();
+}
+
+// Grava o atalho do comando; o padrão (ou campo vazio) remove a personalização.
+async function saveCommandShortcut(id, value) {
+  const command = preferencesApi.PALETTE_COMMANDS.find((item) => item.id === id);
+  if (!command) return false;
+  const shortcut = preferencesApi.normalizeShortcut(value) || command.shortcut;
+  const others = preferencesApi.allShortcuts(userPreferences).filter((entry) => !(entry.kind === 'command' && entry.index === id));
+  const error = preferencesApi.validateCommandShortcut(id, shortcut, others);
+  const messageEl = commandEditing === id ? commandFormMessage : commandMessage;
+  if (error) {
+    setFormMessage(messageEl, error, true);
+    return false;
+  }
+  const commandShortcuts = { ...userPreferences.commandShortcuts };
+  if (shortcut === command.shortcut) delete commandShortcuts[id];
+  else commandShortcuts[id] = shortcut;
+  try {
+    await persistPreferences({ ...userPreferences, commandShortcuts });
+    if (commandEditing === id) closeCommandEditor();
+    setFormMessage(commandMessage, shortcut === command.shortcut
+      ? `${command.label} voltou ao atalho padrão ${command.shortcut}.`
+      : `${command.label}: atalho ${shortcut} salvo. Na paleta, use “${command.example.replace(command.shortcut, shortcut)}”.`);
+    return true;
+  } catch (saveError) {
+    setFormMessage(messageEl, formatExtensionAuthError(saveError), true);
+    return false;
+  }
+}
+
+commandForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (commandEditing) void saveCommandShortcut(commandEditing, commandShortcutInput.value);
+});
+document.getElementById('btn-command-cancel')?.addEventListener('click', closeCommandEditor);
 
 // encdg padrão para o campus vinculado em "Sua conta": a sigla vem da UASG e os IDs do campus e
 // do setor DG/<sigla> vêm das listas do SUAP, com a sessão do servidor no navegador.

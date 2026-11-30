@@ -280,6 +280,10 @@
             <span class="nav-dot" aria-hidden="true"></span>
             <span class="nav-text">Uploads</span>
           </button>
+          <button type="button" class="nav-item nav-subitem" id="nav-templates-commands" data-section="templates-commands">
+            <span class="nav-dot" aria-hidden="true"></span>
+            <span class="nav-text">Comandos da paleta</span>
+          </button>
         </div>
       </div>
       <button type="button" class="nav-item" id="nav-process-panel" data-section="process-panel">
@@ -597,6 +601,30 @@
           <button id="btn-upload-save" type="submit">Salvar atalho</button>
         </div>
         <p id="upload-form-message" class="helper form-message" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </section>
+
+  <section class="view" id="templates-commands-panel" data-section="templates-commands" aria-labelledby="command-list-title">
+    <div class="panel">
+      <div class="panel-heading">
+        <h3 id="command-list-title">Comandos da paleta</h3>
+      </div>
+      <div id="command-list" class="shortcut-list" aria-labelledby="command-list-title"></div>
+      <div class="undo-row">
+        <p id="command-message" class="helper form-message" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="panel" id="command-editor" hidden>
+      <h3 id="command-editor-title">Atalho do comando</h3>
+      <form id="command-form" style="margin-top: 12px" novalidate>
+        <label>Atalho<input id="command-shortcut" autocomplete="off" spellcheck="false" maxlength="15"></label>
+        <div class="actions actions-end">
+          <button id="btn-command-cancel" type="button" class="secondary">Cancelar</button>
+          <button id="btn-command-save" type="submit">Salvar atalho</button>
+        </div>
+        <p id="command-form-message" class="helper form-message" role="status" aria-live="polite"></p>
       </form>
     </div>
   </section>

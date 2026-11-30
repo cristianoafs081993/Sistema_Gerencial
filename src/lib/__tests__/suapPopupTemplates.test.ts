@@ -205,6 +205,7 @@ it('separa encaminhamentos, modelos de documentos e uploads em submenus e mostra
     'Encaminhamentos',
     'Modelos de documentos',
     'Uploads',
+    'Comandos da paleta',
   ]);
 
   (document.querySelector('.nav-item[data-section="templates-forwards"]') as HTMLButtonElement).click();
@@ -617,6 +618,52 @@ it('mostra no editor os textos comuns salvos no formato anterior', async () => {
   expect(input('despacho-destinatario').value).toBe('À COFIN do Campus {campus}');
   expect(input('despacho-fecho').value).toBe('Respeitosamente,');
   expect(input('despacho-assunto').value).toBe('Autorização para a Liquidação da Despesa');
+});
+
+it('lista os comandos fixos da paleta e permite trocar só o atalho', async () => {
+  const { stored } = openPopup({ stored: { forwardShortcuts: [] } });
+  (document.querySelector('.nav-item[data-section="templates-commands"]') as HTMLButtonElement).click();
+  expect(element('templates-commands-panel').classList.contains('is-active')).toBe(true);
+  await waitFor(() => expect(rowShortcuts('command-list')).toContain('condh'));
+  expect(rowShortcuts('command-list')).toEqual([
+    'enc', 'encs', 'capa', 'vis', 'desp', 'cie', 'upload', 'ne', 'condh', 'con', 'proc', 'alu', 'doc', 'tela', 'acao',
+    'dedcod', 'deducao', 'print', 'printup', 'solrecfin', 'sincronizar',
+  ]);
+  // Comando fixo não pode ser excluído; Restaurar fica inativo até o atalho mudar.
+  expect(document.querySelector('[aria-label="Excluir condh"]')).toBeNull();
+  expect((document.querySelector('[aria-label="Restaurar o atalho padrão de Consultar RP/NP"]') as HTMLButtonElement).disabled).toBe(true);
+
+  clickLabel('Editar comando Consultar RP/NP');
+  expect(element('command-editor').hidden).toBe(false);
+  expect(element('command-editor-title').textContent).toBe('Atalho de Consultar RP/NP');
+  expect(input('command-shortcut').value).toBe('condh');
+  // O nome e a descrição não são editáveis: o editor só tem o atalho.
+  expect(element('command-form').querySelectorAll('input, textarea, select')).toHaveLength(1);
+
+  input('command-shortcut').value = 'up';
+  fireEvent.submit(element('command-form'));
+  await waitFor(() => expect(element('command-form-message').textContent).toContain('já está em uso'));
+  input('command-shortcut').value = 'enc';
+  fireEvent.submit(element('command-form'));
+  await waitFor(() => expect(element('command-form-message').textContent).toContain('já é um comando da paleta'));
+  input('command-shortcut').value = ' RP ';
+  fireEvent.submit(element('command-form'));
+  await waitFor(() => expect(stored().commandShortcuts).toEqual({ condh: 'rp' }));
+  await waitFor(() => expect(element('command-editor').hidden).toBe(true));
+  expect(element('command-message').textContent).toBe('Consultar RP/NP: atalho rp salvo. Na paleta, use “rp 12345678000190”.');
+  expect(document.querySelector('#command-list .shortcut-row[data-shortcut="rp"] .shortcut-meta')?.textContent)
+    .toBe('Padrão: condh · Documentos hábeis por CPF/CNPJ ou número');
+
+  // O atalho do comando também fica reservado para as outras listas.
+  element('btn-upload-new').click();
+  input('upload-shortcut').value = 'rp';
+  input('upload-tipo-documento').value = 'Nota';
+  fireEvent.submit(element('upload-form'));
+  await waitFor(() => expect(element('upload-form-message').textContent).toBe('O atalho "rp" já está em uso.'));
+
+  clickLabel('Restaurar o atalho padrão de Consultar RP/NP');
+  await waitFor(() => expect(stored().commandShortcuts).toEqual({}));
+  await waitFor(() => expect(element('command-message').textContent).toBe('Consultar RP/NP voltou ao atalho padrão condh.'));
 });
 
 it('marca e desmarca os blocos da aba Resumo do painel do processo', async () => {

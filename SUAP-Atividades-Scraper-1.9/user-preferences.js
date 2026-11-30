@@ -36,7 +36,36 @@
     'ne', 'empenho', 'condh', 'con', 'contrato', 'contratos',
     'alu', 'aluno', 'alunos', 'mat', 'matricula',
     'docto', 'documento', 'documentos', 'tela', 'modulo', 'acao', 'atalho',
+    'dedcod', 'codded', 'deducao', 'print', 'printup', 'solrecfin', 'sincronizar',
   ]);
+
+  // Comandos fixos da paleta (command-palette.js). Só o atalho é configurável: a paleta troca o atalho
+  // do servidor pelo atalho padrão antes de ler o texto, então o padrão continua funcionando.
+  const PALETTE_COMMANDS = Object.freeze([
+    Object.freeze({ id: 'enc', shortcut: 'enc', label: 'Encaminhar processo', description: 'Encaminhamento com despacho', example: 'enc 498930' }),
+    Object.freeze({ id: 'encs', shortcut: 'encs', label: 'Encaminhar sem despacho', description: 'Tramitação direta', example: 'encs 498930' }),
+    Object.freeze({ id: 'capa', shortcut: 'capa', label: 'Capa do processo', description: 'Página principal do processo', example: 'capa 498930' }),
+    Object.freeze({ id: 'vis', shortcut: 'vis', label: 'Árvore de documentos', description: 'Documentos e linha do tempo', example: 'vis 498930' }),
+    Object.freeze({ id: 'desp', shortcut: 'desp', label: 'Adicionar despacho', description: 'Novo despacho ou documento no processo', example: 'desp 498930' }),
+    Object.freeze({ id: 'cie', shortcut: 'cie', label: 'Solicitar ciência', description: 'Notifica os interessados', example: 'cie 498930' }),
+    Object.freeze({ id: 'upload', shortcut: 'upload', label: 'Upload padrão', description: 'Upload com o primeiro atalho de Uploads', example: 'upload 498930' }),
+    Object.freeze({ id: 'ne', shortcut: 'ne', label: 'Buscar empenho', description: 'Saldo e dados da nota de empenho', example: 'ne 2026NE000123' }),
+    Object.freeze({ id: 'condh', shortcut: 'condh', label: 'Consultar RP/NP', description: 'Documentos hábeis por CPF/CNPJ ou número', example: 'condh 12345678000190' }),
+    Object.freeze({ id: 'con', shortcut: 'con', label: 'Buscar contrato', description: 'Contratos e dossiê', example: 'con 12/2026' }),
+    Object.freeze({ id: 'proc', shortcut: 'proc', label: 'Buscar processo', description: 'Consulta de processos no SUAP', example: 'proc 23035.000123/2026-11' }),
+    Object.freeze({ id: 'alu', shortcut: 'alu', label: 'Buscar aluno', description: 'Registro acadêmico no SUAP', example: 'alu maria' }),
+    Object.freeze({ id: 'doc', shortcut: 'doc', label: 'Buscar documento', description: 'Documentos eletrônicos no SUAP', example: 'doc despacho' }),
+    Object.freeze({ id: 'tela', shortcut: 'tela', label: 'Buscar tela do SIAGES', description: 'Módulos do SIAGES', example: 'tela empenhos' }),
+    Object.freeze({ id: 'acao', shortcut: 'acao', label: 'Buscar ação rápida', description: 'Ações da paleta', example: 'acao print' }),
+    Object.freeze({ id: 'dedcod', shortcut: 'dedcod', label: 'Códigos históricos de dedução', description: 'Situações, DARF e natureza por CNPJ', example: 'dedcod' }),
+    Object.freeze({ id: 'deducao', shortcut: 'deducao', label: 'Preencher dedução DOB035', description: 'No SIAFI, item aberto', example: 'deducao' }),
+    Object.freeze({ id: 'print', shortcut: 'print', label: 'Capturar liquidação', description: 'No SIAFI, PDF e JSON', example: 'print' }),
+    Object.freeze({ id: 'printup', shortcut: 'printup', label: 'Capturar e anexar no SUAP', description: 'No SIAFI, abre o upload do processo', example: 'printup' }),
+    Object.freeze({ id: 'solrecfin', shortcut: 'solrecfin', label: 'Solicitar financeiro', description: 'Soma das capturas por código e fonte', example: 'solrecfin' }),
+    Object.freeze({ id: 'sincronizar', shortcut: 'sincronizar', label: 'Sincronizar processos agora', description: 'No SUAP, lê as caixas configuradas', example: 'sincronizar' }),
+  ]);
+  const PALETTE_COMMAND_DEFAULTS = PALETTE_COMMANDS.map((command) => command.shortcut);
+  const isReservedShortcut = (shortcut) => RESERVED_SHORTCUTS.includes(shortcut) || PALETTE_COMMAND_DEFAULTS.includes(shortcut);
 
   const DEFAULT_FORWARD_SHORTCUT = Object.freeze({
     shortcut: 'encdg',
@@ -223,9 +252,22 @@
   // Regras do atalho comuns às três listas; others traz os atalhos de todas as listas, menos o editado.
   function validateShortcutName(item, others) {
     if (!SHORTCUT_PATTERN.test(item?.shortcut || '')) return 'O atalho deve ter de 2 a 15 letras, sem números, acentos ou espaços.';
-    if (RESERVED_SHORTCUTS.includes(item.shortcut)) return `"${item.shortcut}" já é um comando da paleta. Escolha outro atalho.`;
+    if (isReservedShortcut(item.shortcut)) return `"${item.shortcut}" já é um comando da paleta. Escolha outro atalho.`;
     if (others.some((other) => other.shortcut === item.shortcut)) return `O atalho "${item.shortcut}" já está em uso.`;
     return '';
+  }
+
+  /** Atalho de comando fixo: o padrão do próprio comando é aceito (volta ao padrão); os demais seguem as regras. */
+  function validateCommandShortcut(commandId, shortcut, others = []) {
+    const command = PALETTE_COMMANDS.find((item) => item.id === commandId);
+    if (!command) return 'Comando desconhecido.';
+    if (shortcut === command.shortcut) return '';
+    return validateShortcutName({ shortcut }, others);
+  }
+
+  function commandShortcut(preferences, commandId) {
+    const command = PALETTE_COMMANDS.find((item) => item.id === commandId);
+    return preferences?.commandShortcuts?.[commandId] || command?.shortcut || '';
   }
 
   /** Mensagem de erro em português, ou '' quando o atalho é válido diante dos demais. */
@@ -268,6 +310,7 @@
   function allShortcuts(preferences) {
     const prefs = preferences || {};
     return [
+      ...Object.entries(prefs.commandShortcuts || {}).map(([id, shortcut]) => ({ shortcut, kind: 'command', index: id })),
       ...(prefs.forwardShortcuts || []).map((item, index) => ({ shortcut: item.shortcut, kind: 'forward', index })),
       ...(prefs.uploadShortcuts || []).map((item, index) => ({ shortcut: item.shortcut, kind: 'upload', index })),
       ...(prefs.documentShortcuts || []).map((item, index) => ({ shortcut: item.shortcut, kind: 'document', index })),
@@ -327,6 +370,14 @@
   function normalize(raw) {
     const source = raw && typeof raw === 'object' ? raw : {};
     const taken = [];
+    // Atalhos personalizados dos comandos fixos vêm primeiro: as listas não podem repeti-los.
+    const commandShortcuts = {};
+    for (const command of PALETTE_COMMANDS) {
+      const shortcut = normalizeShortcut(source.commandShortcuts?.[command.id]);
+      if (!shortcut || shortcut === command.shortcut || validateCommandShortcut(command.id, shortcut, taken)) continue;
+      commandShortcuts[command.id] = shortcut;
+      taken.push({ shortcut });
+    }
     const forwardShortcuts = normalizeList(
       Array.isArray(source.forwardShortcuts) ? source.forwardShortcuts : [DEFAULT_FORWARD_SHORTCUT],
       MAX_FORWARD_SHORTCUTS, normalizeForwardShortcut, validateForwardShortcut, taken,
@@ -366,7 +417,7 @@
       ? SUMMARY_BLOCK_IDS.filter((id) => source.hiddenSummaryBlocks.includes(id))
       : [];
 
-    return { version: VERSION, forwardShortcuts, uploadShortcuts, documentShortcuts, upload, despacho, despachoModelos, hiddenSummaryBlocks };
+    return { version: VERSION, forwardShortcuts, uploadShortcuts, documentShortcuts, commandShortcuts, upload, despacho, despachoModelos, hiddenSummaryBlocks };
   }
 
   const templateText = (value, rule) => (rule.multiline ? multiLine(value, rule.max) : singleLine(value, rule.max));
@@ -468,6 +519,9 @@
     formatPapelOrder,
     describePapel,
     allShortcuts,
+    PALETTE_COMMANDS,
+    validateCommandShortcut,
+    commandShortcut,
     documentContentHtml,
     cloneDefaultForward,
     cloneDefaultUpload,

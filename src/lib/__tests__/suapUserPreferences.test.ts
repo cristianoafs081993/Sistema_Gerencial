@@ -210,6 +210,28 @@ describe('preferências do servidor na extensão', () => {
     expect(api.despachoModelo(null)).toBeNull();
   });
 
+  it('guarda o atalho personalizado dos comandos fixos e o reserva para as listas', () => {
+    const prefs = api as unknown as {
+      validateCommandShortcut: (id: string, shortcut: string, others?: Array<{ shortcut: string }>) => string;
+      commandShortcut: (raw: unknown, id: string) => string;
+    };
+    const normalized = api.normalize({
+      commandShortcuts: { condh: ' RP ', solrecfin: 'sf', vis: 'rp', enc: 'enc', capa: 'cie', inexistente: 'xx' },
+      forwardShortcuts: [forward({ shortcut: 'sf' }), forward({ shortcut: 'encfin' })],
+    }) as unknown as { commandShortcuts: Record<string, string>; forwardShortcuts: ForwardShortcut[] };
+    // Comando repetido (vale o primeiro da lista de comandos), igual ao padrão, reservado ou desconhecido é
+    // descartado; a lista de encaminhamentos não repete o atalho.
+    expect(normalized.commandShortcuts).toEqual({ vis: 'rp', solrecfin: 'sf' });
+    expect(normalized.forwardShortcuts.map((item) => item.shortcut)).toEqual(['encfin']);
+    expect(prefs.commandShortcut(normalized, 'vis')).toBe('rp');
+    expect(prefs.commandShortcut(normalized, 'condh')).toBe('condh');
+    expect(prefs.commandShortcut(normalized, 'ne')).toBe('ne');
+    expect(prefs.validateCommandShortcut('condh', 'condh')).toBe('');
+    expect(prefs.validateCommandShortcut('ne', 'print')).toContain('já é um comando da paleta');
+    expect(prefs.validateCommandShortcut('ne', 'x')).toContain('2 a 15 letras');
+    expect(api.validateForwardShortcut(api.normalizeForwardShortcut(forward({ shortcut: 'solrecfin' })))).toContain('já é um comando da paleta');
+  });
+
   it('guarda só os blocos do Resumo conhecidos que o servidor ocultou', () => {
     expect(api.normalize(null).hiddenSummaryBlocks).toEqual([]);
     expect(api.normalize({ hiddenSummaryBlocks: ['lista-credores', 'inexistente', 'conclusao', 'conclusao'] }).hiddenSummaryBlocks).toEqual(['conclusao', 'lista-credores']);
