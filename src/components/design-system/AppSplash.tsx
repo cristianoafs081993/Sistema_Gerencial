@@ -20,11 +20,11 @@ export function AppSplash({ label = 'Carregando...', description, className }: A
       aria-busy="true"
       className={cn('flex min-h-dvh w-full flex-col items-center justify-center gap-5 bg-background px-6 text-center animate-fade-in', className)}
     >
-      <div className="flex flex-col items-center gap-3">
-        <LogoIcon size={56} className="hover:scale-100" />
-        <span className="text-xl font-extrabold tracking-[-0.04em] text-foreground">SIAGES</span>
+      <div className="flex flex-col items-center gap-4">
+        <LogoIcon size={96} className="h-20 w-20 hover:scale-100 sm:h-24 sm:w-24" />
+        <span className="text-2xl font-extrabold tracking-[-0.04em] text-foreground sm:text-3xl">SIAGES</span>
       </div>
-      <div className="loading-bar" aria-hidden="true" />
+      <div className="loading-bar h-1 w-48 sm:w-56" aria-hidden="true" />
       {/* Texto só para leitores de tela: visualmente a abertura mostra apenas logotipo, nome e barra. */}
       <div className="sr-only">
         <p>{label}</p>

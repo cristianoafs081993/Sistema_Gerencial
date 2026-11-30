@@ -16,7 +16,7 @@ import {
 } from 'recharts';
 import { StatCard } from '@/components/StatCard';
 import { ChartPanel } from '@/components/design-system/ChartPanel';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatCurrency } from '@/lib/utils';
@@ -429,7 +429,7 @@ export function DashboardCurrentTab({
           </div>
         </ChartPanel>
 
-        <ChartPanel title="Funil de execução" description="Quanto do planejado avançou em cada etapa" loading={isLoading} className="h-full">
+        <ChartPanel title="Funil de execução" loading={isLoading} className="h-full">
           <ol className="space-y-4" aria-label="Funil de execução">
             {funnelSteps.map((step) => (
               <li key={step.label}>
@@ -535,9 +535,6 @@ export function DashboardCurrentTab({
       <Card className="card-system overflow-hidden">
         <CardHeader className="border-b border-border px-6 py-4">
           <CardTitle>Detalhamento por origem</CardTitle>
-          <CardDescription>
-            Execução por fonte de recurso. Selecione uma linha para ver as atividades com saldo.
-          </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
