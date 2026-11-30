@@ -656,6 +656,51 @@ describe('paleta global da extensao Suape', () => {
     expect(JSON.parse(decodeURIComponent(assignedUrl.split('#siagesEncaminhar=')[1]))).toMatchObject({ setor: { id: '950', text: 'DIAD/CN' } });
   });
 
+  it('aceita os atalhos personalizados dos comandos fixos (processo, busca e ação)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let assignedUrl = '';
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { hostname: 'example.com', pathname: '/', search: '', set href(url: string) { assignedUrl = url; } },
+    });
+    const { fetchMock } = createFetchMock({ documents: [documentRow({ id: '158366264352026NP000082' })] });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('chrome', {
+      runtime: {},
+      storage: {
+        local: { get: (_keys: unknown, callback?: (data: object) => void) => callback?.({}), set: (_data: unknown, callback?: () => void) => callback?.() },
+        sync: { get: vi.fn(async () => ({ 'siages-user-preferences': { commandShortcuts: { enc: 'tram', condh: 'rp', solrecfin: 'sf' } } })) },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+
+    installExtensionAuth();
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    await flushMicrotasks();
+
+    let input = openPalette();
+    await flushMicrotasks();
+    // Processo: "tram 498930" e "498930 tram" abrem o encaminhamento; o selo mostra o atalho do servidor.
+    fireEvent.input(input, { target: { value: '498930' } });
+    expect(Array.from(document.querySelectorAll('.suape-cp-kbd-shortcut')).map((kbd) => kbd.textContent)).toContain('tram');
+    fireEvent.input(input, { target: { value: '498930 tram' } });
+    expect(document.body.textContent).toContain('Encaminhar Processo');
+    fireEvent.input(input, { target: { value: 'tram 498930' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(assignedUrl).toBe('https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar/498930/');
+
+    // Busca: "rp 82" faz a mesma consulta de "condh 82".
+    fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
+    input = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
+    fireEvent.input(input, { target: { value: 'rp 82' } });
+    await waitFor(() => expect(document.body.textContent).toContain('2026NP000082'));
+
+    // Ação: "sf" encontra a solicitação financeira.
+    fireEvent.input(input, { target: { value: 'sf' } });
+    expect(document.body.textContent).toContain('Solicitar financeiro (solrecfin)');
+  });
+
   it('injeta badges com ID do processo na tela de caixas de processos com clique para copiar', async () => {
     vi.useFakeTimers();
     let assignedUrl = '';

@@ -971,6 +971,28 @@
   }
   void loadUserPreferences();
 
+  // Atalhos dos comandos fixos personalizados no popup ("Comandos da paleta"): o atalho do servidor vira
+  // o atalho padrão antes de a paleta ler o texto, inclusive em "<id> <atalho>". O padrão continua valendo.
+  function applyCommandShortcuts(text) {
+    const custom = userPreferences?.commandShortcuts;
+    const commands = userPreferencesApi?.PALETTE_COMMANDS;
+    if (!custom || !commands || !Object.keys(custom).length) return text;
+    const defaults = new Map(Object.entries(custom).map(([id, shortcut]) => [
+      shortcut,
+      commands.find((command) => command.id === id)?.shortcut,
+    ]));
+    return text.replace(/^(#?\d{4,8}[:\s]+)?([a-zA-Z]+)(?=$|[:\s])/, (match, idPrefix = '', word) => {
+      const target = defaults.get(word.toLowerCase());
+      return target ? `${idPrefix}${target}` : match;
+    });
+  }
+
+  // Atalho que a paleta mostra para um comando fixo (o personalizado, se houver).
+  function commandBadge(defaultShortcut) {
+    const command = userPreferencesApi?.PALETTE_COMMANDS?.find((item) => item.shortcut === defaultShortcut);
+    return (command && userPreferences?.commandShortcuts?.[command.id]) || defaultShortcut;
+  }
+
   function getForwardShortcuts() {
     return userPreferences?.forwardShortcuts || [];
   }
@@ -1104,7 +1126,7 @@
         url: uploadData.url,
         icon: 'upload',
         color: '#0A7F70',
-        badge: 'upload',
+        badge: commandBadge('upload'),
       },
       {
         id: 'proc-encaminhar',
@@ -1114,7 +1136,7 @@
         url: `/processo_eletronico/processo/encaminhar/${processId}/`,
         icon: 'send',
         color: '#2563eb',
-        badge: 'enc',
+        badge: commandBadge('enc'),
       },
       ...getForwardShortcuts().map((item) => ({
         id: `proc-encaminhar-atalho-${item.shortcut}`,
@@ -1134,7 +1156,7 @@
         url: `/processo_eletronico/processo/encaminhar_sem_despacho/${processId}/`,
         icon: 'fastForward',
         color: '#d97706',
-        badge: 'encs',
+        badge: commandBadge('encs'),
       },
       {
         id: 'proc-capa',
@@ -1144,7 +1166,7 @@
         url: `/processo_eletronico/processo/${processId}/`,
         icon: 'folder',
         color: '#475569',
-        badge: 'capa',
+        badge: commandBadge('capa'),
       },
       {
         id: 'proc-visualizar',
@@ -1154,7 +1176,7 @@
         url: `/processo_eletronico/visualizar_processo/${processId}/`,
         icon: 'gitFork',
         color: '#7c3aed',
-        badge: 'vis',
+        badge: commandBadge('vis'),
       },
       {
         id: 'proc-despacho',
@@ -1164,7 +1186,7 @@
         url: `/processo_eletronico/adicionar_despacho/${processId}/`,
         icon: 'filePlus',
         color: '#059669',
-        badge: 'desp',
+        badge: commandBadge('desp'),
       },
       {
         id: 'proc-ciencia',
@@ -1174,7 +1196,7 @@
         url: `/processo_eletronico/solicitar_ciencia/${processId}/`,
         icon: 'bell',
         color: '#ea580c',
-        badge: 'cie',
+        badge: commandBadge('cie'),
       },
     ];
   }
@@ -2139,7 +2161,7 @@
 
   // Search filter matching SIAGES logic
   function getFilteredResults() {
-    const rawVal = (inputEl?.value || '').trim();
+    const rawVal = applyCommandShortcuts((inputEl?.value || '').trim());
     let query = rawVal;
     let scope = activeScope;
     const currentProcId = getCurrentProcessId();
