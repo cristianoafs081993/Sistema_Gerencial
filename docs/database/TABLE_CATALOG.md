@@ -1,5 +1,13 @@
 # TABLE_CATALOG
 
+## Observabilidade de uso
+
+- `usage_sessions`: uma linha por sessão de uso do site (`id` gerado no navegador, `user_id`, `user_email`, `org_id`, `campus_uasg`, `device_type`, `browser`, `os`, `started_at`, `last_seen_at`, `ended_at`, `end_reason` logout/inactivity/closed, `active_seconds`, `heartbeat_count`).
+- `usage_screen_daily`: PK `(usage_date, user_id, screen_id)`; `visits`, `active_seconds`, `campus_uasg`. Dia em America/Fortaleza; `screen_id` é o id de `appScreens`.
+- `usage_feature_daily`: PK `(usage_date, user_id, source, kind, name, context)`; `uses`, `failures`, `total_duration_ms`, `max_duration_ms`. `source` web (edge_function, rpc, export, page_load) ou extension (palette_open, palette_command, text_snippet, keyboard_command; `context` = sistema).
+- `usage_error_events`: erros de tela e falhas de chamada (`kind`, `screen_id`, `message` até 500, `detail` até 2 KB). 90 dias; até 60 por usuário/hora.
+- RLS: SELECT só `is_superadmin_jwt()`; sem escrita direta. Escrita por `record_usage_batch(jsonb)`; relatório por `get_usage_report(date, date)`; retenção por `maintain_usage_observability()` (cron diário). `user_id` sem FK para preservar o histórico. Migration `20261130120000`. Detalhes: [USAGE_OBSERVABILITY](../ops/USAGE_OBSERVABILITY.md).
+
 ## Referências históricas de retenção
 
 - `naturezas_rendimento_reinf`: 47 códigos R-4020, descrição e código de receita da tabela DCF/UFMG de janeiro/2024. O código de natureza é chave primária para futuro vínculo; naturezas com a mesma receita continuam distintas.

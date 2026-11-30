@@ -39,6 +39,18 @@
     else element.value = value;
   }
 
+  // Observabilidade de uso: conta só o gatilho (ex.: /cn), nunca o texto expandido.
+  function reportSnippetUsage(trigger) {
+    try {
+      if (!globalThis.chrome?.runtime?.sendMessage) return;
+      chrome.runtime.sendMessage({ source: 'siages-usage-telemetry', type: 'track', kind: 'text_snippet', name: String(trigger || '') }, () => {
+        void chrome.runtime.lastError;
+      });
+    } catch (_) {
+      // Extensão recarregada com a aba aberta: ignora.
+    }
+  }
+
   function expandFormControl(element) {
     if (element.disabled || element.readOnly) return false;
     if (element instanceof HTMLInputElement && !TEXT_INPUT_TYPES.has((element.type || '').toLowerCase())) return false;
@@ -50,6 +62,7 @@
     element.setSelectionRange(result.cursor, result.cursor);
     element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: snippets[result.trigger] }));
     element.dispatchEvent(new Event('change', { bubbles: true }));
+    reportSnippetUsage(result.trigger);
     return true;
   }
 
@@ -69,6 +82,7 @@
     selection.removeAllRanges();
     selection.addRange(nextRange);
     element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: snippets[result.trigger] }));
+    reportSnippetUsage(result.trigger);
     return true;
   }
 

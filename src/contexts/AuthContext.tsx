@@ -4,7 +4,8 @@ import type { AuthError, Session, User } from '@supabase/supabase-js';
 import { getScreenForPath } from '@/lib/appScreens';
 import { isSuperAdminUser } from '@/lib/authz';
 import { supabase } from '@/lib/supabase';
-import { auditLogin, auditLogout } from '@/services/auditLog';
+import { auditLogin, auditLogout, claimLoginAudit, getAuthSessionKey } from '@/services/auditLog';
+import { endUsageSessionForLogout } from '@/services/usageTelemetry';
 import { fetchUserAccess, type UserAccessGroup, type UserOrg } from '@/services/userAccess';
 import { fetchUserCampus, saveUserCampus, type UserCampus } from '@/services/userCampus';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
@@ -45,8 +46,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [userOrg, setUserOrg] = useState<UserOrg | null>(null);
   const [userCampus, setUserCampus] = useState<UserCampus>(() => ({ codigo: DEFAULT_IFRN_CAMPUS_UASG, nome: 'Currais Novos', aliases: ['Jucurutu', 'Parelhas'] }));
 
-  // Ref para saber se já registramos o login desta sessão (evita duplicatas)
+  // Último login auditado nesta aba (o localStorage cobre recarga e outras abas; ver claimLoginAudit).
   const lastAuditedSessionId = useRef<string | null>(null);
+  const sessionRef = useRef<Session | null>(null);
+  sessionRef.current = session;
 
   const user = session?.user ?? null;
   const isSuperAdmin = isSuperAdminUser(user);
@@ -75,9 +78,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(nextSession);
       setIsLoading(false);
 
-      // Registrar logout na trilha de auditoria
+      // O logout é auditado em signOut(), antes de a sessão ser apagada.
       if (event === 'SIGNED_OUT') {
-        void auditLogout(null);
         lastAuditedSessionId.current = null;
       }
     });
@@ -113,11 +115,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUserOrg(access.org);
         setUserCampus(campus);
 
-        // Registrar login na trilha de auditoria (apenas uma vez por sessão)
-        const sessionId = session?.access_token?.slice(-16) ?? user.id;
-        if (lastAuditedSessionId.current !== sessionId) {
-          lastAuditedSessionId.current = sessionId;
-          void auditLogin(access.org?.id ?? null);
+        // Registrar login na trilha de auditoria: uma vez por login, não a cada recarga ou aba nova.
+        const accessToken = sessionRef.current?.access_token ?? null;
+        const sessionKey = getAuthSessionKey(accessToken);
+        const dedupeKey = sessionKey ?? accessToken?.slice(-16) ?? user.id;
+        if (lastAuditedSessionId.current !== dedupeKey) {
+          lastAuditedSessionId.current = dedupeKey;
+          if (claimLoginAudit(sessionKey)) {
+            const provider = (user.app_metadata as { provider?: unknown } | undefined)?.provider;
+            void auditLogin(access.org?.id ?? null, {
+              ...(typeof provider === 'string' ? { provider } : {}),
+              campus_uasg: campus.codigo,
+            });
+          }
         }
       })
       .catch((error) => {
@@ -159,6 +169,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
+    // Auditoria e fim da sessão de uso antes do signOut, enquanto o token ainda vale.
+    await Promise.all([auditLogout(userOrg?.id ?? null), endUsageSessionForLogout()]);
     const { error } = await supabase.auth.signOut();
     return error;
   };

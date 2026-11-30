@@ -39,6 +39,7 @@ Este indice organiza a documentacao operacional do repositorio por dominio.
 - [Comprovantes de preenchimento do SIAFI: PDF e JSON](integrations/SIAFI_EVIDENCE.md)
 
 - [Diagnóstico e recuperação do Supabase](ops/SUPABASE_RECOVERY.md)
+- [Observabilidade de uso (sessões, telas, extensão, erros e relatório final)](ops/USAGE_OBSERVABILITY.md)
 
 - [API_CATALOG.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/integrations/API_CATALOG.md)
 - [Consultas SUAP pela paleta de comandos](integrations/SUAP_COMMAND_PALETTE.md)

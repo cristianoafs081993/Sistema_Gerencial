@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import {
+  Activity,
   ArrowDownRight,
   Banknote,
   Bot,
@@ -135,6 +136,15 @@ export const appScreens: AppScreen[] = [
     path: '/audit-log',
     icon: FileSearch,
     sortOrder: 15,
+    isAdminOnly: true,
+  },
+  {
+    id: 'uso-sistema',
+    groupId: 'administracao',
+    name: 'Uso do Sistema',
+    path: '/uso-sistema',
+    icon: Activity,
+    sortOrder: 16,
     isAdminOnly: true,
   },
   {

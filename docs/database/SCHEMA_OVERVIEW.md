@@ -25,7 +25,8 @@ O sistema suporta múltiplos órgãos (tenants) completamente isolados. Cada usu
 | `orgs` | Cadastro de órgãos/tenants (slug, name, cnpj, is_active) |
 | `org_users` | Vínculo 1:1 usuário ↔ órgão (`UNIQUE user_id`). Campo `role` = admin/member |
 | `org_module_permissions` | Quais telas (screen_id) cada órgão pode acessar. Controlado pelo superadmin |
-| `audit_log` | Trilha de auditoria (login, logout, ações admin). Requisito legal — inciso V |
+| `audit_log` | Trilha de auditoria (login, logout, ações admin). Requisito legal — inciso V. `ip_address` preenchido pelo trigger `audit_log_fill_request_ip` |
+| `usage_sessions`, `usage_screen_daily`, `usage_feature_daily`, `usage_error_events` | Observabilidade de uso (sessões, telas, funções, extensão e erros). Escrita por `record_usage_batch`, leitura do superadmin. Ver [USAGE_OBSERVABILITY](../ops/USAGE_OBSERVABILITY.md) |
 
 ### Função RLS de isolamento
 
