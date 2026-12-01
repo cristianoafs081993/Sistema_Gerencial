@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AtasRegistroPrecos from '@/pages/AtasRegistroPrecos';
@@ -24,7 +23,6 @@ vi.mock('@/services/atasRegistroPrecos', () => ({
     getIndicadores: vi.fn(),
     getSyncStatus: vi.fn(),
     buscarCarona: vi.fn(),
-    syncUnidade: vi.fn(),
   },
 }));
 
@@ -34,7 +32,6 @@ vi.mock('sonner', () => ({
 
 const mockedService = vi.mocked(atasRegistroPrecosService);
 const mockedAuth = vi.mocked(useAuth);
-const mockedToast = vi.mocked(toast);
 
 const itemCampus: AtaItemSaldoRow = {
   linhaKey: 'linha-1',
@@ -144,33 +141,7 @@ describe('AtasRegistroPrecos', () => {
     })));
   });
 
-  it('sincroniza agora o campus selecionado e recarrega os dados', async () => {
-    mockedService.syncUnidade.mockResolvedValue({ runId: 'r', status: 'success', fetched: 5, upserted: 5 });
-    renderPage();
-    await screen.findByText('BOTIJÃO PARA GÁS 13 KG');
 
-    fireEvent.click(screen.getByRole('button', { name: /Sincronizar agora/ }));
-
-    await waitFor(() => expect(mockedService.syncUnidade).toHaveBeenCalledWith('158366'));
-    await waitFor(() => expect(mockedToast.success).toHaveBeenCalled());
-    await waitFor(() => expect(mockedService.listItensSaldo.mock.calls.length).toBeGreaterThan(1));
-  });
-
-  it('avisa sem apagar dados quando a sincronizacao e parcial', async () => {
-    mockedService.syncUnidade.mockResolvedValue({
-      runId: 'r',
-      status: 'partial_success',
-      fetched: 5,
-      upserted: 5,
-      errors: [{ scope: '158366:itens', message: 'API 400' }],
-    });
-    renderPage();
-    await screen.findByText('BOTIJÃO PARA GÁS 13 KG');
-
-    fireEvent.click(screen.getByRole('button', { name: /Sincronizar agora/ }));
-
-    await waitFor(() => expect(mockedToast.warning).toHaveBeenCalledWith(expect.stringContaining('Os dados já salvos foram mantidos')));
-  });
 
   it('abre o detalhe da ata com o saldo por unidade', async () => {
     renderPage();

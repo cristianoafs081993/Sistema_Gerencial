@@ -220,17 +220,6 @@ describe('LicitacoesPregoes', () => {
     }));
   });
 
-  it('sincroniza catalogo interno de UASGs IFRN no periodo atual', async () => {
-    renderPage();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Sincronizar UASGs IFRN/i }));
-
-    await waitFor(() => {
-      expect(mockedService.syncInternalUasgs).toHaveBeenCalledWith(expect.objectContaining({
-        source: 'frontend-ifrn-cache',
-      }));
-    });
-  });
 
   it('nao associa contratos e empenhos de outros campi com mesmo numero de licitacao', async () => {
     const licitacaoCaico = {

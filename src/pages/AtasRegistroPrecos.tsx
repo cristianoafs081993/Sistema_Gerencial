@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CalendarClock,
@@ -9,7 +9,6 @@ import {
   FileText,
   Loader2,
   PackageCheck,
-  RotateCw,
   Search,
   Wallet,
 } from 'lucide-react';
@@ -132,16 +131,10 @@ function SyncStatusBar({
   ultimoSucesso,
   ultimaFalhou,
   isLoading,
-  isSyncing,
-  onSync,
-  campusLabel,
 }: {
   ultimoSucesso: string | null;
   ultimaFalhou: boolean;
   isLoading: boolean;
-  isSyncing: boolean;
-  onSync: () => void;
-  campusLabel: string;
 }) {
   const decorrido = formatTempoDecorrido(ultimoSucesso);
   return (
@@ -159,10 +152,6 @@ function SyncStatusBar({
           </span>
         ) : null}
       </span>
-      <Button type="button" variant="outline" size="sm" className="gap-2" onClick={onSync} disabled={isSyncing} title={`Sincroniza as atas de ${campusLabel} agora`}>
-        {isSyncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
-        Sincronizar agora
-      </Button>
     </div>
   );
 }
@@ -385,7 +374,6 @@ function CaronaPanel({ search }: { search: string }) {
 }
 
 export default function AtasRegistroPrecos() {
-  const queryClient = useQueryClient();
   const { userCampus } = useAuth();
   const [campus, setCampus] = useState(userCampus?.codigo ?? DEFAULT_PNCP_UASGS[0]);
   const [visao, setVisao] = useState<Visao>('itens');
@@ -398,7 +386,6 @@ export default function AtasRegistroPrecos() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [selectedAtaKey, setSelectedAtaKey] = useState<string | null>(null);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
@@ -474,27 +461,6 @@ export default function AtasRegistroPrecos() {
     resetPage();
   };
 
-  const handleSync = async () => {
-    setIsSyncing(true);
-    try {
-      const result = await atasRegistroPrecosService.syncUnidade(campus);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['atas-itens-saldo'] }),
-        queryClient.invalidateQueries({ queryKey: ['atas-registro-precos'] }),
-        queryClient.invalidateQueries({ queryKey: ['atas-indicadores'] }),
-        queryClient.invalidateQueries({ queryKey: ['atas-sync-status'] }),
-      ]);
-      if (result.status === 'success') {
-        toast.success(`Atas de ${campusLabel} atualizadas.`);
-      } else {
-        toast.warning(`Atualização parcial: ${result.errors?.length ?? 0} consulta(s) ao Compras.gov falharam. Os dados já salvos foram mantidos.`);
-      }
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Não foi possível sincronizar as atas agora.');
-    } finally {
-      setIsSyncing(false);
-    }
-  };
 
   const handleExport = async () => {
     setIsExporting(true);
@@ -529,9 +495,6 @@ export default function AtasRegistroPrecos() {
           ultimoSucesso={ultimoSucesso?.finishedAt ?? ultimoSucesso?.startedAt ?? null}
           ultimaFalhou={ultimaExecucao?.status === 'error'}
           isLoading={syncStatusQuery.isLoading}
-          isSyncing={isSyncing}
-          onSync={() => void handleSync()}
-          campusLabel={campusLabel}
         />
       </HeaderActions>
 

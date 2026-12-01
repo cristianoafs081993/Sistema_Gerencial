@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { useMemo, useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Loader2, RefreshCw, RotateCw, Search } from 'lucide-react';
+import { ExternalLink, Loader2, RotateCw, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
+import { HeaderSubtitle } from '@/components/HeaderParts';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { TablePagination } from '@/components/design-system/TablePagination';
@@ -866,7 +866,7 @@ export default function LicitacoesPregoes() {
     dataFinal,
   }), [dataFinal, dataInicial, itemBusca, objetoBusca, page, pageSize, proposalStatus, search, situacao, srp, uasgCodigo]);
 
-  const { data: listResult = { rows: [], count: 0 }, isLoading, isFetching, refetch } = useQuery({
+  const { data: listResult = { rows: [], count: 0 }, isLoading } = useQuery({
     queryKey: ['licitacoes-pncp', queryParams],
     queryFn: () => licitacoesPncpService.list(queryParams),
     staleTime: 30000,
@@ -934,50 +934,12 @@ export default function LicitacoesPregoes() {
     }
   };
 
-  const handleInternalUasgsSync = async () => {
-    setIsSyncing(true);
-    try {
-      const result = await licitacoesPncpService.syncInternalUasgs({
-        dataInicial,
-        dataFinal,
-        source: 'frontend-ifrn-cache',
-      });
-
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['licitacoes-pncp'] }),
-        queryClient.invalidateQueries({ queryKey: ['licitacoes-pncp-uasgs'] }),
-        queryClient.invalidateQueries({ queryKey: ['licitacoes-pncp-situacoes'] }),
-      ]);
-
-      if (result.status === 'partial_success') {
-        toast.warning(`Sincronizacao parcial das UASGs IFRN: ${result.upserted} pregao(oes) encontrado(s).`);
-      } else {
-        toast.success(`${result.upserted} pregao(oes) encontrado(s) nas UASGs IFRN.`);
-      }
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Nao foi possivel sincronizar as UASGs IFRN.');
-    } finally {
-      setIsSyncing(false);
-    }
-  };
 
   return (
     <div className="space-y-6 pb-10">
       <HeaderSubtitle>
         <span>PNCP / Pregões IFRN</span>
       </HeaderSubtitle>
-      <HeaderActions>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" className="gap-2" onClick={() => void refetch()} disabled={isFetching}>
-            {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            Atualizar lista
-          </Button>
-          <Button type="button" variant="outline" className="gap-2" onClick={() => void handleInternalUasgsSync()} disabled={isSyncing}>
-            {isSyncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
-            Sincronizar UASGs IFRN
-          </Button>
-        </div>
-      </HeaderActions>
 
       <FilterPanel
         title="Filtros de pregões"
