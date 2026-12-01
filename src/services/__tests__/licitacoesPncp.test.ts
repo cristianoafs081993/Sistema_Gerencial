@@ -108,3 +108,13 @@ describe('mergePregaoItens', () => {
     expect(itens[1]).toMatchObject({ valorTotalHomologado: null, resultados: [] });
   });
 });
+
+describe('mapPregaoExecucao', () => {
+  it('calcula o a empenhar a partir do homologado', async () => {
+    const { mapPregaoExecucao } = await import('@/services/licitacoesPncp');
+    const execucao = mapPregaoExecucao({ fonte: 'Portal', valorHomologado: 30000, empenhado: '10000', liquidado: 4000, pago: 0, empenhos: [{ empenho: 'x', valor: '10000', naBaseLocal: true }] });
+    expect(execucao).toMatchObject({ empenhado: 10000, aEmpenhar: 20000 });
+    expect(execucao.empenhos[0]).toMatchObject({ valor: 10000, naBaseLocal: true });
+    expect(mapPregaoExecucao({ empenhado: 0, valorHomologado: null }).aEmpenhar).toBeNull();
+  });
+});

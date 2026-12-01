@@ -479,3 +479,63 @@ export function formatSessaoPregao(value: string | null | undefined) {
     minute: '2-digit',
   });
 }
+
+/** Número da licitação no formato do Portal da Transparência: 5 dígitos + ano (NNNNNAAAA). */
+export function buildPortalLicitacaoNumero(numeroCompra: string | null | undefined, anoCompra: number | null | undefined) {
+  const digits = String(numeroCompra ?? '').replace(/\D/g, '');
+  if (!digits || !anoCompra) return null;
+  return `${digits.slice(-5).padStart(5, '0')}${anoCompra}`;
+}
+
+/** Valores do Portal vêm como texto, às vezes no formato brasileiro ("1.234,56"). */
+export function parsePortalValor(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  const normalized = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
+  const parsed = Number(normalized.replace(/[^\d.-]/g, ''));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parsePortalData(value: unknown): string | null {
+  const raw = String(value ?? '').trim();
+  const br = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  return iso ? iso[1] : null;
+}
+
+export type LicitacaoPncpEmpenhoPayload = {
+  numero_controle_pncp: string;
+  empenho: string;
+  empenho_resumido: string | null;
+  ug_emitente: string | null;
+  data_emissao: string | null;
+  valor: number | null;
+  observacao: string | null;
+  fonte: string;
+  raw_data: Record<string, unknown>;
+};
+
+/**
+ * Empenho do endpoint /licitacoes/empenhos do Portal (EmpenhoComprasDTO:
+ * empenho, empenhoResumido, dataEmissao, valor, observacao). A UG emitente são os
+ * 6 primeiros dígitos do código completo do empenho.
+ */
+export function mapPortalEmpenhoLicitacao(numeroControle: string, raw: Record<string, unknown>): LicitacaoPncpEmpenhoPayload | null {
+  const empenho = toStringOrNull(raw.empenho);
+  if (!empenho) return null;
+  const ug = empenho.match(/^(\d{6})/)?.[1] ?? null;
+  const resumido = toStringOrNull(raw.empenhoResumido) ?? empenho.match(/(\d{4}NE\d{6})$/)?.[1] ?? null;
+  return {
+    numero_controle_pncp: numeroControle,
+    empenho,
+    empenho_resumido: resumido,
+    ug_emitente: ug,
+    data_emissao: parsePortalData(raw.dataEmissao),
+    valor: parsePortalValor(raw.valor),
+    observacao: toStringOrNull(raw.observacao),
+    fonte: 'portal-transparencia',
+    raw_data: raw,
+  };
+}

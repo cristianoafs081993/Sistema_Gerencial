@@ -25,6 +25,7 @@ vi.mock('@/services/licitacoesPncp', async () => {
       getIndicadores: vi.fn(),
       getSyncStatus: vi.fn(),
       getDetalhe: vi.fn(),
+      getExecucao: vi.fn(),
     },
   };
 });
@@ -117,6 +118,15 @@ describe('LicitacoesPregoes', () => {
         details: { mode: 'rotate' },
       },
     });
+    mockedService.getExecucao.mockResolvedValue({
+      fonte: 'Portal da Transparência (licitação → empenho)',
+      sincronizadoEm: null,
+      empenhado: 0,
+      liquidado: 0,
+      pago: 0,
+      aEmpenhar: 30000,
+      empenhos: [],
+    });
     mockedService.getDetalhe.mockResolvedValue({
       itens: [{
         numeroItem: 1,
@@ -153,6 +163,38 @@ describe('LicitacoesPregoes', () => {
       }],
       contratos: [],
     });
+  });
+
+  it('mostra empenhado e a empenhar do pregao homologado com a origem do vinculo', async () => {
+    mockedService.getExecucao.mockResolvedValue({
+      fonte: 'Portal da Transparência (licitação → empenho)',
+      sincronizadoEm: new Date(Date.now() - 60 * 60_000).toISOString(),
+      empenhado: 10000,
+      liquidado: 4000,
+      pago: 3000,
+      aEmpenhar: 20000,
+      empenhos: [{
+        empenho: '158366264352026NE000123',
+        empenhoResumido: '2026NE000123',
+        ugEmitente: '158366',
+        dataEmissao: '2026-06-10',
+        valor: 10000,
+        observacao: null,
+        favorecidoNome: 'ZONA OESTE COMERCIO LTDA',
+        valorLiquidado: 4000,
+        valorPago: 3000,
+        naBaseLocal: true,
+      }],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
+
+    const sheet = await screen.findByRole('dialog');
+    expect(await within(sheet).findByText('2026NE000123')).toBeInTheDocument();
+    expect(mockedService.getExecucao).toHaveBeenCalledWith('10877412000168-1-000077/2026');
+    expect(within(sheet).getByText('A empenhar')).toBeInTheDocument();
+    expect(within(sheet).getByText('R$ 20.000,00')).toBeInTheDocument();
+    expect(within(sheet).getByText(/Origem do vínculo: Portal da Transparência/)).toBeInTheDocument();
   });
 
   it('abre no campus do usuario com indicadores, agenda e hora da ultima sincronizacao', async () => {

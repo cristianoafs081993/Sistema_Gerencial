@@ -37,6 +37,12 @@ export function getSaldoTone(row: Pick<AtaItemSaldoRow, 'saldoEmpenho' | 'percen
   return 'ok';
 }
 
+/** Empenhado pelo campus no item = (registrado − saldo para empenho) × valor unitário, a partir do saldo oficial da ARP. */
+export function valorEmpenhadoDe(row: Pick<AtaItemSaldoRow, 'quantidadeRegistrada' | 'saldoEmpenho' | 'valorUnitario'>): number | null {
+  if (row.quantidadeRegistrada === null || row.saldoEmpenho === null || row.valorUnitario === null) return null;
+  return Math.max(row.quantidadeRegistrada - row.saldoEmpenho, 0) * row.valorUnitario;
+}
+
 export function formatQuantidade(value: number | null | undefined) {
   if (value === null || value === undefined) return '-';
   return value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -99,6 +105,7 @@ export function buildItensSaldoExportRows(rows: AtaItemSaldoRow[], escopo: 'camp
         'Qtd. registrada': row.quantidadeRegistrada ?? '',
         'Saldo (qtd.)': row.saldoEmpenho ?? '',
         'Saldo (R$)': row.valorSaldo ?? '',
+        'Empenhado (R$)': valorEmpenhadoDe(row) ?? '',
       };
     }
     return {

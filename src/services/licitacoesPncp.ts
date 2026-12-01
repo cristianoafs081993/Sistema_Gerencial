@@ -354,6 +354,58 @@ export type PregaoContrato = {
   ativo: boolean | null;
 };
 
+export type PregaoEmpenho = {
+  empenho: string;
+  empenhoResumido: string | null;
+  ugEmitente: string | null;
+  dataEmissao: string | null;
+  valor: number | null;
+  observacao: string | null;
+  favorecidoNome: string | null;
+  valorLiquidado: number | null;
+  valorPago: number | null;
+  naBaseLocal: boolean;
+};
+
+export type PregaoExecucao = {
+  fonte: string;
+  sincronizadoEm: string | null;
+  empenhado: number;
+  liquidado: number;
+  pago: number;
+  aEmpenhar: number | null;
+  empenhos: PregaoEmpenho[];
+};
+
+export function mapPregaoExecucao(data: unknown): PregaoExecucao {
+  const record = recordOrEmpty(data);
+  const empenhado = Number(record.empenhado ?? 0);
+  const homologado = numberOrNull(record.valorHomologado);
+  return {
+    fonte: String(record.fonte ?? ''),
+    sincronizadoEm: stringOrNull(record.sincronizadoEm),
+    empenhado,
+    liquidado: Number(record.liquidado ?? 0),
+    pago: Number(record.pago ?? 0),
+    aEmpenhar: homologado && homologado > 0 ? Math.max(homologado - empenhado, 0) : null,
+    empenhos: (Array.isArray(record.empenhos) ? record.empenhos : []).map((item) => {
+      const row = recordOrEmpty(item);
+      return {
+        empenho: String(row.empenho ?? ''),
+        empenhoResumido: stringOrNull(row.empenhoResumido),
+        ugEmitente: stringOrNull(row.ugEmitente),
+        dataEmissao: stringOrNull(row.dataEmissao),
+        valor: numberOrNull(row.valor),
+        observacao: stringOrNull(row.observacao),
+        favorecidoNome: stringOrNull(row.favorecidoNome),
+        valorLiquidado: numberOrNull(row.valorLiquidado),
+        valorPago: numberOrNull(row.valorPago),
+        naBaseLocal: row.naBaseLocal === true,
+      };
+    }),
+  };
+}
+
 export type PregaoDetalhe = {
   itens: PregaoItem[];
   atas: PregaoAta[];
@@ -769,6 +821,13 @@ export const licitacoesPncpService = {
       ultimaExecucao: ultima.data ? mapLicitacaoPncpSyncRun(ultima.data as DbSyncRunRow) : null,
       ultimoSucesso: sucesso.data ? mapLicitacaoPncpSyncRun(sucesso.data as DbSyncRunRow) : null,
     };
+  },
+
+  /** Empenhos ligados ao pregão (Portal da Transparência), com liquidado/pago do SIAFI quando houver. */
+  async getExecucao(numeroControlePncp: string): Promise<PregaoExecucao> {
+    const { data, error } = await supabase.rpc('licitacao_pncp_execucao', { p_numero_controle: numeroControlePncp });
+    if (error) throw error;
+    return mapPregaoExecucao(data);
   },
 
   /** Itens com resultado, atas geradas e contratos firmados a partir do pregão. */

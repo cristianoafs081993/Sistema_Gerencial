@@ -202,6 +202,7 @@ Pregoes via PNCP:
 - o service deve cobrir a juncao de itens com resultados (`mergePregaoItens`)
 - a UI deve testar: abertura no campus do usuario com indicadores, agenda dos proximos 15 dias e hora da ultima sincronizacao; ausencia de botoes manuais de atualizar/sincronizar; indicadores como atalho de fase; opcao `Todo o IFRN`; painel lateral com resultado por item, ata gerada e link `Ver saldo` para `/atas-registro-precos?ata=...`
 - a tela de Atas deve abrir direto o detalhe quando recebe `?ata=`
+- fase 3: helpers devem cobrir o numero NNNNNAAAA do Portal (`buildPortalLicitacaoNumero`), valores em formato brasileiro (`parsePortalValor`), o `EmpenhoComprasDTO` com UG emitente (`mapPortalEmpenhoLicitacao`), o empenhado das atas (`valorEmpenhadoDe`) e o a empenhar do pregao (`mapPregaoExecucao`); a UI deve mostrar empenhado, a empenhar e a origem do vinculo no painel do pregao homologado
 - a navegacao deve manter `/licitacoes-pregoes` como tela de producao acessivel ao grupo `Diretores`
 
 Atas e ARP:

@@ -93,6 +93,7 @@ describe('AtasRegistroPrecos', () => {
       itensSaldoBaixo: 2,
       atasVencendo90: 1,
       valorSaldo: 45000,
+      valorEmpenhado: 12000,
     });
     mockedService.getSyncStatus.mockResolvedValue({
       ultimaExecucao: null,

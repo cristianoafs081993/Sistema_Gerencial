@@ -346,6 +346,7 @@ export type AtasIndicadores = {
   itensSaldoBaixo: number;
   atasVencendo90: number;
   valorSaldo: number;
+  valorEmpenhado: number;
 };
 
 export type AtasSyncStatus = {
@@ -498,7 +499,7 @@ export const atasRegistroPrecosService = {
 
   async getIndicadores(unidadeCodigo: string): Promise<AtasIndicadores> {
     const unidade = normalizeAtaUasg(unidadeCodigo);
-    const empty = { atasVigentes: 0, itensComSaldo: 0, itensSaldoBaixo: 0, atasVencendo90: 0, valorSaldo: 0 };
+    const empty = { atasVigentes: 0, itensComSaldo: 0, itensSaldoBaixo: 0, atasVencendo90: 0, valorSaldo: 0, valorEmpenhado: 0 };
     if (!unidade) return empty;
     const { data, error } = await supabase.rpc('atas_registro_precos_indicadores', { p_unidade: unidade });
     if (error) throw error;
@@ -509,6 +510,7 @@ export const atasRegistroPrecosService = {
       itensSaldoBaixo: Number(record.itensSaldoBaixo ?? 0),
       atasVencendo90: Number(record.atasVencendo90 ?? 0),
       valorSaldo: Number(record.valorSaldo ?? 0),
+      valorEmpenhado: Number(record.valorEmpenhado ?? 0),
     };
   },
 

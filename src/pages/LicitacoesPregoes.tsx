@@ -158,6 +158,82 @@ function ItemResultadoRow({ item }: { item: PregaoItem }) {
   );
 }
 
+function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
+  const homologado = getFasePregao(pregao) === 'homologado';
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['pregao-execucao', pregao.numeroControlePncp],
+    queryFn: () => licitacoesPncpService.getExecucao(pregao.numeroControlePncp),
+    enabled: homologado,
+    staleTime: 60_000,
+  });
+
+  if (!homologado) return null;
+
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold text-text-primary">Execução (empenhado × a empenhar)</h3>
+      {isLoading ? (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</div>
+      ) : error ? (
+        <p className="text-sm text-destructive">Não foi possível carregar: {error instanceof Error ? error.message : 'erro desconhecido'}</p>
+      ) : data ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-4">
+            {[
+              ['Empenhado', data.empenhado],
+              ['A empenhar', data.aEmpenhar],
+              ['Liquidado', data.liquidado],
+              ['Pago', data.pago],
+            ].map(([label, value]) => (
+              <div key={String(label)} className="rounded-lg border border-border p-3">
+                <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</div>
+                <div className="font-semibold tabular-nums">{formatMoeda(value as number | null)}</div>
+              </div>
+            ))}
+          </div>
+          {data.empenhos.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {data.sincronizadoEm
+                ? 'Nenhum empenho ligado a este pregão no Portal da Transparência.'
+                : 'Os empenhos deste pregão ainda não foram verificados. A verificação automática roda a cada 30 minutos.'}
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Empenho</TableHead>
+                    <TableHead>Favorecido</TableHead>
+                    <TableHead className="text-right">Empenhado</TableHead>
+                    <TableHead className="text-right">Liquidado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.empenhos.map((empenho) => (
+                    <TableRow key={empenho.empenho}>
+                      <TableCell className="text-xs">
+                        <div className="font-medium text-text-primary">{empenho.empenhoResumido ?? empenho.empenho}</div>
+                        <div className="text-muted-foreground">{campusNome(empenho.ugEmitente) ?? empenho.ugEmitente ?? '-'} · {formatDataCurta(empenho.dataEmissao)}</div>
+                      </TableCell>
+                      <TableCell className="max-w-[220px] text-xs">{empenho.favorecidoNome ?? empenho.observacao ?? '-'}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{formatMoeda(empenho.valor)}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{empenho.naBaseLocal ? formatMoeda(empenho.valorLiquidado) : 'fora da base SIAFI'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          <p className="text-[11px] text-muted-foreground">
+            Origem do vínculo: {data.fonte}, pela UG, número e modalidade da licitação. Liquidado e pago vêm da base SIAFI do sistema quando o empenho está nela.
+            {data.sincronizadoEm ? ` Verificado ${formatTempoDecorrido(data.sincronizadoEm)}.` : ''}
+          </p>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow | null; onOpenChange: (open: boolean) => void }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['pregao-detalhe', pregao?.numeroControlePncp],
@@ -264,6 +340,8 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
                 </ul>
               )}
             </section>
+
+            <ExecucaoSection pregao={pregao} />
 
             <section className="space-y-2">
               <h3 className="text-sm font-semibold text-text-primary">

@@ -7,12 +7,14 @@ import {
   IFRN_CNPJ,
   PREGAO_ELETRONICO_MODALIDADE_ID,
   buildPncpItemResultadosUrl,
+  buildPortalLicitacaoNumero,
   buildPncpItemsUrl,
   buildPncpPublicationUrl,
   compraPrecisaSincronizarItens,
   mapPncpCompra,
   mapPncpItem,
   mapPncpResultado,
+  mapPortalEmpenhoLicitacao,
   normalizePncpDate,
   pncpCompraMatchesItemSearch,
   splitPncpDateRange,
@@ -32,6 +34,10 @@ const PNCP_DETAIL_TIMEOUT_MS = 60000;
 const ROTATE_BUDGET_MS = 110_000;
 const ROTATE_PAGE_TIMEOUT_MS = 45_000;
 const STALE_RUN_MINUTES = 15;
+const PORTAL_API_BASE = 'https://api.portaldatransparencia.gov.br/api-de-dados';
+// Código de pregão na tabela de modalidades do Portal da Transparência.
+const PORTAL_MODALIDADE_PREGAO = '5';
+const EMPENHOS_BUDGET_MS = 100_000;
 const INTERNAL_UASG_CATALOG = new Map(IFRN_UASG_CATALOG.map((item) => [item.codigo, item]));
 
 const corsHeaders = {
@@ -56,7 +62,7 @@ type SyncRequest = {
   enrichExistingItems?: boolean;
   resolveIndividual?: boolean;
   query?: string;
-  mode?: 'sync' | 'rotate';
+  mode?: 'sync' | 'rotate' | 'empenhos';
   batchSize?: number;
 };
 
@@ -913,6 +919,76 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
   }
 }
 
+/**
+ * Modo "empenhos" (cron a cada 30 min): para os pregões homologados verificados há mais tempo,
+ * busca no Portal da Transparência os empenhos ligados à licitação (UG + número + modalidade).
+ * A chave do Portal vem só do segredo PORTAL_TRANSPARENCIA_API_KEY do Supabase.
+ */
+async function runEmpenhos(supabase: SupabaseClient, body: SyncRequest) {
+  const apiKey = Deno.env.get('PORTAL_TRANSPARENCIA_API_KEY');
+  if (!apiKey) throw new Error('Configure o segredo PORTAL_TRANSPARENCIA_API_KEY no Supabase para ligar pregões a empenhos.');
+
+  const startedAt = Date.now();
+  const deadline = startedAt + EMPENHOS_BUDGET_MS;
+  const limite = Math.min(Math.max(Number(body.batchSize ?? 15) || 15, 1), 40);
+  const anoMinimo = new Date().getUTCFullYear() - 2;
+
+  const { data: pregoes, error } = await supabase
+    .from('licitacoes_pncp')
+    .select('numero_controle_pncp,uasg_codigo,numero_compra,ano_compra')
+    .gt('valor_total_homologado', 0)
+    .gte('ano_compra', anoMinimo)
+    .order('empenhos_sincronizados_em', { ascending: true, nullsFirst: true })
+    .limit(limite);
+  if (error) throw error;
+
+  const errors: Array<{ scope: string; message: string }> = [];
+  let verificados = 0;
+  let empenhosGravados = 0;
+
+  for (const pregao of (pregoes ?? []) as Array<{ numero_controle_pncp: string; uasg_codigo: string | null; numero_compra: string | null; ano_compra: number }>) {
+    if (Date.now() > deadline) break;
+    const numero = buildPortalLicitacaoNumero(pregao.numero_compra, pregao.ano_compra);
+    if (!pregao.uasg_codigo || !numero) continue;
+
+    try {
+      const rows: Record<string, unknown>[] = [];
+      for (let pagina = 1; pagina <= 10; pagina += 1) {
+        const search = new URLSearchParams({ codigoUG: pregao.uasg_codigo, numero, codigoModalidade: PORTAL_MODALIDADE_PREGAO, pagina: String(pagina) });
+        const response = await fetchWithTimeout(`${PORTAL_API_BASE}/licitacoes/empenhos?${search.toString()}`, 30_000, { 'chave-api-dados': apiKey });
+        if (response.status === 204 || response.status === 404) break;
+        if (!response.ok) throw new Error(`Portal da Transparência ${response.status}`);
+        const page = await response.json();
+        if (!Array.isArray(page) || page.length === 0) break;
+        rows.push(...page);
+      }
+
+      const payload = rows
+        .map((row) => mapPortalEmpenhoLicitacao(pregao.numero_controle_pncp, row))
+        .filter((row): row is NonNullable<typeof row> => Boolean(row));
+      if (payload.length) {
+        empenhosGravados += await upsertInChunks(supabase, 'licitacoes_pncp_empenhos', payload, 'numero_controle_pncp,empenho');
+      }
+      await supabase
+        .from('licitacoes_pncp')
+        .update({ empenhos_sincronizados_em: new Date().toISOString() })
+        .eq('numero_controle_pncp', pregao.numero_controle_pncp);
+      verificados += 1;
+    } catch (err) {
+      errors.push({ scope: pregao.numero_controle_pncp, message: errorToMessage(err) });
+    }
+  }
+
+  return {
+    status: errors.length ? (verificados > 0 ? 'partial_success' : 'error') : 'success',
+    mode: 'empenhos',
+    verificados,
+    empenhosGravados,
+    duracaoMs: Date.now() - startedAt,
+    errors: errors.slice(0, 20),
+  };
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', {
@@ -1056,6 +1132,7 @@ Deno.serve(async (request) => {
     }
 
     if (body.mode === 'rotate') return jsonResponse(await runRotate(supabase, body));
+    if (body.mode === 'empenhos') return jsonResponse(await runEmpenhos(supabase, body));
     return jsonResponse(await runSync(supabase, body));
   } catch (error) {
     if (error instanceof Response) return error;

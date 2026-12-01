@@ -45,6 +45,7 @@ import {
   getSaldoTone,
   getVigenciaTone,
   papelDaUnidade,
+  valorEmpenhadoDe,
   type VigenciaTone,
 } from '@/lib/atasSaldoView';
 import { cn } from '@/lib/utils';
@@ -123,7 +124,9 @@ function SaldoCell({ row }: { row: AtaItemSaldoRow }) {
       <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Saldo restante" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <div className={cn('h-full rounded-full', bar)} style={{ width: `${percent}%` }} />
       </div>
-      <div className="text-[11px] tabular-nums text-muted-foreground">{formatMoeda(row.valorSaldo)}</div>
+      <div className="text-[11px] tabular-nums text-muted-foreground">
+        {formatMoeda(row.valorSaldo)} a empenhar · {formatMoeda(valorEmpenhadoDe(row))} empenhado
+      </div>
     </div>
   );
 }
@@ -506,7 +509,7 @@ export default function AtasRegistroPrecos() {
           <StatCard title="Atas vigentes" value={indicadores?.atasVigentes ?? 0} subtitle={`em que ${campusLabel} tem saldo registrado`} icon={FileText} stitchColor="vibrant-blue" isLoading={indicadoresQuery.isLoading} />
         </button>
         <button type="button" className="text-left" onClick={() => aplicarAtalho('itens', 'com-saldo')} aria-label="Ver itens com saldo">
-          <StatCard title="Itens com saldo" value={indicadores?.itensComSaldo ?? 0} subtitle={`${formatMoeda(indicadores?.valorSaldo ?? 0)} disponíveis para empenho`} icon={Wallet} stitchColor="emerald-green" isLoading={indicadoresQuery.isLoading} />
+          <StatCard title="Itens com saldo" value={indicadores?.itensComSaldo ?? 0} subtitle={`${formatMoeda(indicadores?.valorSaldo ?? 0)} a empenhar · ${formatMoeda(indicadores?.valorEmpenhado ?? 0)} já empenhado`} icon={Wallet} stitchColor="emerald-green" isLoading={indicadoresQuery.isLoading} />
         </button>
         <button type="button" className="text-left" onClick={() => aplicarAtalho('itens', 'saldo-baixo')} aria-label="Ver itens com saldo baixo">
           <StatCard title="Saldo baixo" value={indicadores?.itensSaldoBaixo ?? 0} subtitle="itens com menos de 20% do registrado" icon={PackageCheck} stitchColor="amber" isLoading={indicadoresQuery.isLoading} />
@@ -601,7 +604,9 @@ export default function AtasRegistroPrecos() {
       {visao === 'itens' ? (
         <DataTablePanel
           title={isCampusScope ? `Itens de atas com saldo para ${campusLabel}` : 'Itens de atas gerenciadas pelo IFRN'}
-          description={`${itensResult.count} item(ns) no filtro atual`}
+          description={isCampusScope
+            ? `${itensResult.count} item(ns) no filtro atual · empenhado = registrado − saldo para empenho, informado pelo Compras.gov`
+            : `${itensResult.count} item(ns) no filtro atual`}
           actions={(
             <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => void handleExport()} disabled={isExporting || itensResult.count === 0}>
               {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}

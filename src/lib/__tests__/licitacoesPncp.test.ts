@@ -226,3 +226,30 @@ describe('fase 2: itens, resultados e fases do pregão', () => {
   });
 
 });
+
+describe('fase 3: vínculo pregão → empenho pelo Portal da Transparência', () => {
+  it('monta o número da licitação no formato NNNNNAAAA', () => {
+    expect(lib.buildPortalLicitacaoNumero('90003', 2026)).toBe('900032026');
+    expect(lib.buildPortalLicitacaoNumero('3', 2025)).toBe('000032025');
+    expect(lib.buildPortalLicitacaoNumero(null, 2025)).toBeNull();
+  });
+
+  it('lê valores em formato brasileiro ou numérico', () => {
+    expect(lib.parsePortalValor('1.234,56')).toBe(1234.56);
+    expect(lib.parsePortalValor('1234.56')).toBe(1234.56);
+    expect(lib.parsePortalValor(10)).toBe(10);
+    expect(lib.parsePortalValor('')).toBeNull();
+  });
+
+  it('mapeia o EmpenhoComprasDTO e tira a UG emitente do código completo', () => {
+    const row = lib.mapPortalEmpenhoLicitacao('ctrl', {
+      empenho: '158366264352026NE000123',
+      empenhoResumido: '2026NE000123',
+      dataEmissao: '10/06/2026',
+      valor: '4.992,00',
+      observacao: 'Pregão 90003/2026',
+    });
+    expect(row).toMatchObject({ ug_emitente: '158366', empenho_resumido: '2026NE000123', data_emissao: '2026-06-10', valor: 4992 });
+    expect(lib.mapPortalEmpenhoLicitacao('ctrl', {})).toBeNull();
+  });
+});

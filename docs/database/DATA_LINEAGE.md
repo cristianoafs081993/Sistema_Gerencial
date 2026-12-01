@@ -163,10 +163,11 @@ Mostrar a linhagem operacional dos dados de forma curta:
     - `licitacoes_pncp`
     - `licitacoes_pncp_itens`
     - `licitacoes_pncp_resultados`
+    - `licitacoes_pncp_empenhos`
     - `licitacoes_pncp_sync_runs`
     - `licitacoes_pncp_uasgs`
   - pagina: [LicitacoesPregoes.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LicitacoesPregoes.tsx)
-- observacao: o endpoint PNCP `/api/consulta/v1/contratacoes/publicacao` usa datas `yyyyMMdd` e limita cada consulta a ate 365 dias. O cron `sync-licitacoes-pncp-rotativo` (a cada 10 minutos) processa uma UASG por vez, grava a compra em `licitacoes_pncp` (payload integral em `raw_data`, itens em `raw_data.itens`), os itens em `licitacoes_pncp_itens` e o resultado por item em `licitacoes_pncp_resultados`, relendo so compras novas ou alteradas. A tela de Pregoes nao consulta mais o Portal da Transparencia nem faz casamento de empenhos por texto no navegador: indicadores e "o que saiu deste pregao" (atas e contratos ligados por UASG + numero e ano da compra) vem das funcoes `licitacoes_pncp_indicadores` e `licitacao_pncp_desdobramentos`. O vinculo com empenhos fica para a fase 3.
+- observacao: o endpoint PNCP `/api/consulta/v1/contratacoes/publicacao` usa datas `yyyyMMdd` e limita cada consulta a ate 365 dias. O cron `sync-licitacoes-pncp-rotativo` (a cada 10 minutos) processa uma UASG por vez, grava a compra em `licitacoes_pncp` (payload integral em `raw_data`, itens em `raw_data.itens`), os itens em `licitacoes_pncp_itens` e o resultado por item em `licitacoes_pncp_resultados`, relendo so compras novas ou alteradas. A tela de Pregoes nao consulta mais o Portal da Transparencia nem faz casamento de empenhos por texto no navegador: indicadores e "o que saiu deste pregao" (atas e contratos ligados por UASG + numero e ano da compra) vem das funcoes `licitacoes_pncp_indicadores` e `licitacao_pncp_desdobramentos`. O vinculo com empenhos vem do Portal da Transparencia pela chave da licitacao (modo `empenhos`, tabela `licitacoes_pncp_empenhos`, funcao `licitacao_pncp_execucao`), cruzado com `empenhos` (SIAFI) para liquidado e pago. Nas atas, o empenhado por campus e derivado do saldo oficial da ARP: (quantidade registrada - saldo para empenho) x valor unitario.
 
 ### Pesquisa de preços
 

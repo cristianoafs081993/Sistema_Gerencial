@@ -930,6 +930,22 @@ Funcoes relacionadas:
 - `licitacoes_pncp_indicadores(p_unidade)`: sessoes nos proximos 15 dias, recebendo propostas, em julgamento, homologados em 12 meses e economia (estimado - homologado) somada so nos itens com resultado
 - `licitacao_pncp_desdobramentos(p_numero_controle)`: atas (`atas_registro_precos`, por UASG gerenciadora + numero e ano da compra) e contratos (`contratos_api`, por `raw_data.licitacao_numero` + UASG, modalidade pregao) que sairam do pregao
 
+### `licitacoes_pncp_empenhos`
+
+Finalidade:
+
+- empenhos ligados a cada pregao pela chave estruturada do Portal da Transparencia (UG + numero NNNNNAAAA + modalidade), sem casamento por texto
+
+Campos-chave:
+
+- `numero_controle_pncp`, `empenho` (codigo completo), `empenho_resumido` (`AAAANE000000`), `ug_emitente` (6 primeiros digitos do codigo completo)
+- `data_emissao`, `valor`, `observacao`, `fonte = portal-transparencia`
+
+Funcoes relacionadas:
+
+- `licitacao_pncp_execucao(p_numero_controle)`: empenhado, liquidado e pago do pregao; liquidado/pago vem de `empenhos` (base SIAFI) por `campus_uasg = ug_emitente` e `numero = empenho_resumido`; o a empenhar e calculado no frontend como homologado - empenhado
+- `atas_registro_precos_indicadores` passou a devolver `valorEmpenhado` = soma de (quantidade registrada - saldo para empenho) x valor unitario nas atas vigentes do campus
+
 ### `licitacoes_pncp_sync_runs`
 
 Finalidade:

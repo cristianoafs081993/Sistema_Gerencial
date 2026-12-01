@@ -108,3 +108,11 @@ describe('atasSaldoView', () => {
     expect(getItensSaldoExportFileName('campus', '158366', new Date('2026-12-01T00:00:00Z'))).toBe('atas-saldo-158366-2026-12-01.xlsx');
   });
 });
+
+describe('valorEmpenhadoDe', () => {
+  it('calcula o empenhado do campus pelo saldo oficial da ARP', async () => {
+    const { valorEmpenhadoDe } = await import('@/lib/atasSaldoView');
+    expect(valorEmpenhadoDe({ quantidadeRegistrada: 40, saldoEmpenho: 25, valorUnitario: 124.8 })).toBeCloseTo(1872);
+    expect(valorEmpenhadoDe({ quantidadeRegistrada: 40, saldoEmpenho: null, valorUnitario: 124.8 })).toBeNull();
+  });
+});
