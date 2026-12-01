@@ -28,11 +28,13 @@ const PNCP_API_BASE = 'https://pncp.gov.br/api/consulta';
 const COMPRAS_DADOS_ABERTOS_BASE = 'https://dadosabertos.compras.gov.br';
 const DEFAULT_LOOKBACK_DAYS = 364;
 const PNCP_PAGE_TIMEOUT_MS = 120000;
-const PNCP_DETAIL_TIMEOUT_MS = 60000;
+const PNCP_DETAIL_TIMEOUT_MS = 30000;
 // Orçamento de tempo de uma chamada rotativa: fica abaixo do limite da Edge Function
 // para sempre conseguir gravar o fim da execução.
 const ROTATE_BUDGET_MS = 110_000;
-const ROTATE_PAGE_TIMEOUT_MS = 45_000;
+const ROTATE_PAGE_TIMEOUT_MS = 25_000;
+// A listagem usa no máximo esta fatia do orçamento; o resto fica para itens e resultados.
+const ROTATE_LIST_BUDGET_MS = 55_000;
 const STALE_RUN_MINUTES = 15;
 const PORTAL_API_BASE = 'https://api.portaldatransparencia.gov.br/api-de-dados';
 // Código de pregão na tabela de modalidades do Portal da Transparência.
@@ -811,9 +813,12 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
       // Janelas trimestrais, da mais recente para a mais antiga: consultas menores falham menos
       // no PNCP, e se o tempo acabar a agenda e os resultados recentes já entraram.
       const janelas = splitPncpDateRange(dataInicial, dataFinal, 92).reverse();
+      const listDeadline = Math.min(deadline, Date.now() + ROTATE_LIST_BUDGET_MS);
       let janelasComFalha = 0;
+      let janelasTentadas = 0;
       for (const janela of janelas) {
-        if (Date.now() > deadline) break;
+        if (Date.now() + ROTATE_PAGE_TIMEOUT_MS > listDeadline) break;
+        janelasTentadas += 1;
         try {
           let pagina = 1;
           let totalPaginas = 1;
@@ -821,18 +826,18 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
             const page = await fetchJsonWithRetry<PncpPage>(
               buildPncpPublicationUrl({ cnpj, unidadeCodigo, dataInicial: janela.dataInicial, dataFinal: janela.dataFinal, modalidadeId: PREGAO_ELETRONICO_MODALIDADE_ID, pagina }),
               ROTATE_PAGE_TIMEOUT_MS,
-              Date.now() + ROTATE_PAGE_TIMEOUT_MS * 2 < deadline ? 2 : 1,
+              Date.now() + ROTATE_PAGE_TIMEOUT_MS * 2 < listDeadline ? 2 : 1,
             );
             compras.push(...(page?.data ?? []));
             totalPaginas = page?.totalPaginas ?? pagina;
             pagina += 1;
-          } while (pagina <= totalPaginas && Date.now() < deadline);
+          } while (pagina <= totalPaginas && Date.now() + ROTATE_PAGE_TIMEOUT_MS < listDeadline);
         } catch (error) {
           janelasComFalha += 1;
           errors.push({ scope: `${unidadeCodigo}:${janela.dataInicial}-${janela.dataFinal}`, message: errorToMessage(error) });
         }
       }
-      if (janelasComFalha === janelas.length) continue;
+      if (janelasTentadas > 0 && janelasComFalha === janelasTentadas) continue;
       compras = compras.filter((row) => typeof row.numeroControlePNCP === 'string');
       fetched += compras.length;
       if (compras.length === 0) continue;
@@ -858,7 +863,7 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
       for (const compra of aProcessar) {
         const numeroControle = String(compra.numeroControlePNCP);
         const isNova = !existentesMap.has(numeroControle);
-        if (Date.now() > deadline) {
+        if (Date.now() + 20_000 > deadline) {
           pendentes += 1;
           // Compra nova entra na lista mesmo sem itens; os itens vêm na próxima passagem.
           if (isNova) {
