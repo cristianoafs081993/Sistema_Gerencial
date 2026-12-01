@@ -422,6 +422,30 @@ export function compraPrecisaSincronizarItens(
   return Date.parse(dataAtualizacaoGlobal) > Date.parse(existente.itens_sincronizados_em);
 }
 
+/**
+ * Ordem das janelas de listagem numa passada da rotação de pregões (índices em ordem da mais
+ * recente para a mais antiga). A mais recente (0) entra sempre, para a agenda ficar em dia; as
+ * demais seguem um cursor salvo por UASG, para que cada passada continue de onde a anterior parou
+ * em vez de recomeçar das mais novas e nunca chegar às antigas.
+ */
+export function planRotateWindows(totalJanelas: number, cursor: number | null | undefined) {
+  if (totalJanelas <= 0) return [];
+  const antigas = totalJanelas - 1;
+  if (antigas === 0) return [0];
+  const inicio = Number.isInteger(cursor) && (cursor as number) >= 1 && (cursor as number) <= antigas ? (cursor as number) : 1;
+  const ordem = [0];
+  for (let passo = 0; passo < antigas; passo += 1) ordem.push(((inicio - 1 + passo) % antigas) + 1);
+  return ordem;
+}
+
+/** Cursor da próxima passada: a janela antiga seguinte à última efetivamente consultada. */
+export function nextRotateCursor(totalJanelas: number, ultimaAntigaConsultada: number | null, cursorAtual: number | null | undefined) {
+  const antigas = totalJanelas - 1;
+  if (antigas <= 0) return 1;
+  if (ultimaAntigaConsultada == null) return planRotateWindows(totalJanelas, cursorAtual)[1] ?? 1;
+  return (ultimaAntigaConsultada % antigas) + 1;
+}
+
 export type FasePregao = 'propostas' | 'julgamento' | 'homologado' | 'cancelado' | 'suspenso' | 'sem-data';
 
 /** Fase do pregão para a tela: mesma regra dos filtros do serviço e dos indicadores no banco. */
