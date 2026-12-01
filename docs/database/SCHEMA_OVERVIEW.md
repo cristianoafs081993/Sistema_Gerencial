@@ -135,6 +135,7 @@ Contratos do espelho Comprasnet usam `contratos_api_campus_scope`: contratos dir
 - `atas_registro_precos_adesoes`
 - `atas_registro_precos_sync_runs`
 - view `atas_registro_precos_resumo`
+- view `atas_registro_precos_itens_saldo` (saldo oficial por item e unidade) e funcao `atas_registro_precos_indicadores`
 - `price_researches`
 - `price_research_items`
 - `price_research_ead_videos`

@@ -4,7 +4,12 @@ import { DEFAULT_PNCP_UASGS } from '../../../src/lib/licitacoesPncp.ts';
 import {
   asRecord,
   buildAtaKey,
+  buildVigenciaWindows,
   firstString,
+  isAtaVigente,
+  mapAtaCaronaItem,
+  pickRotationUasgs,
+  unidadePertenceAoFornecedor,
   mapAtaRegistroPreco,
   mapAtaRegistroPrecoAdesao,
   mapAtaRegistroPrecoItem,
@@ -39,6 +44,16 @@ type SyncRequest = {
   includeParticipantes?: boolean;
   includeAdesoes?: boolean;
   adesaoUnidadeCodigos?: string[];
+  /** sync (padrao), rotate (cron: UASGs com sincronizacao mais antiga) ou carona (busca por codigo CATMAT/CATSER). */
+  mode?: 'sync' | 'rotate' | 'carona';
+  /** Modo rotate: quantas UASGs processar por chamada. */
+  batchSize?: number;
+  /** Ignora atas com vigencia final no passado antes de buscar itens e unidades. */
+  apenasVigentes?: boolean;
+  /** Busca janelas de vigencia inicial dos ultimos 2 anos (a API limita cada consulta a 365 dias). */
+  janelaDoisAnos?: boolean;
+  /** Modo carona: codigos de item (CATMAT/CATSER). */
+  codigoItens?: string[];
 };
 
 type ComprasPage = {
@@ -271,6 +286,8 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
   const includeParticipantes = includeDetalhes || body.includeParticipantes === true;
   const includeAdesoes = includeDetalhes || body.includeAdesoes === true;
   const numeroAta = body.numeroAta?.trim() || undefined;
+  const apenasVigentes = body.apenasVigentes === true;
+  const windows = body.janelaDoisAnos ? buildVigenciaWindows(new Date(), 2) : [{ dataInicial, dataFinal }];
   const errors: Array<{ scope: string; message: string }> = [];
 
   const { data: runInsert, error: runInsertError } = await supabase
@@ -287,6 +304,9 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
         adesaoUnidadeCodigos,
         numeroAta: numeroAta ?? null,
         objetoBusca: body.objetoBusca?.trim() || null,
+        mode: body.mode ?? 'sync',
+        apenasVigentes,
+        windows,
       },
     })
     .select('id')
@@ -316,10 +336,15 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
       }
 
       try {
-        const rawAtas = await fetchAtasGerenciadas(unidadeCodigo, dataInicial, dataFinal, numeroAta);
+        const rawAtas: AtaRegistroPrecoRaw[] = [];
+        for (const window of windows) {
+          rawAtas.push(...await fetchAtasGerenciadas(unidadeCodigo, window.dataInicial, window.dataFinal, numeroAta));
+        }
         for (const rawAta of rawAtas) {
           const ata = mapAtaRegistroPreco(rawAta);
           if (numeroAta && ata.numero_ata !== numeroAta) continue;
+          if (apenasVigentes && !isAtaVigente(ata.data_vigencia_final)) continue;
+          if (asRecord(rawAta).ataExcluido === true) continue;
           if (matchesObjetoBusca(ata, body.objetoBusca)) atasByKey.set(ata.ata_key, ata);
         }
       } catch (error) {
@@ -331,9 +356,13 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
     if (includeParticipantes || includeAdesoes) {
       await mapWithConcurrency(unidadeCodigos, async (unidadeCodigo) => {
         try {
-          const rawItems = await fetchAtaItems(unidadeCodigo, dataInicial, dataFinal, numeroAta);
+          const rawItems: AtaRegistroPrecoRaw[] = [];
+          for (const window of windows) {
+            rawItems.push(...await fetchAtaItems(unidadeCodigo, window.dataInicial, window.dataFinal, numeroAta));
+          }
           for (const rawItem of rawItems) {
             const raw = asRecord(rawItem);
+            if (raw.itemExcluido === true) continue;
             const rawNumAta = firstString(raw, ['numeroAtaRegistroPreco', 'numeroAta', 'numero_ata']);
             if (!rawNumAta) continue;
 
@@ -369,6 +398,7 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
           try {
             const rawUnidades = await fetchUnidadesItem(item);
             for (const rawUnidade of rawUnidades) {
+              if (!unidadePertenceAoFornecedor(rawUnidade, item.fornecedor_ni)) continue;
               const unidade = mapAtaRegistroPrecoUnidade(rawUnidade, item);
               unidadesByKey.set(unidade.unidade_item_key, unidade);
             }
@@ -428,6 +458,9 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
           adesaoUnidadeCodigos,
           numeroAta: numeroAta ?? null,
           objetoBusca: body.objetoBusca?.trim() || null,
+          mode: body.mode ?? 'sync',
+          apenasVigentes,
+          windows,
           errors,
           counts: {
             atas: atas.length,
@@ -471,6 +504,67 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
   }
 }
 
+async function fetchItensPorCodigo(codigoItem: string, dataInicial: string, dataFinal: string) {
+  return collectComprasPages('/modulo-arp/2_consultarARPItem', {
+    codigoItem,
+    dataVigenciaInicialMin: dataInicial,
+    dataVigenciaInicialMax: dataFinal,
+  });
+}
+
+async function runCarona(body: SyncRequest) {
+  const codigos = Array.from(new Set((body.codigoItens ?? [])
+    .map((value) => String(value ?? '').replace(/\D/g, ''))
+    .filter(Boolean))).slice(0, 5);
+  if (codigos.length === 0) throw new Error('Informe ao menos um codigo de item (CATMAT/CATSER).');
+
+  const windows = buildVigenciaWindows(new Date(), 2);
+  const errors: Array<{ scope: string; message: string }> = [];
+  const byKey = new Map<string, ReturnType<typeof mapAtaCaronaItem>>();
+
+  await mapWithConcurrency(codigos.flatMap((codigo) => windows.map((window) => ({ codigo, window }))), async ({ codigo, window }) => {
+    try {
+      const rows = await fetchItensPorCodigo(codigo, window.dataInicial, window.dataFinal);
+      for (const row of rows) {
+        const item = mapAtaCaronaItem(row);
+        if (!item || !item.vigente) continue;
+        byKey.set(item.chave, item);
+      }
+    } catch (error) {
+      errors.push({ scope: `${codigo}:${window.dataInicial}`, message: errorToMessage(error) });
+    }
+  }, 4);
+
+  const itens = Array.from(byKey.values())
+    .sort((a, b) => (a.valorUnitario ?? Number.POSITIVE_INFINITY) - (b.valorUnitario ?? Number.POSITIVE_INFINITY))
+    .slice(0, 200);
+
+  return { codigos, itens, errors };
+}
+
+async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
+  const batchSize = Math.min(Math.max(Number(body.batchSize ?? 1) || 1, 1), 5);
+  const since = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await supabase
+    .from('atas_registro_precos_sync_runs')
+    .select('started_at,status,unidade_codigos')
+    .gte('started_at', since)
+    .in('status', ['success', 'partial_success'])
+    .eq('details->>mode', 'rotate');
+  if (error) throw error;
+
+  const unidades = pickRotationUasgs(DEFAULT_PNCP_UASGS, (data ?? []) as Array<{ started_at: string; unidade_codigos: string[] }>, batchSize);
+  return runSync(supabase, {
+    ...body,
+    mode: 'rotate',
+    unidadeCodigos: unidades,
+    includeParticipantes: true,
+    includeAdesoes: false,
+    apenasVigentes: true,
+    janelaDoisAnos: true,
+  });
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', {
@@ -492,6 +586,8 @@ Deno.serve(async (request) => {
         autoRefreshToken: false,
       },
     });
+    if (body.mode === 'carona') return jsonResponse(await runCarona(body));
+    if (body.mode === 'rotate') return jsonResponse(await runRotate(supabase, body));
     return jsonResponse(await runSync(supabase, body));
   } catch (error) {
     if (error instanceof Response) return error;

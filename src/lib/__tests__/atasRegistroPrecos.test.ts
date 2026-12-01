@@ -3,10 +3,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildAtaKey,
+  buildPncpAtaLink,
+  buildVigenciaWindows,
+  isAtaVigente,
+  mapAtaCaronaItem,
   mapAtaRegistroPreco,
   mapAtaRegistroPrecoAdesao,
   mapAtaRegistroPrecoItem,
   mapAtaRegistroPrecoUnidade,
+  pickRotationUasgs,
+  unidadePertenceAoFornecedor,
 } from '@/lib/atasRegistroPrecos';
 
 describe('atasRegistroPrecos helpers', () => {
@@ -117,5 +123,96 @@ describe('atasRegistroPrecos helpers', () => {
         numeroAtaRegistroPreco: '00004/2025',
       }, ata);
     }).toThrow(/divergente/);
+  });
+});
+
+describe('saldo oficial da API de ARP (3_consultarUnidadesItem)', () => {
+  const item = { item_key: '158366-00002/2026-00001-461517-55806684000105', ata_key: '158366-00002/2026' };
+  // Formato real devolvido pelo Compras.gov em 2026-12.
+  const unidadeReal = {
+    numeroAta: '00002/2026',
+    unidadeGerenciadora: '158366',
+    numeroItem: '00001',
+    fornecedor: '55806684000105 - ZONA OESTE COMERCIO LTDA',
+    quantidadeRegistrada: 40,
+    saldoAdesoes: 60,
+    saldoRemanejamentoEmpenho: 25,
+    qtdLimiteAdesao: 80,
+    aceitaAdesao: true,
+    codigoUnidade: '158366',
+    nomeUnidade: 'INST.FED. DO RN/CAMPUS CURRAIS NOVOS',
+    tipoUnidade: 'GERENCIADORA',
+  };
+
+  it('le quantidadeRegistrada e saldoRemanejamentoEmpenho e deriva a quantidade utilizada', () => {
+    expect(mapAtaRegistroPrecoUnidade(unidadeReal, item)).toEqual(expect.objectContaining({
+      unidade_codigo: '158366',
+      quantidade_autorizada: 40,
+      saldo_quantidade: 25,
+      quantidade_utilizada: 15,
+    }));
+  });
+
+  it('descarta linha de unidade de outro fornecedor do mesmo item (cadastro de reserva)', () => {
+    expect(unidadePertenceAoFornecedor(unidadeReal, '55.806.684/0001-05')).toBe(true);
+    expect(unidadePertenceAoFornecedor(unidadeReal, '11111111000111')).toBe(false);
+    expect(unidadePertenceAoFornecedor({ ...unidadeReal, fornecedor: '' }, '11111111000111')).toBe(true);
+  });
+});
+
+describe('janelas, rodizio e carona', () => {
+  it('quebra 2 anos em janelas de ate 365 dias sem sobreposicao', () => {
+    expect(buildVigenciaWindows(new Date('2026-12-01T12:00:00Z'), 2)).toEqual([
+      { dataInicial: '2025-12-02', dataFinal: '2026-12-01' },
+      { dataInicial: '2024-12-02', dataFinal: '2025-12-01' },
+    ]);
+  });
+
+  it('considera vigente ata sem data final ou com fim hoje', () => {
+    expect(isAtaVigente(null, '2026-12-01')).toBe(true);
+    expect(isAtaVigente('2026-12-01T00:00:00.000Z', '2026-12-01')).toBe(true);
+    expect(isAtaVigente('2026-11-30', '2026-12-01')).toBe(false);
+  });
+
+  it('prioriza no rodizio UASGs nunca sincronizadas e depois as mais antigas', () => {
+    const runs = [
+      { started_at: '2026-12-01T01:00:00Z', unidade_codigos: ['A'] },
+      { started_at: '2026-11-30T01:00:00Z', unidade_codigos: ['B'] },
+      { started_at: '2026-11-29T01:00:00Z', unidade_codigos: ['A'] },
+    ];
+    expect(pickRotationUasgs(['A', 'B', 'C'], runs, 2)).toEqual(['C', 'B']);
+  });
+
+  it('mapeia item de ata de outro orgao para a busca de carona', () => {
+    const item = mapAtaCaronaItem({
+      numeroAtaRegistroPreco: '00853/2025',
+      codigoUnidadeGerenciadora: '120628',
+      nomeUnidadeGerenciadora: 'GRUPAMENTO DE APOIO DE BELEM',
+      numeroItem: '00001',
+      codigoItem: 461517,
+      descricaoItem: 'BOTIJAO PARA GAS 13 KG',
+      niFornecedor: '46395687005414',
+      nomeRazaoSocialFornecedor: 'BAHIANA DISTRIBUIDORA DE GAS LTDA',
+      valorUnitario: 13.47,
+      maximoAdesao: 168200,
+      dataVigenciaFinal: '2026-12-12',
+      itemExcluido: false,
+      numeroControlePncpAta: '00394429000100-1-003576/2025-000001',
+    }, '2026-12-01');
+
+    expect(item).toEqual(expect.objectContaining({
+      chave: '120628|00853/2025|00001|46395687005414',
+      codigoItem: '461517',
+      valorUnitario: 13.47,
+      maximoAdesao: 168200,
+      vigente: true,
+      linkAtaPncp: 'https://pncp.gov.br/app/atas/00394429000100/2025/3576/1',
+    }));
+    expect(mapAtaCaronaItem({ numeroAtaRegistroPreco: '1/2025', codigoUnidadeGerenciadora: '1', numeroItem: '1', itemExcluido: true })).toBeNull();
+  });
+
+  it('monta link do PNCP a partir do numero de controle da ata', () => {
+    expect(buildPncpAtaLink('10877412000168-1-000310/2024-000005')).toBe('https://pncp.gov.br/app/atas/10877412000168/2024/310/5');
+    expect(buildPncpAtaLink('invalido')).toBeNull();
   });
 });

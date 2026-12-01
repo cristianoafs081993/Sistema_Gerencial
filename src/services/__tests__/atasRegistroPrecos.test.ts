@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAtaItemSearchFilter,
   buildAtaSearchFilter,
+  buildItemSaldoSearchFilter,
+  mapAtaItemSaldoRow,
   mapAtaRegistroPrecoRow,
   mapAtaRegistroPrecoUnidadeRow,
 } from '@/services/atasRegistroPrecos';
@@ -59,5 +61,44 @@ describe('atasRegistroPrecosService helpers', () => {
       quantidadeRegistrada: 150,
       saldoRemanejamento: 150,
     });
+  });
+});
+
+describe('itens com saldo', () => {
+  it('mapeia a linha da view de saldo por item e unidade', () => {
+    const mapped = mapAtaItemSaldoRow({
+      linha_key: 'k',
+      item_key: 'i',
+      ata_key: 'a',
+      numero_ata: '00002/2026',
+      unidade_gerenciadora_codigo: '158366',
+      numero_item: '00001',
+      dias_para_vencer: 12,
+      vigente: true,
+      valor_unitario: '124.8',
+      quantidade_registrada: '40',
+      saldo_empenho: '6',
+      percentual_saldo: '0.15',
+      valor_saldo: '748.8',
+      aceita_adesao: true,
+      unidade_codigo: '158366',
+      tipo_unidade: 'GERENCIADORA',
+    });
+    expect(mapped).toMatchObject({
+      diasParaVencer: 12,
+      valorUnitario: 124.8,
+      quantidadeRegistrada: 40,
+      saldoEmpenho: 6,
+      percentualSaldo: 0.15,
+      valorSaldo: 748.8,
+      aceitaAdesao: true,
+      tipoUnidade: 'GERENCIADORA',
+    });
+  });
+
+  it('busca itens por descricao, codigo, fornecedor, ata e objeto sem quebrar o filtro do PostgREST', () => {
+    const filter = buildItemSaldoSearchFilter('papel, A4 (resma)');
+    expect(filter).toContain('descricao_item.ilike.%papel  A4  resma %');
+    expect(filter.split(',')).toHaveLength(5);
   });
 });

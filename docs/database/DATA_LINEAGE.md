@@ -215,9 +215,12 @@ Mostrar a linhagem operacional dos dados de forma curta:
     - `atas_registro_precos_unidades`
     - `atas_registro_precos_adesoes`
     - `atas_registro_precos_sync_runs`
-  - view de consumo: `atas_registro_precos_resumo`
+  - views de consumo: `atas_registro_precos_resumo` (lista de atas) e `atas_registro_precos_itens_saldo` (saldo oficial por item e unidade), mais a funcao `atas_registro_precos_indicadores`
+  - agendamento: `pg_cron` `sync-atas-registro-precos-rotativo` a cada 30 minutos, modo `rotate` (1 UASG IFRN por chamada, a de sincronizacao mais antiga, com unidades e saldos das atas vigentes dos ultimos 2 anos)
   - pagina: [AtasRegistroPrecos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/AtasRegistroPrecos.tsx)
-- observacao: a tela filtra por UASG e tipo de vinculo (`gerenciadora`, `participante`, `aderente` ou qualquer vinculo). O endpoint de ARP do Compras.gov.br pode oscilar; a Edge Function registra falhas por escopo em `details.errors` e preserva o payload bruto em `raw_data`. O modal de detalhes reconcilia os saldos e empenhos por item cruzando `contratos_api`, `contratos_api_itens`, `contratos_api_empenhos`, a tabela `empenhos` (SIAFI) e subitens de `portal_transparencia_empenho_itens_cache`, permitindo expandir cada item com clique na linha para inspecionar as NEs vinculadas.
+- observacao: desde 2026-12 a tela abre no campus do usuario e mostra o saldo oficial por item (`atas_registro_precos_itens_saldo`), com abas Itens, Atas e Carona. O saldo deixou de ser estimado no navegador por cruzamento de texto com contratos, empenhos SIAFI e cache do Portal da Transparencia; o vinculo com empenhos sera calculado no servidor numa fase posterior. O endpoint de ARP do Compras.gov.br pode oscilar; a Edge Function registra falhas por escopo em `details.errors`, preserva o payload bruto em `raw_data` e nunca apaga linhas ja gravadas.
+- observacao: a aba Carona consulta o Compras.gov na hora (modo `carona` da function, `/modulo-arp/2_consultarARPItem` por `codigoItem`) e nao grava nada; uma busca por texto e convertida nos codigos CATMAT/CATSER mais frequentes entre os itens IFRN ja sincronizados.
+- limite conhecido: a API nao permite listar atas de orgaos externos em que o IFRN e participante; o saldo do campus cobre as atas gerenciadas por UASGs IFRN.
 - observacao: para filtro `participante`, a API nao possui parametro direto por UASG participante; o frontend materializa o cache das atas gerenciadas pelas UASGs IFRN com `includeParticipantes=true` e filtra localmente a view `atas_registro_precos_resumo`. Para filtro `aderente`, a API exige ata, gerenciadora e item antes de consultar adesoes; por isso o frontend varre gerenciadoras IFRN e envia a UASG alvo em `adesaoUnidadeCodigos`. A view exclui `raw_data.tipoUnidade = GERENCIADORA` do agregado `unidades_participantes`.
 
 ### Favoritos de empenhos e contratos

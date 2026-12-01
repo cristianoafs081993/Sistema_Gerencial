@@ -973,6 +973,8 @@ Finalidade:
 
 - unidades participantes por item de ARP, vindas de `modulo-arp/3_consultarUnidadesItem`
 - preserva `raw_data.tipoUnidade`, usado pela view de resumo para nao tratar a unidade gerenciadora como participante
+- a API devolve `quantidadeRegistrada`, `saldoRemanejamentoEmpenho` (saldo para empenho), `saldoAdesoes`, `aceitaAdesao` e `qtdLimiteAdesao`; desde 2026-12 o mapper grava `quantidadeRegistrada` em `quantidade_autorizada`, `saldoRemanejamentoEmpenho` em `saldo_quantidade` e a diferenca em `quantidade_utilizada` (antes essas colunas ficavam nulas porque o mapper procurava nomes inexistentes; a view `atas_registro_precos_itens_saldo` le o `raw_data` primeiro para cobrir linhas antigas)
+- quando o item tem mais de um fornecedor, so e gravada a linha de unidade cujo campo `fornecedor` comeca pelo CNPJ do item
 
 Campos-chave:
 
@@ -1012,6 +1014,19 @@ Consumido por:
 - [atasRegistroPrecos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/atasRegistroPrecos.ts)
 - [AtasRegistroPrecos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/AtasRegistroPrecos.tsx)
 - [mobile/src/services/api.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/services/api.ts) (Aba Licitações / Atas no App Mobile)
+
+### `atas_registro_precos_itens_saldo`
+
+Finalidade:
+
+- view (`security_invoker`) com uma linha por item de ata e unidade (gerenciadora ou participante) e o saldo oficial do Compras.gov; itens sem unidades sincronizadas aparecem uma vez com `unidade_codigo` nulo
+- expoe `quantidade_registrada`, `saldo_empenho`, `saldo_adesoes`, `aceita_adesao`, `percentual_saldo`, `valor_saldo` (saldo x valor unitario), `dias_para_vencer`, `vigente`, `maximo_adesao` e os links PNCP da ata e da compra
+- funcao `atas_registro_precos_indicadores(p_unidade)` resume a view para um campus (atas vigentes, itens com saldo, itens com saldo abaixo de 20%, atas vencendo em 90 dias e valor em saldo)
+
+Consumido por:
+
+- [atasRegistroPrecos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/atasRegistroPrecos.ts) (`listItensSaldo`, `listItensSaldoDaAta`, `getIndicadores`)
+- [AtasRegistroPrecos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/AtasRegistroPrecos.tsx)
 
 ### `atas_registro_precos_sync_runs`
 

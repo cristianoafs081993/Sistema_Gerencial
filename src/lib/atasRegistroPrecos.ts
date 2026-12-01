@@ -200,17 +200,35 @@ export function mapAtaRegistroPrecoUnidade(raw: AtaRegistroPrecoRaw, item: Pick<
   const unidadeCodigo = normalizeAtaUasg(firstString(row, ['codigoUnidade', 'unidade', 'codigo_uasg', 'codigoUasg']));
   if (!unidadeCodigo) throw new Error(`Unidade participante sem codigo para item ${item.item_key}.`);
 
+  // A API de ARP devolve quantidadeRegistrada e saldoRemanejamentoEmpenho; os demais nomes sao legados.
+  const registrada = firstNumber(row, ['quantidadeRegistrada', 'quantidadeAutorizada', 'quantidade_autorizada', 'quantidade']);
+  const saldo = firstNumber(row, ['saldoRemanejamentoEmpenho', 'saldoQuantidade', 'saldo_quantidade', 'saldo']);
+  const utilizadaInformada = firstNumber(row, ['quantidadeUtilizada', 'quantidade_utilizada']);
+  const utilizada = utilizadaInformada ?? (registrada !== null && saldo !== null ? Math.max(registrada - saldo, 0) : null);
+
   return {
     unidade_item_key: buildAtaUnidadeItemKey(item.item_key, unidadeCodigo),
     item_key: item.item_key,
     ata_key: item.ata_key,
     unidade_codigo: unidadeCodigo,
     unidade_nome: firstString(row, ['nomeUnidade', 'nome_uasg', 'nomeUasg']),
-    quantidade_autorizada: firstNumber(row, ['quantidadeAutorizada', 'quantidade_autorizada', 'quantidade']),
-    quantidade_utilizada: firstNumber(row, ['quantidadeUtilizada', 'quantidade_utilizada']),
-    saldo_quantidade: firstNumber(row, ['saldoQuantidade', 'saldo_quantidade', 'saldo']),
+    quantidade_autorizada: registrada,
+    quantidade_utilizada: utilizada,
+    saldo_quantidade: saldo,
     raw_data: raw,
   };
+}
+
+/**
+ * A consulta de unidades por item nao filtra fornecedor. Quando o item tem mais de um fornecedor
+ * (cadastro de reserva), so aceita a linha da unidade cujo campo "fornecedor" comeca pelo CNPJ do item.
+ */
+export function unidadePertenceAoFornecedor(raw: AtaRegistroPrecoRaw, fornecedorNi: string | null | undefined) {
+  const itemNi = String(fornecedorNi ?? '').replace(/\D/g, '');
+  const fornecedor = String(asRecord(raw).fornecedor ?? '').trim();
+  if (!itemNi || !fornecedor) return true;
+  const unidadeNi = fornecedor.split('-')[0].replace(/\D/g, '');
+  return !unidadeNi || unidadeNi === itemNi;
 }
 
 export function mapAtaRegistroPrecoAdesao(raw: AtaRegistroPrecoRaw, item: Pick<AtaRegistroPrecoItemPayload, 'item_key' | 'ata_key'>): AtaRegistroPrecoAdesaoPayload {
@@ -230,4 +248,108 @@ export function mapAtaRegistroPrecoAdesao(raw: AtaRegistroPrecoRaw, item: Pick<A
     situacao: firstString(row, ['situacao', 'situacaoAdesao', 'nomeSituacao']),
     raw_data: raw,
   };
+}
+
+function isoDateOnly(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Janelas de vigencia inicial (a API de ARP aceita no maximo 365 dias por consulta),
+ * da mais recente para a mais antiga, cobrindo `years` anos ate `today`.
+ */
+export function buildVigenciaWindows(today = new Date(), years = 2) {
+  const windows: Array<{ dataInicial: string; dataFinal: string }> = [];
+  let end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  for (let index = 0; index < years; index += 1) {
+    const start = new Date(end);
+    start.setUTCDate(start.getUTCDate() - 364);
+    windows.push({ dataInicial: isoDateOnly(start), dataFinal: isoDateOnly(end) });
+    end = new Date(start);
+    end.setUTCDate(end.getUTCDate() - 1);
+  }
+  return windows;
+}
+
+export function isAtaVigente(dataVigenciaFinal: string | null | undefined, today = isoDateOnly(new Date())) {
+  if (!dataVigenciaFinal) return true;
+  return dataVigenciaFinal.slice(0, 10) >= today;
+}
+
+/**
+ * Escolhe as proximas UASGs do rodizio: primeiro as que nunca rodaram, depois as de execucao mais antiga.
+ */
+export function pickRotationUasgs(
+  catalog: string[],
+  recentRuns: Array<{ started_at: string; unidade_codigos: string[] | null }>,
+  batchSize: number,
+) {
+  const lastRun = new Map<string, string>();
+  for (const run of recentRuns) {
+    for (const codigo of run.unidade_codigos ?? []) {
+      const previous = lastRun.get(codigo);
+      if (!previous || run.started_at > previous) lastRun.set(codigo, run.started_at);
+    }
+  }
+  return catalog
+    .map((codigo, index) => ({ codigo, index, last: lastRun.get(codigo) ?? '' }))
+    .sort((a, b) => (a.last === b.last ? a.index - b.index : a.last < b.last ? -1 : 1))
+    .slice(0, Math.max(1, batchSize))
+    .map((entry) => entry.codigo);
+}
+
+export type AtaCaronaItem = {
+  chave: string;
+  numeroAta: string;
+  unidadeGerenciadoraCodigo: string;
+  unidadeGerenciadoraNome: string | null;
+  numeroItem: string;
+  codigoItem: string | null;
+  descricaoItem: string | null;
+  fornecedorNome: string | null;
+  fornecedorNi: string | null;
+  valorUnitario: number | null;
+  quantidadeHomologada: number | null;
+  maximoAdesao: number | null;
+  dataVigenciaFinal: string | null;
+  vigente: boolean;
+  linkAtaPncp: string | null;
+};
+
+/** Item de ata de qualquer orgao (consulta por codigo CATMAT/CATSER), para a busca de adesao (carona). */
+export function mapAtaCaronaItem(raw: AtaRegistroPrecoRaw, today = isoDateOnly(new Date())): AtaCaronaItem | null {
+  const row = asRecord(raw);
+  if (row.itemExcluido === true) return null;
+  const numeroAta = firstString(row, ['numeroAtaRegistroPreco', 'numeroAta']);
+  const gerenciadora = normalizeAtaUasg(firstString(row, ['codigoUnidadeGerenciadora', 'unidadeGerenciadora']));
+  const numeroItem = firstString(row, ['numeroItem', 'numero_item']);
+  if (!numeroAta || !gerenciadora || !numeroItem) return null;
+  const dataVigenciaFinal = firstString(row, ['dataVigenciaFinal']);
+  const fornecedorNi = firstString(row, ['niFornecedor', 'cnpjFornecedor']);
+  const numeroControle = firstString(row, ['numeroControlePncpAta']);
+  return {
+    chave: [gerenciadora, numeroAta, numeroItem, fornecedorNi ?? ''].join('|'),
+    numeroAta,
+    unidadeGerenciadoraCodigo: gerenciadora,
+    unidadeGerenciadoraNome: firstString(row, ['nomeUnidadeGerenciadora']),
+    numeroItem,
+    codigoItem: firstString(row, ['codigoItem']),
+    descricaoItem: firstString(row, ['descricaoItem', 'nomeItem']),
+    fornecedorNome: firstString(row, ['nomeRazaoSocialFornecedor', 'nomeFornecedor']),
+    fornecedorNi,
+    valorUnitario: firstNumber(row, ['valorUnitario']),
+    quantidadeHomologada: firstNumber(row, ['quantidadeHomologadaItem', 'quantidadeHomologadaVencedor']),
+    maximoAdesao: firstNumber(row, ['maximoAdesao']),
+    dataVigenciaFinal: dataVigenciaFinal ? dataVigenciaFinal.slice(0, 10) : null,
+    vigente: isAtaVigente(dataVigenciaFinal, today),
+    linkAtaPncp: numeroControle ? buildPncpAtaLink(numeroControle) : null,
+  };
+}
+
+/** "10877412000168-1-000077/2026-000001" -> https://pncp.gov.br/app/atas/10877412000168/2026/77/1 */
+export function buildPncpAtaLink(numeroControlePncpAta: string) {
+  const match = numeroControlePncpAta.match(/^(\d{14})-\d+-(\d+)\/(\d{4})-(\d+)$/);
+  if (!match) return null;
+  const [, cnpj, sequencial, ano, ata] = match;
+  return `https://pncp.gov.br/app/atas/${cnpj}/${ano}/${Number(sequencial)}/${Number(ata)}`;
 }

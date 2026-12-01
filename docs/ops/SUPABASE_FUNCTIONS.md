@@ -671,8 +671,17 @@ Entrada opcional:
   "includeParticipantes": true,
   "includeAdesoes": false,
   "adesaoUnidadeCodigos": ["158366"],
+  "apenasVigentes": true,
+  "janelaDoisAnos": true,
+  "mode": "sync",
   "source": "frontend-manual"
 }
+```
+
+Modo carona:
+
+```json
+{ "mode": "carona", "codigoItens": ["461517"] }
 ```
 
 Dependencias:
@@ -696,6 +705,10 @@ Observacao:
 - chamadas aos Dados Abertos dentro dessa function usam timeout curto; quando o Compras.gov.br fica pendurado, a function deve encerrar com `status=error` registrado em `atas_registro_precos_sync_runs`, sem esperar o limite do gateway da Supabase
 - o enriquecimento sob demanda no drawer envia `numeroAta` e `includeDetalhes=true` para restringir a chamada aos itens/participantes/adesoes da ata aberta
 - quando `numeroAta` e enviado com `includeDetalhes=true`, a function nao chama novamente `/modulo-arp/1_consultarARP`; ela usa a ata ja materializada no drawer como contexto e consulta diretamente os endpoints de itens/detalhes para evitar falhas JPA no endpoint de listagem
+- `apenasVigentes=true` descarta atas com vigencia final no passado (e atas/itens marcados como excluidos) antes de buscar itens e unidades; `janelaDoisAnos=true` consulta duas janelas de vigencia inicial de 365 dias (limite da API) para cobrir atas prorrogadas
+- `mode: "rotate"` (usado pelo cron `sync-atas-registro-precos-rotativo`, a cada 30 minutos) escolhe a UASG IFRN com sincronizacao `rotate` mais antiga nos ultimos 3 dias (`batchSize`, padrao 1, maximo 5) e roda com `includeParticipantes`, `apenasVigentes` e `janelaDoisAnos`; o ciclo completo das UASGs IFRN leva cerca de 11 horas
+- `mode: "carona"` com `codigoItens` (ate 5 codigos CATMAT/CATSER) consulta `/modulo-arp/2_consultarARPItem` por `codigoItem` em todo o pais, devolve ate 200 itens de atas vigentes ordenados pelo menor valor unitario e nao grava nada no banco
+- o botao "Sincronizar agora" da tela envia a UASG do campus selecionado com `includeParticipantes`, `apenasVigentes` e `janelaDoisAnos`
 
 ### `refresh-comprasnet-liquidacoes-cache`
 
