@@ -16,12 +16,15 @@ import {
   type PncpCompraRaw,
   type PncpItemRaw,
 } from '../../../src/lib/licitacoesPncp.ts';
+import { pickRotationUasgs } from '../../../src/lib/atasRegistroPrecos.ts';
 
 const PNCP_API_BASE = 'https://pncp.gov.br/api/consulta';
 const COMPRAS_DADOS_ABERTOS_BASE = 'https://dadosabertos.compras.gov.br';
 const DEFAULT_LOOKBACK_DAYS = 364;
 const PNCP_PAGE_TIMEOUT_MS = 120000;
 const PNCP_DETAIL_TIMEOUT_MS = 60000;
+/** Modo rotate: execucoes "running" mais antigas que isso foram encerradas pelo limite da Edge Function. */
+const STALE_RUN_MINUTES = 15;
 const INTERNAL_UASG_CATALOG = new Map(IFRN_UASG_CATALOG.map((item) => [item.codigo, item]));
 
 const corsHeaders = {
@@ -46,6 +49,10 @@ type SyncRequest = {
   enrichExistingItems?: boolean;
   resolveIndividual?: boolean;
   query?: string;
+  /** sync (padrao) ou rotate (cron: poucas UASGs IFRN por chamada, as tentadas ha mais tempo). */
+  mode?: 'sync' | 'rotate';
+  /** Modo rotate: quantas UASGs processar por chamada (1 a 3). */
+  batchSize?: number;
 };
 
 type PncpPage = {
@@ -554,6 +561,7 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
       total_windows: windows.length * unidadeContexts.length,
       details: {
         source: body.source ?? 'manual',
+        mode: body.mode ?? 'sync',
         enrichUasgs: body.enrichUasgs !== false,
         objetoBusca,
         itemBusca,
@@ -660,6 +668,7 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
         error_message: errors.length ? `${errors.length} escopo(s) com falha.` : null,
         details: {
           source: body.source ?? 'manual',
+          mode: body.mode ?? 'sync',
           errors,
           uniqueRows: uniqueByNumeroControle.size,
           matchedRows: matchedRows.length,
@@ -693,6 +702,7 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
         error_message: errorToMessage(error),
         details: {
           source: body.source ?? 'manual',
+          mode: body.mode ?? 'sync',
           errors,
         },
       })
@@ -700,6 +710,49 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
 
     throw error;
   }
+}
+
+/**
+ * Cron: em vez das 19 UASGs numa chamada so (que estoura o limite da Edge Function),
+ * processa poucas UASGs por vez, comecando pelas tentadas ha mais tempo no modo rotate.
+ * Conta qualquer tentativa (inclusive erro) para a fila sempre andar.
+ */
+async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
+  const batchSize = Math.min(Math.max(Number(body.batchSize ?? 1) || 1, 1), 3);
+  const staleBefore = new Date(Date.now() - STALE_RUN_MINUTES * 60 * 1000).toISOString();
+
+  const { error: staleError } = await supabase
+    .from('licitacoes_pncp_sync_runs')
+    .update({
+      status: 'error',
+      finished_at: new Date().toISOString(),
+      error_message: 'Execucao interrompida (limite de tempo da Edge Function).',
+    })
+    .eq('status', 'running')
+    .lt('started_at', staleBefore);
+  if (staleError) throw staleError;
+
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await supabase
+    .from('licitacoes_pncp_sync_runs')
+    .select('started_at,unidade_codigos')
+    .gte('started_at', since)
+    .eq('details->>mode', 'rotate');
+  if (error) throw error;
+
+  const unidades = pickRotationUasgs(
+    DEFAULT_PNCP_UASGS,
+    (data ?? []) as Array<{ started_at: string; unidade_codigos: string[] | null }>,
+    batchSize,
+  );
+
+  return runSync(supabase, {
+    source: body.source ?? 'supabase-cron-rotate',
+    mode: 'rotate',
+    unidadeCodigos: unidades,
+    dataInicial: body.dataInicial,
+    dataFinal: body.dataFinal,
+  });
 }
 
 Deno.serve(async (request) => {
@@ -844,6 +897,7 @@ Deno.serve(async (request) => {
       });
     }
 
+    if (body.mode === 'rotate') return jsonResponse(await runRotate(supabase, body));
     return jsonResponse(await runSync(supabase, body));
   } catch (error) {
     if (error instanceof Response) return error;

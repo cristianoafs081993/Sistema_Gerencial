@@ -313,6 +313,7 @@ Endpoints PNCP e CGU usados:
 Parametros operacionais:
 
 - UASG inicial da tela: vazia; a lista e a busca padrao consultam o banco local e sincronizam todas as 19 UASGs do catalogo do IFRN
+- atualizacao automatica: cron `sync-licitacoes-pncp-rotativo` (minutos 15 e 45) chama `sync-licitacoes-pncp` em modo `rotate`, uma UASG por chamada, para caber no limite de tempo da Edge Function
 - CNPJ da consulta PNCP: resolvido primeiro pelo catalogo interno IFRN em `IFRN_UASG_CATALOG`; para UASGs fora do catalogo, a function usa Dados Abertos Compras.gov.br; `LICITACOES_PNCP_CNPJ=10877412000168` fica como default operacional
 - UASGs IFRN em cache interno: `152711`, `152756`, `152757`, `154582`, `154838`, `154839`, `154840`, `158155`, `158365`, `158366`, `158367`, `158368`, `158369`, `158370`, `158371`, `158372`, `158373`, `158374`, `158375`
 - pregao eletronico: `codigoModalidadeContratacao = 6`

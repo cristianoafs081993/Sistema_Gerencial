@@ -901,6 +901,7 @@ Observacoes operacionais:
 Finalidade:
 
 - trilha de execucao das sincronizacoes PNCP
+- `details.mode` distingue `sync` (manual/tela) de `rotate` (cron rotativo); o modo `rotate` usa esta trilha para escolher a proxima UASG e encerra como `error` execucoes presas em `running` ha mais de 15 minutos
 
 Campos-chave:
 

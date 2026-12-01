@@ -200,6 +200,7 @@ Pregoes via PNCP:
 - helpers devem cobrir a URL de itens PNCP e a correspondencia textual normalizada em `raw_data.itens`
 - a UI deve testar lista institucional inicial sem card de resumo, drawer de detalhes com itens materializados, UASG digitada, filtro de objeto, filtro de item, botao `Buscar no PNCP` e botao `Sincronizar UASGs IFRN`
 - a navegacao deve manter `/licitacoes-pregoes` como tela de producao acessivel ao grupo `Diretores`
+- a sincronizacao rotativa (`src/lib/__tests__/licitacoesPncpRotate.test.ts`) deve garantir que a fila de UASGs avanca mesmo apos falha, que a migration troca o cron diario por `sync-licitacoes-pncp-rotativo` e que a function atende `mode: rotate`
 
 Atas e ARP:
 
