@@ -232,7 +232,8 @@ async function fetchJsonWithRetry<T>(url: string, timeoutMs = 30000, attempts = 
     } catch (error) {
       lastError = error;
       const message = errorToMessage(error);
-      const retryable = /aborted|timeout|fetch failed|network/i.test(message);
+      // O PNCP oscila com 500/502/503/504 mesmo em consultas pequenas: vale uma nova tentativa.
+      const retryable = /aborted|timeout|fetch failed|network|API 50[0234]/i.test(message);
       if (!retryable || attempt === attempts) break;
     }
   }
@@ -807,23 +808,31 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
     for (const unidadeCodigo of unidadeCodigos) {
       const cnpj = INTERNAL_UASG_CATALOG.get(unidadeCodigo)?.cnpj ?? IFRN_CNPJ;
       let compras: PncpCompraRaw[] = [];
-      try {
-        let pagina = 1;
-        let totalPaginas = 1;
-        do {
-          const page = await fetchJsonWithRetry<PncpPage>(
-            buildPncpPublicationUrl({ cnpj, unidadeCodigo, dataInicial, dataFinal, modalidadeId: PREGAO_ELETRONICO_MODALIDADE_ID, pagina }),
-            ROTATE_PAGE_TIMEOUT_MS,
-            Date.now() + ROTATE_PAGE_TIMEOUT_MS * 2 < deadline ? 2 : 1,
-          );
-          compras.push(...(page?.data ?? []));
-          totalPaginas = page?.totalPaginas ?? pagina;
-          pagina += 1;
-        } while (pagina <= totalPaginas && Date.now() < deadline);
-      } catch (error) {
-        errors.push({ scope: `${unidadeCodigo}:lista`, message: errorToMessage(error) });
-        continue;
+      // Janelas trimestrais, da mais recente para a mais antiga: consultas menores falham menos
+      // no PNCP, e se o tempo acabar a agenda e os resultados recentes já entraram.
+      const janelas = splitPncpDateRange(dataInicial, dataFinal, 92).reverse();
+      let janelasComFalha = 0;
+      for (const janela of janelas) {
+        if (Date.now() > deadline) break;
+        try {
+          let pagina = 1;
+          let totalPaginas = 1;
+          do {
+            const page = await fetchJsonWithRetry<PncpPage>(
+              buildPncpPublicationUrl({ cnpj, unidadeCodigo, dataInicial: janela.dataInicial, dataFinal: janela.dataFinal, modalidadeId: PREGAO_ELETRONICO_MODALIDADE_ID, pagina }),
+              ROTATE_PAGE_TIMEOUT_MS,
+              Date.now() + ROTATE_PAGE_TIMEOUT_MS * 2 < deadline ? 2 : 1,
+            );
+            compras.push(...(page?.data ?? []));
+            totalPaginas = page?.totalPaginas ?? pagina;
+            pagina += 1;
+          } while (pagina <= totalPaginas && Date.now() < deadline);
+        } catch (error) {
+          janelasComFalha += 1;
+          errors.push({ scope: `${unidadeCodigo}:${janela.dataInicial}-${janela.dataFinal}`, message: errorToMessage(error) });
+        }
       }
+      if (janelasComFalha === janelas.length) continue;
       compras = compras.filter((row) => typeof row.numeroControlePNCP === 'string');
       fetched += compras.length;
       if (compras.length === 0) continue;
