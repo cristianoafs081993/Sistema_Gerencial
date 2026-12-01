@@ -52,6 +52,18 @@ A paleta global consulta empenhos (`empenhos`) e contratos locais (`contratos` p
 
 Essa exclusão reduz interferência possível no login, mas não prova a origem de um `403 Forbidden`: a resposta pode ser produzida pelo próprio serviço gov.br antes de qualquer content script. Para separar as hipóteses, teste a versão 1.9.69 em uma janela normal, após recarregar a extensão. Cookies primários do site continuam sendo diferentes de cookies de terceiros; a configuração de terceiros não informa se há uma sessão gov.br antiga salva.
 
+## Cache e consumo
+
+Desde 1.9.108, empenhos e contratos da paleta vêm de um cache único no service worker (`palette-data-cache.js`), guardado em `chrome.storage.session` por conta e campus. Antes, cada página do SUAP refazia as três consultas, porque o cache vivia só na memória da página. Agora:
+
+- o cache vale 15 minutos para todas as abas; vencido, a paleta mostra o dado guardado na hora e o service worker atualiza em segundo plano (pedidos simultâneos de várias abas viram uma consulta só);
+- o pré-carregamento ao abrir páginas do SUAP continua, mas lê o cache e só vai à rede quando ele venceu;
+- `contratos_api` é filtrado no servidor pelas unidades que a paleta já aceitava (campus, Reitoria `158155` ou sem unidade) e não pede mais `api_contrato_id`, `situacao` e `updated_at`, que a paleta não usava;
+- o dossiê de contrato (faturas, itens, empenhos e termos) fica em cache por 10 minutos, até 30 contratos;
+- trocar de campus ou de sessão força nova consulta, e sair da conta apaga o cache. `chrome.storage.session` não fica acessível aos content scripts nem é gravado em disco.
+
+Se o service worker não responder, a paleta consulta o Supabase direto, como antes.
+
 ## Validação manual
 
 1. Recarregue a extensão em `chrome://extensions` e abra uma página comum, o SIAGES e uma tela do Comprasnet.

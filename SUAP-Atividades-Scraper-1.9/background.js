@@ -6,6 +6,7 @@ if (typeof importScripts === 'function') importScripts('process-registry-sync.js
 if (typeof importScripts === 'function') importScripts('siafi-upload-bridge.js');
 if (typeof importScripts === 'function') importScripts('snippets-sync.js');
 if (typeof importScripts === 'function') importScripts('usage-telemetry.js');
+if (typeof importScripts === 'function') importScripts('palette-data-cache.js');
 
 const SUPABASE_URL = 'https://mnqhwyrzhgykjlyyqodd.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1ucWh3eXJ6aGd5a2pseXlxb2RkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyNzk4NjIsImV4cCI6MjA4NTg1NTg2Mn0.g9h5nF0l8yKG-yjQRI8i_mq084IzKTrH64F2FpreVIg';
@@ -432,6 +433,7 @@ async function handleAuthMessage(message, sender) {
   if (message.type === 'sign-out') {
     sessionGeneration += 1;
     await chrome.storage.local.remove(EXTENSION_SESSION_STORAGE_KEY);
+    void paletteDataCache?.clear();
     // Quem saiu de propósito não deve ser logado de novo só por abrir o site.
     await chrome.storage.local.set({ [SITE_SESSION_ADOPTION_BLOCK_KEY]: true });
     await chrome.storage.local.remove(SUAP_LOGIN_STATUS_STORAGE_KEY);
@@ -522,6 +524,43 @@ const usageTelemetry = USAGE_TELEMETRY?.createUsageTelemetry({
   getAccessToken: async () => (await refreshSessionIfNeeded())?.accessToken || null,
   fetchRest: (path, accessToken, options) => fetchSupabaseRest(path, accessToken, options),
 });
+
+// Dados da paleta Ctrl+K num cache único para todas as abas (ver palette-data-cache.js).
+const PALETTE_DATA_CACHE = globalThis.SiagesPaletteDataCache;
+const PALETTE_DATA_SOURCE = 'siages-palette-data';
+function createPaletteSessionStorage() {
+  const area = chrome?.storage?.session;
+  if (!area?.get) return PALETTE_DATA_CACHE?.createMemoryStorage();
+  return {
+    get: async (key) => (await area.get(key))?.[key],
+    set: async (key, value) => area.set({ [key]: value }),
+    remove: async (key) => area.remove(key),
+  };
+}
+const paletteDataCache = PALETTE_DATA_CACHE?.createPaletteDataCache({
+  storage: createPaletteSessionStorage(),
+  getAuth: async () => {
+    const session = await refreshSessionIfNeeded().catch(() => null);
+    if (!session?.accessToken) return { token: SUPABASE_KEY, userKey: 'anon' };
+    return { token: session.accessToken, userKey: String(session.user?.id || session.user?.email || 'session') };
+  },
+  fetchJson: async (table, query, token) => {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, { headers: supabaseHeaders(token) });
+    if (!response.ok) throw new Error(`Erro ao consultar ${table} (HTTP ${response.status}).`);
+    return response.json();
+  },
+});
+
+async function handlePaletteDataMessage(message) {
+  if (!paletteDataCache) throw new Error('Cache da paleta indisponível.');
+  if (message.type === 'get-data') {
+    return paletteDataCache.getData({ campusUasg: message.campusUasg, force: message.force === true, waitFresh: message.waitFresh === true });
+  }
+  if (message.type === 'get-contract-detail') {
+    return paletteDataCache.getContractDetail({ contractId: message.contractId, force: message.force === true });
+  }
+  throw new Error('Pedido de dados da paleta desconhecido.');
+}
 
 function trackExtensionUsage(kind, name, url) {
   try {
@@ -1200,6 +1239,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     trackExtensionUsage(message.kind, name, sender?.tab?.url || sender?.url || '');
     sendResponse({ ok: true });
     return undefined;
+  }
+  if (message?.source === PALETTE_DATA_SOURCE) {
+    if (sender?.id && sender.id !== chrome.runtime.id) return undefined;
+    void handlePaletteDataMessage(message)
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha ao carregar os dados da paleta.' }));
+    return true;
   }
   if (message?.source === SNIPPETS_SYNC_SOURCE) {
     if (!snippetsSync) {

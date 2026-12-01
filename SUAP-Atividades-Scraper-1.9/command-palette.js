@@ -1719,12 +1719,145 @@
     void loadCondhPage(query, 1);
   }
 
+  // Os dados da paleta vêm do cache compartilhado do service worker (palette-data-cache.js):
+  // navegar no SUAP não consulta o Supabase de novo enquanto o cache estiver válido.
+  const PALETTE_DATA_SOURCE = 'siages-palette-data';
+
+  function requestPaletteBackground(type, payload = {}) {
+    return new Promise((resolve) => {
+      const runtime = globalThis.chrome?.runtime;
+      if (!runtime?.sendMessage) {
+        resolve(null);
+        return;
+      }
+      try {
+        runtime.sendMessage({ source: PALETTE_DATA_SOURCE, type, ...payload }, (response) => {
+          if (runtime.lastError || !response?.ok) {
+            resolve(null);
+            return;
+          }
+          resolve(response);
+        });
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  // Caminho reserva, usado só quando o service worker não responde.
+  async function fetchPaletteDatasetsDirect(campusUasg, token) {
+    const campus = encodeURIComponent(campusUasg);
+    const [empenhos, contratosApi, contratosLocais] = await Promise.allSettled([
+      fetchFromSupabase(
+        'empenhos',
+        `select=id,campus_uasg,numero,descricao,valor,natureza_despesa,plano_interno,favorecido_nome,favorecido_documento,valor_liquidado,valor_liquidado_oficial,valor_pago_oficial,valor_liquidado_a_pagar,status,tipo,rap_inscrito,rap_a_liquidar,rap_liquidado,rap_pago,saldo_rap_oficial,processo&campus_uasg=eq.${campus}&order=numero.desc&limit=1500`,
+        token,
+      ),
+      fetchFromSupabase(
+        'contratos_api',
+        `select=id,numero,fornecedor_nome,fornecedor_documento,unidade_codigo,unidade_nome,unidade_origem_codigo,unidade_origem_nome,objeto,processo,vigencia_inicio,vigencia_fim,vigencia_inicio_derivada,vigencia_fim_derivada,valor_global,valor_acumulado,situacao_derivada,campus_scope_reason&situacao_derivada=eq.true&campus_scope_reason=in.(ug_campus,reitoria_com_empenho_campus,reitoria_com_fatura_campus)&or=(unidade_codigo.is.null,unidade_codigo.eq.${campus},unidade_origem_codigo.eq.${campus},unidade_codigo.eq.158155)&order=numero.asc`,
+        token,
+      ),
+      fetchFromSupabase(
+        'contratos',
+        `select=id,numero,contratada,valor,data_inicio,data_termino&campus_uasg=eq.${campus}`,
+        token,
+      ),
+    ]);
+    const valueOf = (result) => (result.status === 'fulfilled' ? (result.value || []) : null);
+    return { empenhos: valueOf(empenhos), contratosApi: valueOf(contratosApi), contratosLocais: valueOf(contratosLocais) };
+  }
+
+  function applyPaletteDatasets(campusUasg, datasets) {
+    if (Array.isArray(datasets?.empenhos)) {
+      empenhosCache = datasets.empenhos.filter(
+        (emp) => !emp?.campus_uasg || String(emp.campus_uasg).trim() === campusUasg,
+      );
+    }
+
+    const apiContratos = Array.isArray(datasets?.contratosApi) ? datasets.contratosApi : [];
+    const localContratos = Array.isArray(datasets?.contratosLocais) ? datasets.contratosLocais : [];
+    loadedCampusUasg = campusUasg;
+
+    const contratosMap = new Map();
+    for (const api of apiContratos) {
+      if (api.situacao_derivada !== true) continue;
+      if (api.campus_scope_reason && !['ug_campus', 'reitoria_com_empenho_campus', 'reitoria_com_fatura_campus'].includes(api.campus_scope_reason)) {
+        continue;
+      }
+      if (
+        api.unidade_codigo &&
+        String(api.unidade_codigo).trim() !== campusUasg &&
+        String(api.unidade_origem_codigo || '').trim() !== campusUasg &&
+        String(api.unidade_codigo).trim() !== '158155'
+      ) {
+        continue;
+      }
+
+      const norm = normalizeContratoNumero(api.numero) || api.numero;
+      contratosMap.set(norm, {
+        id: api.id,
+        numero: api.numero,
+        fornecedorNome: api.fornecedor_nome || '',
+        fornecedorDocumento: api.fornecedor_documento || '',
+        objeto: api.objeto || '',
+        processo: api.processo || '',
+        valor: Number(api.valor_acumulado || api.valor_global || 0),
+        vigenciaInicio: api.vigencia_inicio_derivada || api.vigencia_inicio,
+        vigenciaFim: api.vigencia_fim_derivada || api.vigencia_fim,
+        unidadeNome: api.unidade_nome || 'IFRN',
+        unidadeOrigemNome: api.unidade_origem_nome || null,
+        status: 'Ativo',
+        isApi: true,
+        apiContrato: api,
+      });
+    }
+
+    for (const loc of localContratos) {
+      const statusNorm = (loc.status || '').trim().toLowerCase();
+      if (['inativo', 'encerrado', 'concluido', 'concluído', 'rescindido', 'cancelado'].includes(statusNorm)) continue;
+
+      const norm = normalizeContratoNumero(loc.numero) || loc.numero;
+      if (contratosMap.has(norm)) {
+        const existing = contratosMap.get(norm);
+        if (!existing.fornecedorNome && loc.contratada) existing.fornecedorNome = loc.contratada;
+        if (!existing.objeto && loc.objeto) existing.objeto = loc.objeto;
+      } else {
+        contratosMap.set(norm, {
+          id: loc.id,
+          numero: loc.numero,
+          fornecedorNome: loc.contratada || '',
+          fornecedorDocumento: '',
+          objeto: loc.objeto || '',
+          processo: loc.processo || '',
+          valor: Number(loc.valor || 0),
+          vigenciaInicio: loc.data_inicio,
+          vigenciaFim: loc.data_termino,
+          unidadeNome: 'IFRN',
+          unidadeOrigemNome: null,
+          status: loc.status || 'Ativo',
+          isApi: false,
+        });
+      }
+    }
+
+    contratosCache = Array.from(contratosMap.values());
+  }
+
+  async function refreshStalePaletteData(campusUasg) {
+    const fresh = await requestPaletteBackground('get-data', { campusUasg, waitFresh: true });
+    if (commandPaletteDisposed || !fresh?.datasets || campusUasg !== cachedCampusUasg) return;
+    applyPaletteDatasets(campusUasg, fresh.datasets);
+    if (overlayEl?.classList.contains('suape-cp-visible')) renderResults();
+  }
+
   // Load Data
   async function loadData(force = false) {
     if (isFetching) return;
     if (!force && empenhosCache && contratosCache && loadedCampusUasg === cachedCampusUasg) return;
 
     isFetching = true;
+    let staleCampusUasg = '';
     try {
       let token = SUPABASE_ANON_KEY;
       let sessionCampus = '';
@@ -1742,103 +1875,18 @@
       const campusUasg = normalizeCampusUasg(sessionCampus || cachedCampusUasg);
       cachedCampusUasg = campusUasg;
 
-      const [empenhosData, contratosApiData, contratosLocaisData] = await Promise.allSettled([
-        fetchFromSupabase(
-          'empenhos',
-          `select=id,campus_uasg,numero,descricao,valor,natureza_despesa,plano_interno,favorecido_nome,favorecido_documento,valor_liquidado,valor_liquidado_oficial,valor_pago_oficial,valor_liquidado_a_pagar,status,tipo,rap_inscrito,rap_a_liquidar,rap_liquidado,rap_pago,saldo_rap_oficial,processo&campus_uasg=eq.${encodeURIComponent(campusUasg)}&order=numero.desc&limit=1500`,
-          token,
-        ),
-        fetchFromSupabase(
-          'contratos_api',
-          'select=id,api_contrato_id,numero,fornecedor_nome,fornecedor_documento,unidade_codigo,unidade_nome,unidade_origem_codigo,unidade_origem_nome,objeto,processo,vigencia_inicio,vigencia_fim,vigencia_inicio_derivada,vigencia_fim_derivada,valor_global,valor_acumulado,situacao,situacao_derivada,campus_scope_reason,updated_at&situacao_derivada=eq.true&campus_scope_reason=in.(ug_campus,reitoria_com_empenho_campus,reitoria_com_fatura_campus)&order=numero.asc',
-          token,
-        ),
-        fetchFromSupabase(
-          'contratos',
-          `select=id,numero,contratada,valor,data_inicio,data_termino&campus_uasg=eq.${encodeURIComponent(campusUasg)}`,
-          token,
-        ),
-      ]);
-
-      if (empenhosData.status === 'fulfilled') {
-        empenhosCache = (empenhosData.value || []).filter(
-          (emp) => !emp?.campus_uasg || String(emp.campus_uasg).trim() === campusUasg,
-        );
-      }
-
-      const apiContratos = contratosApiData.status === 'fulfilled' ? (contratosApiData.value || []) : [];
-      const localContratos = contratosLocaisData.status === 'fulfilled' ? (contratosLocaisData.value || []) : [];
-      loadedCampusUasg = campusUasg;
-
-      const contratosMap = new Map();
-      for (const api of apiContratos) {
-        if (api.situacao_derivada !== true) continue;
-        if (api.campus_scope_reason && !['ug_campus', 'reitoria_com_empenho_campus', 'reitoria_com_fatura_campus'].includes(api.campus_scope_reason)) {
-          continue;
-        }
-        if (
-          api.unidade_codigo &&
-          String(api.unidade_codigo).trim() !== campusUasg &&
-          String(api.unidade_origem_codigo || '').trim() !== campusUasg &&
-          String(api.unidade_codigo).trim() !== '158155'
-        ) {
-          continue;
-        }
-
-        const norm = normalizeContratoNumero(api.numero) || api.numero;
-        contratosMap.set(norm, {
-          id: api.id,
-          numero: api.numero,
-          fornecedorNome: api.fornecedor_nome || '',
-          fornecedorDocumento: api.fornecedor_documento || '',
-          objeto: api.objeto || '',
-          processo: api.processo || '',
-          valor: Number(api.valor_acumulado || api.valor_global || 0),
-          vigenciaInicio: api.vigencia_inicio_derivada || api.vigencia_inicio,
-          vigenciaFim: api.vigencia_fim_derivada || api.vigencia_fim,
-          unidadeNome: api.unidade_nome || 'IFRN',
-          unidadeOrigemNome: api.unidade_origem_nome || null,
-          status: 'Ativo',
-          isApi: true,
-          apiContrato: api,
-        });
-      }
-
-      for (const loc of localContratos) {
-        const statusNorm = (loc.status || '').trim().toLowerCase();
-        if (['inativo', 'encerrado', 'concluido', 'concluído', 'rescindido', 'cancelado'].includes(statusNorm)) continue;
-
-        const norm = normalizeContratoNumero(loc.numero) || loc.numero;
-        if (contratosMap.has(norm)) {
-          const existing = contratosMap.get(norm);
-          if (!existing.fornecedorNome && loc.contratada) existing.fornecedorNome = loc.contratada;
-          if (!existing.objeto && loc.objeto) existing.objeto = loc.objeto;
-        } else {
-          contratosMap.set(norm, {
-            id: loc.id,
-            numero: loc.numero,
-            fornecedorNome: loc.contratada || '',
-            fornecedorDocumento: '',
-            objeto: loc.objeto || '',
-            processo: loc.processo || '',
-            valor: Number(loc.valor || 0),
-            vigenciaInicio: loc.data_inicio,
-            vigenciaFim: loc.data_termino,
-            unidadeNome: 'IFRN',
-            unidadeOrigemNome: null,
-            status: loc.status || 'Ativo',
-            isApi: false,
-          });
-        }
-      }
-
-      contratosCache = Array.from(contratosMap.values());
+      const shared = await requestPaletteBackground('get-data', { campusUasg, force });
+      const datasets = shared?.datasets || await fetchPaletteDatasetsDirect(campusUasg, token);
+      if (shared?.stale) staleCampusUasg = campusUasg;
+      applyPaletteDatasets(campusUasg, datasets);
     } catch (e) {
       console.warn('Suape Command Palette: Erro ao carregar dados', e);
     } finally {
       isFetching = false;
       renderResults();
     }
+    // Cache vencido: a paleta já mostrou o que tinha e troca pelos dados novos quando chegarem.
+    if (staleCampusUasg) void refreshStalePaletteData(staleCampusUasg);
   }
 
   const THEME_STORAGE_KEY = 'siages-palette-theme';
@@ -3552,7 +3600,15 @@
     let empenhosApi = [];
     let historicos = [];
 
-    if (cont.isApi && cont.id) {
+    const sharedDetail = cont.isApi && cont.id
+      ? await requestPaletteBackground('get-contract-detail', { contractId: String(cont.id) })
+      : null;
+    if (sharedDetail?.detail) {
+      faturas = sharedDetail.detail.faturas || [];
+      itens = sharedDetail.detail.itens || [];
+      empenhosApi = sharedDetail.detail.empenhos || [];
+      historicos = sharedDetail.detail.historicos || [];
+    } else if (cont.isApi && cont.id) {
       try {
         const [faturasRes, itensRes, empenhosRes, historicosRes] = await Promise.allSettled([
           fetchFromSupabase('contratos_api_faturas', `contrato_api_id=eq.${cont.id}&order=data_emissao.desc`),

@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.107');
+    expect(manifest.version).toBe('1.9.108');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -264,6 +264,9 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(fs.existsSync(extensionFixturePath('snippets-sync.js'))).toBe(true);
     expect(backgroundScript).toContain("importScripts('usage-telemetry.js')");
     expect(fs.existsSync(extensionFixturePath('usage-telemetry.js'))).toBe(true);
+    expect(backgroundScript).toContain("importScripts('palette-data-cache.js')");
+    expect(backgroundScript).toContain("const PALETTE_DATA_SOURCE = 'siages-palette-data'");
+    expect(fs.existsSync(extensionFixturePath('palette-data-cache.js'))).toBe(true);
     expect(backgroundScript).toContain("trackExtensionUsage('keyboard_command', command, tab?.url || '')");
     expect(backgroundScript).toContain('void usageTelemetry?.flush()');
     expect(backgroundScript).toContain("if (USAGE_TELEMETRY && message?.source === USAGE_TELEMETRY.SOURCE && message.type === 'track')");
