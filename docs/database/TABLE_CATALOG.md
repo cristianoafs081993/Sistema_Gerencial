@@ -896,6 +896,56 @@ Observacoes operacionais:
 - `Compras.gov.br` entra como enriquecimento best-effort no catalogo de UASG; a lista de pregoes vem do PNCP
 - leitura fica liberada para usuarios autenticados; escrita ocorre pela Edge Function com service role
 
+### `licitacoes_pncp_itens`
+
+Finalidade:
+
+- itens de cada pregao (endpoint PNCP `/itens`), um registro por `numero_controle_pncp` + `numero_item`
+
+Campos-chave:
+
+- `descricao`, `quantidade`, `unidade_medida`
+- `valor_unitario_estimado`, `valor_total_estimado`
+- `situacao_item` (ex.: Homologado, Fracassado), `tem_resultado`
+
+Observacao:
+
+- gravada pelo modo `rotate` de `sync-licitacoes-pncp`; `licitacoes_pncp.itens_sincronizados_em` diz quando os itens da compra foram lidos pela ultima vez
+- alimenta a busca por item da tela de Pregoes e o painel "Resultado por item"
+
+### `licitacoes_pncp_resultados`
+
+Finalidade:
+
+- resultado de cada item (endpoint PNCP `/itens/{n}/resultados`): fornecedor vencedor e cadastro reserva
+
+Campos-chave:
+
+- `numero_controle_pncp`, `numero_item`, `sequencial_resultado`
+- `fornecedor_ni`, `fornecedor_nome`, `porte_fornecedor`
+- `quantidade_homologada`, `valor_unitario_homologado`, `valor_total_homologado`, `percentual_desconto`, `data_resultado`
+
+Funcoes relacionadas:
+
+- `licitacoes_pncp_indicadores(p_unidade)`: sessoes nos proximos 15 dias, recebendo propostas, em julgamento, homologados em 12 meses e economia (estimado - homologado) somada so nos itens com resultado
+- `licitacao_pncp_desdobramentos(p_numero_controle)`: atas (`atas_registro_precos`, por UASG gerenciadora + numero e ano da compra) e contratos (`contratos_api`, por `raw_data.licitacao_numero` + UASG, modalidade pregao) que sairam do pregao
+
+### `licitacoes_pncp_empenhos`
+
+Finalidade:
+
+- empenhos ligados a cada pregao pela chave estruturada do Portal da Transparencia (UG + numero NNNNNAAAA + modalidade), sem casamento por texto
+
+Campos-chave:
+
+- `numero_controle_pncp`, `empenho` (codigo completo), `empenho_resumido` (`AAAANE000000`), `ug_emitente` (6 primeiros digitos do codigo completo)
+- `data_emissao`, `valor`, `observacao`, `fonte = portal-transparencia`
+
+Funcoes relacionadas:
+
+- `licitacao_pncp_execucao(p_numero_controle)`: empenhado, liquidado e pago do pregao; liquidado/pago vem de `empenhos` (base SIAFI) por `campus_uasg = ug_emitente` e `numero = empenho_resumido`; o a empenhar e calculado no frontend como homologado - empenhado
+- `atas_registro_precos_indicadores` passou a devolver `valorEmpenhado` = soma de (quantidade registrada - saldo para empenho) x valor unitario nas atas vigentes do campus
+
 ### `licitacoes_pncp_sync_runs`
 
 Finalidade:
@@ -973,6 +1023,8 @@ Finalidade:
 
 - unidades participantes por item de ARP, vindas de `modulo-arp/3_consultarUnidadesItem`
 - preserva `raw_data.tipoUnidade`, usado pela view de resumo para nao tratar a unidade gerenciadora como participante
+- a API devolve `quantidadeRegistrada`, `saldoRemanejamentoEmpenho` (saldo para empenho), `saldoAdesoes`, `aceitaAdesao` e `qtdLimiteAdesao`; desde 2026-12 o mapper grava `quantidadeRegistrada` em `quantidade_autorizada`, `saldoRemanejamentoEmpenho` em `saldo_quantidade` e a diferenca em `quantidade_utilizada` (antes essas colunas ficavam nulas porque o mapper procurava nomes inexistentes; a view `atas_registro_precos_itens_saldo` le o `raw_data` primeiro para cobrir linhas antigas)
+- quando o item tem mais de um fornecedor, so e gravada a linha de unidade cujo campo `fornecedor` comeca pelo CNPJ do item
 
 Campos-chave:
 
@@ -1012,6 +1064,19 @@ Consumido por:
 - [atasRegistroPrecos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/atasRegistroPrecos.ts)
 - [AtasRegistroPrecos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/AtasRegistroPrecos.tsx)
 - [mobile/src/services/api.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/services/api.ts) (Aba Licitações / Atas no App Mobile)
+
+### `atas_registro_precos_itens_saldo`
+
+Finalidade:
+
+- view (`security_invoker`) com uma linha por item de ata e unidade (gerenciadora ou participante) e o saldo oficial do Compras.gov; itens sem unidades sincronizadas aparecem uma vez com `unidade_codigo` nulo
+- expoe `quantidade_registrada`, `saldo_empenho`, `saldo_adesoes`, `aceita_adesao`, `percentual_saldo`, `valor_saldo` (saldo x valor unitario), `dias_para_vencer`, `vigente`, `maximo_adesao` e os links PNCP da ata e da compra
+- funcao `atas_registro_precos_indicadores(p_unidade)` resume a view para um campus (atas vigentes, itens com saldo, itens com saldo abaixo de 20%, atas vencendo em 90 dias e valor em saldo)
+
+Consumido por:
+
+- [atasRegistroPrecos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/atasRegistroPrecos.ts) (`listItensSaldo`, `listItensSaldoDaAta`, `getIndicadores`)
+- [AtasRegistroPrecos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/AtasRegistroPrecos.tsx)
 
 ### `atas_registro_precos_sync_runs`
 

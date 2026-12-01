@@ -16,6 +16,8 @@ describe('AutoPageHeader', () => {
   it.each([
     ['/manutencao', 'Limpeza e Manutenção', 'Administração'],
     ['/refeitorio/insumos', 'Dashboard', 'Refeitório'],
+    ['/licitacoes-pregoes', 'Pregões por UASG', 'Licitações'],
+    ['/atas-registro-precos', 'Atas e ARP', 'Licitações'],
   ])('não exibe módulo nem título visíveis em %s', (pathname, titulo, modulo) => {
     renderAt(pathname);
 

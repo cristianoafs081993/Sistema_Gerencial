@@ -269,6 +269,214 @@ export function mapLicitacaoPncpSyncRun(row: DbSyncRunRow): LicitacoesPncpSyncRu
   };
 }
 
+const PREGOES_LIST_SELECT = [
+  'id', 'numero_controle_pncp', 'cnpj_orgao', 'ano_compra', 'sequencial_compra', 'numero_compra', 'processo',
+  'objeto_compra', 'modalidade_id', 'modo_disputa_nome', 'situacao_compra_id', 'situacao_compra_nome',
+  'uasg_codigo', 'uasg_nome', 'valor_total_estimado', 'valor_total_homologado', 'srp', 'data_publicacao_pncp',
+  'data_abertura_proposta', 'data_encerramento_proposta', 'data_atualizacao_global', 'link_sistema_origem',
+  'amparo_legal_nome', 'itens_sincronizados_em', 'updated_at',
+].join(',');
+
+const PREGAO_ITENS_SELECT = 'numero_item,descricao,material_ou_servico,unidade_medida,quantidade,valor_unitario_estimado,valor_total_estimado,situacao_item,criterio_julgamento,tipo_beneficio,tem_resultado';
+const PREGAO_RESULTADOS_SELECT = 'numero_item,sequencial_resultado,fornecedor_ni,fornecedor_nome,porte_fornecedor,quantidade_homologada,valor_unitario_homologado,valor_total_homologado,percentual_desconto,data_resultado,situacao';
+
+export type PregaoFaseFiltro = 'todas' | 'propostas' | 'julgamento' | 'homologado' | 'cancelado';
+
+export type PregoesListParams = {
+  unidadeCodigo: string | null;
+  fase: PregaoFaseFiltro;
+  search?: string;
+  srp?: boolean;
+  page?: number;
+  pageSize?: number;
+};
+
+export type PregoesIndicadores = {
+  sessoesProximos15Dias: number;
+  recebendoPropostas: number;
+  emJulgamento: number;
+  homologados12Meses: number;
+  economia12Meses: number;
+  percentualEconomia12Meses: number | null;
+};
+
+export type PregoesSyncStatus = {
+  ultimaExecucao: LicitacoesPncpSyncRun | null;
+  ultimoSucesso: LicitacoesPncpSyncRun | null;
+};
+
+export type PregaoItemResultado = {
+  fornecedorNi: string | null;
+  fornecedorNome: string | null;
+  porteFornecedor: string | null;
+  quantidadeHomologada: number | null;
+  valorUnitarioHomologado: number | null;
+  valorTotalHomologado: number | null;
+  percentualDesconto: number | null;
+  dataResultado: string | null;
+};
+
+export type PregaoItem = {
+  numeroItem: number;
+  descricao: string | null;
+  materialOuServico: string | null;
+  unidadeMedida: string | null;
+  quantidade: number | null;
+  valorUnitarioEstimado: number | null;
+  valorTotalEstimado: number | null;
+  situacaoItem: string | null;
+  criterioJulgamento: string | null;
+  tipoBeneficio: string | null;
+  temResultado: boolean;
+  resultados: PregaoItemResultado[];
+  valorTotalHomologado: number | null;
+};
+
+export type PregaoAta = {
+  ataKey: string;
+  numeroAta: string;
+  dataVigenciaInicial: string | null;
+  dataVigenciaFinal: string | null;
+  vigente: boolean;
+  linkAtaPncp: string | null;
+  fornecedores: number;
+};
+
+export type PregaoContrato = {
+  id: string;
+  numero: string;
+  fornecedorNome: string | null;
+  fornecedorDocumento: string | null;
+  objeto: string | null;
+  valorGlobal: number | null;
+  vigenciaInicio: string | null;
+  vigenciaFim: string | null;
+  ativo: boolean | null;
+};
+
+export type PregaoEmpenho = {
+  empenho: string;
+  empenhoResumido: string | null;
+  ugEmitente: string | null;
+  dataEmissao: string | null;
+  valor: number | null;
+  observacao: string | null;
+  favorecidoNome: string | null;
+  valorLiquidado: number | null;
+  valorPago: number | null;
+  naBaseLocal: boolean;
+};
+
+export type PregaoExecucao = {
+  fonte: string;
+  sincronizadoEm: string | null;
+  empenhado: number;
+  liquidado: number;
+  pago: number;
+  aEmpenhar: number | null;
+  empenhos: PregaoEmpenho[];
+};
+
+export function mapPregaoExecucao(data: unknown): PregaoExecucao {
+  const record = recordOrEmpty(data);
+  const empenhado = Number(record.empenhado ?? 0);
+  const homologado = numberOrNull(record.valorHomologado);
+  return {
+    fonte: String(record.fonte ?? ''),
+    sincronizadoEm: stringOrNull(record.sincronizadoEm),
+    empenhado,
+    liquidado: Number(record.liquidado ?? 0),
+    pago: Number(record.pago ?? 0),
+    aEmpenhar: homologado && homologado > 0 ? Math.max(homologado - empenhado, 0) : null,
+    empenhos: (Array.isArray(record.empenhos) ? record.empenhos : []).map((item) => {
+      const row = recordOrEmpty(item);
+      return {
+        empenho: String(row.empenho ?? ''),
+        empenhoResumido: stringOrNull(row.empenhoResumido),
+        ugEmitente: stringOrNull(row.ugEmitente),
+        dataEmissao: stringOrNull(row.dataEmissao),
+        valor: numberOrNull(row.valor),
+        observacao: stringOrNull(row.observacao),
+        favorecidoNome: stringOrNull(row.favorecidoNome),
+        valorLiquidado: numberOrNull(row.valorLiquidado),
+        valorPago: numberOrNull(row.valorPago),
+        naBaseLocal: row.naBaseLocal === true,
+      };
+    }),
+  };
+}
+
+export type PregaoDetalhe = {
+  itens: PregaoItem[];
+  atas: PregaoAta[];
+  contratos: PregaoContrato[];
+};
+
+export function mergePregaoItens(itens: Record<string, unknown>[], resultados: Record<string, unknown>[]): PregaoItem[] {
+  const porItem = new Map<number, PregaoItemResultado[]>();
+  for (const row of resultados) {
+    const numero = Number(row.numero_item);
+    const list = porItem.get(numero) ?? [];
+    list.push({
+      fornecedorNi: stringOrNull(row.fornecedor_ni),
+      fornecedorNome: stringOrNull(row.fornecedor_nome),
+      porteFornecedor: stringOrNull(row.porte_fornecedor),
+      quantidadeHomologada: numberOrNull(row.quantidade_homologada),
+      valorUnitarioHomologado: numberOrNull(row.valor_unitario_homologado),
+      valorTotalHomologado: numberOrNull(row.valor_total_homologado),
+      percentualDesconto: numberOrNull(row.percentual_desconto),
+      dataResultado: stringOrNull(row.data_resultado),
+    });
+    porItem.set(numero, list);
+  }
+  return itens.map((row) => {
+    const numeroItem = Number(row.numero_item);
+    const itemResultados = porItem.get(numeroItem) ?? [];
+    const homologados = itemResultados.map((r) => r.valorTotalHomologado).filter((v): v is number => v !== null);
+    return {
+      numeroItem,
+      descricao: stringOrNull(row.descricao),
+      materialOuServico: stringOrNull(row.material_ou_servico),
+      unidadeMedida: stringOrNull(row.unidade_medida),
+      quantidade: numberOrNull(row.quantidade),
+      valorUnitarioEstimado: numberOrNull(row.valor_unitario_estimado),
+      valorTotalEstimado: numberOrNull(row.valor_total_estimado),
+      situacaoItem: stringOrNull(row.situacao_item),
+      criterioJulgamento: stringOrNull(row.criterio_julgamento),
+      tipoBeneficio: stringOrNull(row.tipo_beneficio),
+      temResultado: row.tem_resultado === true,
+      resultados: itemResultados,
+      valorTotalHomologado: homologados.length ? homologados.reduce((a, b) => a + b, 0) : null,
+    };
+  });
+}
+
+function mapPregaoAta(row: Record<string, unknown>): PregaoAta {
+  return {
+    ataKey: String(row.ataKey ?? ''),
+    numeroAta: String(row.numeroAta ?? ''),
+    dataVigenciaInicial: stringOrNull(row.dataVigenciaInicial),
+    dataVigenciaFinal: stringOrNull(row.dataVigenciaFinal),
+    vigente: row.vigente === true,
+    linkAtaPncp: stringOrNull(row.linkAtaPncp),
+    fornecedores: Number(row.fornecedores ?? 0),
+  };
+}
+
+function mapPregaoContrato(row: Record<string, unknown>): PregaoContrato {
+  return {
+    id: String(row.id ?? ''),
+    numero: String(row.numero ?? ''),
+    fornecedorNome: stringOrNull(row.fornecedorNome),
+    fornecedorDocumento: stringOrNull(row.fornecedorDocumento),
+    objeto: stringOrNull(row.objeto),
+    valorGlobal: numberOrNull(row.valorGlobal),
+    vigenciaInicio: stringOrNull(row.vigenciaInicio),
+    vigenciaFim: stringOrNull(row.vigenciaFim),
+    ativo: typeof row.ativo === 'boolean' ? row.ativo : null,
+  };
+}
+
 export function getProposalStatus(row: Pick<LicitacaoPncpRow, 'dataAberturaProposta' | 'dataEncerramentoProposta'>, now = new Date()) {
   const abertura = row.dataAberturaProposta ? new Date(row.dataAberturaProposta) : null;
   const encerramento = row.dataEncerramentoProposta ? new Date(row.dataEncerramentoProposta) : null;
@@ -356,7 +564,7 @@ export const licitacoesPncpService = {
 
     if (error) throw error;
     return {
-      rows: (data ?? []).map((row) => mapLicitacaoPncpRow(row as DbLicitacaoRow)),
+      rows: (data ?? []).map((row) => mapLicitacaoPncpRow(row as unknown as DbLicitacaoRow)),
       count: count ?? 0,
     };
   },
@@ -514,19 +722,132 @@ export const licitacoesPncpService = {
     };
   },
 
-  async fetchItems(cnpj: string, anoCompra: number, sequencialCompra: number): Promise<Record<string, unknown>[]> {
-    const url = buildPncpItemsUrl({ cnpj, anoCompra, sequencialCompra });
-    try {
-      const response = await fetch(url, {
-        headers: {
-          Accept: 'application/json',
-        },
-      });
-      if (!response.ok) return [];
-      const data = await response.json();
-      return Array.isArray(data) ? data : (data?.data ?? data?.itens ?? []);
-    } catch {
-      return [];
+  async listPregoes(params: PregoesListParams): Promise<LicitacoesPncpListResult> {
+    const page = Math.max(1, params.page ?? 1);
+    const pageSize = Math.min(Math.max(10, params.pageSize ?? 25), 5000);
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+
+    let query = supabase.from('licitacoes_pncp').select(PREGOES_LIST_SELECT, { count: 'exact' });
+    const unidade = normalizeUasgCodigo(params.unidadeCodigo ?? undefined);
+    if (unidade) query = query.eq('uasg_codigo', unidade);
+    if (params.srp) query = query.eq('srp', true);
+
+    const now = new Date().toISOString();
+    if (params.fase === 'propostas') {
+      query = query.or('situacao_compra_id.is.null,situacao_compra_id.eq.1').gt('data_encerramento_proposta', now)
+        .or('valor_total_homologado.is.null,valor_total_homologado.eq.0');
+    } else if (params.fase === 'julgamento') {
+      query = query.or('situacao_compra_id.is.null,situacao_compra_id.eq.1').lte('data_encerramento_proposta', now)
+        .or('valor_total_homologado.is.null,valor_total_homologado.eq.0');
+    } else if (params.fase === 'homologado') {
+      query = query.gt('valor_total_homologado', 0).not('situacao_compra_id', 'in', '(2,3,4)');
+    } else if (params.fase === 'cancelado') {
+      query = query.in('situacao_compra_id', [2, 3, 4]);
     }
+
+    const search = params.search?.trim();
+    if (search) {
+      const escaped = escapeIlike(search).replace(/[,()]/g, ' ');
+      const filtros = [
+        `objeto_compra.ilike.%${escaped}%`,
+        `numero_compra.ilike.%${escaped}%`,
+        `processo.ilike.%${escaped}%`,
+        `numero_controle_pncp.ilike.%${escaped}%`,
+      ];
+      // Também encontra pelo item: "botijão" acha o pregão cujo objeto fala em "gás".
+      const { data: itens } = await supabase
+        .from('licitacoes_pncp_itens')
+        .select('numero_controle_pncp')
+        .ilike('descricao', `%${escapeIlike(search)}%`)
+        .limit(300);
+      const controles = Array.from(new Set((itens ?? []).map((row) => String((row as { numero_controle_pncp: string }).numero_controle_pncp))));
+      if (controles.length) filtros.push(`numero_controle_pncp.in.(${controles.map((c) => `"${c}"`).join(',')})`);
+      query = query.or(filtros.join(','));
+    }
+
+    const ascending = params.fase === 'propostas';
+    const orderColumn = params.fase === 'propostas' || params.fase === 'julgamento' ? 'data_encerramento_proposta' : 'data_publicacao_pncp';
+    const { data, error, count } = await query
+      .order(orderColumn, { ascending, nullsFirst: false })
+      .range(from, to);
+    if (error) throw error;
+    return { rows: (data ?? []).map((row) => mapLicitacaoPncpRow(row as unknown as DbLicitacaoRow)), count: count ?? 0 };
+  },
+
+  /** Sessões públicas (encerramento das propostas) nos próximos dias. */
+  async listAgenda(unidadeCodigo: string | null, dias = 15): Promise<LicitacaoPncpRow[]> {
+    const now = new Date();
+    const ate = new Date(now.getTime() + dias * 24 * 60 * 60 * 1000);
+    let query = supabase
+      .from('licitacoes_pncp')
+      .select(PREGOES_LIST_SELECT)
+      .gte('data_encerramento_proposta', now.toISOString())
+      .lte('data_encerramento_proposta', ate.toISOString())
+      .or('situacao_compra_id.is.null,situacao_compra_id.in.(1,4)');
+    const unidade = normalizeUasgCodigo(unidadeCodigo ?? undefined);
+    if (unidade) query = query.eq('uasg_codigo', unidade);
+    const { data, error } = await query.order('data_encerramento_proposta', { ascending: true }).limit(50);
+    if (error) throw error;
+    return (data ?? []).map((row) => mapLicitacaoPncpRow(row as unknown as DbLicitacaoRow));
+  },
+
+  async getIndicadores(unidadeCodigo: string | null): Promise<PregoesIndicadores> {
+    const { data, error } = await supabase.rpc('licitacoes_pncp_indicadores', { p_unidade: normalizeUasgCodigo(unidadeCodigo ?? undefined) });
+    if (error) throw error;
+    const record = recordOrEmpty(data);
+    const estimado = Number(record.estimadoHomologado12Meses ?? 0);
+    const homologado = Number(record.valorHomologado12Meses ?? 0);
+    return {
+      sessoesProximos15Dias: Number(record.sessoesProximos15Dias ?? 0),
+      recebendoPropostas: Number(record.recebendoPropostas ?? 0),
+      emJulgamento: Number(record.emJulgamento ?? 0),
+      homologados12Meses: Number(record.homologados12Meses ?? 0),
+      economia12Meses: estimado - homologado,
+      percentualEconomia12Meses: estimado > 0 ? (estimado - homologado) / estimado : null,
+    };
+  },
+
+  async getSyncStatus(): Promise<PregoesSyncStatus> {
+    const [ultima, sucesso] = await Promise.all([
+      supabase.from('licitacoes_pncp_sync_runs').select(SYNC_RUNS_SELECT).neq('status', 'running')
+        .order('started_at', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('licitacoes_pncp_sync_runs').select(SYNC_RUNS_SELECT).in('status', ['success', 'partial_success'])
+        .order('started_at', { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    if (ultima.error) throw ultima.error;
+    if (sucesso.error) throw sucesso.error;
+    return {
+      ultimaExecucao: ultima.data ? mapLicitacaoPncpSyncRun(ultima.data as DbSyncRunRow) : null,
+      ultimoSucesso: sucesso.data ? mapLicitacaoPncpSyncRun(sucesso.data as DbSyncRunRow) : null,
+    };
+  },
+
+  /** Empenhos ligados ao pregão (Portal da Transparência), com liquidado/pago do SIAFI quando houver. */
+  async getExecucao(numeroControlePncp: string): Promise<PregaoExecucao> {
+    const { data, error } = await supabase.rpc('licitacao_pncp_execucao', { p_numero_controle: numeroControlePncp });
+    if (error) throw error;
+    return mapPregaoExecucao(data);
+  },
+
+  /** Itens com resultado, atas geradas e contratos firmados a partir do pregão. */
+  async getDetalhe(numeroControlePncp: string): Promise<PregaoDetalhe> {
+    const [itensRes, resultadosRes, desdobramentosRes] = await Promise.all([
+      supabase.from('licitacoes_pncp_itens').select(PREGAO_ITENS_SELECT).eq('numero_controle_pncp', numeroControlePncp).order('numero_item'),
+      supabase.from('licitacoes_pncp_resultados').select(PREGAO_RESULTADOS_SELECT).eq('numero_controle_pncp', numeroControlePncp).order('numero_item').order('sequencial_resultado'),
+      supabase.rpc('licitacao_pncp_desdobramentos', { p_numero_controle: numeroControlePncp }),
+    ]);
+    if (itensRes.error) throw itensRes.error;
+    if (resultadosRes.error) throw resultadosRes.error;
+    if (desdobramentosRes.error) throw desdobramentosRes.error;
+    const desdobramentos = recordOrEmpty(desdobramentosRes.data);
+    return {
+      itens: mergePregaoItens(
+        (itensRes.data ?? []) as unknown as DbLicitacaoRow[],
+        (resultadosRes.data ?? []) as unknown as DbLicitacaoRow[],
+      ),
+      atas: (Array.isArray(desdobramentos.atas) ? desdobramentos.atas : []).map((ata) => mapPregaoAta(recordOrEmpty(ata))),
+      contratos: (Array.isArray(desdobramentos.contratos) ? desdobramentos.contratos : []).map((c) => mapPregaoContrato(recordOrEmpty(c))),
+    };
   },
 };

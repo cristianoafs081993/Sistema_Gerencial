@@ -606,7 +606,7 @@ Local:
 Uso:
 
 - sincroniza pregoes eletronicos do IFRN a partir da API de Consulta do PNCP, por CNPJ institucional ou por UASG explicita
-- materializa compras em `licitacoes_pncp`
+- materializa compras em `licitacoes_pncp`, itens em `licitacoes_pncp_itens` e o resultado por item (fornecedor vencedor e valor homologado) em `licitacoes_pncp_resultados`
 - registra execucoes em `licitacoes_pncp_sync_runs`
 - atualiza o cache de UASGs em `licitacoes_pncp_uasgs` usando primeiro o catalogo interno IFRN e, para UASGs externas, Dados Abertos Compras.gov.br quando disponivel
 
@@ -636,14 +636,17 @@ Observacao:
 - sem `unidadeCodigo`/`unidadeCodigos`, particiona a busca automaticamente entre todas as 19 UASGs do catalogo do IFRN (`DEFAULT_PNCP_UASGS`), evitando timeouts (HTTP 500/504) da API do PNCP por consulta monolitica de CNPJ
 - quando uma UASG e enviada, resolve seu CNPJ primeiro pelo catalogo interno `IFRN_UASG_CATALOG`; UASGs fora desse catalogo continuam sendo resolvidas via Dados Abertos Compras.gov.br antes de chamar o PNCP
 - a resolucao da UASG usa preferencialmente `/modulo-uasg/1.1_consultarUasg_CSV`, pois o endpoint JSON correspondente pode falhar com `400` para `statusUasg=true`
-- por padrao usa o CNPJ institucional `10877412000168` e janela dos ultimos 365 dias; a lista interna segue disponivel para a acao dirigida `Sincronizar UASGs IFRN`
-- o frontend chama a sincronizacao do catalogo interno em lotes por UASG; uma chamada HTTP unica com todas as UASGs pode exceder o limite da Edge Function quando o PNCP demora
+- por padrao usa o CNPJ institucional `10877412000168` e janela dos ultimos 365 dias
 - `objetoBusca` e aplicado como pos-filtro textual sem acentos sobre `objetoCompra`, depois da consulta PNCP por UASG/data/modalidade
 - a busca de itens usa a API oficial `https://pncp.gov.br/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{sequencial}/itens`, gravando os itens em `raw_data.itens` por padrao para alimentar os filtros por item no frontend e o drawer de detalhes com saldo de empenho
 - suporte a `enrichExistingItems: true` para enriquecer compras ja gravadas no banco que ainda nao possuam itens
 - a URL de publicacao nao inclui `tamanhoPagina`, parametro rejeitado pelo PNCP com `HTTP 400`
 - chamadas ao PNCP usam timeout maior e retry curto porque algumas UASGs podem responder lentamente mesmo em intervalos pequenos
-- a migration agenda `sync-licitacoes-pncp-daily` as `03:30` no horario de Brasilia via `pg_cron`
+- modo `rotate` (`{"mode":"rotate"}`), chamado pelo cron `sync-licitacoes-pncp-rotativo` (criado na migration `20261201120000_licitacoes_pncp_rotate.sql` aos minutos 15 e 45 e passado para a cada 10 minutos em `20261201130000_pregoes_rotativo_resultados.sql`): processa uma UASG por chamada (a tentada ha mais tempo nos ultimos 3 dias, `pickRotationUasgs`), ultimos 365 dias consultados em janelas trimestrais da mais recente para a mais antiga, com nova tentativa quando o PNCP responde 500/502/503/504, e so rele itens e resultados (`/itens` e `/itens/{n}/resultados`) das compras novas ou alteradas no PNCP depois de `itens_sincronizados_em`; a listagem usa no maximo 55 s (paginas com timeout de 25 s) e o restante do orcamento de 110 s vai para itens e resultados; registra o fim da execucao e deixa o restante (`details.pendentes`) para a proxima passagem
+- modo `empenhos` (`{"mode":"empenhos"}`), chamado pelo cron `sync-licitacoes-pncp-empenhos` aos minutos 5 e 35 de cada hora (migration `20261201140000_execucao_empenhos_pregoes_atas.sql`): para ate 15 pregoes homologados dos ultimos 2 anos, os verificados ha mais tempo (`empenhos_sincronizados_em`), consulta `GET /api-de-dados/licitacoes/empenhos` do Portal da Transparencia com `codigoUG` = UASG, `numero` = NNNNNAAAA e `codigoModalidade = 5` (pregao) e grava em `licitacoes_pncp_empenhos`; exige o segredo `PORTAL_TRANSPARENCIA_API_KEY` e para antes de 100 s
+- cada chamada `rotate` marca como `error` as execucoes presas em `running` ha mais de 15 minutos (funcao encerrada pelo limite de tempo antes de gravar o fim)
+- a rotina diaria `sync-licitacoes-pncp-daily` (19 UASGs numa chamada so) foi removida: nenhuma execucao dela terminava, todas estouravam o tempo limite ou recebiam `504` do PNCP
+- a tela de Pregoes nao tem mais botoes de sincronizar; a atualizacao e so automatica
 - se o navegador registrar `404` seguido de falha de CORS/preflight para `/functions/v1/sync-licitacoes-pncp`, a causa esperada e function ausente no projeto remoto; publicar a function deve fazer o `OPTIONS` voltar `HTTP 200` com headers CORS
 
 ### `sync-atas-registro-precos`
@@ -671,8 +674,17 @@ Entrada opcional:
   "includeParticipantes": true,
   "includeAdesoes": false,
   "adesaoUnidadeCodigos": ["158366"],
+  "apenasVigentes": true,
+  "janelaDoisAnos": true,
+  "mode": "sync",
   "source": "frontend-manual"
 }
+```
+
+Modo carona:
+
+```json
+{ "mode": "carona", "codigoItens": ["461517"] }
 ```
 
 Dependencias:
@@ -696,6 +708,10 @@ Observacao:
 - chamadas aos Dados Abertos dentro dessa function usam timeout curto; quando o Compras.gov.br fica pendurado, a function deve encerrar com `status=error` registrado em `atas_registro_precos_sync_runs`, sem esperar o limite do gateway da Supabase
 - o enriquecimento sob demanda no drawer envia `numeroAta` e `includeDetalhes=true` para restringir a chamada aos itens/participantes/adesoes da ata aberta
 - quando `numeroAta` e enviado com `includeDetalhes=true`, a function nao chama novamente `/modulo-arp/1_consultarARP`; ela usa a ata ja materializada no drawer como contexto e consulta diretamente os endpoints de itens/detalhes para evitar falhas JPA no endpoint de listagem
+- `apenasVigentes=true` descarta atas com vigencia final no passado (e atas/itens marcados como excluidos) antes de buscar itens e unidades; `janelaDoisAnos=true` consulta duas janelas de vigencia inicial de 365 dias (limite da API) para cobrir atas prorrogadas
+- `mode: "rotate"` (usado pelo cron `sync-atas-registro-precos-rotativo`, a cada 30 minutos) escolhe a UASG IFRN com sincronizacao `rotate` mais antiga nos ultimos 3 dias (`batchSize`, padrao 1, maximo 5) e roda com `includeParticipantes`, `apenasVigentes` e `janelaDoisAnos`; o ciclo completo das UASGs IFRN leva cerca de 11 horas
+- `mode: "carona"` com `codigoItens` (ate 5 codigos CATMAT/CATSER) consulta `/modulo-arp/2_consultarARPItem` por `codigoItem` em todo o pais, devolve ate 200 itens de atas vigentes ordenados pelo menor valor unitario e nao grava nada no banco
+- o botao "Sincronizar agora" da tela envia a UASG do campus selecionado com `includeParticipantes`, `apenasVigentes` e `janelaDoisAnos`
 
 ### `refresh-comprasnet-liquidacoes-cache`
 

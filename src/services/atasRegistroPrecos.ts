@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
-import { normalizeAtaUasg } from '@/lib/atasRegistroPrecos';
+import { normalizeAtaUasg, type AtaCaronaItem } from '@/lib/atasRegistroPrecos';
 
 const ATAS_SELECT = [
   'id',
@@ -252,7 +252,349 @@ export function mapAtaRegistroPrecoSyncRun(row: DbRow): AtasRegistroPrecosSyncRu
   };
 }
 
+const ITENS_SALDO_SELECT = [
+  'linha_key',
+  'item_key',
+  'ata_key',
+  'numero_ata',
+  'numero_compra',
+  'ano_compra',
+  'unidade_gerenciadora_codigo',
+  'unidade_gerenciadora_nome',
+  'objeto',
+  'data_vigencia_inicial',
+  'data_vigencia_final',
+  'dias_para_vencer',
+  'vigente',
+  'link_ata_pncp',
+  'link_compra_pncp',
+  'numero_item',
+  'codigo_item',
+  'tipo_item',
+  'descricao_item',
+  'fornecedor_nome',
+  'fornecedor_ni',
+  'valor_unitario',
+  'quantidade_homologada',
+  'maximo_adesao',
+  'unidade_codigo',
+  'unidade_nome',
+  'tipo_unidade',
+  'quantidade_registrada',
+  'saldo_empenho',
+  'saldo_adesoes',
+  'aceita_adesao',
+  'percentual_saldo',
+  'valor_saldo',
+].join(',');
+
+export type AtaItemSaldoEscopo = 'campus' | 'ifrn';
+export type AtaItemSaldoSituacao = 'todos' | 'com-saldo' | 'saldo-baixo' | 'sem-saldo' | 'vencendo-90' | 'vencendo-30';
+export type AtaItemSaldoOrdem = 'vencimento' | 'valor-saldo' | 'descricao' | 'menor-preco';
+
+export type AtaItemSaldoParams = {
+  escopo: AtaItemSaldoEscopo;
+  unidadeCodigo?: string;
+  ifrnUasgs?: string[];
+  search?: string;
+  situacao?: AtaItemSaldoSituacao;
+  incluirVencidas?: boolean;
+  ordem?: AtaItemSaldoOrdem;
+  page?: number;
+  pageSize?: number;
+};
+
+export type AtaItemSaldoRow = {
+  linhaKey: string;
+  itemKey: string;
+  ataKey: string;
+  numeroAta: string;
+  numeroCompra: string | null;
+  anoCompra: number | null;
+  unidadeGerenciadoraCodigo: string;
+  unidadeGerenciadoraNome: string | null;
+  objeto: string | null;
+  dataVigenciaInicial: string | null;
+  dataVigenciaFinal: string | null;
+  diasParaVencer: number | null;
+  vigente: boolean;
+  linkAtaPncp: string | null;
+  linkCompraPncp: string | null;
+  numeroItem: string;
+  codigoItem: string | null;
+  tipoItem: string | null;
+  descricaoItem: string | null;
+  fornecedorNome: string | null;
+  fornecedorNi: string | null;
+  valorUnitario: number | null;
+  quantidadeHomologada: number | null;
+  maximoAdesao: number | null;
+  unidadeCodigo: string | null;
+  unidadeNome: string | null;
+  tipoUnidade: string | null;
+  quantidadeRegistrada: number | null;
+  saldoEmpenho: number | null;
+  saldoAdesoes: number | null;
+  aceitaAdesao: boolean | null;
+  percentualSaldo: number | null;
+  valorSaldo: number | null;
+};
+
+export type AtasIndicadores = {
+  atasVigentes: number;
+  itensComSaldo: number;
+  itensSaldoBaixo: number;
+  atasVencendo90: number;
+  valorSaldo: number;
+  valorEmpenhado: number;
+};
+
+export type AtasSyncStatus = {
+  ultimaExecucao: AtasRegistroPrecosSyncRun | null;
+  ultimoSucesso: AtasRegistroPrecosSyncRun | null;
+};
+
+export type AtasCaronaResult = {
+  codigos: string[];
+  itens: AtaCaronaItem[];
+  errors: Array<{ scope: string; message: string }>;
+};
+
+export function mapAtaItemSaldoRow(row: DbRow): AtaItemSaldoRow {
+  return {
+    linhaKey: String(row.linha_key),
+    itemKey: String(row.item_key),
+    ataKey: String(row.ata_key),
+    numeroAta: String(row.numero_ata ?? ''),
+    numeroCompra: stringOrNull(row.numero_compra),
+    anoCompra: numberOrNull(row.ano_compra),
+    unidadeGerenciadoraCodigo: String(row.unidade_gerenciadora_codigo ?? ''),
+    unidadeGerenciadoraNome: stringOrNull(row.unidade_gerenciadora_nome),
+    objeto: stringOrNull(row.objeto),
+    dataVigenciaInicial: stringOrNull(row.data_vigencia_inicial),
+    dataVigenciaFinal: stringOrNull(row.data_vigencia_final),
+    diasParaVencer: numberOrNull(row.dias_para_vencer),
+    vigente: row.vigente !== false,
+    linkAtaPncp: stringOrNull(row.link_ata_pncp),
+    linkCompraPncp: stringOrNull(row.link_compra_pncp),
+    numeroItem: String(row.numero_item ?? ''),
+    codigoItem: stringOrNull(row.codigo_item),
+    tipoItem: stringOrNull(row.tipo_item),
+    descricaoItem: stringOrNull(row.descricao_item),
+    fornecedorNome: stringOrNull(row.fornecedor_nome),
+    fornecedorNi: stringOrNull(row.fornecedor_ni),
+    valorUnitario: numberOrNull(row.valor_unitario),
+    quantidadeHomologada: numberOrNull(row.quantidade_homologada),
+    maximoAdesao: numberOrNull(row.maximo_adesao),
+    unidadeCodigo: stringOrNull(row.unidade_codigo),
+    unidadeNome: stringOrNull(row.unidade_nome),
+    tipoUnidade: stringOrNull(row.tipo_unidade),
+    quantidadeRegistrada: numberOrNull(row.quantidade_registrada),
+    saldoEmpenho: numberOrNull(row.saldo_empenho),
+    saldoAdesoes: numberOrNull(row.saldo_adesoes),
+    aceitaAdesao: typeof row.aceita_adesao === 'boolean' ? row.aceita_adesao : null,
+    percentualSaldo: numberOrNull(row.percentual_saldo),
+    valorSaldo: numberOrNull(row.valor_saldo),
+  };
+}
+
+export function buildItemSaldoSearchFilter(value: string) {
+  const escaped = escapeIlike(value.trim()).replace(/[,()]/g, ' ');
+  return [
+    `descricao_item.ilike.%${escaped}%`,
+    `codigo_item.ilike.%${escaped}%`,
+    `fornecedor_nome.ilike.%${escaped}%`,
+    `numero_ata.ilike.%${escaped}%`,
+    `objeto.ilike.%${escaped}%`,
+  ].join(',');
+}
+
 export const atasRegistroPrecosService = {
+  async listItensSaldo(params: AtaItemSaldoParams) {
+    const page = Math.max(1, params.page ?? 1);
+    const pageSize = Math.max(10, params.pageSize ?? 25);
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+
+    let query = supabase
+      .from('atas_registro_precos_itens_saldo')
+      .select(ITENS_SALDO_SELECT, { count: 'exact' });
+
+    if (params.escopo === 'campus') {
+      const unidade = normalizeAtaUasg(params.unidadeCodigo);
+      if (!unidade) return { rows: [] as AtaItemSaldoRow[], count: 0 };
+      query = query.eq('unidade_codigo', unidade);
+    } else {
+      // Uma linha por item: a da unidade gerenciadora, ou a linha sem unidade quando o saldo ainda nao foi sincronizado.
+      const uasgs = (params.ifrnUasgs?.length ? params.ifrnUasgs : DEFAULT_PNCP_UASGS);
+      query = query
+        .in('unidade_gerenciadora_codigo', uasgs)
+        .or('unidade_codigo.is.null,tipo_unidade.eq.GERENCIADORA');
+    }
+
+    if (!params.incluirVencidas) query = query.eq('vigente', true);
+
+    switch (params.situacao) {
+      case 'com-saldo':
+        query = query.gt('saldo_empenho', 0);
+        break;
+      case 'saldo-baixo':
+        query = query.gt('saldo_empenho', 0).lt('percentual_saldo', 0.2);
+        break;
+      case 'sem-saldo':
+        query = query.lte('saldo_empenho', 0);
+        break;
+      case 'vencendo-90':
+        query = query.gte('dias_para_vencer', 0).lte('dias_para_vencer', 90);
+        break;
+      case 'vencendo-30':
+        query = query.gte('dias_para_vencer', 0).lte('dias_para_vencer', 30);
+        break;
+      default:
+        break;
+    }
+
+    const search = params.search?.trim();
+    if (search) query = query.or(buildItemSaldoSearchFilter(search));
+
+    switch (params.ordem) {
+      case 'valor-saldo':
+        query = query.order('valor_saldo', { ascending: false, nullsFirst: false });
+        break;
+      case 'descricao':
+        query = query.order('descricao_item', { ascending: true, nullsFirst: false });
+        break;
+      case 'menor-preco':
+        query = query.order('valor_unitario', { ascending: true, nullsFirst: false });
+        break;
+      default:
+        query = query.order('dias_para_vencer', { ascending: true, nullsFirst: false });
+        break;
+    }
+
+    const { data, error, count } = await query
+      .order('numero_ata', { ascending: true })
+      .order('numero_item', { ascending: true })
+      .range(from, to);
+
+    if (error) throw error;
+    return {
+      rows: (data ?? []).map((row) => mapAtaItemSaldoRow(row as unknown as DbRow)),
+      count: count ?? 0,
+    };
+  },
+
+  async listItensSaldoDaAta(ataKey: string): Promise<AtaItemSaldoRow[]> {
+    if (!ataKey) return [];
+    const { data, error } = await supabase
+      .from('atas_registro_precos_itens_saldo')
+      .select(ITENS_SALDO_SELECT)
+      .eq('ata_key', ataKey)
+      .order('numero_item', { ascending: true })
+      .order('unidade_codigo', { ascending: true, nullsFirst: true })
+      .limit(2000);
+    if (error) throw error;
+    return (data ?? []).map((row) => mapAtaItemSaldoRow(row as unknown as DbRow));
+  },
+
+  async getIndicadores(unidadeCodigo: string): Promise<AtasIndicadores> {
+    const unidade = normalizeAtaUasg(unidadeCodigo);
+    const empty = { atasVigentes: 0, itensComSaldo: 0, itensSaldoBaixo: 0, atasVencendo90: 0, valorSaldo: 0, valorEmpenhado: 0 };
+    if (!unidade) return empty;
+    const { data, error } = await supabase.rpc('atas_registro_precos_indicadores', { p_unidade: unidade });
+    if (error) throw error;
+    const record = recordOrEmpty(data);
+    return {
+      atasVigentes: Number(record.atasVigentes ?? 0),
+      itensComSaldo: Number(record.itensComSaldo ?? 0),
+      itensSaldoBaixo: Number(record.itensSaldoBaixo ?? 0),
+      atasVencendo90: Number(record.atasVencendo90 ?? 0),
+      valorSaldo: Number(record.valorSaldo ?? 0),
+      valorEmpenhado: Number(record.valorEmpenhado ?? 0),
+    };
+  },
+
+  async getSyncStatus(): Promise<AtasSyncStatus> {
+    const [ultima, sucesso] = await Promise.all([
+      supabase
+        .from('atas_registro_precos_sync_runs')
+        .select(SYNC_RUNS_SELECT)
+        .order('started_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('atas_registro_precos_sync_runs')
+        .select(SYNC_RUNS_SELECT)
+        .in('status', ['success', 'partial_success'])
+        .order('started_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (ultima.error) throw ultima.error;
+    if (sucesso.error) throw sucesso.error;
+    return {
+      ultimaExecucao: ultima.data ? mapAtaRegistroPrecoSyncRun(ultima.data as DbRow) : null,
+      ultimoSucesso: sucesso.data ? mapAtaRegistroPrecoSyncRun(sucesso.data as DbRow) : null,
+    };
+  },
+
+  /**
+   * Busca itens de atas vigentes de qualquer orgao (carona). Aceita codigo CATMAT/CATSER ou texto:
+   * com texto, usa os codigos mais frequentes entre os itens ja sincronizados que casam com a busca.
+   */
+  async buscarCarona(search: string): Promise<AtasCaronaResult> {
+    const termo = search.trim();
+    if (!termo) return { codigos: [], itens: [], errors: [] };
+
+    let codigos: string[] = [];
+    if (/^\d{3,}$/.test(termo)) {
+      codigos = [termo];
+    } else {
+      const { data, error } = await supabase
+        .from('atas_registro_precos_itens')
+        .select('codigo_item')
+        .ilike('descricao_item', `%${escapeIlike(termo)}%`)
+        .not('codigo_item', 'is', null)
+        .limit(500);
+      if (error) throw error;
+      const frequencia = new Map<string, number>();
+      for (const row of data ?? []) {
+        const codigo = stringOrNull((row as DbRow).codigo_item);
+        if (codigo) frequencia.set(codigo, (frequencia.get(codigo) ?? 0) + 1);
+      }
+      codigos = Array.from(frequencia.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([codigo]) => codigo);
+    }
+
+    if (codigos.length === 0) return { codigos: [], itens: [], errors: [] };
+
+    const { data, error } = await supabase.functions.invoke('sync-atas-registro-precos', {
+      body: { mode: 'carona', codigoItens: codigos, source: 'frontend-carona' },
+    });
+    if (error) throw error;
+    const result = recordOrEmpty(data);
+    return {
+      codigos: stringArray(result.codigos),
+      itens: Array.isArray(result.itens) ? result.itens as AtaCaronaItem[] : [],
+      errors: Array.isArray(result.errors) ? result.errors as AtasCaronaResult['errors'] : [],
+    };
+  },
+
+  /** Sincroniza agora as atas (com saldos por unidade) da UASG informada. */
+  async syncUnidade(unidadeCodigo: string): Promise<AtasRegistroPrecosSyncResult> {
+    const unidade = normalizeAtaUasg(unidadeCodigo);
+    if (!unidade) throw new Error('Selecione um campus para sincronizar.');
+    return this.sync({
+      unidadeCodigos: [unidade],
+      includeParticipantes: true,
+      apenasVigentes: true,
+      janelaDoisAnos: true,
+      source: 'frontend-sincronizar-agora',
+    });
+  },
+
   async list(params: AtasRegistroPrecosListParams = {}) {
     const page = Math.max(1, params.page ?? 1);
     const pageSize = Math.max(10, params.pageSize ?? 20);
@@ -297,7 +639,7 @@ export const atasRegistroPrecosService = {
       .range(from, to);
 
     if (error) throw error;
-    let rows = (data ?? []).map((row) => mapAtaRegistroPrecoRow(row as DbRow));
+    let rows = (data ?? []).map((row) => mapAtaRegistroPrecoRow(row as unknown as DbRow));
     if (search && rows.length > 0) {
       const { data: matchedItems, error: matchedItemsError } = await supabase
         .from('atas_registro_precos_itens')
@@ -372,8 +714,10 @@ export const atasRegistroPrecosService = {
     includeParticipantes?: boolean;
     includeAdesoes?: boolean;
     adesaoUnidadeCodigos?: string[];
+    apenasVigentes?: boolean;
+    janelaDoisAnos?: boolean;
     source?: string;
-  } = {}) {
+  } = {}): Promise<AtasRegistroPrecosSyncResult> {
     const unidadeCodigos = input.unidadeCodigos
       ?.map((codigo) => normalizeAtaUasg(codigo))
       .filter(Boolean) as string[] | undefined;
@@ -392,6 +736,8 @@ export const atasRegistroPrecosService = {
         includeDetalhes: input.includeDetalhes,
         includeParticipantes: input.includeParticipantes,
         includeAdesoes: input.includeAdesoes,
+        apenasVigentes: input.apenasVigentes,
+        janelaDoisAnos: input.janelaDoisAnos,
         source: input.source ?? 'frontend-manual',
       },
     });
@@ -430,7 +776,7 @@ export const atasRegistroPrecosService = {
           status: 'error' as const,
           fetched: 0,
           upserted: 0,
-          counts: {},
+          counts: {} as Record<string, number>,
           errors: [{
             scope: `${unidadeCodigo}:invoke`,
             message: errorToMessage(error),
@@ -448,7 +794,7 @@ export const atasRegistroPrecosService = {
       upserted: results.reduce((sum, result) => sum + result.upserted, 0),
       counts: results.reduce<Record<string, number>>((acc, result) => {
         for (const [key, value] of Object.entries(result.counts ?? {})) {
-          acc[key] = (acc[key] ?? 0) + value;
+          acc[key] = (acc[key] ?? 0) + Number(value);
         }
         return acc;
       }, {}),
