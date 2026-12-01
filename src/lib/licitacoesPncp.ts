@@ -322,3 +322,160 @@ export function mapPncpCompra(raw: PncpCompraRaw): LicitacaoPncpPayload {
     raw_data: raw,
   };
 }
+
+export function buildPncpItemResultadosUrl(params: {
+  cnpj: string;
+  anoCompra: number;
+  sequencialCompra: number;
+  numeroItem: number;
+}) {
+  return `${PNCP_ITEMS_ENDPOINT_BASE}/${params.cnpj}/compras/${params.anoCompra}/${params.sequencialCompra}/itens/${params.numeroItem}/resultados`;
+}
+
+export type LicitacaoPncpItemPayload = {
+  numero_controle_pncp: string;
+  numero_item: number;
+  descricao: string | null;
+  material_ou_servico: string | null;
+  unidade_medida: string | null;
+  quantidade: number | null;
+  valor_unitario_estimado: number | null;
+  valor_total_estimado: number | null;
+  situacao_item: string | null;
+  criterio_julgamento: string | null;
+  tipo_beneficio: string | null;
+  tem_resultado: boolean;
+  item_atualizado_em: string | null;
+  raw_data: PncpItemRaw;
+};
+
+export type LicitacaoPncpResultadoPayload = {
+  numero_controle_pncp: string;
+  numero_item: number;
+  sequencial_resultado: number;
+  fornecedor_ni: string | null;
+  fornecedor_nome: string | null;
+  porte_fornecedor: string | null;
+  quantidade_homologada: number | null;
+  valor_unitario_homologado: number | null;
+  valor_total_homologado: number | null;
+  percentual_desconto: number | null;
+  ordem_classificacao_srp: number | null;
+  data_resultado: string | null;
+  situacao: string | null;
+  raw_data: Record<string, unknown>;
+};
+
+/** Item da compra (endpoint /itens do PNCP) para a tabela licitacoes_pncp_itens. */
+export function mapPncpItem(numeroControle: string, raw: PncpItemRaw): LicitacaoPncpItemPayload | null {
+  const numeroItem = toNumberOrNull(raw.numeroItem);
+  if (!numeroItem) return null;
+  return {
+    numero_controle_pncp: numeroControle,
+    numero_item: numeroItem,
+    descricao: toStringOrNull(raw.descricao),
+    material_ou_servico: toStringOrNull(raw.materialOuServicoNome),
+    unidade_medida: toStringOrNull(raw.unidadeMedida),
+    quantidade: toNumberOrNull(raw.quantidade),
+    valor_unitario_estimado: toNumberOrNull(raw.valorUnitarioEstimado),
+    valor_total_estimado: toNumberOrNull(raw.valorTotal),
+    situacao_item: toStringOrNull(raw.situacaoCompraItemNome),
+    criterio_julgamento: toStringOrNull(raw.criterioJulgamentoNome),
+    tipo_beneficio: toStringOrNull(raw.tipoBeneficioNome),
+    tem_resultado: toBooleanOrNull(raw.temResultado) === true,
+    item_atualizado_em: toIsoStringOrNull(raw.dataAtualizacao),
+    raw_data: raw,
+  };
+}
+
+/** Resultado do item (endpoint /itens/{n}/resultados do PNCP): fornecedor vencedor e valor homologado. */
+export function mapPncpResultado(numeroControle: string, numeroItem: number, raw: Record<string, unknown>): LicitacaoPncpResultadoPayload {
+  const dataResultado = toStringOrNull(raw.dataResultado);
+  return {
+    numero_controle_pncp: numeroControle,
+    numero_item: toNumberOrNull(raw.numeroItem) ?? numeroItem,
+    sequencial_resultado: toNumberOrNull(raw.sequencialResultado) ?? 1,
+    fornecedor_ni: toStringOrNull(raw.niFornecedor),
+    fornecedor_nome: toStringOrNull(raw.nomeRazaoSocialFornecedor),
+    porte_fornecedor: toStringOrNull(raw.porteFornecedorNome),
+    quantidade_homologada: toNumberOrNull(raw.quantidadeHomologada),
+    valor_unitario_homologado: toNumberOrNull(raw.valorUnitarioHomologado),
+    valor_total_homologado: toNumberOrNull(raw.valorTotalHomologado),
+    percentual_desconto: toNumberOrNull(raw.percentualDesconto),
+    ordem_classificacao_srp: toNumberOrNull(raw.ordemClassificacaoSrp),
+    data_resultado: dataResultado ? dataResultado.slice(0, 10) : null,
+    situacao: toStringOrNull(raw.situacaoCompraItemResultadoNome),
+    raw_data: raw,
+  };
+}
+
+/**
+ * Decide se a sincronização precisa (re)buscar itens e resultados de uma compra:
+ * compra nova, itens nunca sincronizados ou compra alterada no PNCP depois da última leitura dos itens.
+ */
+export function compraPrecisaSincronizarItens(
+  existente: { itens_sincronizados_em: string | null } | undefined,
+  dataAtualizacaoGlobal: string | null,
+) {
+  if (!existente || !existente.itens_sincronizados_em) return true;
+  if (!dataAtualizacaoGlobal) return false;
+  return Date.parse(dataAtualizacaoGlobal) > Date.parse(existente.itens_sincronizados_em);
+}
+
+export type FasePregao = 'propostas' | 'julgamento' | 'homologado' | 'cancelado' | 'suspenso' | 'sem-data';
+
+/** Fase do pregão para a tela: mesma regra dos filtros do serviço e dos indicadores no banco. */
+export function getFasePregao(
+  row: {
+    situacaoCompraId: number | null;
+    dataEncerramentoProposta: string | null;
+    valorTotalHomologado: number | null;
+  },
+  now = new Date(),
+): FasePregao {
+  if (row.situacaoCompraId === 2 || row.situacaoCompraId === 3) return 'cancelado';
+  if (row.situacaoCompraId === 4) return 'suspenso';
+  if ((row.valorTotalHomologado ?? 0) > 0) return 'homologado';
+  if (!row.dataEncerramentoProposta) return 'sem-data';
+  return Date.parse(row.dataEncerramentoProposta) > now.getTime() ? 'propostas' : 'julgamento';
+}
+
+export const FASE_PREGAO_LABEL: Record<FasePregao, string> = {
+  propostas: 'Recebendo propostas',
+  julgamento: 'Em julgamento',
+  homologado: 'Homologado',
+  cancelado: 'Revogado/anulado',
+  suspenso: 'Suspenso',
+  'sem-data': 'Sem data',
+};
+
+/** Economia = estimado − homologado, só nos itens que têm resultado. */
+export function calcularEconomia(itens: Array<{ valorTotalEstimado: number | null; valorTotalHomologado: number | null }>) {
+  let estimado = 0;
+  let homologado = 0;
+  for (const item of itens) {
+    if (item.valorTotalEstimado === null || item.valorTotalHomologado === null) continue;
+    estimado += item.valorTotalEstimado;
+    homologado += item.valorTotalHomologado;
+  }
+  const valor = estimado - homologado;
+  return { estimado, homologado, valor, percentual: estimado > 0 ? valor / estimado : null };
+}
+
+/**
+ * O PNCP publica datas no horário de Brasília sem fuso, e a sincronização grava esse relógio como UTC.
+ * Formatar em UTC devolve o horário exato do edital.
+ */
+export function formatSessaoPregao(value: string | null | undefined) {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('pt-BR', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

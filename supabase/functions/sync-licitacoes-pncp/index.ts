@@ -6,9 +6,13 @@ import {
   IFRN_UASG_CATALOG,
   IFRN_CNPJ,
   PREGAO_ELETRONICO_MODALIDADE_ID,
+  buildPncpItemResultadosUrl,
   buildPncpItemsUrl,
   buildPncpPublicationUrl,
+  compraPrecisaSincronizarItens,
   mapPncpCompra,
+  mapPncpItem,
+  mapPncpResultado,
   normalizePncpDate,
   pncpCompraMatchesItemSearch,
   splitPncpDateRange,
@@ -16,12 +20,18 @@ import {
   type PncpCompraRaw,
   type PncpItemRaw,
 } from '../../../src/lib/licitacoesPncp.ts';
+import { pickRotationUasgs } from '../../../src/lib/atasRegistroPrecos.ts';
 
 const PNCP_API_BASE = 'https://pncp.gov.br/api/consulta';
 const COMPRAS_DADOS_ABERTOS_BASE = 'https://dadosabertos.compras.gov.br';
 const DEFAULT_LOOKBACK_DAYS = 364;
 const PNCP_PAGE_TIMEOUT_MS = 120000;
 const PNCP_DETAIL_TIMEOUT_MS = 60000;
+// Orçamento de tempo de uma chamada rotativa: fica abaixo do limite da Edge Function
+// para sempre conseguir gravar o fim da execução.
+const ROTATE_BUDGET_MS = 110_000;
+const ROTATE_PAGE_TIMEOUT_MS = 45_000;
+const STALE_RUN_MINUTES = 15;
 const INTERNAL_UASG_CATALOG = new Map(IFRN_UASG_CATALOG.map((item) => [item.codigo, item]));
 
 const corsHeaders = {
@@ -46,6 +56,8 @@ type SyncRequest = {
   enrichExistingItems?: boolean;
   resolveIndividual?: boolean;
   query?: string;
+  mode?: 'sync' | 'rotate';
+  batchSize?: number;
 };
 
 type PncpPage = {
@@ -359,7 +371,8 @@ async function fetchPncpItems(cnpj: string, compra: PncpCompraRaw) {
     if (page && !Array.isArray(page)) {
       totalPaginas = page.totalPaginas ?? (page.paginasRestantes ? pagina + page.paginasRestantes : pagina);
     } else {
-      totalPaginas = pagina;
+      // O endpoint de itens responde um array puro: página cheia indica que pode haver outra.
+      totalPaginas = Array.isArray(page) && page.length >= 100 ? pagina + 1 : pagina;
     }
     pagina += 1;
   } while (pagina <= totalPaginas);
@@ -702,6 +715,204 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
   }
 }
 
+async function closeStaleRuns(supabase: SupabaseClient) {
+  const limit = new Date(Date.now() - STALE_RUN_MINUTES * 60_000).toISOString();
+  await supabase
+    .from('licitacoes_pncp_sync_runs')
+    .update({
+      status: 'error',
+      finished_at: new Date().toISOString(),
+      error_message: 'Execução interrompida pelo limite de tempo da função.',
+    })
+    .eq('status', 'running')
+    .lt('started_at', limit);
+}
+
+async function fetchItensComResultados(cnpj: string, numeroControle: string, compra: PncpCompraRaw, deadline: number) {
+  const anoCompra = Number(compra.anoCompra);
+  const sequencialCompra = Number(compra.sequencialCompra);
+  const rawItens = await fetchPncpItems(cnpj, compra);
+  const itens = rawItens.map((raw) => mapPncpItem(numeroControle, raw)).filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const comResultado = itens.filter((item) => item.tem_resultado);
+
+  const resultados = (await mapWithConcurrency(comResultado, async (item) => {
+    if (Date.now() > deadline) throw new Error('Tempo esgotado antes de ler todos os resultados.');
+    const rows = await fetchJsonWithRetry<Array<Record<string, unknown>>>(
+      buildPncpItemResultadosUrl({ cnpj, anoCompra, sequencialCompra, numeroItem: item.numero_item }),
+      PNCP_DETAIL_TIMEOUT_MS,
+      2,
+    );
+    return (Array.isArray(rows) ? rows : []).map((row) => mapPncpResultado(numeroControle, item.numero_item, row));
+  }, 4)).flat();
+
+  return { rawItens, itens, resultados };
+}
+
+/**
+ * Modo "rotate" (cron a cada 10 min): uma UASG por chamada, a que foi tentada há mais tempo.
+ * Só relê itens e resultados das compras novas ou alteradas no PNCP e para antes do limite de tempo,
+ * deixando o restante para a próxima passagem.
+ */
+async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
+  const startedAt = Date.now();
+  const deadline = startedAt + ROTATE_BUDGET_MS;
+  await closeStaleRuns(supabase);
+
+  const batchSize = Math.min(Math.max(Number(body.batchSize ?? 1) || 1, 1), 3);
+  const since = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+  const { data: recentRuns, error: recentError } = await supabase
+    .from('licitacoes_pncp_sync_runs')
+    .select('started_at,unidade_codigos')
+    .gte('started_at', since)
+    .eq('details->>mode', 'rotate');
+  if (recentError) throw recentError;
+
+  const unidadeCodigos = body.unidadeCodigos?.length
+    ? body.unidadeCodigos
+    : pickRotationUasgs(DEFAULT_PNCP_UASGS, (recentRuns ?? []) as Array<{ started_at: string; unidade_codigos: string[] }>, batchSize);
+  const defaults = defaultDateRange();
+  const dataInicial = normalizePncpDate(defaults.dataInicial);
+  const dataFinal = normalizePncpDate(defaults.dataFinal);
+  const errors: Array<{ scope: string; message: string }> = [];
+
+  const { data: runInsert, error: runInsertError } = await supabase
+    .from('licitacoes_pncp_sync_runs')
+    .insert({
+      cnpj_orgao: IFRN_CNPJ,
+      unidade_codigos: unidadeCodigos,
+      data_inicial: defaults.dataInicial,
+      data_final: defaults.dataFinal,
+      modalidade_id: PREGAO_ELETRONICO_MODALIDADE_ID,
+      total_windows: unidadeCodigos.length,
+      details: { source: body.source ?? 'manual', mode: 'rotate' },
+    })
+    .select('id')
+    .single();
+  if (runInsertError) throw runInsertError;
+  const runId = String(runInsert.id);
+
+  let fetched = 0;
+  let upserted = 0;
+  let itensGravados = 0;
+  let resultadosGravados = 0;
+  let pendentes = 0;
+
+  try {
+    for (const unidadeCodigo of unidadeCodigos) {
+      const cnpj = INTERNAL_UASG_CATALOG.get(unidadeCodigo)?.cnpj ?? IFRN_CNPJ;
+      let compras: PncpCompraRaw[] = [];
+      try {
+        let pagina = 1;
+        let totalPaginas = 1;
+        do {
+          const page = await fetchJsonWithRetry<PncpPage>(
+            buildPncpPublicationUrl({ cnpj, unidadeCodigo, dataInicial, dataFinal, modalidadeId: PREGAO_ELETRONICO_MODALIDADE_ID, pagina }),
+            ROTATE_PAGE_TIMEOUT_MS,
+            Date.now() + ROTATE_PAGE_TIMEOUT_MS * 2 < deadline ? 2 : 1,
+          );
+          compras.push(...(page?.data ?? []));
+          totalPaginas = page?.totalPaginas ?? pagina;
+          pagina += 1;
+        } while (pagina <= totalPaginas && Date.now() < deadline);
+      } catch (error) {
+        errors.push({ scope: `${unidadeCodigo}:lista`, message: errorToMessage(error) });
+        continue;
+      }
+      compras = compras.filter((row) => typeof row.numeroControlePNCP === 'string');
+      fetched += compras.length;
+      if (compras.length === 0) continue;
+
+      const { data: existentes, error: existentesError } = await supabase
+        .from('licitacoes_pncp')
+        .select('numero_controle_pncp,itens_sincronizados_em')
+        .in('numero_controle_pncp', compras.map((row) => String(row.numeroControlePNCP)));
+      if (existentesError) throw existentesError;
+      const existentesMap = new Map<string, { itens_sincronizados_em: string | null }>(
+        ((existentes ?? []) as Array<{ numero_controle_pncp: string; itens_sincronizados_em: string | null }>)
+          .map((row) => [String(row.numero_controle_pncp), row]),
+      );
+
+      // Mais recentes primeiro: agenda e resultados novos chegam antes.
+      const aProcessar = compras
+        .filter((row) => compraPrecisaSincronizarItens(
+          existentesMap.get(String(row.numeroControlePNCP)),
+          typeof row.dataAtualizacaoGlobal === 'string' ? row.dataAtualizacaoGlobal : null,
+        ))
+        .sort((a, b) => String(b.dataPublicacaoPncp ?? '').localeCompare(String(a.dataPublicacaoPncp ?? '')));
+
+      for (const compra of aProcessar) {
+        const numeroControle = String(compra.numeroControlePNCP);
+        const isNova = !existentesMap.has(numeroControle);
+        if (Date.now() > deadline) {
+          pendentes += 1;
+          // Compra nova entra na lista mesmo sem itens; os itens vêm na próxima passagem.
+          if (isNova) {
+            const { error } = await supabase.from('licitacoes_pncp').upsert({ ...mapPncpCompra(compra), sync_run_id: runId }, { onConflict: 'numero_controle_pncp' });
+            if (!error) upserted += 1;
+          }
+          continue;
+        }
+
+        try {
+          const { rawItens, itens, resultados } = await fetchItensComResultados(cnpj, numeroControle, compra, deadline);
+          const { error: compraError } = await supabase.from('licitacoes_pncp').upsert({
+            ...mapPncpCompra({ ...compra, itens: rawItens }),
+            sync_run_id: runId,
+            itens_sincronizados_em: new Date().toISOString(),
+          }, { onConflict: 'numero_controle_pncp' });
+          if (compraError) throw compraError;
+          upserted += 1;
+          if (itens.length) itensGravados += await upsertInChunks(supabase, 'licitacoes_pncp_itens', itens, 'numero_controle_pncp,numero_item');
+          if (resultados.length) resultadosGravados += await upsertInChunks(supabase, 'licitacoes_pncp_resultados', resultados, 'numero_controle_pncp,numero_item,sequencial_resultado');
+        } catch (error) {
+          pendentes += 1;
+          errors.push({ scope: numeroControle, message: errorToMessage(error) });
+          if (isNova) {
+            const { error: upsertError } = await supabase.from('licitacoes_pncp').upsert({ ...mapPncpCompra(compra), sync_run_id: runId }, { onConflict: 'numero_controle_pncp' });
+            if (!upsertError) upserted += 1;
+          }
+        }
+      }
+    }
+
+    const status = errors.length > 0 ? (upserted > 0 || fetched > 0 ? 'partial_success' : 'error') : 'success';
+    const details = {
+      source: body.source ?? 'manual',
+      mode: 'rotate',
+      unidadeCodigos,
+      itensGravados,
+      resultadosGravados,
+      pendentes,
+      duracaoMs: Date.now() - startedAt,
+      errors: errors.slice(0, 20),
+    };
+    await supabase
+      .from('licitacoes_pncp_sync_runs')
+      .update({
+        finished_at: new Date().toISOString(),
+        status,
+        total_fetched: fetched,
+        total_upserted: upserted,
+        error_message: errors.length ? `${errors.length} escopo(s) com falha.` : null,
+        details,
+      })
+      .eq('id', runId);
+
+    return { runId, status, fetched, upserted, ...details };
+  } catch (error) {
+    await supabase
+      .from('licitacoes_pncp_sync_runs')
+      .update({
+        finished_at: new Date().toISOString(),
+        status: 'error',
+        error_message: errorToMessage(error),
+        details: { source: body.source ?? 'manual', mode: 'rotate', unidadeCodigos, errors },
+      })
+      .eq('id', runId);
+    throw error;
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', {
@@ -844,6 +1055,7 @@ Deno.serve(async (request) => {
       });
     }
 
+    if (body.mode === 'rotate') return jsonResponse(await runRotate(supabase, body));
     return jsonResponse(await runSync(supabase, body));
   } catch (error) {
     if (error instanceof Response) return error;

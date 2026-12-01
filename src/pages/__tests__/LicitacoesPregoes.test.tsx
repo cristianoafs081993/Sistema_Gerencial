@@ -1,49 +1,80 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LicitacoesPregoes from '@/pages/LicitacoesPregoes';
-import { licitacoesPncpService } from '@/services/licitacoesPncp';
+import { useAuth } from '@/contexts/AuthContext';
+import { licitacoesPncpService, mapLicitacaoPncpRow } from '@/services/licitacoesPncp';
 
 vi.mock('@/components/HeaderParts', () => ({
   HeaderActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   HeaderSubtitle: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: vi.fn() }));
+
 vi.mock('@/services/licitacoesPncp', async () => {
   const actual = await vi.importActual<typeof import('@/services/licitacoesPncp')>('@/services/licitacoesPncp');
   return {
     ...actual,
     licitacoesPncpService: {
-      list: vi.fn(),
-      listUasgs: vi.fn(),
-      listSituacoes: vi.fn(),
-      getLastSyncRun: vi.fn(),
-      sync: vi.fn(),
-      syncInternalUasgs: vi.fn(),
+      listPregoes: vi.fn(),
+      listAgenda: vi.fn(),
+      getIndicadores: vi.fn(),
+      getSyncStatus: vi.fn(),
+      getDetalhe: vi.fn(),
     },
   };
 });
 
-vi.mock('sonner', () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-    warning: vi.fn(),
-  },
-}));
-
 const mockedService = vi.mocked(licitacoesPncpService);
+const mockedAuth = vi.mocked(useAuth);
+
+const daquiA = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString();
+
+const pregaoHomologado = mapLicitacaoPncpRow({
+  id: 'lic-1',
+  numero_controle_pncp: '10877412000168-1-000077/2026',
+  cnpj_orgao: '10877412000168',
+  ano_compra: 2026,
+  sequencial_compra: 77,
+  numero_compra: '90003',
+  processo: '23035000123202611',
+  objeto_compra: 'Aquisição de botijões de gás',
+  modalidade_id: 6,
+  situacao_compra_id: 1,
+  situacao_compra_nome: 'Divulgada no PNCP',
+  uasg_codigo: '158366',
+  uasg_nome: 'CAMPUS CURRAIS NOVOS',
+  valor_total_estimado: 31357,
+  valor_total_homologado: 30000,
+  srp: true,
+  data_publicacao_pncp: '2026-05-19T07:03:27.000Z',
+  data_encerramento_proposta: '2026-05-28T09:00:00.000Z',
+  updated_at: '2026-05-29T00:00:00.000Z',
+});
+
+const pregaoAgenda = mapLicitacaoPncpRow({
+  id: 'lic-2',
+  numero_controle_pncp: '10877412000168-1-000120/2026',
+  cnpj_orgao: '10877412000168',
+  ano_compra: 2026,
+  sequencial_compra: 120,
+  numero_compra: '90010',
+  objeto_compra: 'Serviço de manutenção predial',
+  modalidade_id: 6,
+  situacao_compra_id: 1,
+  uasg_codigo: '158366',
+  valor_total_estimado: 250000,
+  srp: false,
+  data_encerramento_proposta: daquiA(5),
+  updated_at: '2026-12-01T00:00:00.000Z',
+});
 
 function renderPage() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
-    },
-  });
-
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <MemoryRouter initialEntries={['/licitacoes-pregoes']}>
       <QueryClientProvider client={queryClient}>
@@ -53,196 +84,127 @@ function renderPage() {
   );
 }
 
-const licitacao = {
-  id: 'lic-1',
-  numeroControlePncp: '10877412000168-1-000198/2025',
-  cnpjOrgao: '10877412000168',
-  razaoSocialOrgao: 'IFRN',
-  anoCompra: 2025,
-  sequencialCompra: 198,
-  numeroCompra: '90001',
-  processo: '23035001765202521',
-  objetoCompra: 'Servicos de combustiveis para o campus',
-  modalidadeId: 6,
-  modalidadeNome: 'Pregao - Eletronico',
-  modoDisputaId: 1,
-  modoDisputaNome: 'Aberto',
-  situacaoCompraId: 1,
-  situacaoCompraNome: 'Divulgada no PNCP',
-  uasgCodigo: '158366',
-  uasgNome: 'CAMPUS CURRAIS NOVOS',
-  unidadeUf: 'RN',
-  unidadeMunicipio: 'Currais Novos',
-  unidadeCodigoIbge: '2403103',
-  valorTotalEstimado: 275841.38,
-  valorTotalHomologado: 264108.29,
-  srp: true,
-  dataPublicacaoPncp: '2025-09-16T07:18:24.000Z',
-  dataAberturaProposta: '2025-10-02T08:00:00.000Z',
-  dataEncerramentoProposta: '2025-10-16T09:00:00.000Z',
-  dataInclusao: '2025-09-16T07:18:24.000Z',
-  dataAtualizacao: '2025-10-02T07:35:50.000Z',
-  dataAtualizacaoGlobal: '2025-10-28T20:51:58.000Z',
-  amparoLegalCodigo: 1,
-  amparoLegalNome: 'Lei 14.133/2021, Art. 28, I',
-  amparoLegalDescricao: null,
-  tipoInstrumentoConvocatorioCodigo: 1,
-  tipoInstrumentoConvocatorioNome: 'Edital',
-  usuarioNome: 'Compras.gov.br',
-  informacaoComplementar: 'Retirada do edital nos portais oficiais.',
-  linkSistemaOrigem: 'https://compras.gov.br/compra',
-  linkProcessoEletronico: null,
-  rawData: {
-    itens: [
-      {
-        numeroItem: 1,
-        descricao: 'Óleo diesel S10 para frota oficial',
-        quantidade: 1000,
-        unidadeMedida: 'Litro',
-        valorUnitarioEstimado: 6.2,
-        valorTotal: 6200,
-      },
-    ],
-  },
-  comprasGovData: {},
-  updatedAt: '2026-05-04T12:00:00.000Z',
-};
-
 describe('LicitacoesPregoes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedService.list.mockResolvedValue({ rows: [licitacao], count: 1 });
-    mockedService.listUasgs.mockResolvedValue([{ codigo: '158366', nome: 'CAMPUS CURRAIS NOVOS' }]);
-    mockedService.listSituacoes.mockResolvedValue(['Divulgada no PNCP']);
-    mockedService.getLastSyncRun.mockResolvedValue({
-      id: 'run-1',
-      startedAt: '2026-05-04T10:00:00.000Z',
-      finishedAt: '2026-05-04T10:05:00.000Z',
-      status: 'success',
-      cnpjOrgao: '10877412000168',
-      unidadeCodigos: ['158366'],
-      dataInicial: '2025-05-05',
-      dataFinal: '2026-05-04',
-      modalidadeId: 6,
-      totalWindows: 1,
-      totalFetched: 1,
-      totalUpserted: 1,
-      errorMessage: null,
-      details: {},
+    mockedAuth.mockReturnValue({ userCampus: { codigo: '158366', nome: 'Currais Novos' } } as ReturnType<typeof useAuth>);
+    mockedService.listPregoes.mockResolvedValue({ rows: [pregaoHomologado], count: 1 });
+    mockedService.listAgenda.mockResolvedValue([pregaoAgenda]);
+    mockedService.getIndicadores.mockResolvedValue({
+      sessoesProximos15Dias: 1,
+      recebendoPropostas: 2,
+      emJulgamento: 3,
+      homologados12Meses: 7,
+      economia12Meses: 12500,
+      percentualEconomia12Meses: 0.125,
     });
-    mockedService.sync.mockResolvedValue({
-      runId: 'run-2',
-      status: 'success',
-      fetched: 1,
-      uniqueRows: 1,
-      upserted: 1,
+    mockedService.getSyncStatus.mockResolvedValue({
+      ultimaExecucao: null,
+      ultimoSucesso: {
+        id: 'run-1',
+        startedAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+        finishedAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+        status: 'success',
+        cnpjOrgao: '10877412000168',
+        unidadeCodigos: ['158366'],
+        dataInicial: '2025-12-01',
+        dataFinal: '2026-12-01',
+        modalidadeId: 6,
+        totalWindows: 1,
+        totalFetched: 10,
+        totalUpserted: 2,
+        errorMessage: null,
+        details: { mode: 'rotate' },
+      },
     });
-    mockedService.syncInternalUasgs.mockResolvedValue({
-      runId: 'run-3',
-      status: 'success',
-      fetched: 2,
-      uniqueRows: 2,
-      upserted: 2,
-    });
-  });
-
-  it('lista pregoes de todas as UASGs por padrao e abre modal de detalhes', async () => {
-    renderPage();
-
-    expect(await screen.findByText('Servicos de combustiveis para o campus')).toBeInTheDocument();
-    expect(screen.getByText('90001/2025')).toBeInTheDocument();
-    expect(screen.getByText('23035001765202521')).toBeInTheDocument();
-    expect(mockedService.list).toHaveBeenCalledWith(expect.objectContaining({
-      uasgCodigo: undefined,
-    }));
-    expect(screen.queryByText('Pregões IFRN')).not.toBeInTheDocument();
-    expect(screen.queryByText('Abertas na página')).not.toBeInTheDocument();
-    expect(mockedService.getLastSyncRun).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: /Detalhar/i }));
-
-    expect(await screen.findByText('10877412000168-1-000198/2025')).toBeInTheDocument();
-    expect(screen.getByText('Retirada do edital nos portais oficiais.')).toBeInTheDocument();
-    expect(screen.getByText('Lei 14.133/2021, Art. 28, I')).toBeInTheDocument();
-    expect(screen.getByText('Itens PNCP')).toBeInTheDocument();
-    expect(screen.getByText('Óleo diesel S10 para frota oficial')).toBeInTheDocument();
-  });
-
-  it('busca no PNCP por todo o IFRN quando nenhuma UASG e informada', async () => {
-    renderPage();
-
-    expect(await screen.findByRole('button', { name: /Buscar no PNCP/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Buscar no PNCP/i }));
-
-    await waitFor(() => {
-      expect(mockedService.sync).toHaveBeenCalledWith(expect.objectContaining({
-        source: 'frontend-search',
-      }));
-    });
-    expect(mockedService.sync.mock.calls[0][0]).not.toHaveProperty('unidadeCodigos');
-  });
-
-  it('permite sincronizar UASG digitada com filtro de objeto', async () => {
-    renderPage();
-
-    fireEvent.change(await screen.findByLabelText('UASG'), {
-      target: { value: '158155' },
-    });
-    fireEvent.change(screen.getByLabelText('Objeto especifico'), {
-      target: { value: 'energia eletrica' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Buscar no PNCP/i }));
-
-    await waitFor(() => {
-      expect(mockedService.sync).toHaveBeenCalledWith(expect.objectContaining({
-        unidadeCodigos: ['158155'],
-        objetoBusca: 'energia eletrica',
-      }));
+    mockedService.getDetalhe.mockResolvedValue({
+      itens: [{
+        numeroItem: 1,
+        descricao: 'Botijão para gás 13 kg',
+        materialOuServico: 'Material',
+        unidadeMedida: 'Unidade',
+        quantidade: 40,
+        valorUnitarioEstimado: 124.87,
+        valorTotalEstimado: 4994.8,
+        situacaoItem: 'Homologado',
+        criterioJulgamento: 'Menor preço',
+        tipoBeneficio: null,
+        temResultado: true,
+        resultados: [{
+          fornecedorNi: '55806684000105',
+          fornecedorNome: 'ZONA OESTE COMERCIO LTDA',
+          porteFornecedor: 'ME',
+          quantidadeHomologada: 40,
+          valorUnitarioHomologado: 124.8,
+          valorTotalHomologado: 4992,
+          percentualDesconto: 0,
+          dataResultado: '2026-05-29',
+        }],
+        valorTotalHomologado: 4992,
+      }],
+      atas: [{
+        ataKey: '158366-00002/2026',
+        numeroAta: '00002/2026',
+        dataVigenciaInicial: '2026-06-03',
+        dataVigenciaFinal: '2027-06-03',
+        vigente: true,
+        linkAtaPncp: 'https://pncp.gov.br/app/atas/10877412000168/2026/77/1',
+        fornecedores: 1,
+      }],
+      contratos: [],
     });
   });
 
-  it('permite sincronizar e filtrar por item do PNCP', async () => {
+  it('abre no campus do usuario com indicadores, agenda e hora da ultima sincronizacao', async () => {
     renderPage();
 
-    fireEvent.change(await screen.findByLabelText('Item no PNCP'), {
-      target: { value: 'diesel' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Buscar no PNCP/i }));
-
-    await waitFor(() => {
-      expect(mockedService.sync).toHaveBeenCalledWith(expect.objectContaining({
-        itemBusca: 'diesel',
-        source: 'frontend-search',
-      }));
-    });
-    expect(mockedService.list).toHaveBeenCalledWith(expect.objectContaining({
-      itemBusca: 'diesel',
-    }));
+    expect(await screen.findByText('Aquisição de botijões de gás')).toBeInTheDocument();
+    expect(mockedService.listPregoes).toHaveBeenCalledWith(expect.objectContaining({ unidadeCodigo: '158366', fase: 'todas' }));
+    expect(mockedService.getIndicadores).toHaveBeenCalledWith('158366');
+    expect(mockedService.listAgenda).toHaveBeenCalledWith('158366', 15);
+    expect(await screen.findByText('Serviço de manutenção predial')).toBeInTheDocument();
+    expect(await screen.findByText('R$ 12.500,00')).toBeInTheDocument();
+    expect(screen.getByText('Homologado')).toBeInTheDocument();
+    expect(await screen.findByText(/Dados atualizados há 20 min/)).toBeInTheDocument();
   });
 
-
-  it('nao associa contratos e empenhos de outros campi com mesmo numero de licitacao', async () => {
-    const licitacaoCaico = {
-      ...licitacao,
-      id: 'lic-caico',
-      numeroControlePncp: '10877412000168-1-000110/2026',
-      uasgCodigo: '158370',
-      uasgNome: 'CAMPUS CAICÓ',
-      numeroCompra: '90001',
-      anoCompra: 2026,
-      processo: '23139003046202587',
-      objetoCompra: 'Manutencao predial Caico',
-    };
-
-    mockedService.list.mockResolvedValueOnce({ rows: [licitacaoCaico], count: 1 });
-
+  it('nao mostra mais os botoes manuais de atualizar e sincronizar', async () => {
     renderPage();
+    await screen.findByText('Aquisição de botijões de gás');
 
-    expect(await screen.findByText('Manutencao predial Caico')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Detalhar/i }));
+    expect(screen.queryByRole('button', { name: /Atualizar lista/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sincronizar/i })).not.toBeInTheDocument();
+  });
 
-    expect(await screen.findByText('10877412000168-1-000110/2026')).toBeInTheDocument();
-    // Garante que não carrega o empenho de recepcionista da UG 158366
-    expect(screen.queryByText('LG. ADMINISTRADORA DE SERVICOS LTDA')).not.toBeInTheDocument();
+  it('usa os indicadores como atalho para a fase', async () => {
+    renderPage();
+    await screen.findByText('Aquisição de botijões de gás');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver pregões em julgamento' }));
+
+    await waitFor(() => expect(mockedService.listPregoes).toHaveBeenLastCalledWith(expect.objectContaining({ fase: 'julgamento', page: 1 })));
+  });
+
+  it('permite ver todo o IFRN', async () => {
+    renderPage();
+    await screen.findByText('Aquisição de botijões de gás');
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Campus' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Todo o IFRN' }));
+
+    await waitFor(() => expect(mockedService.listPregoes).toHaveBeenLastCalledWith(expect.objectContaining({ unidadeCodigo: null })));
+    expect(mockedService.getIndicadores).toHaveBeenLastCalledWith(null);
+  });
+
+  it('mostra o resultado por item e o que saiu do pregao', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
+
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByText('Pregão 90003/2026')).toBeInTheDocument();
+    expect(mockedService.getDetalhe).toHaveBeenCalledWith('10877412000168-1-000077/2026');
+    expect(await within(sheet).findByText('ZONA OESTE COMERCIO LTDA')).toBeInTheDocument();
+    expect(within(sheet).getByText('Ata 00002/2026')).toBeInTheDocument();
+    expect(within(sheet).getByRole('link', { name: 'Ver saldo' })).toHaveAttribute('href', '/atas-registro-precos?ata=158366-00002%2F2026');
   });
 });

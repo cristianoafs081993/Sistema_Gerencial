@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   CalendarClock,
@@ -385,7 +386,9 @@ export default function AtasRegistroPrecos() {
   const [incluirVencidas, setIncluirVencidas] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [selectedAtaKey, setSelectedAtaKey] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Vindo da tela de Pregões ("Ver saldo"), abre direto o detalhe da ata.
+  const [selectedAtaKey, setSelectedAtaKey] = useState<string | null>(() => searchParams.get('ata'));
   const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
@@ -718,7 +721,15 @@ export default function AtasRegistroPrecos() {
         </DataTablePanel>
       ) : null}
 
-      <AtaDetalheSheet ataKey={selectedAtaKey} campus={campus} onOpenChange={(open) => { if (!open) setSelectedAtaKey(null); }} />
+      <AtaDetalheSheet
+        ataKey={selectedAtaKey}
+        campus={campus}
+        onOpenChange={(open) => {
+          if (open) return;
+          setSelectedAtaKey(null);
+          if (searchParams.has('ata')) setSearchParams({}, { replace: true });
+        }}
+      />
     </div>
   );
 }

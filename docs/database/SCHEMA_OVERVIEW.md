@@ -128,7 +128,7 @@ Contratos do espelho Comprasnet usam `contratos_api_campus_scope`: contratos dir
 
 ### Licitacoes, pregoes PNCP e ARP
 
-- `licitacoes_pncp`
+- `licitacoes_pncp` (com `licitacoes_pncp_itens` e `licitacoes_pncp_resultados`; RPCs `licitacoes_pncp_indicadores` e `licitacao_pncp_desdobramentos`)
 - `atas_registro_precos`
 - `atas_registro_precos_itens`
 - `atas_registro_precos_unidades`

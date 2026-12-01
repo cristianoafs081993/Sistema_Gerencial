@@ -320,6 +320,9 @@ Parametros operacionais:
 - janela maxima de consulta: 365 dias
 - o endpoint de publicacao nao recebe `tamanhoPagina`; enviar esse parametro produz `HTTP 400`
 - o endpoint PNCP de publicacao e usado para UASG/data/modalidade; busca textual por objeto fica como filtro local sobre os dados retornados/materializados
+- o endpoint PNCP de resultados (`/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{sequencial}/itens/{numeroItem}/resultados`) devolve um array com `niFornecedor`, `nomeRazaoSocialFornecedor`, `valorUnitarioHomologado`, `valorTotalHomologado`, `percentualDesconto`, `ordemClassificacaoSrp` e `dataResultado`; o modo `rotate` so o chama para itens com `temResultado = true`
+- o endpoint de itens responde um array puro (sem `totalPaginas`); a sincronizacao pede a proxima pagina quando a atual vem cheia (100 itens)
+- as datas do PNCP vem no horario de Brasilia sem fuso; a tela formata em UTC para mostrar o horario exato do edital
 - o endpoint PNCP de itens (`/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{sequencial}/itens`) e chamado por padrao durante as sincronizacoes; os itens retornados sao gravados em `licitacoes_pncp.raw_data.itens` para permitir pesquisa local instantanea e alimentacao do drawer de detalhes com saldo de empenho
 
 Fonte secundaria best-effort:

@@ -161,10 +161,12 @@ Mostrar a linhagem operacional dos dados de forma curta:
   - service de leitura no frontend: [licitacoesPncp.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/licitacoesPncp.ts)
   - tabelas:
     - `licitacoes_pncp`
+    - `licitacoes_pncp_itens`
+    - `licitacoes_pncp_resultados`
     - `licitacoes_pncp_sync_runs`
     - `licitacoes_pncp_uasgs`
   - pagina: [LicitacoesPregoes.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LicitacoesPregoes.tsx)
-- observacao: o endpoint PNCP `/api/consulta/v1/contratacoes/publicacao` usa datas `yyyyMMdd`, limita cada consulta a ate 365 dias e a sincronizacao automatica diaria particiona as consultas entre todas as 19 UASGs do catalogo do IFRN (`DEFAULT_PNCP_UASGS`). A integracao busca pregao eletronico (`codigoModalidadeContratacao = 6`), grava o payload integral em `raw_data` e busca os itens de compra na API `https://pncp.gov.br/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{sequencial}/itens` gravando em `raw_data.itens` por padrao para alimentar pesquisas locais instantaneas por item e o drawer de detalhes. O drawer de detalhes reconcilia empenhos e saldos por item de forma deterministica consultando primeiro os contratos, itens (`numero_item_compra`) e empenhos da base do Comprasnet Contratos (`contratos_api`, `contratos_api_itens`, `contratos_api_empenhos`), complementado por `portal_transparencia_empenho_itens_cache` e `empenhos` locais.
+- observacao: o endpoint PNCP `/api/consulta/v1/contratacoes/publicacao` usa datas `yyyyMMdd` e limita cada consulta a ate 365 dias. O cron `sync-licitacoes-pncp-rotativo` (a cada 10 minutos) processa uma UASG por vez, grava a compra em `licitacoes_pncp` (payload integral em `raw_data`, itens em `raw_data.itens`), os itens em `licitacoes_pncp_itens` e o resultado por item em `licitacoes_pncp_resultados`, relendo so compras novas ou alteradas. A tela de Pregoes nao consulta mais o Portal da Transparencia nem faz casamento de empenhos por texto no navegador: indicadores e "o que saiu deste pregao" (atas e contratos ligados por UASG + numero e ano da compra) vem das funcoes `licitacoes_pncp_indicadores` e `licitacao_pncp_desdobramentos`. O vinculo com empenhos fica para a fase 3.
 
 ### Pesquisa de preços
 

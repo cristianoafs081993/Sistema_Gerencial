@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import * as lib from '@/lib/licitacoesPncp';
 
 import {
   DEFAULT_PNCP_UASGS,
@@ -154,4 +155,74 @@ describe('licitacoesPncp helpers', () => {
     expect(IFRN_UASG_CATALOG.find((item) => item.codigo === '158366')?.aliases).toEqual(['Jucurutu', 'Parelhas']);
     expect(IFRN_UASG_CATALOG.find((item) => item.codigo === '158155')?.aliases).toEqual(['Lajes', 'Natal - Zona Leste (EAD)']);
   });
+});
+
+describe('fase 2: itens, resultados e fases do pregão', () => {
+
+  it('mapeia item e resultado no formato real do PNCP', () => {
+    const item = lib.mapPncpItem('10877412000168-1-000077/2026', {
+      numeroItem: 1,
+      descricao: 'Botijão Para Gás',
+      materialOuServicoNome: 'Material',
+      valorUnitarioEstimado: 124.87,
+      valorTotal: 4994.8,
+      quantidade: 40,
+      unidadeMedida: 'Unidade',
+      situacaoCompraItemNome: 'Homologado',
+      temResultado: true,
+      dataAtualizacao: '2026-05-29T15:44:56',
+    });
+    expect(item).toMatchObject({ numero_item: 1, valor_total_estimado: 4994.8, tem_resultado: true, situacao_item: 'Homologado' });
+
+    const resultado = lib.mapPncpResultado('10877412000168-1-000077/2026', 1, {
+      numeroItem: 1,
+      niFornecedor: '55806684000105',
+      nomeRazaoSocialFornecedor: 'ZONA OESTE COMERCIO LTDA',
+      porteFornecedorNome: 'ME',
+      quantidadeHomologada: 40,
+      valorUnitarioHomologado: 124.8,
+      valorTotalHomologado: 4992,
+      percentualDesconto: 0,
+      ordemClassificacaoSrp: 1,
+      dataResultado: '2026-05-29',
+      sequencialResultado: 1,
+      situacaoCompraItemResultadoNome: 'Informado',
+    });
+    expect(resultado).toMatchObject({ fornecedor_ni: '55806684000105', valor_total_homologado: 4992, data_resultado: '2026-05-29', sequencial_resultado: 1 });
+  });
+
+  it('ignora item sem número', () => {
+    expect(lib.mapPncpItem('x', { descricao: 'sem número' })).toBeNull();
+  });
+
+  it('só relê itens de compra nova, nunca lida ou alterada depois da última leitura', () => {
+    expect(lib.compraPrecisaSincronizarItens(undefined, '2026-05-29T15:44:56Z')).toBe(true);
+    expect(lib.compraPrecisaSincronizarItens({ itens_sincronizados_em: null }, null)).toBe(true);
+    expect(lib.compraPrecisaSincronizarItens({ itens_sincronizados_em: '2026-06-01T00:00:00Z' }, '2026-05-29T15:44:56Z')).toBe(false);
+    expect(lib.compraPrecisaSincronizarItens({ itens_sincronizados_em: '2026-05-01T00:00:00Z' }, '2026-05-29T15:44:56Z')).toBe(true);
+  });
+
+  it('classifica a fase do pregão', () => {
+    const now = new Date('2026-06-01T12:00:00Z');
+    const base = { situacaoCompraId: 1, dataEncerramentoProposta: '2026-06-10T09:00:00Z', valorTotalHomologado: null };
+    expect(lib.getFasePregao(base, now)).toBe('propostas');
+    expect(lib.getFasePregao({ ...base, dataEncerramentoProposta: '2026-05-10T09:00:00Z' }, now)).toBe('julgamento');
+    expect(lib.getFasePregao({ ...base, valorTotalHomologado: 10 }, now)).toBe('homologado');
+    expect(lib.getFasePregao({ ...base, situacaoCompraId: 2 }, now)).toBe('cancelado');
+    expect(lib.getFasePregao({ ...base, situacaoCompraId: 4 }, now)).toBe('suspenso');
+  });
+
+  it('calcula a economia só nos itens com resultado', () => {
+    const economia = lib.calcularEconomia([
+      { valorTotalEstimado: 1000, valorTotalHomologado: 800 },
+      { valorTotalEstimado: 500, valorTotalHomologado: null },
+    ]);
+    expect(economia).toEqual({ estimado: 1000, homologado: 800, valor: 200, percentual: 0.2 });
+  });
+
+  it('mostra o horário da sessão como publicado no edital', () => {
+    expect(lib.formatSessaoPregao('2026-06-10T09:00:00.000Z')).toContain('09:00');
+    expect(lib.formatSessaoPregao(null)).toBe('-');
+  });
+
 });

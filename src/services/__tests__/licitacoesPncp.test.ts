@@ -4,6 +4,7 @@ import {
   getLicitacaoLinks,
   getProposalStatus,
   mapLicitacaoPncpRow,
+  mergePregaoItens,
   normalizeLicitacoesPncpSyncError,
 } from '@/services/licitacoesPncp';
 
@@ -88,5 +89,22 @@ describe('licitacoesPncpService helpers', () => {
 
     expect(error.message).toContain('sync-licitacoes-pncp');
     expect(error.message).toContain('function foi publicada');
+  });
+});
+
+describe('mergePregaoItens', () => {
+  it('junta os resultados ao item e soma o homologado', () => {
+    const itens = mergePregaoItens(
+      [
+        { numero_item: 1, descricao: 'Botijão', valor_total_estimado: '4994.80', tem_resultado: true },
+        { numero_item: 2, descricao: 'Fracassado', valor_total_estimado: 100, tem_resultado: false },
+      ],
+      [
+        { numero_item: 1, sequencial_resultado: 1, fornecedor_nome: 'ZONA OESTE', valor_total_homologado: '4992' },
+      ],
+    );
+    expect(itens[0]).toMatchObject({ numeroItem: 1, valorTotalEstimado: 4994.8, valorTotalHomologado: 4992, temResultado: true });
+    expect(itens[0].resultados[0].fornecedorNome).toBe('ZONA OESTE');
+    expect(itens[1]).toMatchObject({ valorTotalHomologado: null, resultados: [] });
   });
 });

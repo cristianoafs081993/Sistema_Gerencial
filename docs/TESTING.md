@@ -198,7 +198,10 @@ Pregoes via PNCP:
 - a divisao de periodos deve garantir janelas de ate 365 dias
 - a montagem da consulta institucional deve manter o CNPJ IFRN sem restringir UASG e sem enviar `tamanhoPagina`, rejeitado pelo PNCP
 - helpers devem cobrir a URL de itens PNCP e a correspondencia textual normalizada em `raw_data.itens`
-- a UI deve testar lista institucional inicial sem card de resumo, drawer de detalhes com itens materializados, UASG digitada, filtro de objeto, filtro de item, botao `Buscar no PNCP` e botao `Sincronizar UASGs IFRN`
+- helpers devem cobrir item e resultado no formato real do PNCP (`mapPncpItem`, `mapPncpResultado`), a regra de quando reler itens (`compraPrecisaSincronizarItens`), a fase do pregao (`getFasePregao`), a economia so nos itens com resultado (`calcularEconomia`) e o horario da sessao formatado como no edital
+- o service deve cobrir a juncao de itens com resultados (`mergePregaoItens`)
+- a UI deve testar: abertura no campus do usuario com indicadores, agenda dos proximos 15 dias e hora da ultima sincronizacao; ausencia de botoes manuais de atualizar/sincronizar; indicadores como atalho de fase; opcao `Todo o IFRN`; painel lateral com resultado por item, ata gerada e link `Ver saldo` para `/atas-registro-precos?ata=...`
+- a tela de Atas deve abrir direto o detalhe quando recebe `?ata=`
 - a navegacao deve manter `/licitacoes-pregoes` como tela de producao acessivel ao grupo `Diretores`
 
 Atas e ARP:

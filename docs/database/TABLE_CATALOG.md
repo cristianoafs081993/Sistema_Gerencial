@@ -896,6 +896,40 @@ Observacoes operacionais:
 - `Compras.gov.br` entra como enriquecimento best-effort no catalogo de UASG; a lista de pregoes vem do PNCP
 - leitura fica liberada para usuarios autenticados; escrita ocorre pela Edge Function com service role
 
+### `licitacoes_pncp_itens`
+
+Finalidade:
+
+- itens de cada pregao (endpoint PNCP `/itens`), um registro por `numero_controle_pncp` + `numero_item`
+
+Campos-chave:
+
+- `descricao`, `quantidade`, `unidade_medida`
+- `valor_unitario_estimado`, `valor_total_estimado`
+- `situacao_item` (ex.: Homologado, Fracassado), `tem_resultado`
+
+Observacao:
+
+- gravada pelo modo `rotate` de `sync-licitacoes-pncp`; `licitacoes_pncp.itens_sincronizados_em` diz quando os itens da compra foram lidos pela ultima vez
+- alimenta a busca por item da tela de Pregoes e o painel "Resultado por item"
+
+### `licitacoes_pncp_resultados`
+
+Finalidade:
+
+- resultado de cada item (endpoint PNCP `/itens/{n}/resultados`): fornecedor vencedor e cadastro reserva
+
+Campos-chave:
+
+- `numero_controle_pncp`, `numero_item`, `sequencial_resultado`
+- `fornecedor_ni`, `fornecedor_nome`, `porte_fornecedor`
+- `quantidade_homologada`, `valor_unitario_homologado`, `valor_total_homologado`, `percentual_desconto`, `data_resultado`
+
+Funcoes relacionadas:
+
+- `licitacoes_pncp_indicadores(p_unidade)`: sessoes nos proximos 15 dias, recebendo propostas, em julgamento, homologados em 12 meses e economia (estimado - homologado) somada so nos itens com resultado
+- `licitacao_pncp_desdobramentos(p_numero_controle)`: atas (`atas_registro_precos`, por UASG gerenciadora + numero e ano da compra) e contratos (`contratos_api`, por `raw_data.licitacao_numero` + UASG, modalidade pregao) que sairam do pregao
+
 ### `licitacoes_pncp_sync_runs`
 
 Finalidade:

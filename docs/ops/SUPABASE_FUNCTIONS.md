@@ -606,7 +606,7 @@ Local:
 Uso:
 
 - sincroniza pregoes eletronicos do IFRN a partir da API de Consulta do PNCP, por CNPJ institucional ou por UASG explicita
-- materializa compras em `licitacoes_pncp`
+- materializa compras em `licitacoes_pncp`, itens em `licitacoes_pncp_itens` e o resultado por item (fornecedor vencedor e valor homologado) em `licitacoes_pncp_resultados`
 - registra execucoes em `licitacoes_pncp_sync_runs`
 - atualiza o cache de UASGs em `licitacoes_pncp_uasgs` usando primeiro o catalogo interno IFRN e, para UASGs externas, Dados Abertos Compras.gov.br quando disponivel
 
@@ -636,14 +636,16 @@ Observacao:
 - sem `unidadeCodigo`/`unidadeCodigos`, particiona a busca automaticamente entre todas as 19 UASGs do catalogo do IFRN (`DEFAULT_PNCP_UASGS`), evitando timeouts (HTTP 500/504) da API do PNCP por consulta monolitica de CNPJ
 - quando uma UASG e enviada, resolve seu CNPJ primeiro pelo catalogo interno `IFRN_UASG_CATALOG`; UASGs fora desse catalogo continuam sendo resolvidas via Dados Abertos Compras.gov.br antes de chamar o PNCP
 - a resolucao da UASG usa preferencialmente `/modulo-uasg/1.1_consultarUasg_CSV`, pois o endpoint JSON correspondente pode falhar com `400` para `statusUasg=true`
-- por padrao usa o CNPJ institucional `10877412000168` e janela dos ultimos 365 dias; a lista interna segue disponivel para a acao dirigida `Sincronizar UASGs IFRN`
-- o frontend chama a sincronizacao do catalogo interno em lotes por UASG; uma chamada HTTP unica com todas as UASGs pode exceder o limite da Edge Function quando o PNCP demora
+- por padrao usa o CNPJ institucional `10877412000168` e janela dos ultimos 365 dias
 - `objetoBusca` e aplicado como pos-filtro textual sem acentos sobre `objetoCompra`, depois da consulta PNCP por UASG/data/modalidade
 - a busca de itens usa a API oficial `https://pncp.gov.br/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{sequencial}/itens`, gravando os itens em `raw_data.itens` por padrao para alimentar os filtros por item no frontend e o drawer de detalhes com saldo de empenho
 - suporte a `enrichExistingItems: true` para enriquecer compras ja gravadas no banco que ainda nao possuam itens
 - a URL de publicacao nao inclui `tamanhoPagina`, parametro rejeitado pelo PNCP com `HTTP 400`
 - chamadas ao PNCP usam timeout maior e retry curto porque algumas UASGs podem responder lentamente mesmo em intervalos pequenos
-- a migration agenda `sync-licitacoes-pncp-daily` as `03:30` no horario de Brasilia via `pg_cron`
+- modo `rotate` (`{"mode":"rotate"}`), chamado pelo cron `sync-licitacoes-pncp-rotativo` a cada 10 minutos (migration `20261201130000_pregoes_rotativo_resultados.sql`): processa uma UASG por chamada (a tentada ha mais tempo nos ultimos 3 dias, `pickRotationUasgs`), janela dos ultimos 365 dias, e so rele itens e resultados (`/itens` e `/itens/{n}/resultados`) das compras novas ou alteradas no PNCP depois de `itens_sincronizados_em`; para antes de 110 s, registra o fim da execucao e deixa o restante (`details.pendentes`) para a proxima passagem
+- cada chamada `rotate` marca como `error` as execucoes presas em `running` ha mais de 15 minutos (funcao encerrada pelo limite de tempo antes de gravar o fim)
+- a rotina diaria `sync-licitacoes-pncp-daily` (19 UASGs numa chamada so) foi removida: nenhuma execucao dela terminava, todas estouravam o tempo limite ou recebiam `504` do PNCP
+- a tela de Pregoes nao tem mais botoes de sincronizar; a atualizacao e so automatica
 - se o navegador registrar `404` seguido de falha de CORS/preflight para `/functions/v1/sync-licitacoes-pncp`, a causa esperada e function ausente no projeto remoto; publicar a function deve fazer o `OPTIONS` voltar `HTTP 200` com headers CORS
 
 ### `sync-atas-registro-precos`

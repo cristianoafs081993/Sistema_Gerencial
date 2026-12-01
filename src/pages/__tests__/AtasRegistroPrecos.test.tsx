@@ -69,10 +69,10 @@ const itemCampus: AtaItemSaldoRow = {
   valorSaldo: 3120,
 };
 
-function renderPage() {
+function renderPage(initialEntry = '/atas-registro-precos') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={['/atas-registro-precos']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <QueryClientProvider client={queryClient}>
         <AtasRegistroPrecos />
       </QueryClientProvider>
@@ -185,5 +185,12 @@ describe('AtasRegistroPrecos', () => {
 
     await waitFor(() => expect(mockedService.buscarCarona).toHaveBeenCalledWith('botijão'));
     expect(await screen.findByText('GRUPAMENTO DE APOIO DE BELEM')).toBeInTheDocument();
+  });
+
+  it('abre direto a ata vinda da tela de pregoes', async () => {
+    renderPage('/atas-registro-precos?ata=158366-00002%2F2026');
+
+    expect(await screen.findByText('Ata 00002/2026')).toBeInTheDocument();
+    expect(mockedService.listItensSaldoDaAta).toHaveBeenCalledWith('158366-00002/2026');
   });
 });
