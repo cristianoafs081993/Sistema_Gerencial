@@ -198,7 +198,7 @@ Pregoes via PNCP:
 - a divisao de periodos deve garantir janelas de ate 365 dias
 - a montagem da consulta institucional deve manter o CNPJ IFRN sem restringir UASG e sem enviar `tamanhoPagina`, rejeitado pelo PNCP
 - helpers devem cobrir a URL de itens PNCP e a correspondencia textual normalizada em `raw_data.itens`
-- a UI deve testar lista institucional inicial sem card de resumo, drawer de detalhes com itens materializados, UASG digitada, filtro de objeto, filtro de item, botao `Buscar no PNCP` e botao `Sincronizar UASGs IFRN`
+- a UI deve testar lista institucional inicial sem card de resumo, drawer de detalhes com itens materializados, UASG digitada, filtro de objeto, filtro de item, botao `Buscar no PNCP` e ausencia dos botoes `Atualizar lista` e `Sincronizar UASGs IFRN` no cabecalho (removidos da tela; a carga vem do cron diario e de `Buscar no PNCP`)
 - a navegacao deve manter `/licitacoes-pregoes` como tela de producao acessivel ao grupo `Diretores`
 
 Atas e ARP:

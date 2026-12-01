@@ -636,7 +636,7 @@ Observacao:
 - sem `unidadeCodigo`/`unidadeCodigos`, particiona a busca automaticamente entre todas as 19 UASGs do catalogo do IFRN (`DEFAULT_PNCP_UASGS`), evitando timeouts (HTTP 500/504) da API do PNCP por consulta monolitica de CNPJ
 - quando uma UASG e enviada, resolve seu CNPJ primeiro pelo catalogo interno `IFRN_UASG_CATALOG`; UASGs fora desse catalogo continuam sendo resolvidas via Dados Abertos Compras.gov.br antes de chamar o PNCP
 - a resolucao da UASG usa preferencialmente `/modulo-uasg/1.1_consultarUasg_CSV`, pois o endpoint JSON correspondente pode falhar com `400` para `statusUasg=true`
-- por padrao usa o CNPJ institucional `10877412000168` e janela dos ultimos 365 dias; a lista interna segue disponivel para a acao dirigida `Sincronizar UASGs IFRN`
+- por padrao usa o CNPJ institucional `10877412000168` e janela dos ultimos 365 dias; a lista interna segue suportada pela funcao (`licitacoesPncpService.syncInternalUasgs`), mas o botao `Sincronizar UASGs IFRN` foi retirado de `/licitacoes-pregoes`; a tela depende do cron diario `sync-licitacoes-pncp-daily` e da busca `Buscar no PNCP`
 - o frontend chama a sincronizacao do catalogo interno em lotes por UASG; uma chamada HTTP unica com todas as UASGs pode exceder o limite da Edge Function quando o PNCP demora
 - `objetoBusca` e aplicado como pos-filtro textual sem acentos sobre `objetoCompra`, depois da consulta PNCP por UASG/data/modalidade
 - a busca de itens usa a API oficial `https://pncp.gov.br/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{sequencial}/itens`, gravando os itens em `raw_data.itens` por padrao para alimentar os filtros por item no frontend e o drawer de detalhes com saldo de empenho

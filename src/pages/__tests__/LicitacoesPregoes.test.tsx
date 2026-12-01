@@ -220,16 +220,13 @@ describe('LicitacoesPregoes', () => {
     }));
   });
 
-  it('sincroniza catalogo interno de UASGs IFRN no periodo atual', async () => {
+  it('nao exibe atualizar lista nem sincronizar UASGs IFRN no cabecalho', async () => {
     renderPage();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Sincronizar UASGs IFRN/i }));
-
-    await waitFor(() => {
-      expect(mockedService.syncInternalUasgs).toHaveBeenCalledWith(expect.objectContaining({
-        source: 'frontend-ifrn-cache',
-      }));
-    });
+    expect(await screen.findByRole('button', { name: /Buscar no PNCP/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Atualizar lista/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sincronizar UASGs IFRN/i })).not.toBeInTheDocument();
+    expect(mockedService.syncInternalUasgs).not.toHaveBeenCalled();
   });
 
   it('nao associa contratos e empenhos de outros campi com mesmo numero de licitacao', async () => {
