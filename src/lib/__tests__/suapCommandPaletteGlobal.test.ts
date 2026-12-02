@@ -165,6 +165,37 @@ describe('paleta global da extensao Suape', () => {
     expect(document.getElementById('suape-cp-overlay')).not.toHaveClass('suape-cp-visible');
     expect(openMock).not.toHaveBeenCalled();
   });
+  it('usa o cache compartilhado do service worker em vez de consultar o Supabase em cada página', async () => {
+    installExtensionAuth();
+    const fetchMock = vi.fn(() => new Promise(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    const contrato = { id: 'c1', numero: '00045/2025', contratada: 'SOLUCOES DIGITAIS LTDA', valor: 1000, data_inicio: '2025-01-01', data_termino: '2027-01-01' };
+    const staleDatasets = { empenhos: [], contratosApi: [], contratosLocais: [] };
+    const freshDatasets = { empenhos: [], contratosApi: [], contratosLocais: [contrato] };
+    const messages: Array<Record<string, unknown>> = [];
+    const sendMessage = vi.fn((message: Record<string, unknown>, callback: (response: unknown) => void) => {
+      messages.push(message);
+      if (message.source !== 'siages-palette-data') return;
+      callback(message.waitFresh
+        ? { ok: true, datasets: freshDatasets, stale: false }
+        : { ok: true, datasets: staleDatasets, stale: true, cached: true });
+    });
+    vi.stubGlobal('chrome', { runtime: { sendMessage }, storage: { local: { get: (_k: unknown, cb: (v: unknown) => void) => cb({}), set: () => undefined } } });
+
+    window.eval(contentScript);
+    const input = openPalette();
+    await flushMicrotasks();
+    fireEvent.input(input, { target: { value: 'SOLUCOES' } });
+    await waitFor(() => expect(document.body.textContent).toContain('00045/2025'));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    const dataRequests = messages.filter((message) => message.source === 'siages-palette-data');
+    expect(dataRequests).toEqual([
+      expect.objectContaining({ type: 'get-data', campusUasg: '158366', force: false }),
+      expect.objectContaining({ type: 'get-data', campusUasg: '158366', waitFresh: true }),
+    ]);
+  });
+
   it('exibe consultas SUAP fora do SIAGES e resume RP/NP na própria paleta', async () => {
     vi.useFakeTimers();
     installExtensionAuth();
