@@ -47,15 +47,11 @@ import { somarEnviadoFornecedorPorEmpenho } from '@/lib/requisicaoCompraSaldo';
 import { getAuthUserMatricula, permissionMatchesAuthUser } from '@/lib/terceirizadoIdentity';
 import { formatCurrency, formatarDocumento } from '@/lib/utils';
 import { contratosApiService, LIQUIDACOES_CACHE_UPDATED_EVENT } from '@/services/contratosApi';
-import { transparenciaService, normalizeEmpenhoNumero, type PortalTransparenciaItemEmpenho } from '@/services/transparencia';
+import { transparenciaService, type PortalTransparenciaItemEmpenho } from '@/services/transparencia';
 import { requisicoesCompraService } from '@/services/requisicoesCompra';
 import type { RequisicaoCompra, RequisicaoCompraItem, RequisicaoCompraRecord } from '@/types';
 import { getEmpenhoAvailableBalance } from '@/utils/empenhoBalance';
-import {
-  buildEmpenhoItemBalances,
-  buildRequisicaoItemsFromEmpenho,
-  getRequisicaoItemAvailableBalance,
-} from '@/utils/requisicaoEmpenhoItems';
+import { buildEmpenhoItemBalances, buildRequisicaoItemsFromEmpenho } from '@/utils/requisicaoEmpenhoItems';
 import { filterAndRankRequisicaoEmpenhos } from '@/utils/requisicaoEmpenhoSelector';
 
 // Helper to translate status labels
@@ -166,40 +162,6 @@ export default function RequisicaoCompraPage() {
     [requisicoes, editingRequisicaoId],
   );
 
-  // Total retido / comprometido por item da NE em requisições com status 'enviada_fornecedor' (excluindo requisição em edição)
-  const enviadoFornecedorTotalByItemKey = useMemo(() => {
-    const map = new Map<string, number>();
-
-    requisicoes.forEach((req) => {
-      const isEnviada = req.status === 'enviada_fornecedor' || req.status === 'review' || req.status === 'approved';
-      if (!isEnviada) return;
-      if (editingRequisicaoId && req.id === editingRequisicaoId) return;
-
-      if (req.items && req.items.length > 0) {
-        req.items.forEach((item) => {
-          const itemValue = (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0);
-          if (itemValue <= 0) return;
-
-          if (item.sourceItemKey) {
-            const key = item.sourceItemKey.trim().toLowerCase();
-            map.set(key, (map.get(key) ?? 0) + itemValue);
-          }
-
-          const empNumero = item.empenhoNumero || req.empenhoNumero;
-          if (empNumero && item.description) {
-            const cleanDesc = item.description.replace(/^item\s+compra\s*:\s*/i, '').trim().toLowerCase();
-            const descKey = `${normalizeEmpenhoNumero(empNumero)}|${cleanDesc}`;
-            if (!item.sourceItemKey) {
-              map.set(descKey, (map.get(descKey) ?? 0) + itemValue);
-            }
-          }
-        });
-      }
-    });
-
-    return map;
-  }, [requisicoes, editingRequisicaoId]);
-
   const selectedEmpenhos = useMemo(
     () => selectedEmpenhoIds
       .map((id) => empenhos.find((empenho) => empenho.id === id))
@@ -261,26 +223,6 @@ export default function RequisicaoCompraPage() {
     return () => window.removeEventListener(LIQUIDACOES_CACHE_UPDATED_EVENT, handleLiquidacoesCacheUpdated);
   }, [queryClient]);
 
-  const empenhoItemBalanceReadyById = useMemo(() => {
-    return new Map(
-      selectedEmpenhos.map((empenho, index) => [
-        empenho.id,
-        Boolean(liquidacoesEmpenhoQueries[index]?.isSuccess),
-      ]),
-    );
-  }, [liquidacoesEmpenhoQueries, selectedEmpenhos]);
-
-  const empenhoItemBalanceErrorById = useMemo(() => {
-    return new Map(
-      selectedEmpenhos.map((empenho, index) => [
-        empenho.id,
-        Boolean(liquidacoesEmpenhoQueries[index]?.isError),
-      ]),
-    );
-  }, [liquidacoesEmpenhoQueries, selectedEmpenhos]);
-
-
-
   const empenhoItemBalancesById = useMemo(() => {
     const map = new Map<string, ReturnType<typeof buildEmpenhoItemBalances>>();
     selectedEmpenhos.forEach((empenho, index) => {
@@ -290,12 +232,11 @@ export default function RequisicaoCompraPage() {
           empenho.numero,
           (portalEmpenhoItemQueries[index]?.data ?? []) as PortalTransparenciaItemEmpenho[],
           liquidacoesEmpenhoQueries[index]?.data ?? [],
-          enviadoFornecedorTotalByItemKey,
         ),
       );
     });
     return map;
-  }, [liquidacoesEmpenhoQueries, portalEmpenhoItemQueries, selectedEmpenhos, enviadoFornecedorTotalByItemKey]);
+  }, [liquidacoesEmpenhoQueries, portalEmpenhoItemQueries, selectedEmpenhos]);
 
   useEffect(() => {
     if (!isEditing || editingRequisicaoId || pendingAutoFillEmpenhoIds.length === 0) return;
@@ -400,25 +341,6 @@ export default function RequisicaoCompraPage() {
   const requisicaoTotal = useMemo(() => {
     return items.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
   }, [items]);
-
-  const itemBalanceViolations = useMemo(() => {
-    return items
-      .map((item, index) => {
-        const isBalanceReady = item.empenhoId ? empenhoItemBalanceReadyById.get(item.empenhoId) === true : false;
-        const available = isBalanceReady
-          ? getRequisicaoItemAvailableBalance(
-              item,
-              item.empenhoId ? empenhoItemBalancesById.get(item.empenhoId) ?? [] : [],
-              enviadoFornecedorTotalByItemKey,
-            )
-          : null;
-        const requested = item.quantity * item.unitPrice;
-        return available !== null && requested > available
-          ? { index, description: item.description, requested, available }
-          : null;
-      })
-      .filter((item): item is { index: number; description: string; requested: number; available: number } => Boolean(item));
-  }, [empenhoItemBalanceReadyById, empenhoItemBalancesById, items, enviadoFornecedorTotalByItemKey]);
 
   const requisicaoTotalByEmpenhoId = useMemo(() => {
     const totals = new Map<string, number>();
@@ -530,11 +452,6 @@ export default function RequisicaoCompraPage() {
       return null;
     }
 
-    if ((status === 'enviada_fornecedor' || status === 'review') && itemBalanceViolations.length > 0) {
-      const firstViolation = itemBalanceViolations[0];
-      toast.error(`Saldo insuficiente no item ${firstViolation.index + 1}. Saldo do item: ${formatCurrency(firstViolation.available)}.`);
-      return null;
-    }
     const selectedPayloadEmpenhos = selectedEmpenhos.map((empenho, index) => ({
       empenhoId: empenho.id,
       empenhoNumero: empenho.numero,
@@ -937,10 +854,7 @@ export default function RequisicaoCompraPage() {
                   const enviadoFornecedorTotal = enviadoFornecedorTotalByEmpenhoId.get(empenho.id) ?? 0;
                   const availableBalance = empenhoBalanceById.get(empenho.id) ?? 0;
                   const afterRequisicao = Math.max(0, availableBalance - groupTotal);
-                  const empenhoItemBalances = empenhoItemBalancesById.get(empenho.id) ?? [];
                   const hasBalanceViolation = groupTotal > availableBalance;
-                  const isItemBalanceReady = empenhoItemBalanceReadyById.get(empenho.id) === true;
-                  const isItemBalanceError = empenhoItemBalanceErrorById.get(empenho.id) === true;
 
                   return (
                     <div key={empenho.id} className="space-y-3 rounded-radius-lg border border-border-default bg-surface-base p-3">
@@ -1001,43 +915,30 @@ export default function RequisicaoCompraPage() {
                           <TableHeader>
                             <TableRow className="bg-surface-subtle/50">
                               <TableHead style={{ width: '4%' }} className="text-center">#</TableHead>
-                              <TableHead style={{ width: '38%' }}>Descrição do Item / Serviço</TableHead>
+                              <TableHead style={{ width: '44%' }}>Descrição do Item / Serviço</TableHead>
                               <TableHead style={{ width: '10%' }} className="text-center">Und</TableHead>
                               <TableHead style={{ width: '10%' }} className="text-right">Qtd</TableHead>
-                              <TableHead style={{ width: '13%' }} className="text-right">Valor Unitário</TableHead>
-                              <TableHead style={{ width: '12%' }} className="text-right">Saldo do Item</TableHead>
-                              <TableHead style={{ width: '10%' }} className="text-right">Subtotal</TableHead>
+                              <TableHead style={{ width: '14%' }} className="text-right">Valor Unitário</TableHead>
+                              <TableHead style={{ width: '15%' }} className="text-right">Subtotal</TableHead>
                               <TableHead style={{ width: '3%' }} className="text-center"></TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
                             {groupItems.length === 0 ? (
                               <TableRow>
-                                <TableCell colSpan={8} className="py-6 text-center text-text-muted">
+                                <TableCell colSpan={7} className="py-6 text-center text-text-muted">
                                   Nenhum item adicionado neste empenho.
                                 </TableCell>
                               </TableRow>
                             ) : (
                               groupItems.map(({ item, index }, groupIndex) => {
                                 const isGeneratedItem = item.sourceType === 'portal_transparencia_empenho_item';
-                                const freshBalance = item.sourceItemKey
-                                  ? empenhoItemBalances.find((b) => b.sourceItemKey === item.sourceItemKey)
-                                  : null;
-                                const itemAvailableBalance = isGeneratedItem
-                                  ? getRequisicaoItemAvailableBalance(item, empenhoItemBalances, enviadoFornecedorTotalByItemKey)
-                                  : null;
-                                const isProvisionalItemBalance = isGeneratedItem && !isItemBalanceReady;
-                                const enviadoForItem = freshBalance?.enviadoCalculado ?? 0;
-                                const saldoOficial = freshBalance
-                                  ? Math.max(0, freshBalance.valorAtual - freshBalance.liquidadoCalculado)
-                                  : (itemAvailableBalance ?? 0) + enviadoForItem;
                                 const itemSubtotal = item.quantity * item.unitPrice;
-                                const hasItemBalanceViolation = itemAvailableBalance !== null && itemSubtotal > itemAvailableBalance;
                                 const quantityInputKey = item.sourceItemKey || `${item.empenhoId ?? empenho.id}-${index}`;
                                 const unitPriceInputKey = item.sourceItemKey ? `${item.sourceItemKey}|price` : `${item.empenhoId ?? empenho.id}-${index}-price`;
 
                                 return (
-                                  <TableRow key={`${empenho.id}-${index}`} className={hasItemBalanceViolation ? 'bg-status-error/5' : undefined}>
+                                  <TableRow key={`${empenho.id}-${index}`}>
                                     <TableCell className="text-center font-bold text-text-muted">{groupIndex + 1}</TableCell>
                                     <TableCell>
                                       <div className="min-w-0 whitespace-normal break-words text-sm leading-5 text-text-primary">{item.description}</div>
@@ -1096,23 +997,6 @@ export default function RequisicaoCompraPage() {
                                         }}
                                         className="h-9 text-right"
                                       />
-                                    </TableCell>
-                                    <TableCell className={`text-right font-mono text-xs font-bold leading-9 ${hasItemBalanceViolation ? 'text-status-error' : 'text-status-success'}`}>
-                                      {itemAvailableBalance !== null
-                                        ? (
-                                          <span
-                                            title={
-                                              isProvisionalItemBalance
-                                                ? 'Saldo base do subitem; as liquidações oficiais serão aplicadas quando o cache terminar.'
-                                                : enviadoForItem > 0
-                                                  ? `Saldo oficial: ${formatCurrency(saldoOficial)} | (-) ${formatCurrency(enviadoForItem)} em requisições enviadas`
-                                                  : undefined
-                                            }
-                                          >
-                                            {formatCurrency(itemAvailableBalance)}
-                                          </span>
-                                        )
-                                        : isGeneratedItem ? <span title={isItemBalanceError ? 'Não foi possível consultar as liquidações deste empenho' : 'O saldo detalhado será carregado após as liquidações'}>{isItemBalanceError ? 'Indisponível' : 'Carregando...'}</span> : '-'}
                                     </TableCell>
                                     <TableCell className="text-right font-mono font-bold text-text-primary leading-9">
                                       {formatCurrency(itemSubtotal)}

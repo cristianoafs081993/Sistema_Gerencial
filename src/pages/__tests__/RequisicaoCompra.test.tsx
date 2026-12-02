@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAuth } from '@/contexts/AuthContext';
@@ -465,8 +466,117 @@ describe('RequisicaoCompraPage', () => {
     expect(await screen.findByText('ARROZ BENEFICIADO TIPO 1')).toBeInTheDocument();
     expect(screen.queryByText('Subitem da NE')).not.toBeInTheDocument();
     expect(screen.queryByText('30 - MATERIAL DE CONSUMO')).not.toBeInTheDocument();
-    expect(await screen.findByText(/R\$\s*200,00/)).toBeInTheDocument();
+    expect(screen.queryByText(/Saldo do Item/i)).not.toBeInTheDocument();
     expect(mockedTransparenciaService.getItensEmpenhoPortal).toHaveBeenCalledWith('2026NE000083');
+  });
+
+  describe('trava de saldo apenas pelo total da NE', () => {
+    const empenhoComSaldo1000 = {
+      id: 'emp-83',
+      numero: '2026NE000083',
+      descricao: 'Compra de alimentos',
+      valor: 1000,
+      tipo: 'exercicio',
+      status: 'pendente',
+      dataEmpenho: new Date('2026-07-01T12:00:00Z'),
+      createdAt: new Date('2026-07-01T12:00:00Z'),
+      updatedAt: new Date('2026-07-01T12:00:00Z'),
+    };
+
+    const abrirRascunhoComItemDaNE = async () => {
+      mockedUseData.mockReturnValue({
+        empenhos: [empenhoComSaldo1000],
+        contratos: [],
+        contratosEmpenhos: [],
+      } as never);
+      mockedService.listRecentRequisicoes.mockResolvedValue([
+        {
+          id: 'req-1',
+          title: 'Compra de alimentos',
+          number: 'REQ-2026-0001',
+          status: 'draft',
+          createdBy: 'admin-1',
+          createdByEmail: 'admin@ifrn.edu.br',
+          empenhoId: 'emp-83',
+          empenhoNumero: '2026NE000083',
+          createdAt: new Date('2026-07-01T12:00:00Z'),
+          updatedAt: new Date('2026-07-01T12:00:00Z'),
+        },
+      ] as never);
+      mockedService.getRequisicaoById.mockResolvedValue({
+        id: 'req-1',
+        title: 'Compra de alimentos',
+        number: 'REQ-2026-0001',
+        status: 'draft',
+        createdBy: 'admin-1',
+        createdByEmail: 'admin@ifrn.edu.br',
+        empenhoId: 'emp-83',
+        empenhoNumero: '2026NE000083',
+        createdAt: new Date('2026-07-01T12:00:00Z'),
+        updatedAt: new Date('2026-07-01T12:00:00Z'),
+        items: [
+          {
+            id: 'item-1',
+            requisicaoCompraId: 'req-1',
+            description: 'BOLO ALIMENTICIO MILHO',
+            quantity: 2,
+            unit: 'UN',
+            unitPrice: 50,
+            sourceType: 'portal_transparencia_empenho_item',
+            sourceItemKey: '2026NE000083|158366264352026NE000083|1',
+            sourceReference: '05 - MERCADORIAS PARA DOACAO',
+            sourceSnapshot: { saldoItem: 200 },
+            sortOrder: 0,
+            createdAt: new Date('2026-07-01T12:00:00Z'),
+            updatedAt: new Date('2026-07-01T12:00:00Z'),
+          },
+        ],
+      } as never);
+      // Saldo do subitem na NE: R$ 200,00 (bem abaixo do saldo total da NE, R$ 1.000,00).
+      mockedTransparenciaService.getItensEmpenhoPortal.mockResolvedValue([
+        {
+          codigoItemEmpenho: '158366264352026NE000083',
+          sequencial: 1,
+          descricao: 'BOLO ALIMENTICIO MILHO',
+          codigoSubelemento: '05',
+          descricaoSubelemento: 'MERCADORIAS PARA DOACAO',
+          valorAtual: 200,
+          historico: [],
+        },
+      ]);
+
+      renderPage();
+      fireEvent.click(await screen.findByRole('button', { name: /Editar requisição REQ-2026-0001/i }));
+      expect(await screen.findByText('BOLO ALIMENTICIO MILHO')).toBeInTheDocument();
+      expect(screen.queryByText(/Saldo do Item/i)).not.toBeInTheDocument();
+
+      // spinbuttons: [quantidade, valor unitário]
+      return screen.getAllByRole('spinbutton')[1];
+    };
+
+    it('permite enviar ao fornecedor quando o item passa do proprio saldo, mas o total cabe no saldo da NE', async () => {
+      const unitPriceInput = await abrirRascunhoComItemDaNE();
+
+      // 2 x 300 = R$ 600,00: acima do saldo do subitem (R$ 200,00), abaixo do saldo da NE (R$ 1.000,00)
+      fireEvent.change(unitPriceInput, { target: { value: '300' } });
+      fireEvent.click(screen.getByRole('button', { name: /Enviar ao Fornecedor/i }));
+
+      await waitFor(() => expect(mockedService.saveRequisicao).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    });
+
+    it('bloqueia o envio quando o total da requisicao passa do saldo da NE', async () => {
+      const unitPriceInput = await abrirRascunhoComItemDaNE();
+
+      // 2 x 600 = R$ 1.200,00: acima do saldo total da NE (R$ 1.000,00)
+      fireEvent.change(unitPriceInput, { target: { value: '600' } });
+      fireEvent.click(screen.getByRole('button', { name: /Enviar ao Fornecedor/i }));
+
+      await waitFor(() =>
+        expect(vi.mocked(toast.error)).toHaveBeenCalledWith(expect.stringContaining('Saldo insuficiente no empenho 2026NE000083')),
+      );
+      expect(mockedService.saveRequisicao).not.toHaveBeenCalled();
+    });
   });
 
   it('permite ao usuario editar o valor unitario de itens gerados a partir do empenho', async () => {

@@ -122,7 +122,7 @@ Contratos do espelho Comprasnet usam `contratos_api_campus_scope`: contratos dir
 - `contratos_api_sync_runs`
 - `requisicoes_compra`
 - `requisicao_compra_empenhos` (relacao N:N entre requisicao e NEs selecionadas)
-- `requisicao_compra_itens` (inclui origem opcional do item da NE e `empenho_id` para validacao do saldo por subitem e por NE)
+- `requisicao_compra_itens` (inclui origem opcional do item da NE e `empenho_id` para validacao do saldo total por NE; nao ha validacao de saldo por subitem)
 - `terceirizados`
 - `terceirizado_permissions`
 
