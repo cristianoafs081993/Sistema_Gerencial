@@ -6,6 +6,8 @@ import { ptBR } from 'date-fns/locale';
  *
  * Regras combinadas com o usuário:
  * - uma linha por contrato (como o gráfico da aba de contratos), somando as faturas do mês;
+ * - em "5 maiores" só entram contratos recorrentes (fatura em 3+ meses e nenhum mês com mais
+ *   de 60% do total); repasses pontuais vão para "Outros";
  * - até 5 contratos em destaque; o restante vira "Outros" (cinza), que aparece na legenda
  *   e no tooltip mas não vira linha, para não achatar a escala dos 5 destacados;
  * - critérios: 5 maiores (padrão), favoritos do usuário e com fatura pendente;
@@ -66,7 +68,14 @@ export type ContractSpendChart = {
   contractsWithSpend: number;
   /** Quantos contratos atendem ao critério (pode passar de 5). */
   criterionMatches: number;
+  /** Contratos de gasto pontual que ficaram fora de "5 maiores" e foram para Outros. */
+  excludedOneOff: number;
 };
+
+/** Mínimo de meses com fatura para um contrato contar como recorrente em "5 maiores". */
+export const CONTRACT_SPEND_MIN_RECURRING_MONTHS = 3;
+/** Fatia máxima do total do contrato que um único mês pode ter para ainda contar como recorrente. */
+export const CONTRACT_SPEND_MAX_SINGLE_MONTH_SHARE = 0.6;
 
 const normalizeText = (value?: string | null) =>
   String(value ?? '')
@@ -184,17 +193,43 @@ export function buildContractSpendChart(
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([id]) => id);
 
+  // Em "5 maiores", repasses pontuais (ex.: R$ 2 mi à fundação de apoio num único mês)
+  // achatariam a escala dos contratos contínuos: só entram contratos recorrentes.
+  const monthlyByContract = new Map<string, number[]>();
+  for (const monthTotals of byMonth.values()) {
+    for (const [id, value] of monthTotals) {
+      const list = monthlyByContract.get(id) ?? [];
+      list.push(value);
+      monthlyByContract.set(id, list);
+    }
+  }
+  const isRecurring = (id: string) => {
+    const values = monthlyByContract.get(id) ?? [];
+    const total = totals.get(id) ?? 0;
+    return (
+      values.length >= CONTRACT_SPEND_MIN_RECURRING_MONTHS &&
+      total > 0 &&
+      Math.max(...values) / total <= CONTRACT_SPEND_MAX_SINGLE_MONTH_SHARE
+    );
+  };
+  const recurring = ranked.filter(isRecurring);
+
   const matches = ranked.filter((id) => {
     if (options.criterion === 'favoritos') return options.favoriteIds?.has(id) ?? false;
     if (options.criterion === 'pendentes') return pending.has(id);
-    return true;
+    return recurring.length === 0 || recurring.includes(id);
   });
   const highlighted = matches.slice(0, maxSeries);
+  const lowestHighlighted = totals.get(highlighted[highlighted.length - 1] ?? '') ?? 0;
+  const excludedOneOff =
+    options.criterion === 'maiores' && recurring.length > 0
+      ? ranked.filter((id) => !recurring.includes(id) && (totals.get(id) ?? 0) > lowestHighlighted).length
+      : 0;
 
-  // Cor estável: quem está entre os 5 maiores leva a cor do seu posto; os demais
+  // Cor estável: quem está entre os 5 maiores (recorrentes) leva a cor do seu posto; os demais
   // destacados pegam os slots livres, na ordem.
   const colorById = new Map<string, string>();
-  ranked.slice(0, CONTRACT_SPEND_COLORS.length).forEach((id, index) => {
+  (recurring.length > 0 ? recurring : ranked).slice(0, CONTRACT_SPEND_COLORS.length).forEach((id, index) => {
     if (highlighted.includes(id)) colorById.set(id, CONTRACT_SPEND_COLORS[index]);
   });
   const freeColors = CONTRACT_SPEND_COLORS.filter((color) => !Array.from(colorById.values()).includes(color));
@@ -262,5 +297,6 @@ export function buildContractSpendChart(
     total,
     contractsWithSpend: ranked.length,
     criterionMatches: matches.length,
+    excludedOneOff,
   };
 }

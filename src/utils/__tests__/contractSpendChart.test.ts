@@ -67,6 +67,45 @@ describe('buildContractSpendChart', () => {
     expect(comAbril.months.map((month) => month.monthKey)).toEqual(['2026-01', '2026-02', '2026-03', '2026-04']);
   });
 
+  it('deixa repasses pontuais fora de 5 maiores e manda para Outros', () => {
+    const mensal = (id: string, valor: number) =>
+      ['01', '02', '03'].map((mes) => ({ contrato_api_id: id, data_emissao: `2026-${mes}-05`, valor_liquido: valor }));
+    const lista = [
+      { id: 'limpeza', numero: '00001/2024', fornecedor_nome: 'LIMPEZA' },
+      { id: 'vigilancia', numero: '00002/2024', fornecedor_nome: 'VIGILANCIA' },
+      { id: 'fundacao', numero: '00003/2026', fornecedor_nome: 'FUNDACAO' },
+      { id: 'obra', numero: '00004/2024', fornecedor_nome: 'OBRA' },
+    ];
+    const chart = buildContractSpendChart(
+      lista,
+      [
+        ...mensal('limpeza', 200),
+        ...mensal('vigilancia', 100),
+        // repasse único gigante
+        { contrato_api_id: 'fundacao', data_emissao: '2026-02-10', valor_liquido: 2000 },
+        // 3 meses, mas 90% num mês só
+        { contrato_api_id: 'obra', data_emissao: '2026-01-10', valor_liquido: 50 },
+        { contrato_api_id: 'obra', data_emissao: '2026-02-10', valor_liquido: 50 },
+        { contrato_api_id: 'obra', data_emissao: '2026-03-10', valor_liquido: 900 },
+      ],
+      { criterion: 'maiores', period, today },
+    );
+
+    expect(chart.series.map((serie) => serie.contratoId)).toEqual(['limpeza', 'vigilancia']);
+    expect(chart.others).toEqual({ count: 2, total: 3000 });
+    expect(chart.excludedOneOff).toBe(2);
+    expect(chart.months[1][CONTRACT_SPEND_OTHERS_KEY]).toBe(2050);
+
+    // em Pendentes/Favoritos a escolha é do usuário: o repasse pode aparecer
+    const favoritos = buildContractSpendChart(lista, [{ contrato_api_id: 'fundacao', data_emissao: '2026-02-10', valor_liquido: 2000 }], {
+      criterion: 'favoritos',
+      favoriteIds: new Set(['fundacao']),
+      period,
+      today,
+    });
+    expect(favoritos.series.map((serie) => serie.contratoId)).toEqual(['fundacao']);
+  });
+
   it('mostra uma linha por contrato mesmo com varias faturas do mesmo contrato no mes', () => {
     const chart = buildContractSpendChart(
       [{ id: 'x', numero: '00329/2025', fornecedor_nome: 'PRIME CONSULTORIA E ASSESSORIA EMPRESARIAL LTDA' }],

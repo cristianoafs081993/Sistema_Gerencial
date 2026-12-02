@@ -121,6 +121,11 @@ export function ContractSpendView({
         ? 'Nenhum contrato com fatura pendente no período.'
         : null;
 
+  const oneOffMessage =
+    criterion === 'maiores' && chart.excludedOneOff > 0
+      ? `${chart.excludedOneOff} ${chart.excludedOneOff === 1 ? 'gasto pontual maior (ex.: repasse único) ficou' : 'gastos pontuais maiores (ex.: repasses únicos) ficaram'} em Outros para não achatar o gráfico.`
+      : null;
+
   const overflowMessage =
     chart.criterionMatches > chart.series.length && criterion !== 'maiores'
       ? `Mostrando os ${chart.series.length} de maior gasto entre ${chart.criterionMatches} ${criterion === 'favoritos' ? 'favoritos' : 'contratos com pendência'}.`
@@ -258,6 +263,7 @@ export function ContractSpendView({
           </ul>
 
           {overflowMessage ? <p className="text-[11px] text-muted-foreground">{overflowMessage}</p> : null}
+          {oneOffMessage ? <p className="text-[11px] text-muted-foreground">{oneOffMessage}</p> : null}
         </div>
       )}
     </ChartPanel>
