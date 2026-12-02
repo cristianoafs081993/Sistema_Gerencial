@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  mapAtaEmpenhos,
   buildAtaItemSearchFilter,
   buildAtaSearchFilter,
   buildItemSaldoSearchFilter,
@@ -100,5 +101,19 @@ describe('itens com saldo', () => {
     const filter = buildItemSaldoSearchFilter('papel, A4 (resma)');
     expect(filter).toContain('descricao_item.ilike.%papel  A4  resma %');
     expect(filter.split(',')).toHaveLength(5);
+  });
+});
+
+describe('empenhos da ata', () => {
+  it('mapeia os vinculos e descarta linhas sem empenho', () => {
+    const rows = mapAtaEmpenhos([
+      { numeroItem: '00015', empenho: '2026NE000110', ugEmitente: '158373', origem: 'exato', dataEmissao: '2026-09-01', quantidade: 1, valorItem: 354.64, valorEmpenho: '354.64', valorLiquidado: 300, valorPago: null, naBaseSiafi: true },
+      { empenho: '2026NE000200', origem: 'provavel', naBaseSiafi: false },
+      { numeroItem: '00001' },
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ numeroItem: '00015', origem: 'exato', valorEmpenho: 354.64, valorPago: null, naBaseSiafi: true });
+    expect(rows[1]).toMatchObject({ numeroItem: null, origem: 'provavel', naBaseSiafi: false });
+    expect(mapAtaEmpenhos(null)).toEqual([]);
   });
 });

@@ -184,6 +184,7 @@ describe('LicitacoesPregoes', () => {
         valorLiquidado: 4000,
         valorPago: 3000,
         naBaseLocal: true,
+        origem: 'provavel',
       }],
     });
     renderPage();
@@ -194,7 +195,8 @@ describe('LicitacoesPregoes', () => {
     expect(mockedService.getExecucao).toHaveBeenCalledWith('10877412000168-1-000077/2026');
     expect(within(sheet).getByText('A empenhar')).toBeInTheDocument();
     expect(within(sheet).getByText('R$ 20.000,00')).toBeInTheDocument();
-    expect(within(sheet).getByText(/Origem do vínculo: Portal da Transparência/)).toBeInTheDocument();
+    expect(within(sheet).getByText('provável')).toBeInTheDocument();
+    expect(within(sheet).getByText(/Origem do vínculo: NE registrada no Contratos.gov/)).toBeInTheDocument();
   });
 
   it('abre no campus do usuario com indicadores, agenda e hora da ultima sincronizacao', async () => {
