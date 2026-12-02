@@ -32,6 +32,12 @@ describe('text-expander 1.9', () => {
     expect(api.expandTextValue('Destino /CN restante', 12, { '/cn': 'Currais Novos' })).toEqual({ value: 'Destino Currais Novos restante', cursor: 22, trigger: '/cn' });
   });
 
+  it('expande quando o editor insere espaco nao-quebravel apos o gatilho (TinyMCE do SUAP)', () => {
+    const api = loadTextExpander();
+    const result = api.expandTextValue('Local: /cn ', 11, { '/cn': 'Currais Novos' });
+    expect(result).toEqual({ value: 'Local: Currais Novos ', cursor: 21, trigger: '/cn' });
+  });
+
   it('expande input e textarea e dispara input/change', () => {
     const api = loadTextExpander(); api.setSnippetsForTest({ '/cn': 'Currais Novos' });
     for (const element of [document.createElement('input'), document.createElement('textarea')]) {

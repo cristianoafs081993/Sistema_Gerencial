@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.111');
+    expect(manifest.version).toBe('1.9.112');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -59,7 +59,9 @@ describe('pacote da extensao Suape 1.9', () => {
     });
     expect(portalSync.all_frames).toBeUndefined();
     expect(fs.existsSync(extensionFixturePath('siages-session-bridge.js'))).toBe(true);
-    expect(expander).toMatchObject({ matches: ['<all_urls>'], all_frames: true });
+    // O TinyMCE 6 do SUAP renderiza o texto num iframe `about:srcdoc`; sem estas flags o content script
+    // nao entra nele e os atalhos de texto (/cn, /ifrn...) deixam de funcionar no editor de documentos.
+    expect(expander).toMatchObject({ matches: ['<all_urls>'], all_frames: true, match_about_blank: true, match_origin_as_fallback: true });
     expect(process.matches).toEqual([
       'https://suap.ifrn.edu.br/processo_eletronico/processo/*',
       'https://suap.ifrn.edu.br/processo_eletronico/visualizar_processo/*',

@@ -98,6 +98,8 @@ Atalhos no popup (extensão 1.9.83): `suapPopupSnippets.test.ts` cobre listagem 
 
 Atalhos de texto entre perfis (extensão 1.9.82): `suapSnippetsSync.test.ts` cobre perfil novo recebendo os atalhos personalizados do SIAGES, atalhos locais não sobrescritos pelo conjunto padrão remoto, união na primeira sincronização, envio/recebimento quando só um lado mudou, ausência de sessão, intervalo mínimo de consulta e falha de rede; `suapExtensionPackage.test.ts` protege a importação de `snippets-sync.js` e a versão do manifesto.
 
+Atalhos de texto no editor do SUAP (extensão 1.9.112): `suapExtensionPackage.test.ts` exige `match_about_blank` e `match_origin_as_fallback` na entrada do `text-expander.js` (o TinyMCE 6 do SUAP edita dentro de um iframe `about:srcdoc`); `suapTextExpander.test.ts` cobre a expansão quando o editor insere espaço não-quebrável após o gatilho.
+
 
 Linhas expansíveis `solrecfin` (extensão 1.9.78): regressão em `siafiSolrecfin.test.ts` garante resumo com três colunas, expansão pela fonte, recolhimento pelo valor e clique na seta sem alternância duplicada. Mantém composição, totais, histórico e estados acessíveis. Os 35 testes de acumulador, paleta global, pacote e encoding passaram; sintaxe e lint dos testes alterados aprovados. No navegador, a prévia com dados fictícios confirmou clique na fonte, Enter para recolher e Espaço para expandir. ZIP 1.9.78: 41 arquivos idênticos à pasta por SHA-256. Sem migrations ou Edge Functions nesta alteração.
 
