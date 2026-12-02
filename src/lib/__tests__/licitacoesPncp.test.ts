@@ -202,6 +202,21 @@ describe('fase 2: itens, resultados e fases do pregão', () => {
     expect(lib.compraPrecisaSincronizarItens({ itens_sincronizados_em: '2026-05-01T00:00:00Z' }, '2026-05-29T15:44:56Z')).toBe(true);
   });
 
+  it('planeja as janelas da rotação com a mais recente sempre e o cursor para as antigas', () => {
+    expect(lib.planRotateWindows(12, null)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(lib.planRotateWindows(12, 5)).toEqual([0, 5, 6, 7, 8, 9, 10, 11, 1, 2, 3, 4]);
+    expect(lib.planRotateWindows(12, 99)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(lib.planRotateWindows(1, 3)).toEqual([0]);
+    expect(lib.planRotateWindows(0, 1)).toEqual([]);
+  });
+
+  it('avança o cursor da rotação e volta ao início depois da janela mais antiga', () => {
+    expect(lib.nextRotateCursor(12, 4, 1)).toBe(5);
+    expect(lib.nextRotateCursor(12, 11, 9)).toBe(1);
+    expect(lib.nextRotateCursor(12, null, 7)).toBe(7);
+    expect(lib.nextRotateCursor(1, null, 1)).toBe(1);
+  });
+
   it('classifica a fase do pregão', () => {
     const now = new Date('2026-06-01T12:00:00Z');
     const base = { situacaoCompraId: 1, dataEncerramentoProposta: '2026-06-10T09:00:00Z', valorTotalHomologado: null };

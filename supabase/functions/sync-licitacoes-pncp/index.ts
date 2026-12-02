@@ -15,7 +15,9 @@ import {
   mapPncpItem,
   mapPncpResultado,
   mapPortalEmpenhoLicitacao,
+  nextRotateCursor,
   normalizePncpDate,
+  planRotateWindows,
   pncpCompraMatchesItemSearch,
   splitPncpDateRange,
   type LicitacaoPncpPayload,
@@ -771,7 +773,7 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
   const since = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
   const { data: recentRuns, error: recentError } = await supabase
     .from('licitacoes_pncp_sync_runs')
-    .select('started_at,unidade_codigos')
+    .select('started_at,unidade_codigos,details')
     .gte('started_at', since)
     .eq('details->>mode', 'rotate');
   if (recentError) throw recentError;
@@ -805,20 +807,47 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
   let itensGravados = 0;
   let resultadosGravados = 0;
   let pendentes = 0;
+  let backfillGravados = 0;
+  const janelasInfo: Record<string, { consultadas: number; total: number; proximaJanela: number }> = {};
+
+  // Cursor de janelas salvo na última passada de cada UASG.
+  const cursorPorUasg = new Map<string, { startedAt: string; proximaJanela: number }>();
+  for (const run of (recentRuns ?? []) as Array<{ started_at: string; unidade_codigos: string[] | null; details: Record<string, unknown> | null }>) {
+    const info = (run.details?.janelas ?? {}) as Record<string, { proximaJanela?: number }>;
+    for (const codigo of run.unidade_codigos ?? []) {
+      const proxima = Number(info[codigo]?.proximaJanela);
+      if (!Number.isInteger(proxima)) continue;
+      const atual = cursorPorUasg.get(codigo);
+      if (!atual || run.started_at > atual.startedAt) cursorPorUasg.set(codigo, { startedAt: run.started_at, proximaJanela: proxima });
+    }
+  }
+
+  const gravarItens = async (cnpj: string, numeroControle: string, compra: PncpCompraRaw) => {
+    const resultado = await fetchItensComResultados(cnpj, numeroControle, compra, deadline);
+    if (resultado.itens.length) itensGravados += await upsertInChunks(supabase, 'licitacoes_pncp_itens', resultado.itens, 'numero_controle_pncp,numero_item');
+    if (resultado.resultados.length) resultadosGravados += await upsertInChunks(supabase, 'licitacoes_pncp_resultados', resultado.resultados, 'numero_controle_pncp,numero_item,sequencial_resultado');
+    return resultado;
+  };
 
   try {
     for (const unidadeCodigo of unidadeCodigos) {
       const cnpj = INTERNAL_UASG_CATALOG.get(unidadeCodigo)?.cnpj ?? IFRN_CNPJ;
       let compras: PncpCompraRaw[] = [];
-      // Janelas trimestrais, da mais recente para a mais antiga: consultas menores falham menos
-      // no PNCP, e se o tempo acabar a agenda e os resultados recentes já entraram.
-      const janelas = splitPncpDateRange(dataInicial, dataFinal, 92).reverse();
+      // Janelas mensais, da mais recente para a mais antiga: consultas menores falham menos no PNCP.
+      // A mais recente entra sempre (agenda); as antigas seguem um cursor por UASG, para que cada
+      // passada continue de onde a anterior parou.
+      const janelas = splitPncpDateRange(dataInicial, dataFinal, 31).reverse();
+      const cursorAtual = cursorPorUasg.get(unidadeCodigo)?.proximaJanela;
+      const ordem = planRotateWindows(janelas.length, cursorAtual);
       const listDeadline = Math.min(deadline, Date.now() + ROTATE_LIST_BUDGET_MS);
       let janelasComFalha = 0;
       let janelasTentadas = 0;
-      for (const janela of janelas) {
+      let ultimaAntigaConsultada: number | null = null;
+      for (const indice of ordem) {
         if (Date.now() + ROTATE_PAGE_TIMEOUT_MS > listDeadline) break;
+        const janela = janelas[indice];
         janelasTentadas += 1;
+        if (indice > 0) ultimaAntigaConsultada = indice;
         try {
           let pagina = 1;
           let totalPaginas = 1;
@@ -837,6 +866,11 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
           errors.push({ scope: `${unidadeCodigo}:${janela.dataInicial}-${janela.dataFinal}`, message: errorToMessage(error) });
         }
       }
+      janelasInfo[unidadeCodigo] = {
+        consultadas: janelasTentadas - janelasComFalha,
+        total: janelas.length,
+        proximaJanela: nextRotateCursor(janelas.length, ultimaAntigaConsultada, cursorAtual),
+      };
       if (janelasTentadas > 0 && janelasComFalha === janelasTentadas) continue;
       compras = compras.filter((row) => typeof row.numeroControlePNCP === 'string');
       fetched += compras.length;
@@ -874,16 +908,17 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
         }
 
         try {
-          const { rawItens, itens, resultados } = await fetchItensComResultados(cnpj, numeroControle, compra, deadline);
-          const { error: compraError } = await supabase.from('licitacoes_pncp').upsert({
+          // A compra entra antes dos itens (chave estrangeira das tabelas de itens e resultados).
+          const { error: compraError } = await supabase.from('licitacoes_pncp').upsert({ ...mapPncpCompra(compra), sync_run_id: runId }, { onConflict: 'numero_controle_pncp' });
+          if (compraError) throw compraError;
+          upserted += 1;
+          const { rawItens } = await gravarItens(cnpj, numeroControle, compra);
+          const { error: marcaError } = await supabase.from('licitacoes_pncp').upsert({
             ...mapPncpCompra({ ...compra, itens: rawItens }),
             sync_run_id: runId,
             itens_sincronizados_em: new Date().toISOString(),
           }, { onConflict: 'numero_controle_pncp' });
-          if (compraError) throw compraError;
-          upserted += 1;
-          if (itens.length) itensGravados += await upsertInChunks(supabase, 'licitacoes_pncp_itens', itens, 'numero_controle_pncp,numero_item');
-          if (resultados.length) resultadosGravados += await upsertInChunks(supabase, 'licitacoes_pncp_resultados', resultados, 'numero_controle_pncp,numero_item,sequencial_resultado');
+          if (marcaError) throw marcaError;
         } catch (error) {
           pendentes += 1;
           errors.push({ scope: numeroControle, message: errorToMessage(error) });
@@ -895,13 +930,45 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
       }
     }
 
-    const status = errors.length > 0 ? (upserted > 0 || fetched > 0 ? 'partial_success' : 'error') : 'success';
+    // Com o tempo que sobrou: itens dos pregões homologados que já estão no banco e nunca tiveram
+    // itens lidos (inclusive os publicados antes da janela de 365 dias da listagem), de qualquer UASG.
+    // Os que falham vão para o fim da fila (updated_at), para não travar a fila.
+    while (Date.now() + 25_000 < deadline) {
+      const { data: semItens, error: semItensError } = await supabase
+        .from('licitacoes_pncp')
+        .select('numero_controle_pncp,cnpj_orgao,ano_compra,sequencial_compra')
+        .is('itens_sincronizados_em', null)
+        .gt('valor_total_homologado', 0)
+        .order('updated_at', { ascending: true })
+        .limit(5);
+      if (semItensError) throw semItensError;
+      if (!semItens?.length) break;
+      for (const row of semItens as Array<{ numero_controle_pncp: string; cnpj_orgao: string | null; ano_compra: number | null; sequencial_compra: number | null }>) {
+        if (Date.now() + 25_000 > deadline) break;
+        const numeroControle = String(row.numero_controle_pncp);
+        try {
+          await gravarItens(row.cnpj_orgao || IFRN_CNPJ, numeroControle, { anoCompra: row.ano_compra, sequencialCompra: row.sequencial_compra } as PncpCompraRaw);
+          const { error } = await supabase.from('licitacoes_pncp')
+            .update({ itens_sincronizados_em: new Date().toISOString(), sync_run_id: runId })
+            .eq('numero_controle_pncp', numeroControle);
+          if (error) throw error;
+          backfillGravados += 1;
+        } catch (error) {
+          errors.push({ scope: `itens:${numeroControle}`, message: errorToMessage(error) });
+          await supabase.from('licitacoes_pncp').update({ sync_run_id: runId }).eq('numero_controle_pncp', numeroControle);
+        }
+      }
+    }
+
+    const status = errors.length > 0 ? (upserted > 0 || fetched > 0 || backfillGravados > 0 ? 'partial_success' : 'error') : 'success';
     const details = {
       source: body.source ?? 'manual',
       mode: 'rotate',
       unidadeCodigos,
       itensGravados,
       resultadosGravados,
+      backfillGravados,
+      janelas: janelasInfo,
       pendentes,
       duracaoMs: Date.now() - startedAt,
       errors: errors.slice(0, 20),
@@ -926,7 +993,7 @@ async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
         finished_at: new Date().toISOString(),
         status: 'error',
         error_message: errorToMessage(error),
-        details: { source: body.source ?? 'manual', mode: 'rotate', unidadeCodigos, errors },
+        details: { source: body.source ?? 'manual', mode: 'rotate', unidadeCodigos, janelas: janelasInfo, errors },
       })
       .eq('id', runId);
     throw error;
