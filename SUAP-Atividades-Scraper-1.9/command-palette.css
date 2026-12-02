@@ -585,6 +585,18 @@
   white-space: nowrap !important;
 }
 
+.suape-cp-comprar-more {
+  min-height: 0 !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+}
+
+.suape-cp-comprar-more .suape-cp-item-title-text {
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: var(--suape-cp-more-color, #0d9488) !important;
+}
+
 .suape-cp-screen-title {
   font-size: 14px !important;
   font-weight: 600 !important;

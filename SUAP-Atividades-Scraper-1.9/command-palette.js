@@ -493,6 +493,8 @@
   let comprarState = { key: '', status: 'idle', proprias: [], ifrn: [], error: '' };
   let comprarCarona = { key: '', status: 'idle', itens: [], codigos: [], error: '' };
   let comprarCaronaOpen = false;
+  // Blocos do comprar abertos com "Ver mais"; valem só para a busca atual (key).
+  let comprarExpanded = { key: '', groups: new Set() };
   let comprarRequestSequence = 0;
   let comprarDebounceTimer = null;
   const SOLRECFIN_STORAGE_KEY = 'siages_solrecfin_entries';
@@ -1734,7 +1736,9 @@
     'saldo_empenho', 'saldo_adesoes', 'aceita_adesao',
   ].join(',');
   const COMPRAR_MIN_CHARS = 3;
-  const COMPRAR_GROUP_LIMIT = 15;
+  // Itens por bloco antes do "Ver mais": mantém os três blocos (e a carona) visíveis de cara.
+  const COMPRAR_GROUP_PREVIEW = 3;
+  const COMPRAR_GROUP_LIMIT = 100;
 
   function cleanComprarTerm(value) {
     return String(value || '').replace(/[,()*%"\\.:]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1746,6 +1750,7 @@
     comprarState = { key: '', status: 'idle', proprias: [], ifrn: [], error: '' };
     comprarCarona = { key: '', status: 'idle', itens: [], codigos: [], error: '' };
     comprarCaronaOpen = false;
+    comprarExpanded = { key: '', groups: new Set() };
   }
 
   function comprarNumber(value) {
@@ -1865,6 +1870,20 @@
       if (comprarCarona.key !== key) return;
       comprarCarona = { key, status: 'error', itens: [], codigos, error: error?.message || 'Não foi possível consultar as atas de outros órgãos.' };
     }
+    renderResults();
+  }
+
+  function isComprarGroupExpanded(group) {
+    return comprarExpanded.key === comprarState.key && comprarExpanded.groups.has(group);
+  }
+
+  function visibleComprarItems(group, items) {
+    return items.slice(0, isComprarGroupExpanded(group) ? COMPRAR_GROUP_LIMIT : COMPRAR_GROUP_PREVIEW);
+  }
+
+  function expandComprarGroup(group) {
+    if (comprarExpanded.key !== comprarState.key) comprarExpanded = { key: comprarState.key, groups: new Set() };
+    comprarExpanded.groups.add(group);
     renderResults();
   }
 
@@ -2858,6 +2877,20 @@
     `;
   }
 
+  function comprarMoreHtml(group, total, shown, color) {
+    const hidden = Math.min(total, COMPRAR_GROUP_LIMIT) - shown;
+    if (hidden <= 0) return '';
+    const index = currentResults.push({ type: 'comprar_more', data: { group } }) - 1;
+    return `
+      <div class="suape-cp-item suape-cp-comprar-more ${index === selectedIndex ? 'suape-cp-item-selected' : ''}" data-index="${index}" data-comprar-more="${group}">
+        <div class="suape-cp-item-body">
+          <span class="suape-cp-item-title-text" style="--suape-cp-more-color: ${color};">Ver mais ${formatNumber(hidden)}</span>
+        </div>
+        <span class="suape-cp-item-action-hint">Expandir ↵</span>
+      </div>
+    `;
+  }
+
   function comprarItemTitle(row) {
     const text = String(row.descricao_item || row.descricaoItem || '').replace(/^["\s]+|["\s]+$/g, '').replace(/\s+/g, ' ');
     return text || `Item ${row.numero_item || row.numeroItem || ''}`.trim();
@@ -2906,7 +2939,7 @@
 
     currentResults = [];
     let html = '';
-    const proprias = state.proprias.slice(0, COMPRAR_GROUP_LIMIT);
+    const proprias = visibleComprarItems('proprias', state.proprias);
     html += comprarGroupHeader(`1. Atas de ${campusName}`, `${state.proprias.length} item(ns)`, '#0d9488');
     if (!proprias.length) {
       html += `<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">${escapeHtml(campusName)} não é gerenciador nem participante de ata vigente com esse item.</p>`;
@@ -2926,7 +2959,9 @@
       });
     }
 
-    const ifrn = state.ifrn.slice(0, COMPRAR_GROUP_LIMIT);
+    html += comprarMoreHtml('proprias', state.proprias.length, proprias.length, '#0d9488');
+
+    const ifrn = visibleComprarItems('ifrn', state.ifrn);
     html += comprarGroupHeader('2. Outras unidades do IFRN', `${state.ifrn.length} item(ns)`, '#2563eb');
     if (!ifrn.length) {
       html += '<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">Nenhuma outra ata vigente do IFRN com esse item.</p>';
@@ -2949,6 +2984,8 @@
         color: '#2563eb',
       });
     }
+
+    html += comprarMoreHtml('ifrn', state.ifrn.length, ifrn.length, '#2563eb');
 
     const toggleIndex = currentResults.push({ type: 'comprar_carona_toggle', data: { term } }) - 1;
     const carona = comprarCarona;
@@ -2974,7 +3011,8 @@
       } else if (!carona.itens.length) {
         html += `<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">${carona.codigos.length ? 'Nenhuma ata vigente de outro órgão com esses itens.' : 'Os itens encontrados não têm código CATMAT/CATSER para buscar carona. Tente "comprar" com o código do item.'}</p>`;
       }
-      for (const item of carona.itens.slice(0, 20)) {
+      const caronaItens = visibleComprarItems('carona', carona.itens);
+      for (const item of caronaItens) {
         const index = currentResults.push({ type: 'comprar_carona', data: item }) - 1;
         html += comprarItemHtml(index, {
           title: comprarItemTitle(item),
@@ -2990,6 +3028,7 @@
           color: '#9333ea',
         });
       }
+      html += comprarMoreHtml('carona', carona.itens.length, caronaItens.length, '#9333ea');
     }
 
     if (selectedIndex >= currentResults.length) selectedIndex = Math.max(0, currentResults.length - 1);
@@ -3808,6 +3847,8 @@
       openEmpenhoDetail(result.data);
     } else if (result.type === 'condh_document') {
       void openCondhDocumentDetail(result.data);
+    } else if (result.type === 'comprar_more') {
+      expandComprarGroup(result.data.group);
     } else if (result.type === 'comprar_carona_toggle') {
       toggleComprarCarona(result.data.term);
     } else if (result.type === 'comprar_ata') {

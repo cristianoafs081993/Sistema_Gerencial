@@ -193,7 +193,8 @@ describe('paleta global da extensao Suape', () => {
       }
       if (url.includes('atas_registro_precos_itens_saldo')) {
         const itemKey = new URL(url).searchParams.get('item_key')?.replace(/^eq\./, '');
-        return { ok: true, status: 200, json: async () => (itemKey ? rows.filter((r) => r.item_key === itemKey) : rows) };
+        const data = itemKey ? rows.filter((r) => r.item_key === itemKey) : [...rows];
+        return { ok: true, status: 200, json: async () => data };
       }
       return new Promise(() => {});
     });
@@ -228,6 +229,22 @@ describe('paleta global da extensao Suape', () => {
     await waitFor(() => expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Órgão Teste'));
     // Atas de unidades do IFRN não se repetem como carona.
     expect(document.querySelector('.suape-cp-list')).not.toHaveTextContent('Cadeira do IFRN');
+
+    // Com muitos itens, cada bloco mostra 3 e um "Ver mais" com o restante.
+    const manyRows = Array.from({ length: 8 }, (_, i) => row({ item_key: `many-${i}`, ata_key: `ata-m${i}`, descricao_item: `Mesa ${i}` }));
+    const original = rows.splice(0, rows.length, ...manyRows);
+    fireEvent.input(input, { target: { value: 'comprar mesa' } });
+    await vi.advanceTimersByTimeAsync(400);
+    await flushMicrotasks();
+    rows.splice(0, rows.length, ...original);
+    await waitFor(() => expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Ver mais 5'));
+    expect(Array.from(document.querySelectorAll('.suape-cp-list .suape-cp-item')).filter((el) => el.textContent?.includes('Mesa '))).toHaveLength(3);
+    fireEvent.click(document.querySelector('[data-comprar-more="proprias"]')!);
+    expect(Array.from(document.querySelectorAll('.suape-cp-list .suape-cp-item')).filter((el) => el.textContent?.includes('Mesa '))).toHaveLength(8);
+    expect(document.querySelector('[data-comprar-more]')).toBeNull();
+    fireEvent.input(input, { target: { value: 'comprar cadeira plas' } });
+    await vi.advanceTimersByTimeAsync(400);
+    await flushMicrotasks();
 
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const firstAta = document.querySelector<HTMLElement>('.suape-cp-item[data-index="0"]')!;
