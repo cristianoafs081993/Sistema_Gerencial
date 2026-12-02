@@ -165,6 +165,36 @@ describe('paleta global da extensao Suape', () => {
     expect(document.getElementById('suape-cp-overlay')).not.toHaveClass('suape-cp-visible');
     expect(openMock).not.toHaveBeenCalled();
   });
+  it('destaca a palavra de comando no campo e deixa termos de busca sem destaque', () => {
+    installExtensionAuth();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    const input = openPalette();
+    const wrap = input.parentElement!;
+    const commandWord = () => wrap.querySelector('.suape-cp-command-word')?.textContent || null;
+
+    fireEvent.input(input, { target: { value: 'condh' } });
+    expect(wrap).toHaveClass('suape-cp-has-command');
+    expect(commandWord()).toBe('condh');
+
+    fireEvent.input(input, { target: { value: 'condh 07.805.649/0001-29' } });
+    expect(commandWord()).toBe('condh');
+    expect(wrap.querySelector('.suape-cp-input-highlight')?.textContent).toBe('condh 07.805.649/0001-29');
+
+    fireEvent.input(input, { target: { value: 'ne 2026NE000123' } });
+    expect(commandWord()).toBe('ne');
+
+    for (const term of ['construção civil', 'c', 'con', 'empresa exemplo']) {
+      fireEvent.input(input, { target: { value: term } });
+      expect(wrap).not.toHaveClass('suape-cp-has-command');
+      expect(commandWord()).toBeNull();
+    }
+
+    fireEvent.input(input, { target: { value: 'c 12/2024' } });
+    expect(commandWord()).toBe('c');
+  });
+
   it('usa o cache compartilhado do service worker em vez de consultar o Supabase em cada página', async () => {
     installExtensionAuth();
     const fetchMock = vi.fn(() => new Promise(() => {}));

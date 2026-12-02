@@ -52,6 +52,10 @@ A paleta global consulta empenhos (`empenhos`) e contratos locais (`contratos` p
 
 Essa exclusão reduz interferência possível no login, mas não prova a origem de um `403 Forbidden`: a resposta pode ser produzida pelo próprio serviço gov.br antes de qualquer content script. Para separar as hipóteses, teste a versão 1.9.69 em uma janela normal, após recarregar a extensão. Cookies primários do site continuam sendo diferentes de cookies de terceiros; a configuração de terceiros não informa se há uma sessão gov.br antiga salva.
 
+## Destaque de comandos
+
+Desde 1.9.109, a palavra de comando digitada no início do campo aparece em verde, com um fundo suave (ex.: `condh`, `ne 2026NE…`, `enc 498930`, `print`). Termos de busca comuns ficam sem destaque. Prefixos como `ne`, `con`, `c`, `proc` e `alu` só destacam depois do espaço ou dos dois-pontos; comandos que rodam sozinhos (`condh`, `print`, `printup`, `solrecfin`, `dedcod`, `deducao`, `ddf055`, `sincronizar`) destacam assim que a palavra está completa. Atalhos personalizados em "Sua conta" (comandos, uploads, encaminhamentos e documentos) também contam. O destaque é desenhado por baixo do campo, que fica com o texto transparente; cursor, seleção e rolagem continuam os do campo.
+
 ## Cache e consumo
 
 Desde 1.9.108, empenhos e contratos da paleta vêm de um cache único no service worker (`palette-data-cache.js`), guardado em `chrome.storage.session` por conta e campus. Antes, cada página do SUAP refazia as três consultas, porque o cache vivia só na memória da página. Agora:

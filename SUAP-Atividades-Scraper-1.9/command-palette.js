@@ -1960,7 +1960,10 @@
               <div class="suape-cp-search-icon-box">
                 ${ICONS.search}
               </div>
-              <input type="text" class="suape-cp-input" placeholder="Digite um comando, NE, contrato, fornecedor ou módulo..." autocomplete="off" spellcheck="false" autofocus />
+              <div class="suape-cp-input-wrap">
+                <div class="suape-cp-input-highlight" aria-hidden="true"></div>
+                <input type="text" class="suape-cp-input" placeholder="Digite um comando, NE, contrato, fornecedor ou módulo..." autocomplete="off" spellcheck="false" autofocus />
+              </div>
               <button type="button" class="suape-cp-theme-btn" id="suape-cp-theme-toggle" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro"></button>
               <span class="suape-cp-kbd">ESC</span>
             </div>
@@ -2045,6 +2048,10 @@
       });
 
       nextInputEl.addEventListener('keydown', handleKeyNavigation);
+      // Mantém o destaque do comando alinhado quando o texto rola dentro do campo.
+      ['scroll', 'keyup', 'select', 'click'].forEach((eventName) => {
+        nextInputEl.addEventListener(eventName, syncCommandHighlightScroll);
+      });
 
       // Overlay click to close
       nextOverlayEl.addEventListener('click', (e) => {
@@ -2668,8 +2675,74 @@
   }
 
   // Render Results (Exact visual mirror of SIAGES)
+  // Destaque da palavra de comando no campo (ex.: "condh", "ne", "enc"), para separar comando de termo de busca.
+  const PREFIX_COMMAND_WORDS = [
+    'ne', 'empenho', 'condh', 'contrato', 'contratos', 'con', 'c',
+    'processo', 'processos', 'proc', 'p', 'aluno', 'alunos', 'alu', 'matricula', 'mat', 'a',
+    'documento', 'documentos', 'docto', 'doc', 'd', 'tela', 'modulo', 'acao', 'atalho',
+    'upload', 'upld', 'enc', 'encaminhar', 'tramitar',
+    'encs', 'semdespacho', 'encsem', 'tramitarsem', 'capa', 'vis', 'desp', 'cie', 'ciencia', 'notificar',
+  ];
+  // Comandos que funcionam sozinhos: destacam assim que a palavra está completa.
+  const STANDALONE_COMMAND_WORDS = ['condh', 'print', 'printup', 'solrecfin', 'dedcod', 'deducao', 'dob035', 'ddf055', 'sincronizar'];
+
+  function getCommandKeywordSets() {
+    const prefix = new Set(PREFIX_COMMAND_WORDS);
+    const standalone = new Set(STANDALONE_COMMAND_WORDS);
+    const commands = userPreferencesApi?.PALETTE_COMMANDS || [];
+    for (const command of commands) {
+      const custom = userPreferences?.commandShortcuts?.[command.id];
+      const target = STANDALONE_COMMAND_WORDS.includes(command.shortcut) ? standalone : prefix;
+      target.add(String(command.shortcut).toLowerCase());
+      if (custom) target.add(String(custom).toLowerCase());
+    }
+    for (const item of [...getUploadShortcuts(), ...getForwardShortcuts(), ...getDocumentShortcuts()]) {
+      if (item?.shortcut) prefix.add(String(item.shortcut).toLowerCase());
+    }
+    return { prefix, standalone };
+  }
+
+  function findCommandKeyword(value) {
+    const match = String(value || '').match(/^(\s*)(#?\d{4,8}[:\s]+)?([a-zA-Z][a-zA-Z0-9]*)(?=$|[:\s])/);
+    if (!match) return null;
+    const [, leading, idPrefix = '', word] = match;
+    const lower = word.toLowerCase();
+    const { prefix, standalone } = getCommandKeywordSets();
+    const rest = String(value).slice(match[0].length);
+    const isComplete = /^[:\s]/.test(rest);
+    if (!(standalone.has(lower) || (isComplete && prefix.has(lower)))) return null;
+    const start = leading.length + idPrefix.length;
+    return { start, end: start + word.length };
+  }
+
+  function syncCommandHighlightScroll() {
+    const highlightEl = inputEl?.parentElement?.querySelector?.('.suape-cp-input-highlight');
+    if (highlightEl) highlightEl.scrollLeft = inputEl.scrollLeft;
+  }
+
+  function updateCommandHighlight() {
+    const wrapEl = inputEl?.parentElement;
+    const highlightEl = wrapEl?.querySelector?.('.suape-cp-input-highlight');
+    if (!highlightEl) return;
+    const value = inputEl.value || '';
+    const keyword = findCommandKeyword(value);
+    wrapEl.classList.toggle('suape-cp-has-command', Boolean(keyword));
+    highlightEl.textContent = '';
+    if (!keyword) return;
+    const mark = document.createElement('mark');
+    mark.className = 'suape-cp-command-word';
+    mark.textContent = value.slice(keyword.start, keyword.end);
+    highlightEl.append(
+      document.createTextNode(value.slice(0, keyword.start)),
+      mark,
+      document.createTextNode(value.slice(keyword.end)),
+    );
+    syncCommandHighlightScroll();
+  }
+
   function renderResults() {
     if (commandPaletteDisposed || !listEl) return;
+    updateCommandHighlight();
 
     const {
       matchingProcessActions,
