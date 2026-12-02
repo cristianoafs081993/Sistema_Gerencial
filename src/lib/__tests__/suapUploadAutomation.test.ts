@@ -492,4 +492,27 @@ describe('upload-document.js (captura SIAFI do printup)', () => {
     expect(selected).toEqual([own]);
     expect(messages.map((message) => message.type)).toEqual(['find-siafi-capture', 'download-siafi-capture']);
   });
+
+  it('preserva siagesFlow no hash e sinaliza upload do printup ao iniciar', async () => {
+    const automation = loadScript();
+    const originalUrl = window.location.href;
+    const events: Array<CustomEvent> = [];
+    const listener = (event: Event) => events.push(event as CustomEvent);
+    window.addEventListener('siages-printup-upload-detected', listener);
+    const flowToken = encodeURIComponent(JSON.stringify({ v: 1, next: 'forward:encdg', processId: '498930', steps: 1 }));
+    window.history.replaceState({}, '', `/processo_eletronico/documento_upload/498930/#siagesUpload=${encodeURIComponent(JSON.stringify(payload))}&siagesFlow=${flowToken}`);
+    try {
+      await automation.initUploadAutomation();
+      const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      expect(params.get('siagesUpload')).toBeNull();
+      expect(params.get('siagesFlow')).not.toBeNull();
+      expect(document.documentElement.dataset.siagesPrintupSuapId).toBe('498930');
+      expect(events).toHaveLength(1);
+      expect(events[0].detail).toMatchObject({ suapId: '498930', siafiUploadId: uploadId });
+    } finally {
+      window.removeEventListener('siages-printup-upload-detected', listener);
+      delete document.documentElement.dataset.siagesPrintupSuapId;
+      window.history.replaceState({}, '', originalUrl);
+    }
+  });
 });

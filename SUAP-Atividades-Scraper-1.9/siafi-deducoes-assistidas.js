@@ -434,6 +434,12 @@
           catch (error) { message += ` Lista de recolhedores: ${error.message}`; }
         }
         status.textContent = message;
+        window.dispatchEvent(new CustomEvent('siages-siafi-deduction-filled', {
+          detail: {
+            situacao: situationCode,
+            commandId: situationCode === 'DDF055' ? 'ddf055' : 'deducao',
+          },
+        }));
       } catch (error) { status.textContent = error.message; }
     });
     document.body.appendChild(dialog);

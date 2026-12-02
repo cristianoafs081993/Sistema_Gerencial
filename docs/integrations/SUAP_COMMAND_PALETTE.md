@@ -91,6 +91,14 @@ Desde 1.9.108, empenhos e contratos da paleta vêm de um cache único no service
 
 Se o service worker não responder, a paleta consulta o Supabase direto, como antes.
 
+## Encadeamento automático da próxima ação (1.9.113)
+
+Quando um atalho (encaminhamento, upload, modelo de documento ou comando operacional elegível) tem **Habilitar executar automaticamente a próxima ação do fluxo** configurado nas preferências do servidor, `command-palette.js` propaga o fluxo e abre/preenche a etapa seguinte após a conclusão humana da etapa atual — **sem nunca clicar em Salvar no SUAP nem em Confirmar/Registrar no SIAFI**:
+
+- **No SUAP**: o estado viaja inicialmente pelo parâmetro de hash `siagesFlow` (preservado por `forward-process-main.js`, `upload-document.js` e `clone-document.js` ao limpar seus próprios hashes) e fica armado em `sessionStorage` (`siagesFlowChainV1`) com banner flutuante seguro contra Trusted Types (`#siages-flow-chain-banner`, botão **Cancelar próxima**). Em modelos de documento com texto (`expectEditor`), o fluxo aguarda o redirecionamento do `clone-document.js` para `editar_documento/*` antes de disparar após o salvamento final. No upload originado de `printup` (identificado por `siafiUploadId` mesmo entre perfis distintos do Chrome sincronizados), o `upload-document.js` e o `command-palette.js` detectam a origem e armam automaticamente o encadeamento configurado para `command:printup`.
+- **Segurança no retorno e limites**: erros de formulário no SUAP (`.errorlist`, `.errornote`, `.alert-danger`, `.messagelist .error`) ou retorno à mesma rota abortam o fluxo; em desvios com sucesso, o `sessionStorage` é limpo **antes** de navegar para impedir reexecução por Voltar/F5; alvos de processo sem `processId` conhecido abrem a paleta `Ctrl+K` já pré-preenchida com o atalho destino; há limite rígido de 5 etapas consecutivas (`MAX_FLOW_CHAIN_STEPS`).
+- **No SIAFI**: `print` aguarda `siages-siafi-capture-complete`; `deducao` (DOB035) e `ddf055` aguardam `siages-siafi-deduction-filled` seguido de confirmação humana no SIAFI (cancelando automaticamente se o SIAFI reportar erro).
+
 ## Validação manual
 
 1. Recarregue a extensão em `chrome://extensions` e abra uma página comum, o SIAGES e uma tela do Comprasnet.

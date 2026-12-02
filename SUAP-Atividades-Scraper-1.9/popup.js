@@ -2367,6 +2367,98 @@ function createShortcutRow({ shortcut, name, meta, editing, onEdit, onRemove, se
 
 // Lista de atalhos de um submenu: criar, editar (atalho e nome inclusive), excluir e desfazer.
 // O atalho é único entre as três listas (user-preferences.js valida contra todas).
+function appendNextActionMeta(metaText, nextAction) {
+  const nextRef = preferencesApi?.normalizeNextAction?.(nextAction);
+  if (!nextRef) return metaText;
+  const info = preferencesApi.describeActionRef(nextRef, userPreferences);
+  const nextLabel = `Próxima: ${info?.shortLabel || nextRef}`;
+  return metaText ? `${metaText} · ${nextLabel}` : nextLabel;
+}
+
+function createChainFieldController({ prefix, getSourceRef }) {
+  const fieldsetEl = document.getElementById(`${prefix}-chain-fieldset`);
+  const enabledEl = document.getElementById(`${prefix}-chain-enabled`);
+  const targetFieldEl = document.getElementById(`${prefix}-chain-target-field`);
+  const targetEl = document.getElementById(`${prefix}-chain-target`);
+
+  function populate(sourceRef, selectedValue = '') {
+    if (!targetEl || !preferencesApi?.listChainTargetGroups) return;
+    const normalizedSelected = preferencesApi.normalizeNextAction(selectedValue);
+    const groups = preferencesApi.listChainTargetGroups(sourceRef, userPreferences);
+    const nodes = [];
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = groups.length ? 'Escolha a próxima automação' : 'Nenhuma outra automação compatível';
+    nodes.push(placeholder);
+    let foundSelected = false;
+    for (const group of groups) {
+      const optgroup = document.createElement('optgroup');
+      optgroup.label = group.label;
+      for (const entry of group.items) {
+        const option = document.createElement('option');
+        option.value = entry.ref;
+        option.textContent = entry.label;
+        if (entry.ref === normalizedSelected) foundSelected = true;
+        optgroup.appendChild(option);
+      }
+      nodes.push(optgroup);
+    }
+    targetEl.replaceChildren(...nodes);
+    targetEl.value = foundSelected ? normalizedSelected : '';
+  }
+
+  function syncVisibility() {
+    if (!enabledEl || !targetFieldEl || !targetEl) return;
+    const available = !fieldsetEl?.hidden;
+    enabledEl.disabled = !available;
+    const showTarget = available && enabledEl.checked;
+    targetFieldEl.hidden = !showTarget;
+    targetEl.disabled = !showTarget;
+  }
+
+  function fill(nextAction = '', { available = true, sourceRef = null } = {}) {
+    if (fieldsetEl) fieldsetEl.hidden = !available;
+    if (!available) {
+      if (enabledEl) enabledEl.checked = false;
+      if (targetEl) targetEl.value = '';
+      syncVisibility();
+      return;
+    }
+    const normalized = preferencesApi?.normalizeNextAction?.(nextAction) || '';
+    const ref = sourceRef || getSourceRef?.();
+    populate(ref, normalized);
+    if (enabledEl) enabledEl.checked = Boolean(normalized);
+    syncVisibility();
+  }
+
+  function read() {
+    if (!isEnabled()) return '';
+    return preferencesApi?.normalizeNextAction?.(targetEl?.value) || '';
+  }
+
+  function isEnabled() {
+    return Boolean(enabledEl && !fieldsetEl?.hidden && !enabledEl.disabled && enabledEl.checked);
+  }
+
+  function reset() {
+    if (enabledEl) enabledEl.checked = false;
+    if (targetEl) targetEl.value = '';
+    syncVisibility();
+  }
+
+  enabledEl?.addEventListener('change', () => {
+    if (enabledEl.checked) {
+      populate(getSourceRef?.(), targetEl?.value || '');
+    }
+    syncVisibility();
+    if (enabledEl.checked && targetEl && !targetEl.value) {
+      targetEl.focus?.();
+    }
+  });
+
+  return { populate, fill, read, isEnabled, reset };
+}
+
 function createShortcutListController(config) {
   const state = { editingIndex: -1, lastRemoved: null };
   const items = () => userPreferences?.[config.key] || [];
@@ -2379,7 +2471,7 @@ function createShortcutListController(config) {
     const rows = items().map((item, index) => createShortcutRow({
       shortcut: item.shortcut,
       name: config.title(item),
-      meta: config.meta(item, index),
+      meta: appendNextActionMeta(config.meta(item, index), item.nextAction),
       editing: editorOpen && index === state.editingIndex,
       onEdit: () => open(index),
       onRemove: () => { void remove(index); },
@@ -2408,6 +2500,10 @@ function createShortcutListController(config) {
     const editing = index >= 0 ? items()[index] : null;
     const item = editing || config.blank();
     config.fill(item);
+    config.chainControl?.fill(item.nextAction || '', {
+      available: true,
+      sourceRef: { kind: config.kind, id: editing?.shortcut || '' },
+    });
     config.editorTitleEl.textContent = editing ? `Editar atalho ${editing.shortcut}` : config.newTitle;
     setFormMessage(config.formMessageEl, '');
     config.editorEl.hidden = false;
@@ -2420,6 +2516,7 @@ function createShortcutListController(config) {
   function close() {
     state.editingIndex = -1;
     config.onClose?.();
+    config.chainControl?.reset();
     config.formEl.reset();
     setFormMessage(config.formMessageEl, '');
     config.editorEl.hidden = true;
@@ -2428,17 +2525,41 @@ function createShortcutListController(config) {
 
   async function save(event) {
     event.preventDefault();
+    const editing = state.editingIndex >= 0 ? items()[state.editingIndex] : null;
     const item = config.read();
     const error = config.validate(item, othersFor(state.editingIndex));
     if (error) {
       setFormMessage(config.formMessageEl, error, true);
       return;
     }
+    if (config.chainControl?.isEnabled() && !item.nextAction) {
+      setFormMessage(config.formMessageEl, 'Escolha a próxima automação encadeada ou desmarque o fluxo automático.', true);
+      return;
+    }
     const list = [...items()];
     if (state.editingIndex >= 0) list[state.editingIndex] = item;
     else list.push(item);
+    let candidatePrefs = { ...userPreferences, [config.key]: list };
+    if (editing && editing.shortcut !== item.shortcut) {
+      candidatePrefs = preferencesApi.remapNextActionRefs(
+        candidatePrefs,
+        { kind: config.kind, id: editing.shortcut },
+        { kind: config.kind, id: item.shortcut },
+      );
+    }
+    if (item.nextAction) {
+      const chainError = preferencesApi.validateNextAction(
+        { kind: config.kind, id: item.shortcut },
+        item.nextAction,
+        candidatePrefs,
+      );
+      if (chainError) {
+        setFormMessage(config.formMessageEl, chainError, true);
+        return;
+      }
+    }
     try {
-      await persistPreferences({ ...userPreferences, [config.key]: list });
+      await persistPreferences(candidatePrefs);
       close();
       state.lastRemoved = null;
       if (config.undoButton) config.undoButton.hidden = true;
@@ -2451,16 +2572,27 @@ function createShortcutListController(config) {
   async function remove(index) {
     const removed = items()[index];
     if (!removed) return;
+    const targetRef = preferencesApi.formatActionRef(config.kind, removed.shortcut);
+    const dependents = targetRef ? preferencesApi.findDependentNextActions(userPreferences, targetRef) : [];
+    let nextPrefs = { ...userPreferences, [config.key]: items().filter((_, position) => position !== index) };
+    if (targetRef) {
+      nextPrefs = preferencesApi.remapNextActionRefs(nextPrefs, targetRef, '');
+    }
     try {
-      await persistPreferences({ ...userPreferences, [config.key]: items().filter((_, position) => position !== index) });
+      await persistPreferences(nextPrefs);
       if (state.editingIndex === index) close();
       else if (state.editingIndex > index) {
         state.editingIndex -= 1;
         render();
       }
-      state.lastRemoved = { item: removed, index };
+      state.lastRemoved = { item: removed, index, targetRef, dependentRefs: dependents.map((entry) => entry.ref) };
       if (config.undoButton) config.undoButton.hidden = false;
-      setFormMessage(config.messageEl, `Atalho ${removed.shortcut} excluído.`);
+      if (dependents.length) {
+        const names = dependents.map((entry) => entry.shortLabel).join(', ');
+        setFormMessage(config.messageEl, `Atalho ${removed.shortcut} excluído. Fluxo automático removido de ${names}.`);
+      } else {
+        setFormMessage(config.messageEl, `Atalho ${removed.shortcut} excluído.`);
+      }
     } catch (removeError) {
       setFormMessage(config.messageEl, formatExtensionAuthError(removeError), true);
     }
@@ -2489,7 +2621,7 @@ function createShortcutListController(config) {
 
   async function undo() {
     if (!state.lastRemoved) return;
-    const { item, index } = state.lastRemoved;
+    const { item, index, targetRef, dependentRefs = [] } = state.lastRemoved;
     if (config.validate(item, preferencesApi.allShortcuts(userPreferences))) {
       setFormMessage(config.messageEl, `Não foi possível restaurar ${item.shortcut}: o atalho já está em uso.`, true);
       return;
@@ -2497,8 +2629,32 @@ function createShortcutListController(config) {
     const list = [...items()];
     const position = Math.min(index, list.length);
     list.splice(position, 0, item);
+    let nextPrefs = { ...userPreferences, [config.key]: list };
+    if (targetRef && dependentRefs.length) {
+      const commandNextActions = { ...(nextPrefs.commandNextActions || {}) };
+      const applyDep = (entry, kind) => {
+        const ref = preferencesApi.formatActionRef(kind, entry.shortcut);
+        if (dependentRefs.includes(ref) && !entry.nextAction && !preferencesApi.validateNextAction(ref, targetRef, nextPrefs)) {
+          return { ...entry, nextAction: targetRef };
+        }
+        return entry;
+      };
+      nextPrefs = {
+        ...nextPrefs,
+        forwardShortcuts: nextPrefs.forwardShortcuts.map((entry) => applyDep(entry, 'forward')),
+        uploadShortcuts: nextPrefs.uploadShortcuts.map((entry) => applyDep(entry, 'upload')),
+        documentShortcuts: nextPrefs.documentShortcuts.map((entry) => applyDep(entry, 'document')),
+        commandNextActions,
+      };
+      for (const depRef of dependentRefs) {
+        const parsed = preferencesApi.parseActionRef(depRef);
+        if (parsed?.kind === 'command' && !commandNextActions[parsed.id] && !preferencesApi.validateNextAction(depRef, targetRef, nextPrefs)) {
+          commandNextActions[parsed.id] = targetRef;
+        }
+      }
+    }
     try {
-      await persistPreferences({ ...userPreferences, [config.key]: list });
+      await persistPreferences(nextPrefs);
       if (state.editingIndex >= position) {
         state.editingIndex += 1;
         render();
@@ -2515,7 +2671,7 @@ function createShortcutListController(config) {
   config.formEl?.addEventListener('submit', (event) => { void save(event); });
   config.cancelButton?.addEventListener('click', close);
   config.undoButton?.addEventListener('click', () => { void undo(); });
-  return { render, open, close };
+  return { render, open, close, getEditingIndex: () => state.editingIndex };
 }
 
 function syncForwardDespachoVisibility() {
@@ -2523,6 +2679,37 @@ function syncForwardDespachoVisibility() {
     forwardDespachoField.hidden = Boolean(forwardFields.semDespacho?.checked);
   }
 }
+
+const forwardChainControl = createChainFieldController({
+  prefix: 'forward',
+  getSourceRef: () => {
+    const idx = forwardShortcutList?.getEditingIndex?.() ?? -1;
+    const id = idx >= 0
+      ? (userPreferences?.forwardShortcuts?.[idx]?.shortcut || '')
+      : preferencesApi?.normalizeShortcut?.(forwardFields.shortcut?.value) || '';
+    return { kind: 'forward', id };
+  },
+});
+const uploadChainControl = createChainFieldController({
+  prefix: 'upload',
+  getSourceRef: () => {
+    const idx = uploadShortcutList?.getEditingIndex?.() ?? -1;
+    const id = idx >= 0
+      ? (userPreferences?.uploadShortcuts?.[idx]?.shortcut || '')
+      : preferencesApi?.normalizeShortcut?.(uploadFields.shortcut?.value) || '';
+    return { kind: 'upload', id };
+  },
+});
+const documentChainControl = createChainFieldController({
+  prefix: 'document',
+  getSourceRef: () => {
+    const idx = documentShortcutList?.getEditingIndex?.() ?? -1;
+    const id = idx >= 0
+      ? (userPreferences?.documentShortcuts?.[idx]?.shortcut || '')
+      : preferencesApi?.normalizeShortcut?.(documentFields.shortcut?.value) || '';
+    return { kind: 'document', id };
+  },
+});
 
 function readForwardForm() {
   const semDespacho = Boolean(forwardFields.semDespacho?.checked);
@@ -2534,6 +2721,7 @@ function readForwardForm() {
     campus: getSelectedSuapOption(forwardFields.campus),
     setor: getSelectedSuapOption(forwardFields.setor),
     papel: forwardFields.papel.value,
+    nextAction: forwardChainControl.read(),
   });
 }
 
@@ -2551,6 +2739,7 @@ const forwardShortcutList = createShortcutListController({
   formMessageEl: forwardFormMessage,
   cancelButton: document.getElementById('btn-forward-cancel'),
   fields: forwardFields,
+  chainControl: forwardChainControl,
   newTitle: 'Novo atalho de encaminhamento',
   emptyText: 'Nenhum atalho de encaminhamento. Use o botão + para criar um.',
   defaultShortcut: 'encdg',
@@ -2603,6 +2792,7 @@ const uploadShortcutList = createShortcutListController({
   formMessageEl: document.getElementById('upload-form-message'),
   cancelButton: document.getElementById('btn-upload-cancel'),
   fields: uploadFields,
+  chainControl: uploadChainControl,
   newTitle: 'Novo atalho de upload',
   emptyText: 'Nenhum atalho de upload. Sem atalhos, “upload <processo>” abre o upload com os valores padrão do SUAP.',
   defaultShortcut: 'up',
@@ -2618,7 +2808,7 @@ const uploadShortcutList = createShortcutListController({
   fill: (item) => {
     for (const [key, input] of Object.entries(uploadFields)) if (input) input.value = item[key] || '';
   },
-  read: () => preferencesApi.normalizeUploadShortcut(readFields(uploadFields)),
+  read: () => preferencesApi.normalizeUploadShortcut({ ...readFields(uploadFields), nextAction: uploadChainControl.read() }),
   validate: (item, others) => preferencesApi.validateUploadShortcut(item, others),
   savedMessage: (item) => `Atalho ${item.shortcut} salvo. Na paleta, use “${item.shortcut} <ID do processo>”.`,
 });
@@ -2637,6 +2827,7 @@ const documentShortcutList = createShortcutListController({
   formMessageEl: documentFormMessage,
   cancelButton: document.getElementById('btn-document-cancel'),
   fields: documentFields,
+  chainControl: documentChainControl,
   newTitle: 'Novo atalho de documento',
   emptyText: 'Nenhum atalho de documento. Use o botão + e informe o documento do SUAP que serve de modelo.',
   title: (item) => preferencesApi.documentTitle(item),
@@ -2645,7 +2836,7 @@ const documentShortcutList = createShortcutListController({
   fill: (item) => {
     for (const [key, input] of Object.entries(documentFields)) if (input) input.value = item[key] || '';
   },
-  read: () => preferencesApi.normalizeDocumentShortcut(readFields(documentFields)),
+  read: () => preferencesApi.normalizeDocumentShortcut({ ...readFields(documentFields), nextAction: documentChainControl.read() }),
   validate: (item, others) => preferencesApi.validateDocumentShortcut(item, others),
   savedMessage: (item) => `Atalho ${item.shortcut} salvo. Na paleta, digite “${item.shortcut}” para criar o documento.`,
 });
@@ -2666,17 +2857,24 @@ const commandShortcutInput = document.getElementById('command-shortcut');
 const commandMessage = document.getElementById('command-message');
 const commandFormMessage = document.getElementById('command-form-message');
 let commandEditing = '';
+const commandChainControl = createChainFieldController({
+  prefix: 'command',
+  getSourceRef: () => ({ kind: 'command', id: commandEditing }),
+});
 
 function renderPaletteCommands() {
   if (!commandListEl || !userPreferences || !preferencesApi?.PALETTE_COMMANDS) return;
   const editorOpen = commandEditor && !commandEditor.hidden;
   const buildCommandRow = (command) => {
     const shortcut = preferencesApi.commandShortcut(userPreferences, command.id);
-    const customized = shortcut !== command.shortcut;
+    const nextAction = preferencesApi.getNextAction(userPreferences, { kind: 'command', id: command.id });
+    const customizedShortcut = shortcut !== command.shortcut;
+    const customized = customizedShortcut || Boolean(nextAction);
+    const baseMeta = customizedShortcut ? `Padrão: ${command.shortcut} · ${command.description}` : command.description;
     return createShortcutRow({
       shortcut,
       name: command.label,
-      meta: customized ? `Padrão: ${command.shortcut} · ${command.description}` : command.description,
+      meta: appendNextActionMeta(baseMeta, nextAction),
       editing: editorOpen && commandEditing === command.id,
       onEdit: () => openCommandEditor(command.id),
       secondaryAction: {
@@ -2684,7 +2882,7 @@ function renderPaletteCommands() {
         name: `comando ${command.label}`,
         label: `Restaurar o atalho padrão de ${command.label}`,
         disabled: !customized,
-        onClick: () => { void saveCommandShortcut(command.id, command.shortcut); },
+        onClick: () => { void saveCommandShortcut(command.id, command.shortcut, { nextAction: '', reset: true }); },
       },
     });
   };
@@ -2751,6 +2949,9 @@ function openCommandEditor(id) {
   commandShortcutInput.value = preferencesApi.commandShortcut(userPreferences, id);
   commandShortcutInput.placeholder = command.shortcut;
   commandEditorTitle.textContent = `Atalho de ${command.label}`;
+  const canChain = preferencesApi.canCommandChainFrom(id);
+  const currentNext = canChain ? preferencesApi.getNextAction(userPreferences, { kind: 'command', id }) : '';
+  commandChainControl.fill(currentNext, { available: canChain, sourceRef: { kind: 'command', id } });
   setFormMessage(commandFormMessage, '');
   commandEditor.hidden = false;
   renderPaletteCommands();
@@ -2761,13 +2962,14 @@ function openCommandEditor(id) {
 
 function closeCommandEditor() {
   commandEditing = '';
+  commandChainControl.fill('', { available: false });
   setFormMessage(commandFormMessage, '');
   if (commandEditor) commandEditor.hidden = true;
   renderPaletteCommands();
 }
 
-// Grava o atalho do comando; o padrão (ou campo vazio) remove a personalização.
-async function saveCommandShortcut(id, value) {
+// Grava o atalho do comando e eventual encadeamento automático; o padrão remove a personalização.
+async function saveCommandShortcut(id, value, options = {}) {
   const command = preferencesApi.PALETTE_COMMANDS.find((item) => item.id === id);
   if (!command) return false;
   const shortcut = preferencesApi.normalizeShortcut(value) || command.shortcut;
@@ -2778,15 +2980,40 @@ async function saveCommandShortcut(id, value) {
     setFormMessage(messageEl, error, true);
     return false;
   }
+  const nextAction = options.reset
+    ? ''
+    : (options.nextAction !== undefined
+      ? preferencesApi.normalizeNextAction(options.nextAction)
+      : (commandEditing === id ? commandChainControl.read() : preferencesApi.getNextAction(userPreferences, { kind: 'command', id })));
+  if (commandEditing === id && commandChainControl.isEnabled() && !nextAction && !options.reset) {
+    setFormMessage(messageEl, 'Escolha a próxima automação encadeada ou desmarque o fluxo automático.', true);
+    return false;
+  }
   const commandShortcuts = { ...userPreferences.commandShortcuts };
   if (shortcut === command.shortcut) delete commandShortcuts[id];
   else commandShortcuts[id] = shortcut;
+  const commandNextActions = { ...(userPreferences.commandNextActions || {}) };
+  if (nextAction) commandNextActions[id] = nextAction;
+  else delete commandNextActions[id];
+  const candidatePrefs = { ...userPreferences, commandShortcuts, commandNextActions };
+  if (nextAction) {
+    const chainError = preferencesApi.validateNextAction({ kind: 'command', id }, nextAction, candidatePrefs);
+    if (chainError) {
+      setFormMessage(messageEl, chainError, true);
+      return false;
+    }
+  }
   try {
-    await persistPreferences({ ...userPreferences, commandShortcuts });
+    await persistPreferences(candidatePrefs);
     if (commandEditing === id) closeCommandEditor();
-    setFormMessage(commandMessage, shortcut === command.shortcut
-      ? `${command.label} voltou ao atalho padrão ${command.shortcut}.`
-      : `${command.label}: atalho ${shortcut} salvo. Na paleta, use “${command.example.replace(command.shortcut, shortcut)}”.`);
+    if (options.reset || (shortcut === command.shortcut && !nextAction)) {
+      setFormMessage(commandMessage, `${command.label} voltou ao atalho padrão ${command.shortcut}.`);
+    } else if (shortcut === command.shortcut) {
+      const nextInfo = preferencesApi.describeActionRef(nextAction, userPreferences);
+      setFormMessage(commandMessage, `${command.label}: próxima ação definida como ${nextInfo?.shortLabel || nextAction}.`);
+    } else {
+      setFormMessage(commandMessage, `${command.label}: atalho ${shortcut} salvo. Na paleta, use “${command.example.replace(command.shortcut, shortcut)}”.`);
+    }
     return true;
   } catch (saveError) {
     setFormMessage(messageEl, formatExtensionAuthError(saveError), true);
@@ -2852,7 +3079,7 @@ function applyCampusDefaultForward(uasg = '') {
     const latest = userPreferences.forwardShortcuts;
     if (!preferencesApi.isCampusDefaultForward(latest[index])) return;
     const list = [...latest];
-    list[index] = { ...next, papel: current.papel };
+    list[index] = { ...next, papel: current.papel, ...(current.nextAction ? { nextAction: current.nextAction } : {}) };
     await persistPreferences({ ...userPreferences, forwardShortcuts: list });
     setFormMessage(forwardMessage, `Atalho encdg atualizado para a Direção-Geral do seu campus (${next.setor.text}).`);
   })().catch(() => undefined).finally(() => { campusDefaultRequest = null; });

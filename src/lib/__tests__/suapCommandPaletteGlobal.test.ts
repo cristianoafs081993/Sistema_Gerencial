@@ -117,6 +117,7 @@ afterEach(() => {
   document.documentElement.classList.remove('dark');
   document.body.innerHTML = '';
   try { localStorage.removeItem('siages-palette-theme'); } catch { /* noop */ }
+  try { sessionStorage.removeItem('siagesFlowChainV1'); } catch { /* noop */ }
   delete (window as typeof window & Record<string, unknown>).__suapeCommandPaletteLoaded;
   if (originalLocationDescriptor) Object.defineProperty(window, 'location', originalLocationDescriptor);
 });
@@ -1705,5 +1706,241 @@ describe('paleta global da extensao Suape', () => {
       { source: 'siages-command-palette', action: 'toggle-command-palette' },
       expect.any(Function),
     );
+  });
+
+  it('encadeia ações no SUAP com banner Cancelar próxima, proteção contra erro/reload e ponte do printup', async () => {
+    window.sessionStorage.clear();
+    let assignedUrl = '';
+    const mockLocation = {
+      protocol: 'https:',
+      hostname: 'suap.ifrn.edu.br',
+      origin: 'https://suap.ifrn.edu.br',
+      pathname: '/processo_eletronico/processo/498930/',
+      search: '',
+      hash: '',
+      get href() { return assignedUrl || `${this.origin}${this.pathname}${this.search}${this.hash}`; },
+      set href(value: string) { assignedUrl = String(value); },
+    };
+    Object.defineProperty(window, 'location', { configurable: true, value: mockLocation });
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => [], headers: { get: () => null } })));
+    vi.stubGlobal('chrome', {
+      runtime: { sendMessage: vi.fn(), lastError: undefined },
+      storage: {
+        sync: {
+          get: vi.fn(async () => ({
+            'siages-user-preferences': {
+              uploadShortcuts: [
+                { shortcut: 'up', title: 'Upload de liquidação', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação', nextAction: 'forward:encdg' },
+              ],
+              documentShortcuts: [
+                { shortcut: 'despliq', title: 'Despacho liquidação', templateId: '1026154', assunto: 'Liquidação', texto: 'Corpo do despacho', nextAction: 'forward:encdg' },
+              ],
+              commandNextActions: { printup: 'forward:encdg' },
+            },
+          })),
+        },
+        local: { get: vi.fn(async () => ({})), set: vi.fn() },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+
+    const reloadPalette = () => {
+      (window as unknown as { __suapeSolrecfin?: { destroy: () => void } }).__suapeSolrecfin?.destroy();
+      delete (window as unknown as Record<string, unknown>).__suapeCommandPaletteLoaded;
+      window.eval(contentScript);
+    };
+
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // 1. Paleta anexa siagesFlow na URL de upload ao executar "up".
+    const input = openPalette();
+    fireEvent.input(input, { target: { value: 'up' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(assignedUrl).toContain('#siagesUpload=');
+    expect(assignedUrl).toContain('&siagesFlow=');
+    const flowRaw = new URLSearchParams(assignedUrl.split('#')[1]).get('siagesFlow')!;
+    expect(JSON.parse(flowRaw)).toMatchObject({ v: 1, next: 'forward:encdg', processId: '498930', steps: 1 });
+
+    // 2. Na página do formulário de upload (com Trusted Types bloqueando innerHTML), arma formulário e exibe banner.
+    document.body.innerHTML = '<form id="up-form" method="post"><button type="submit">Salvar</button></form>';
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string, opts?: ElementCreationOptions) => {
+      const el = originalCreateElement(tag, opts);
+      Object.defineProperty(el, 'innerHTML', {
+        configurable: true,
+        set() { throw new TypeError('TrustedHTML required'); },
+      });
+      return el;
+    }) as typeof document.createElement);
+    mockLocation.pathname = '/processo_eletronico/documento_upload/498930/';
+    mockLocation.hash = `#siagesFlow=${flowRaw}`;
+    assignedUrl = '';
+
+    reloadPalette();
+    await waitFor(() => expect(document.getElementById('siages-flow-chain-banner')).not.toBeNull());
+    expect(document.getElementById('siages-flow-chain-banner')).toHaveAttribute('role', 'status');
+    expect(document.getElementById('siages-flow-chain-banner')).toHaveTextContent('encdg');
+
+    // Submit do formulário grava estado submitted, sem clicar Salvar automaticamente.
+    fireEvent.submit(document.getElementById('up-form')!);
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!).stage).toBe('submitted');
+
+    // Cancelar próxima limpa sessionStorage e remove banner.
+    fireEvent.click(document.querySelector('[data-flow-cancel]')!);
+    expect(window.sessionStorage.getItem('siagesFlowChainV1')).toBeNull();
+    expect(document.getElementById('siages-flow-chain-banner')).toBeNull();
+
+    // Regrava estado submitted simulando redirect de sucesso para a página do processo.
+    window.sessionStorage.setItem('siagesFlowChainV1', JSON.stringify({
+      v: 1, next: 'forward:encdg', processId: '498930', steps: 1, stage: 'submitted',
+      submittedPath: '/processo_eletronico/documento_upload/498930/', createdAt: Date.now(),
+    }));
+    vi.restoreAllMocks();
+    mockLocation.pathname = '/processo_eletronico/processo/498930/';
+    mockLocation.hash = '';
+    assignedUrl = '';
+
+    reloadPalette();
+    await waitFor(() => expect(assignedUrl).toContain('/processo_eletronico/processo/encaminhar/498930/#siagesEncaminhar='));
+    expect(window.sessionStorage.getItem('siagesFlowChainV1')).toBeNull();
+
+    // Recarregar a mesma página não reexecuta (sessionStorage já foi limpo).
+    assignedUrl = '';
+    reloadPalette();
+    await Promise.resolve();
+    expect(assignedUrl).toBe('');
+
+    // 3. Erro de validação no SUAP (.errorlist) aborta a próxima ação sem navegar.
+    window.sessionStorage.setItem('siagesFlowChainV1', JSON.stringify({
+      v: 1, next: 'forward:encdg', processId: '498930', steps: 1, stage: 'submitted',
+      submittedPath: '/processo_eletronico/documento_upload/498930/', createdAt: Date.now(),
+    }));
+    document.body.innerHTML = '<ul class="errorlist"><li>Campo obrigatório</li></ul>';
+    reloadPalette();
+    await waitFor(() => expect(window.sessionStorage.getItem('siagesFlowChainV1')).toBeNull());
+    expect(assignedUrl).toBe('');
+    expect(document.getElementById('suape-process-sync-notice')).toHaveTextContent('cancelada');
+
+    // 4. Fluxo de documento em 2 etapas (expectEditor) aguarda editar_documento antes de encadear;
+    // quando não há processId, abre Ctrl+K pré-preenchido com o atalho da próxima ação.
+    window.sessionStorage.setItem('siagesClonePendingV1', JSON.stringify({ payload: { contentHtml: '<p>x</p>' }, createdAt: Date.now() }));
+    window.sessionStorage.setItem('siagesFlowChainV1', JSON.stringify({
+      v: 1, next: 'forward:encdg', steps: 1, expectEditor: true, stage: 'submitted',
+      submittedPath: '/documento_eletronico/clonar_documento/1026154/', createdAt: Date.now(),
+    }));
+    document.body.innerHTML = '<div id="conteudo">Visualização</div>';
+    mockLocation.pathname = '/documento_eletronico/visualizar_documento/777/';
+    reloadPalette();
+    await waitFor(() => expect(document.getElementById('siages-flow-chain-banner')).toHaveTextContent('aguardando editor'));
+    expect(assignedUrl).toBe('');
+
+    // Entra em editar_documento -> passa para expectEditor=false e arma o formulário do editor.
+    document.body.innerHTML = '<form id="editor-form" method="post"><button type="submit">Salvar e Visualizar</button></form>';
+    mockLocation.pathname = '/documento_eletronico/editar_documento/777/';
+    await (window as unknown as { __suapeFlowChain: { initSuapFlowChain: () => Promise<void> } }).__suapeFlowChain.initSuapFlowChain();
+    expect(document.getElementById('siages-flow-chain-banner')).toHaveTextContent('após concluir esta etapa');
+    fireEvent.submit(document.getElementById('editor-form')!);
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!).expectEditor).toBeUndefined();
+
+    // Após salvar editor -> volta a visualizar_documento (apenas doc ID, sem processId) -> abre Ctrl+K "encdg ".
+    window.sessionStorage.removeItem('siagesClonePendingV1');
+    document.body.innerHTML = '';
+    mockLocation.pathname = '/documento_eletronico/visualizar_documento/777/';
+    await (window as unknown as { __suapeFlowChain: { initSuapFlowChain: () => Promise<void> } }).__suapeFlowChain.initSuapFlowChain();
+    await waitFor(() => expect(document.getElementById('suape-cp-overlay')).toHaveClass('suape-cp-visible'));
+    expect(document.querySelector<HTMLInputElement>('.suape-cp-input')!.value).toBe('encdg ');
+    expect(window.sessionStorage.getItem('siagesFlowChainV1')).toBeNull();
+
+    // 5. Upload vindo de printup (siafiUploadId em outro perfil via sync) arma formulário automaticamente.
+    window.sessionStorage.clear();
+    document.body.innerHTML = '<form id="printup-form" method="post"><button type="submit">Salvar</button></form>';
+    mockLocation.pathname = '/processo_eletronico/documento_upload/498930/';
+    mockLocation.hash = `#siagesUpload=${encodeURIComponent(JSON.stringify({ source: 'siages', version: 1, action: 'suap_upload_document', suapId: '498930', siafiUploadId: 'cap-1' }))}`;
+    reloadPalette();
+    await waitFor(() => expect(document.getElementById('siages-flow-chain-banner')).toHaveTextContent('encdg'));
+    fireEvent.submit(document.getElementById('printup-form')!);
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!)).toMatchObject({ next: 'forward:encdg', processId: '498930', stage: 'submitted' });
+
+    // 6. Limite de recursão (5 etapas) encerra com aviso seguro.
+    window.sessionStorage.clear();
+    const stopped = await (window as unknown as { __suapeFlowChain: { executeChainedAction: (ref: string, opts: { processId: string; steps: number }) => Promise<boolean> } })
+      .__suapeFlowChain.executeChainedAction('forward:encdg', { processId: '498930', steps: 5 });
+    expect(stopped).toBe(false);
+    expect(document.getElementById('suape-process-sync-notice')).toHaveTextContent('limite de 5');
+  });
+
+  it('encadeia ações no SIAFI (print -> solrecfin e deducao -> ddf055 aguardando confirmação sem clicar por si)', async () => {
+    window.localStorage.clear();
+    const mockLocation = {
+      protocol: 'https:',
+      hostname: 'siafi.tesouro.gov.br',
+      origin: 'https://siafi.tesouro.gov.br',
+      pathname: '/siafiweb/private/inc/dh/incluirDH.jsf',
+      search: '',
+      hash: '',
+      href: 'https://siafi.tesouro.gov.br/siafiweb/private/inc/dh/incluirDH.jsf',
+    };
+    Object.defineProperty(window, 'location', { configurable: true, value: mockLocation });
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => [], headers: { get: () => null } })));
+    const evidenceStart = vi.fn(async () => {
+      window.dispatchEvent(new CustomEvent('siages-siafi-capture-complete', {
+        detail: {
+          record: {
+            captureId: 'cap-flow-1',
+            capturedAt: '2026-12-02T14:00:00.000Z',
+            document: { year: '2026', type: 'NP', number: '42' },
+            sections: [{ tabTitle: 'Dados Básicos', fields: [{ label: 'Valor do Documento', value: '500,00' }, { label: 'Empenho', value: '2026NE000042' }] }],
+          },
+        },
+      }));
+    });
+    const deducaoOpen = vi.fn();
+    vi.stubGlobal('SiagesSiafiEvidence', { available: () => true, isRunning: () => false, show: vi.fn(), start: evidenceStart });
+    vi.stubGlobal('SiagesDeducoesAssistidas', { open: deducaoOpen });
+    vi.stubGlobal('chrome', {
+      runtime: { sendMessage: vi.fn(), lastError: undefined },
+      storage: {
+        sync: {
+          get: vi.fn(async () => ({
+            'siages-user-preferences': {
+              commandNextActions: { print: 'command:solrecfin', deducao: 'command:ddf055' },
+            },
+          })),
+        },
+        local: { get: vi.fn((_k: unknown, cb?: (v: Record<string, unknown>) => void) => cb?.({})), set: vi.fn((_v: unknown, cb?: () => void) => cb?.()) },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // 1. print -> solrecfin abre resumo financeiro após captura concluir, sem clicar nada no SIAFI.
+    const input = openPalette();
+    fireEvent.input(input, { target: { value: 'print' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(evidenceStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(document.querySelector('.suape-cp-detail-title')).toHaveTextContent('Solicitação financeira (solrecfin)'));
+
+    // 2. deducao -> ddf055 aguarda preenchimento e clique do usuário em Confirmar + sucesso no SIAFI.
+    document.body.insertAdjacentHTML('beforeend', '<button id="siafi-confirmar" type="button">Confirmar</button><div id="siafi-msg"></div>');
+    const input2 = openPalette();
+    fireEvent.input(input2, { target: { value: 'deducao' } });
+    fireEvent.keyDown(input2, { key: 'Enter' });
+    expect(deducaoOpen).toHaveBeenCalledWith();
+    expect(document.getElementById('siages-flow-chain-banner')).toHaveTextContent('DDF055');
+
+    // Antes de confirmar no SIAFI, DDF055 não abre automaticamente.
+    window.dispatchEvent(new CustomEvent('siages-siafi-deduction-filled', { detail: { situacao: 'DOB035', commandId: 'deducao' } }));
+    expect(deducaoOpen).toHaveBeenCalledTimes(1);
+
+    document.getElementById('siafi-msg')!.innerHTML = '<span class="msgSucesso">Dedução registrada com sucesso</span>';
+    fireEvent.click(document.getElementById('siafi-confirmar')!);
+    await waitFor(() => expect(deducaoOpen).toHaveBeenLastCalledWith('DDF055'));
   });
 });

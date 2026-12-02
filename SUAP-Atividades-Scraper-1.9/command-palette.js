@@ -1112,7 +1112,529 @@
       return false;
     }
   }
-  void loadUserPreferences();
+  const userPreferencesReady = loadUserPreferences();
+
+  const FLOW_HASH_PARAM = 'siagesFlow';
+  const FLOW_STORAGE_KEY = 'siagesFlowChainV1';
+  const FLOW_BANNER_ID = 'siages-flow-chain-banner';
+  const FLOW_TTL_MS = 15 * 60 * 1000;
+  const MAX_FLOW_CHAIN_STEPS = 5;
+
+  let activeSuapFlow = null;
+  let activeSuapFlowSubmitCleanup = null;
+  let pendingSiafiChain = null;
+  let siafiConfirmPollTimer = null;
+
+  function parseFlowToken(raw) {
+    if (!raw) return null;
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!parsed || parsed.v !== 1) return null;
+      const next = userPreferencesApi?.normalizeNextAction?.(parsed.next)
+        || (typeof parsed.next === 'string' && parsed.next.includes(':') ? parsed.next : '');
+      if (!next) return null;
+      return {
+        v: 1,
+        next,
+        ...(parsed.processId ? { processId: String(parsed.processId) } : {}),
+        steps: Math.max(0, Number(parsed.steps || 0)),
+        ...(parsed.expectEditor ? { expectEditor: true } : {}),
+        stage: parsed.stage === 'submitted' ? 'submitted' : 'armed',
+        ...(parsed.armedPath ? { armedPath: String(parsed.armedPath) } : {}),
+        ...(parsed.submittedPath ? { submittedPath: String(parsed.submittedPath) } : {}),
+        ts: Number(parsed.ts || Date.now()),
+        createdAt: Number(parsed.createdAt || Date.now()),
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function readFlowState() {
+    try {
+      const raw = sessionStorage.getItem(FLOW_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = parseFlowToken(raw);
+      if (!parsed || Date.now() - Number(parsed.createdAt || parsed.ts || 0) > FLOW_TTL_MS) {
+        sessionStorage.removeItem(FLOW_STORAGE_KEY);
+        return null;
+      }
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeFlowState(state) {
+    try {
+      sessionStorage.setItem(FLOW_STORAGE_KEY, JSON.stringify({ ...state, createdAt: state.createdAt || Date.now() }));
+    } catch (_) {}
+  }
+
+  function clearFlowState() {
+    try { sessionStorage.removeItem(FLOW_STORAGE_KEY); } catch (_) {}
+  }
+
+  function appendFlowToUrl(url, token) {
+    if (!url || !token) return url;
+    const serialized = encodeURIComponent(JSON.stringify(token));
+    const [base, existingHash = ''] = String(url).split('#');
+    const filtered = existingHash
+      ? existingHash.split('&').filter((part) => part && !part.startsWith(`${FLOW_HASH_PARAM}=`))
+      : [];
+    filtered.push(`${FLOW_HASH_PARAM}=${serialized}`);
+    return `${base}#${filtered.join('&')}`;
+  }
+
+  function consumeFlowHash() {
+    try {
+      const hash = String(window.location?.hash || '');
+      if (!hash) return null;
+      const params = new URLSearchParams(hash.replace(/^#/, ''));
+      const raw = params.get(FLOW_HASH_PARAM);
+      if (!raw) return null;
+      params.delete(FLOW_HASH_PARAM);
+      const nextHash = params.toString();
+      const nextUrl = `${window.location.pathname || '/'}${window.location.search || ''}${nextHash ? `#${nextHash}` : ''}`;
+      window.history?.replaceState?.(null, document.title || '', nextUrl);
+      return parseFlowToken(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function hideFlowBanner() {
+    document.getElementById(FLOW_BANNER_ID)?.remove();
+  }
+
+  function describeFlowTarget(ref) {
+    const info = userPreferencesApi?.describeActionRef?.(ref, userPreferences);
+    return info?.label || info?.shortLabel || String(ref || '');
+  }
+
+  function cancelActiveFlow(notify = true) {
+    const hadFlow = Boolean(activeSuapFlow || readFlowState() || pendingSiafiChain);
+    activeSuapFlow = null;
+    pendingSiafiChain = null;
+    clearInterval(siafiConfirmPollTimer);
+    siafiConfirmPollTimer = null;
+    if (activeSuapFlowSubmitCleanup) {
+      activeSuapFlowSubmitCleanup();
+      activeSuapFlowSubmitCleanup = null;
+    }
+    clearFlowState();
+    hideFlowBanner();
+    try { delete document.documentElement?.dataset?.siagesPrintupSuapId; } catch (_) {}
+    if (notify && hadFlow) {
+      showProcessSyncNotice('SIAGES: próxima ação automática cancelada.');
+    }
+  }
+
+  // Constrói o aviso com DOM nativo e textContent para funcionar também em páginas com Trusted Types.
+  function showFlowBanner(messageText) {
+    hideFlowBanner();
+    if (!document.body) return null;
+    const banner = document.createElement('div');
+    banner.id = FLOW_BANNER_ID;
+    banner.setAttribute('role', 'status');
+    banner.setAttribute('aria-live', 'polite');
+    Object.assign(banner.style, {
+      position: 'fixed',
+      zIndex: '2147483646',
+      left: '20px',
+      bottom: '20px',
+      display: 'flex',
+      alignItems: 'center',
+      gap: '10px',
+      maxWidth: 'min(480px, calc(100vw - 40px))',
+      padding: '10px 14px',
+      borderRadius: '10px',
+      border: '1px solid #b9d4f1',
+      background: '#eaf3fd',
+      color: '#0b2945',
+      boxShadow: '0 10px 24px rgba(15, 23, 42, .16)',
+      font: '600 12.5px/1.4 system-ui, -apple-system, sans-serif',
+    });
+    const textEl = document.createElement('span');
+    textEl.textContent = messageText;
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.dataset.flowCancel = 'true';
+    cancelBtn.textContent = 'Cancelar próxima';
+    Object.assign(cancelBtn.style, {
+      padding: '4px 10px',
+      border: '1px solid #93c5fd',
+      borderRadius: '7px',
+      background: '#ffffff',
+      color: '#1e3a8a',
+      font: '700 12px/1.3 system-ui, sans-serif',
+      cursor: 'pointer',
+      flexShrink: '0',
+    });
+    cancelBtn.addEventListener('click', () => cancelActiveFlow(true));
+    banner.append(textEl, cancelBtn);
+    document.body.appendChild(banner);
+    return banner;
+  }
+
+  function resolveSourceRefForResult(result) {
+    if (!result) return '';
+    if (result.type === 'process_action') {
+      const id = String(result.data?.id || '');
+      if (id === 'proc-encaminhar') return 'command:enc';
+      if (id === 'proc-upload') return 'command:upload';
+      if (id === 'proc-ciencia') return 'command:cie';
+      if (id === 'proc-visualizar') return 'command:vis';
+      if (id.startsWith('proc-encaminhar-atalho-')) return `forward:${id.slice('proc-encaminhar-atalho-'.length)}`;
+      if (id.startsWith('proc-upload-atalho-')) return `upload:${id.slice('proc-upload-atalho-'.length)}`;
+      return '';
+    }
+    if (result.type === 'action') {
+      const id = String(result.data?.id || '');
+      if (id.startsWith('action-documento-')) return `document:${id.slice('action-documento-'.length)}`;
+      if (SYSTEM_ACTION_SHORTCUTS[id]) return `command:${SYSTEM_ACTION_SHORTCUTS[id]}`;
+    }
+    return '';
+  }
+
+  function buildFlowToken(sourceRef, { processId = '', steps = 0 } = {}) {
+    if (!userPreferencesApi || !sourceRef) return null;
+    const nextRef = userPreferencesApi.getNextAction(userPreferences, sourceRef);
+    if (!nextRef) return null;
+    if (steps >= MAX_FLOW_CHAIN_STEPS) return null;
+    const info = userPreferencesApi.describeActionRef(nextRef, userPreferences);
+    if (!info) return null;
+    const parsedSource = userPreferencesApi.parseActionRef(sourceRef);
+    let expectEditor = false;
+    if (parsedSource?.kind === 'document') {
+      const docItem = (userPreferences?.documentShortcuts || []).find((entry) => entry.shortcut === parsedSource.id);
+      if (docItem?.texto) expectEditor = true;
+    }
+    return {
+      v: 1,
+      next: nextRef,
+      ...(processId ? { processId: String(processId) } : {}),
+      steps: Number(steps || 0) + 1,
+      ...(expectEditor ? { expectEditor: true } : {}),
+      ts: Date.now(),
+    };
+  }
+
+  function findTargetSuapForm() {
+    const specific = document.getElementById('tramite_formencaminharparasetor')
+      || document.querySelector('form[action*="encaminhar"], form[action*="documento_upload"], form[action*="solicitar_ciencia"], form[action*="clonar_documento"], form[action*="editar_documento"], form[action*="editar_texto"]');
+    if (specific) return specific;
+    const candidates = Array.from(document.querySelectorAll('#content form, main form, form'))
+      .filter((form) => !form.closest('header, nav, [role="search"], #changelist-search'));
+    return candidates.find((form) => String(form.method || '').toLowerCase() === 'post') || candidates[0] || null;
+  }
+
+  function hasSuapFormError() {
+    return Boolean(document.querySelector('.errorlist, .errornote, .alert-danger, .alert-error, .messagelist .error'));
+  }
+
+  function hasPendingCloneEditor() {
+    try {
+      const raw = sessionStorage.getItem('siagesClonePendingV1');
+      return Boolean(raw && JSON.parse(raw)?.payload);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isDocEditorPath(pathname) {
+    return /\/documento_eletronico\/(?:editar_documento|editar_texto[^/]*)\/\d+\/?/.test(String(pathname || ''));
+  }
+
+  function armCurrentSuapForm(flowState) {
+    if (!flowState?.next) return false;
+    if (activeSuapFlowSubmitCleanup) {
+      activeSuapFlowSubmitCleanup();
+      activeSuapFlowSubmitCleanup = null;
+    }
+    const armedPath = String(window.location?.pathname || '/');
+    const state = {
+      ...flowState,
+      stage: 'armed',
+      armedPath,
+      ts: Date.now(),
+    };
+    activeSuapFlow = state;
+    writeFlowState(state);
+    showFlowBanner(`Fluxo automático: após concluir esta etapa, abrirá ${describeFlowTarget(state.next)}.`);
+
+    const onSubmit = () => {
+      if (!activeSuapFlow) return;
+      writeFlowState({
+        ...activeSuapFlow,
+        stage: 'submitted',
+        submittedPath: String(window.location?.pathname || armedPath),
+        ts: Date.now(),
+      });
+    };
+
+    const form = findTargetSuapForm();
+    if (form) {
+      form.addEventListener('submit', onSubmit);
+      activeSuapFlowSubmitCleanup = () => form.removeEventListener('submit', onSubmit);
+    } else {
+      const docHandler = (event) => {
+        if (event.target?.tagName === 'FORM' && !event.target.closest('header, nav, [role="search"], #changelist-search')) {
+          onSubmit();
+        }
+      };
+      document.addEventListener('submit', docHandler, true);
+      activeSuapFlowSubmitCleanup = () => document.removeEventListener('submit', docHandler, true);
+    }
+    return true;
+  }
+
+  function navigateFlowUrl(url, openNewTab = false) {
+    if (openNewTab) {
+      window.open(url, '_blank');
+    } else {
+      window.location.href = url;
+    }
+  }
+
+  function getChainProcessId() {
+    if (!IS_SUAP_PAGE) return '';
+    const procMatch = String(window.location?.pathname || '').match(
+      /\/processo_eletronico\/(?:processo|visualizar_processo|documento_upload|adicionar_despacho|adicionar_documento_texto|solicitar_ciencia|processo\/(?:encaminhar|encaminhar_sem_despacho))\/(\d+)\/?/,
+    );
+    if (procMatch?.[1]) return procMatch[1];
+    const params = new URLSearchParams(String(window.location?.search || ''));
+    const paramId = params.get('processo') || params.get('processo_id') || params.get('suapId');
+    if (paramId && /^\d+$/.test(paramId)) return paramId;
+    const processLink = document.querySelector('a[href*="/processo_eletronico/processo/"], a[href*="/processo_eletronico/visualizar_processo/"]');
+    const linkMatch = processLink?.getAttribute('href')?.match(/\/processo_eletronico\/(?:processo|visualizar_processo)\/(\d+)\/?/);
+    if (linkMatch?.[1]) return linkMatch[1];
+    const refMatch = String(document.referrer || '').match(/\/processo_eletronico\/(?:processo|visualizar_processo)\/(\d+)\/?/);
+    return refMatch?.[1] || '';
+  }
+
+  async function executeChainedAction(nextRef, { processId = '', steps = 0 } = {}) {
+    await userPreferencesReady;
+    await loadUserPreferences();
+    if (!userPreferencesApi || !nextRef) return false;
+    if (steps >= MAX_FLOW_CHAIN_STEPS) {
+      showProcessSyncNotice(`SIAGES: limite de ${MAX_FLOW_CHAIN_STEPS} ações encadeadas atingido; fluxo encerrado com segurança.`);
+      return false;
+    }
+    const parsed = userPreferencesApi.parseActionRef(nextRef);
+    const info = userPreferencesApi.describeActionRef(nextRef, userPreferences);
+    if (!parsed || !info) {
+      showProcessSyncNotice('SIAGES: próxima ação encadeada não encontrada.');
+      return false;
+    }
+
+    if (IS_SIAFI_PAGE) {
+      const actionMap = {
+        deducao: 'action-siafi-deducao',
+        ddf055: 'action-siafi-ddf055',
+        print: 'action-siafi-print',
+        printup: 'action-siafi-printup',
+        solrecfin: 'action-solrecfin',
+      };
+      const actionId = actionMap[parsed.id];
+      const actionData = actionId ? systemActions.find((item) => item.id === actionId) : null;
+      if (!actionData) {
+        showProcessSyncNotice('SIAGES: próxima ação no SIAFI não encontrada.');
+        return false;
+      }
+      await openResultDetail({ type: 'action', data: actionData }, null, { flowSteps: steps });
+      return true;
+    }
+
+    if (parsed.kind === 'command' && parsed.id === 'sincronizar') {
+      const syncAction = systemActions.find((item) => item.id === 'action-suap-sync-now');
+      if (syncAction) await openResultDetail({ type: 'action', data: syncAction }, null, { flowSteps: steps });
+      return Boolean(syncAction);
+    }
+
+    const pid = String(processId || getChainProcessId() || '');
+    if (parsed.kind === 'document') {
+      const docItem = getDocumentShortcuts().find((item) => item.shortcut === parsed.id);
+      if (!docItem) {
+        showProcessSyncNotice('SIAGES: modelo de documento encadeado não encontrado.');
+        return false;
+      }
+      let url = buildDocumentCloneUrl(docItem);
+      const nextToken = buildFlowToken(info.ref, { processId: pid, steps });
+      if (nextToken) url = appendFlowToUrl(url, nextToken);
+      navigateFlowUrl(url, false);
+      return true;
+    }
+
+    if (!pid) {
+      showProcessSyncNotice(`SIAGES: informe o número ou ID do processo para executar ${info.shortLabel}.`);
+      openPalette(`${info.shortcut} `);
+      return false;
+    }
+
+    let url = '';
+    if (parsed.kind === 'forward') {
+      const item = getForwardShortcuts().find((entry) => entry.shortcut === parsed.id);
+      if (!item) return false;
+      url = buildForwardAutomationData(pid, item).url;
+    } else if (parsed.kind === 'upload') {
+      const item = getUploadShortcuts().find((entry) => entry.shortcut === parsed.id);
+      if (!item) return false;
+      const uploadData = buildUploadAutomationData(pid, item);
+      persistUploadAutomation(uploadData.payload);
+      url = uploadData.url;
+    } else if (parsed.kind === 'command' && parsed.id === 'upload') {
+      const uploadData = buildUploadAutomationData(pid);
+      persistUploadAutomation(uploadData.payload);
+      url = uploadData.url;
+    } else if (parsed.kind === 'command' && parsed.id === 'enc') {
+      url = `/processo_eletronico/processo/encaminhar/${pid}/`;
+    } else if (parsed.kind === 'command' && parsed.id === 'cie') {
+      url = `/processo_eletronico/solicitar_ciencia/${pid}/`;
+    } else if (parsed.kind === 'command' && parsed.id === 'vis') {
+      url = `/processo_eletronico/visualizar_processo/${pid}/`;
+    }
+    if (!url) return false;
+    if (url.startsWith('/')) url = `${SUAP_APP_URL}${url}`;
+    const nextToken = buildFlowToken(info.ref, { processId: pid, steps });
+    if (nextToken) url = appendFlowToUrl(url, nextToken);
+    navigateFlowUrl(url, false);
+    return true;
+  }
+
+  function detectPrintupSuapIdFromPage() {
+    if (!IS_SUAP_PAGE) return '';
+    if (!/\/processo_eletronico\/documento_upload\/(\d+)\/?/.test(String(window.location?.pathname || ''))) return '';
+    try {
+      const datasetSuapId = document.documentElement?.dataset?.siagesPrintupSuapId;
+      if (datasetSuapId !== undefined) {
+        delete document.documentElement.dataset.siagesPrintupSuapId;
+        return String(datasetSuapId || getCurrentProcessId() || '');
+      }
+      const params = new URLSearchParams(String(window.location?.hash || '').replace(/^#/, ''));
+      const rawUpload = params.get('siagesUpload');
+      if (rawUpload) {
+        const parsed = JSON.parse(rawUpload);
+        if (parsed?.siafiUploadId) return String(parsed.suapId || getCurrentProcessId() || '');
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function armPrintupUploadFlow(suapId = '') {
+    if (!IS_SUAP_PAGE || !userPreferencesApi) return false;
+    if (activeSuapFlow || readFlowState()) return false;
+    const nextRef = userPreferencesApi.getNextAction(userPreferences, 'command:printup');
+    if (!nextRef) return false;
+    const pid = String(suapId || getCurrentProcessId() || '');
+    const token = buildFlowToken('command:printup', { processId: pid, steps: 0 });
+    return token ? armCurrentSuapForm(token) : false;
+  }
+
+  async function initSuapFlowChain() {
+    if (!IS_SUAP_PAGE || commandPaletteDisposed) return;
+    await userPreferencesReady;
+    const hashToken = consumeFlowHash();
+    if (hashToken) {
+      armCurrentSuapForm(hashToken);
+      return;
+    }
+
+    const printupSuapId = detectPrintupSuapIdFromPage();
+    if (printupSuapId) {
+      armPrintupUploadFlow(printupSuapId);
+      return;
+    }
+
+    const stored = readFlowState();
+    if (!stored) return;
+    const pathname = String(window.location?.pathname || '/');
+
+    if (stored.stage === 'armed') {
+      if (stored.armedPath && stored.armedPath === pathname) {
+        armCurrentSuapForm(stored);
+      } else {
+        clearFlowState();
+        hideFlowBanner();
+      }
+      return;
+    }
+
+    if (hasSuapFormError() || (stored.submittedPath && stored.submittedPath === pathname)) {
+      clearFlowState();
+      hideFlowBanner();
+      showProcessSyncNotice('SIAGES: próxima ação automática cancelada após erro ou permanência no formulário.');
+      return;
+    }
+
+    if (stored.expectEditor) {
+      if (isDocEditorPath(pathname)) {
+        armCurrentSuapForm({ ...stored, expectEditor: false });
+        return;
+      }
+      if (hasPendingCloneEditor()) {
+        showFlowBanner(`Fluxo automático: aguardando editor de texto; após salvar abrirá ${describeFlowTarget(stored.next)}.`);
+        return;
+      }
+    }
+
+    // Limpa antes de navegar para evitar reexecução ao voltar no histórico (Voltar / F5).
+    clearFlowState();
+    hideFlowBanner();
+    await executeChainedAction(stored.next, {
+      processId: stored.processId || getChainProcessId() || '',
+      steps: stored.steps,
+    });
+  }
+
+  function detectSiafiFeedbackState() {
+    const nodes = Array.from(document.querySelectorAll('.rich-messages-label, .msgErro, .msgSucesso, [id*="msgErro"], [id*="msgSucesso"], .alert, [role="alert"]'))
+      .filter((el) => !el.closest(`#${FLOW_BANNER_ID}, #suape-cp-overlay, [id^="siages-"]`));
+    const texts = nodes.map((el) => String(el.textContent || '').trim()).filter(Boolean);
+    const joined = texts.join(' | ').toLowerCase();
+    if (/(erro|inválid|invalido|obrigat|não foi possível|nao foi possivel|falha)/.test(joined)) {
+      return { status: 'error', message: texts[0] || '' };
+    }
+    if (/(sucesso|incluíd|incluid|alterad|registrad|confirmad)/.test(joined)) {
+      return { status: 'success', message: texts[0] || '' };
+    }
+    return { status: 'pending', message: '' };
+  }
+
+  function watchSiafiConfirmOutcome() {
+    clearInterval(siafiConfirmPollTimer);
+    let ticks = 0;
+    siafiConfirmPollTimer = setInterval(() => {
+      if (commandPaletteDisposed || !pendingSiafiChain || pendingSiafiChain.mode !== 'awaiting-siafi-confirm') {
+        clearInterval(siafiConfirmPollTimer);
+        siafiConfirmPollTimer = null;
+        return;
+      }
+      ticks += 1;
+      const feedback = detectSiafiFeedbackState();
+      if (feedback.status === 'error') {
+        pendingSiafiChain = null;
+        clearInterval(siafiConfirmPollTimer);
+        siafiConfirmPollTimer = null;
+        hideFlowBanner();
+        showProcessSyncNotice('SIAGES: erro reportado pelo SIAFI; próxima ação automática cancelada.');
+        return;
+      }
+      if (feedback.status === 'success') {
+        const next = pendingSiafiChain;
+        pendingSiafiChain = null;
+        clearInterval(siafiConfirmPollTimer);
+        siafiConfirmPollTimer = null;
+        hideFlowBanner();
+        void executeChainedAction(next.nextRef, { steps: next.steps });
+        return;
+      }
+      if (ticks >= 75) {
+        clearInterval(siafiConfirmPollTimer);
+        siafiConfirmPollTimer = null;
+      }
+    }, 200);
+  }
 
   // Atalhos dos comandos fixos personalizados no popup ("Comandos da paleta"): o atalho do servidor vira
   // o atalho padrão antes de a paleta ler o texto, inclusive em "<id> <atalho>". O padrão continua valendo.
@@ -4204,7 +4726,8 @@
     }
   }
 
-  async function openResultDetail(result, e) {
+  async function openResultDetail(result, e, flowOptions = {}) {
+    const flowSteps = Number(flowOptions?.flowSteps || 0);
     reportPaletteUsage('palette_command', result);
     if (result.type === 'action' && result.data.unavailableReason) {
       closePalette();
@@ -4213,6 +4736,12 @@
     }
     if (result.type === 'action' && result.data.id === 'action-siafi-ddf055') {
       if (!globalThis.SiagesDeducoesAssistidas) return;
+      const sourceRef = resolveSourceRefForResult(result);
+      const flowToken = buildFlowToken(sourceRef, { steps: flowSteps });
+      if (flowToken) {
+        pendingSiafiChain = { sourceRef, mode: 'awaiting-deduction-fill', nextRef: flowToken.next, steps: flowToken.steps };
+        showFlowBanner(`Fluxo automático: após preencher e confirmar no SIAFI, abrirá ${describeFlowTarget(flowToken.next)}.`);
+      }
       closePalette();
       globalThis.SiagesDeducoesAssistidas.open('DDF055');
       return;
@@ -4249,6 +4778,12 @@
     }
     if (result.type === 'action' && result.data.id === 'action-siafi-deducao') {
       if (!globalThis.SiagesDeducoesAssistidas) return;
+      const sourceRef = resolveSourceRefForResult(result);
+      const flowToken = buildFlowToken(sourceRef, { steps: flowSteps });
+      if (flowToken) {
+        pendingSiafiChain = { sourceRef, mode: 'awaiting-deduction-fill', nextRef: flowToken.next, steps: flowToken.steps };
+        showFlowBanner(`Fluxo automático: após preencher e confirmar no SIAFI, abrirá ${describeFlowTarget(flowToken.next)}.`);
+      }
       closePalette();
       globalThis.SiagesDeducoesAssistidas.open();
       return;
@@ -4256,8 +4791,20 @@
     if (result.type === 'action' && ['action-siafi-print', 'action-siafi-printup'].includes(result.data.id)) {
       const collector = globalThis.SiagesSiafiEvidence;
       if (!collector?.available()) { renderResults(); return; }
+      const isPrintUp = result.data.id === 'action-siafi-printup';
+      if (!isPrintUp) {
+        const flowToken = buildFlowToken('command:print', { steps: flowSteps });
+        if (flowToken) {
+          pendingSiafiChain = { sourceRef: 'command:print', mode: 'after-capture', nextRef: flowToken.next, steps: flowToken.steps };
+          showFlowBanner(`Fluxo automático: após concluir a captura, executará ${describeFlowTarget(flowToken.next)}.`);
+        }
+      }
       closePalette();
-      await collector.start({ upload: result.data.id === 'action-siafi-printup' });
+      await collector.start({ upload: isPrintUp });
+      if (!isPrintUp && pendingSiafiChain?.mode === 'after-capture') {
+        pendingSiafiChain = null;
+        hideFlowBanner();
+      }
       return;
     }
     if (result.type === 'action' && result.data.id === 'action-solrecfin') {
@@ -4311,12 +4858,13 @@
       if (url.startsWith('/')) {
         url = `${SUAP_APP_URL}${url}`;
       }
-      closePalette();
-      if (e && (e.ctrlKey || e.metaKey)) {
-        window.open(url, '_blank');
-      } else {
-        window.location.href = url;
+      if (result.type === 'process_action') {
+        const pid = String(result.processId || result.data?.processId || result.data?.url?.match(/\/(\d+)\/?(?:#|$)/)?.[1] || getCurrentProcessId() || '');
+        const token = buildFlowToken(resolveSourceRefForResult(result), { processId: pid, steps: flowSteps });
+        if (token) url = appendFlowToUrl(url, token);
       }
+      closePalette();
+      navigateFlowUrl(url, Boolean(e && (e.ctrlKey || e.metaKey)));
       return;
     }
     if (result.type === 'empenho') {
@@ -4342,9 +4890,11 @@
       openContratoDetail(result.data);
     } else if (result.type === 'action' && result.data.externalUrl) {
       // Atalho de documento: no SUAP abre na mesma aba; fora dele, em nova aba.
+      const token = buildFlowToken(resolveSourceRefForResult(result), { processId: getCurrentProcessId() || '', steps: flowSteps });
+      const targetUrl = token ? appendFlowToUrl(result.data.externalUrl, token) : result.data.externalUrl;
       closePalette();
-      if (IS_SUAP_PAGE && !(e && (e.ctrlKey || e.metaKey))) window.location.href = result.data.externalUrl;
-      else window.open(result.data.externalUrl, '_blank');
+      if (IS_SUAP_PAGE && !(e && (e.ctrlKey || e.metaKey))) navigateFlowUrl(targetUrl, false);
+      else navigateFlowUrl(targetUrl, true);
     } else if (result.type === 'screen' || result.type === 'action') {
       const url = `${SIAGES_APP_URL}${result.data.path}`;
       window.open(url, '_blank');
@@ -5263,11 +5813,68 @@
   const solrecfinCaptureListener = event => {
     if (!IS_SIAFI_PAGE) return;
     const record = event?.detail?.record || event?.detail;
-    if (record) void rememberSolrecfinCapture(record).catch(() => {
-      showProcessSyncNotice('Não foi possível salvar a captura no solrecfin.');
-    });
+    const savePromise = record
+      ? rememberSolrecfinCapture(record).catch(() => {
+        showProcessSyncNotice('Não foi possível salvar a captura no solrecfin.');
+      })
+      : Promise.resolve();
+    if (pendingSiafiChain?.mode === 'after-capture') {
+      const next = pendingSiafiChain;
+      pendingSiafiChain = null;
+      hideFlowBanner();
+      void savePromise.then(() => {
+        if (!commandPaletteDisposed) {
+          void executeChainedAction(next.nextRef, { steps: next.steps });
+        }
+      });
+    }
   };
   window.addEventListener('siages-siafi-capture-complete', solrecfinCaptureListener);
+
+  const siafiDeductionFilledListener = () => {
+    if (!IS_SIAFI_PAGE || !pendingSiafiChain || pendingSiafiChain.mode !== 'awaiting-deduction-fill') return;
+    pendingSiafiChain.mode = 'awaiting-siafi-confirm';
+  };
+  const siafiConfirmClickListener = (event) => {
+    if (!IS_SIAFI_PAGE || pendingSiafiChain?.mode !== 'awaiting-siafi-confirm') return;
+    const target = event.target?.closest?.('button, input[type="submit"], input[type="button"], a[role="button"]');
+    if (!target || target.closest(`#suape-cp-overlay, #${FLOW_BANNER_ID}, [id^="siages-"]`)) return;
+    const label = `${target.textContent || ''} ${target.value || ''} ${target.title || ''}`.trim().toLowerCase();
+    if (/(confirmar|registrar|salvar|gravar|concluir)/.test(label)) {
+      watchSiafiConfirmOutcome();
+    } else if (/(cancelar|voltar)/.test(label)) {
+      pendingSiafiChain = null;
+      clearInterval(siafiConfirmPollTimer);
+      siafiConfirmPollTimer = null;
+      hideFlowBanner();
+    }
+  };
+  if (IS_SIAFI_PAGE) {
+    window.addEventListener('siages-siafi-deduction-filled', siafiDeductionFilledListener);
+    document.addEventListener('click', siafiConfirmClickListener, true);
+  }
+
+  const printupUploadListener = (event) => {
+    if (!IS_SUAP_PAGE || commandPaletteDisposed) return;
+    void userPreferencesReady.then(() => {
+      if (!commandPaletteDisposed) armPrintupUploadFlow(event?.detail?.suapId || '');
+    });
+  };
+  const flowHashChangeListener = () => {
+    if (IS_SUAP_PAGE && !commandPaletteDisposed) void initSuapFlowChain();
+  };
+  const initSuapFlowDomListener = () => {
+    void initSuapFlowChain();
+  };
+  if (IS_SUAP_PAGE) {
+    window.addEventListener('siages-printup-upload-detected', printupUploadListener);
+    window.addEventListener('hashchange', flowHashChangeListener);
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initSuapFlowDomListener, { once: true });
+    } else {
+      void initSuapFlowChain();
+    }
+  }
 
   pdfFocusGuardCleanup = installEmbeddedPdfFocusGuard();
 
@@ -5324,12 +5931,32 @@
     window.__suapeParseExplicitProcessQuery = parseExplicitProcessQuery;
     window.__suapeBuildUploadAutomationData = buildUploadAutomationData;
     window.__suapePersistUploadAutomation = persistUploadAutomation;
+    window.__suapeFlowChain = {
+      buildFlowToken,
+      appendFlowToUrl,
+      consumeFlowHash,
+      resolveSourceRefForResult,
+      executeChainedAction,
+      armCurrentSuapForm,
+      initSuapFlowChain,
+      cancelActiveFlow,
+      getPendingSiafiChain: () => pendingSiafiChain,
+    };
     window.__suapeSolrecfin = { buildEntry: buildSolrecfinEntry, aggregate: aggregateSolrecfinEntries, parseCents: solrecfinMoneyToCents,
       formatCopyValue: solrecfinFormatCopyValue,
       getEntries: () => solrecfinEntries, day: solrecfinDay, days: solrecfinDays, retain: retainSolrecfinHistory,
       remember: rememberSolrecfinCapture, show: () => { createPaletteDOM(); openSolrecfinDetail(); },
       destroy: () => {
         commandPaletteDisposed = true;
+        activeSuapFlow = null;
+        pendingSiafiChain = null;
+        clearInterval(siafiConfirmPollTimer);
+        siafiConfirmPollTimer = null;
+        if (activeSuapFlowSubmitCleanup) {
+          activeSuapFlowSubmitCleanup();
+          activeSuapFlowSubmitCleanup = null;
+        }
+        hideFlowBanner();
         processBadgesCleanup();
         pdfFocusGuardCleanup();
         closePalette();
@@ -5342,7 +5969,12 @@
         document.removeEventListener('input', nativeSolrecfinInput);
         document.removeEventListener('DOMContentLoaded', initProcessBoxIdBadges);
         document.removeEventListener('DOMContentLoaded', openFromHash);
+        document.removeEventListener('DOMContentLoaded', initSuapFlowDomListener);
         window.removeEventListener('siages-siafi-capture-complete', solrecfinCaptureListener);
+        window.removeEventListener('siages-siafi-deduction-filled', siafiDeductionFilledListener);
+        document.removeEventListener('click', siafiConfirmClickListener, true);
+        window.removeEventListener('siages-printup-upload-detected', printupUploadListener);
+        window.removeEventListener('hashchange', flowHashChangeListener);
         try { chrome?.runtime?.onMessage?.removeListener?.(runtimeMessageListener); } catch (_) {}
         try { chrome?.storage?.onChanged?.removeListener?.(storageChangeListener); } catch (_) {}
         try { chrome?.storage?.onChanged?.removeListener?.(userPreferencesChangeListener); } catch (_) {}

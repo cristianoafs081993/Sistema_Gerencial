@@ -6,7 +6,7 @@ type ForwardPayload = { suapId: string; semDespacho?: boolean; despacho: string;
 type ForwardWindow = typeof window & {
   __SIAGES_SUAP_FORWARD_TEST__?: boolean;
   __siagesForwardProcessLoaded?: boolean;
-  __siagesForwardProcess?: { parsePayloadFromHash: (hash: string) => ForwardPayload | null; run: (payload: ForwardPayload) => Promise<boolean> };
+  __siagesForwardProcess?: { parsePayloadFromHash: (hash: string) => ForwardPayload | null; run: (payload: ForwardPayload) => Promise<boolean>; init: () => Promise<void> };
 };
 
 const payload = {
@@ -211,6 +211,23 @@ describe('automação do encaminhamento à DG/CN (encdg)', () => {
       expect(document.getElementById('siages-suap-forward-notice')).toHaveTextContent('SIAGES: encaminhamento para COFIN/CN preenchido. Confira os dados e clique em Salvar.');
     } finally {
       window.history.replaceState({}, '', originalPathname);
+    }
+  });
+
+  it('preserva o parâmetro siagesFlow no hash ao limpar siagesEncaminhar', async () => {
+    const api = (window as ForwardWindow).__siagesForwardProcess!;
+    const originalUrl = window.location.href;
+    const flowToken = encodeURIComponent(JSON.stringify({ v: 1, next: 'upload:up', processId: '498930', steps: 1 }));
+    window.history.replaceState({}, '', `/processo_eletronico/processo/encaminhar/501333/#siagesEncaminhar=${encodeURIComponent(JSON.stringify(payload))}&siagesFlow=${flowToken}`);
+    try {
+      const task = api.init();
+      await vi.advanceTimersByTimeAsync(2000);
+      await task;
+      const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      expect(params.get('siagesEncaminhar')).toBeNull();
+      expect(params.get('siagesFlow')).not.toBeNull();
+    } finally {
+      window.history.replaceState({}, '', originalUrl);
     }
   });
 });

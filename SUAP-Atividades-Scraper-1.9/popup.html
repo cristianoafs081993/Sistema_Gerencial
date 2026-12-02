@@ -203,6 +203,10 @@
     .destination { margin: 4px 0 12px; padding: 12px 14px 2px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); }
     .destination legend { padding: 0 6px; font-size: 12px; font-weight: 700; }
     .forward-mode-option { margin: 2px 0 12px; color: var(--foreground); }
+    .chain-fieldset { margin-top: 8px; padding-bottom: 10px; }
+    .chain-option { margin: 2px 0 10px; color: var(--foreground); }
+    .chain-target-field { margin-bottom: 8px; }
+    .chain-hint { margin: 0; }
     .capture-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .capture-row p { margin: 0; color: var(--muted-foreground); font-size: 12px; }
     .capture-row button { flex-shrink: 0; }
@@ -511,6 +515,20 @@
             </select>
           </label>
         </fieldset>
+        <fieldset id="forward-chain-fieldset" class="destination chain-fieldset">
+          <legend>Fluxo automático</legend>
+          <label class="sync-option chain-option">
+            <input id="forward-chain-enabled" type="checkbox">
+            Habilitar executar automaticamente a próxima ação do fluxo
+          </label>
+          <label id="forward-chain-target-field" class="chain-target-field" hidden>
+            Próxima automação encadeada
+            <select id="forward-chain-target" aria-label="Próxima automação encadeada">
+              <option value="">Escolha a próxima automação</option>
+            </select>
+          </label>
+          <p id="forward-chain-hint" class="helper chain-hint">Abre e preenche a próxima ação automaticamente após você concluir esta etapa (sem salvar nem confirmar por você).</p>
+        </fieldset>
         <div class="actions actions-end">
           <button id="btn-forward-cancel" type="button" class="secondary">Cancelar</button>
           <button id="btn-forward-save" type="submit">Salvar atalho</button>
@@ -575,6 +593,20 @@
         </div>
         <label>Assunto<input id="document-assunto" placeholder="Autorização para a Liquidação da Despesa" maxlength="200"></label>
         <label>Texto<textarea id="document-texto" placeholder="Texto colocado no editor do SUAP. Deixe uma linha em branco entre os parágrafos." maxlength="3000"></textarea></label>
+        <fieldset id="document-chain-fieldset" class="destination chain-fieldset">
+          <legend>Fluxo automático</legend>
+          <label class="sync-option chain-option">
+            <input id="document-chain-enabled" type="checkbox">
+            Habilitar executar automaticamente a próxima ação do fluxo
+          </label>
+          <label id="document-chain-target-field" class="chain-target-field" hidden>
+            Próxima automação encadeada
+            <select id="document-chain-target" aria-label="Próxima automação encadeada">
+              <option value="">Escolha a próxima automação</option>
+            </select>
+          </label>
+          <p id="document-chain-hint" class="helper chain-hint">Abre e preenche a próxima ação automaticamente após você concluir esta etapa (sem salvar nem confirmar por você).</p>
+        </fieldset>
         <div class="actions actions-end">
           <button id="btn-document-cancel" type="button" class="secondary">Cancelar</button>
           <button id="btn-document-save" type="submit">Salvar atalho</button>
@@ -610,6 +642,20 @@
           <label>Tipo de documento<input id="upload-tipo-documento" placeholder="Liquidação" maxlength="120"></label>
           <label>Assunto<input id="upload-assunto" placeholder="Liquidação" maxlength="120"></label>
         </div>
+        <fieldset id="upload-chain-fieldset" class="destination chain-fieldset">
+          <legend>Fluxo automático</legend>
+          <label class="sync-option chain-option">
+            <input id="upload-chain-enabled" type="checkbox">
+            Habilitar executar automaticamente a próxima ação do fluxo
+          </label>
+          <label id="upload-chain-target-field" class="chain-target-field" hidden>
+            Próxima automação encadeada
+            <select id="upload-chain-target" aria-label="Próxima automação encadeada">
+              <option value="">Escolha a próxima automação</option>
+            </select>
+          </label>
+          <p id="upload-chain-hint" class="helper chain-hint">Abre e preenche a próxima ação automaticamente após você concluir esta etapa (sem salvar nem confirmar por você).</p>
+        </fieldset>
         <div class="actions actions-end">
           <button id="btn-upload-cancel" type="button" class="secondary">Cancelar</button>
           <button id="btn-upload-save" type="submit">Salvar atalho</button>
@@ -630,6 +676,20 @@
       <h3 id="command-editor-title">Atalho do comando</h3>
       <form id="command-form" style="margin-top: 12px" novalidate>
         <label>Atalho<input id="command-shortcut" autocomplete="off" spellcheck="false" maxlength="15"></label>
+        <fieldset id="command-chain-fieldset" class="destination chain-fieldset" hidden>
+          <legend>Fluxo automático</legend>
+          <label class="sync-option chain-option">
+            <input id="command-chain-enabled" type="checkbox">
+            Habilitar executar automaticamente a próxima ação do fluxo
+          </label>
+          <label id="command-chain-target-field" class="chain-target-field" hidden>
+            Próxima automação encadeada
+            <select id="command-chain-target" aria-label="Próxima automação encadeada">
+              <option value="">Escolha a próxima automação</option>
+            </select>
+          </label>
+          <p id="command-chain-hint" class="helper chain-hint">Abre e preenche a próxima ação automaticamente após você concluir esta etapa (sem salvar nem confirmar por você).</p>
+        </fieldset>
         <div class="actions actions-end">
           <button id="btn-command-cancel" type="button" class="secondary">Cancelar</button>
           <button id="btn-command-save" type="submit">Salvar atalho</button>

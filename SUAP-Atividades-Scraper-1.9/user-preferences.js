@@ -72,6 +72,22 @@
   const PALETTE_COMMAND_DEFAULTS = PALETTE_COMMANDS.map((command) => command.shortcut);
   const isReservedShortcut = (shortcut) => RESERVED_SHORTCUTS.includes(shortcut) || PALETTE_COMMAND_DEFAULTS.includes(shortcut);
 
+  const CHAIN_KINDS = Object.freeze(['forward', 'upload', 'document', 'command']);
+  // Apenas comandos operacionais com ponto claro de conclusão participam do encadeamento automático.
+  // Pesquisas (ne, condh, proc, alu, doc, con, tela, dedcod, comprar, credito, desc, atividade) ficam de fora.
+  const COMMAND_CHAIN_RULES = Object.freeze({
+    enc: Object.freeze({ fromScope: 'suap', toScope: 'suap' }),
+    cie: Object.freeze({ fromScope: 'suap', toScope: 'suap' }),
+    upload: Object.freeze({ fromScope: 'suap', toScope: 'suap' }),
+    vis: Object.freeze({ fromScope: '', toScope: 'suap' }),
+    sincronizar: Object.freeze({ fromScope: '', toScope: 'suap' }),
+    deducao: Object.freeze({ fromScope: 'siafi', toScope: 'siafi' }),
+    ddf055: Object.freeze({ fromScope: 'siafi', toScope: 'siafi' }),
+    print: Object.freeze({ fromScope: 'siafi', toScope: 'siafi' }),
+    printup: Object.freeze({ fromScope: 'suap', toScope: 'siafi' }),
+    solrecfin: Object.freeze({ fromScope: '', toScope: 'siafi' }),
+  });
+
   const DEFAULT_FORWARD_SHORTCUT = Object.freeze({
     shortcut: 'encdg',
     title: 'Encaminhar à DG para Autorização de Pagamento',
@@ -233,8 +249,71 @@
     return order > 0 ? `${order}º perfil` : `perfil ${clean}`;
   }
 
+  function parseActionRef(raw) {
+    let rawKind = '';
+    let rawId = '';
+    if (typeof raw === 'string') {
+      const match = raw.trim().match(/^([a-z]+):(.*)$/i);
+      if (!match) return null;
+      rawKind = match[1].toLowerCase();
+      rawId = match[2];
+    } else if (raw && typeof raw === 'object') {
+      rawKind = String(raw.kind || '').trim().toLowerCase();
+      rawId = raw.id;
+    } else {
+      return null;
+    }
+    if (!CHAIN_KINDS.includes(rawKind)) return null;
+    if (rawKind === 'command') {
+      const id = String(rawId ?? '').trim().toLowerCase().replace(/\s+/g, '');
+      if (!/^[a-z0-9]{2,20}$/.test(id)) return null;
+      return { kind: rawKind, id };
+    }
+    const id = normalizeShortcut(rawId);
+    if (!SHORTCUT_PATTERN.test(id)) return null;
+    return { kind: rawKind, id };
+  }
+
+  function formatActionRef(kind, id) {
+    const parsed = parseActionRef(kind && typeof kind === 'object' ? kind : { kind, id });
+    return parsed ? `${parsed.kind}:${parsed.id}` : '';
+  }
+
+  function normalizeNextAction(raw) {
+    const parsed = parseActionRef(raw);
+    return parsed ? `${parsed.kind}:${parsed.id}` : '';
+  }
+
+  function actionChainScopes(ref) {
+    const rawKind = typeof ref === 'string'
+      ? ref.trim().split(':', 1)[0]?.toLowerCase()
+      : String(ref?.kind || '').trim().toLowerCase();
+    if (rawKind === 'forward' || rawKind === 'upload' || rawKind === 'document') {
+      return { fromScope: 'suap', toScope: 'suap' };
+    }
+    if (rawKind === 'command') {
+      const rawId = typeof ref === 'string'
+        ? ref.trim().slice(rawKind.length + 1).trim().toLowerCase()
+        : String(ref?.id || '').trim().toLowerCase();
+      return COMMAND_CHAIN_RULES[rawId] || { fromScope: '', toScope: '' };
+    }
+    return { fromScope: '', toScope: '' };
+  }
+
+  const canCommandChainFrom = (commandId) => Boolean(COMMAND_CHAIN_RULES[commandId]?.fromScope);
+  const canCommandChainTo = (commandId) => Boolean(COMMAND_CHAIN_RULES[commandId]?.toScope);
+  const canActionChainFrom = (ref) => Boolean(actionChainScopes(ref).fromScope);
+  const canActionChainTo = (ref) => Boolean(actionChainScopes(ref).toScope);
+
+  function isChainCompatible(sourceRef, targetRef) {
+    const fromScope = actionChainScopes(sourceRef).fromScope;
+    const toScope = actionChainScopes(targetRef).toScope;
+    return Boolean(fromScope && toScope && fromScope === toScope);
+  }
+
   function normalizeForwardShortcut(raw) {
     const semDespacho = Boolean(raw?.semDespacho);
+    const nextAction = normalizeNextAction(raw?.nextAction);
     return {
       shortcut: normalizeShortcut(raw?.shortcut),
       title: singleLine(raw?.title, 120),
@@ -243,26 +322,31 @@
       campus: normalizeOption(raw?.campus),
       setor: normalizeOption(raw?.setor),
       papel: singleLine(raw?.papel, 120),
+      ...(nextAction ? { nextAction } : {}),
     };
   }
 
   function normalizeUploadShortcut(raw) {
+    const nextAction = normalizeNextAction(raw?.nextAction);
     return {
       shortcut: normalizeShortcut(raw?.shortcut),
       title: singleLine(raw?.title, 120),
       tipoConferencia: singleLine(raw?.tipoConferencia, 120),
       tipoDocumento: singleLine(raw?.tipoDocumento, 120),
       assunto: singleLine(raw?.assunto, 120),
+      ...(nextAction ? { nextAction } : {}),
     };
   }
 
   function normalizeDocumentShortcut(raw) {
+    const nextAction = normalizeNextAction(raw?.nextAction);
     return {
       shortcut: normalizeShortcut(raw?.shortcut),
       title: singleLine(raw?.title, 120),
       templateId: normalizeTemplateId(raw?.templateId),
       assunto: singleLine(raw?.assunto, 200),
       texto: multiLine(raw?.texto, DOCUMENT_TEXT_MAX),
+      ...(nextAction ? { nextAction } : {}),
     };
   }
 
@@ -341,6 +425,183 @@
       ...(prefs.uploadShortcuts || []).map((item, index) => ({ shortcut: item.shortcut, kind: 'upload', index })),
       ...(prefs.documentShortcuts || []).map((item, index) => ({ shortcut: item.shortcut, kind: 'document', index })),
     ];
+  }
+
+  function actionExists(ref, preferences) {
+    const parsed = parseActionRef(ref);
+    if (!parsed) return false;
+    const prefs = preferences || {};
+    if (parsed.kind === 'command') return PALETTE_COMMANDS.some((item) => item.id === parsed.id);
+    if (parsed.kind === 'forward') return (prefs.forwardShortcuts || []).some((item) => item.shortcut === parsed.id);
+    if (parsed.kind === 'upload') return (prefs.uploadShortcuts || []).some((item) => item.shortcut === parsed.id);
+    if (parsed.kind === 'document') return (prefs.documentShortcuts || []).some((item) => item.shortcut === parsed.id);
+    return false;
+  }
+
+  function getNextAction(preferences, ref) {
+    const parsed = parseActionRef(ref);
+    if (!parsed || !preferences) return '';
+    if (parsed.kind === 'command') return normalizeNextAction(preferences.commandNextActions?.[parsed.id]);
+    const listKey = parsed.kind === 'forward' ? 'forwardShortcuts'
+      : (parsed.kind === 'upload' ? 'uploadShortcuts' : 'documentShortcuts');
+    const item = (preferences[listKey] || []).find((entry) => entry.shortcut === parsed.id);
+    return normalizeNextAction(item?.nextAction);
+  }
+
+  function describeActionRef(ref, preferences) {
+    const parsed = parseActionRef(ref);
+    if (!parsed) return null;
+    const key = `${parsed.kind}:${parsed.id}`;
+    const prefs = preferences || {};
+    let shortcut = '';
+    let title = '';
+    if (parsed.kind === 'command') {
+      const command = PALETTE_COMMANDS.find((item) => item.id === parsed.id);
+      if (!command) return null;
+      shortcut = commandShortcut(prefs, command.id);
+      title = command.label;
+    } else if (parsed.kind === 'forward') {
+      const item = (prefs.forwardShortcuts || []).find((entry) => entry.shortcut === parsed.id);
+      if (!item) return null;
+      shortcut = item.shortcut;
+      title = forwardTitle(item);
+    } else if (parsed.kind === 'upload') {
+      const item = (prefs.uploadShortcuts || []).find((entry) => entry.shortcut === parsed.id);
+      if (!item) return null;
+      shortcut = item.shortcut;
+      title = uploadTitle(item);
+    } else if (parsed.kind === 'document') {
+      const item = (prefs.documentShortcuts || []).find((entry) => entry.shortcut === parsed.id);
+      if (!item) return null;
+      shortcut = item.shortcut;
+      title = documentTitle(item);
+    }
+    return {
+      ref: key,
+      kind: parsed.kind,
+      id: parsed.id,
+      shortcut,
+      title,
+      label: `${shortcut} — ${title}`,
+      shortLabel: shortcut,
+    };
+  }
+
+  function findNextActionCycle(sourceRef, targetRef, preferences) {
+    const startKey = normalizeNextAction(sourceRef);
+    const firstTarget = normalizeNextAction(targetRef);
+    if (!firstTarget) return null;
+    const path = startKey ? [startKey] : [];
+    const visited = new Set(path);
+    let current = firstTarget;
+    let guard = 0;
+    while (current && guard < 100) {
+      guard += 1;
+      if (visited.has(current)) {
+        const startIdx = path.indexOf(current);
+        return startIdx >= 0 ? [...path.slice(startIdx), current] : [...path, current];
+      }
+      path.push(current);
+      visited.add(current);
+      current = getNextAction(preferences, current);
+    }
+    return null;
+  }
+
+  function validateNextAction(sourceRef, targetRef, preferences) {
+    const rawTarget = String(targetRef ?? '').trim();
+    if (!rawTarget) return '';
+    const targetKey = normalizeNextAction(rawTarget);
+    if (!targetKey) return 'Próxima automação inválida.';
+    if (!canActionChainFrom(sourceRef)) {
+      return 'Esta automação não suporta executar uma próxima ação automaticamente.';
+    }
+    const sourceKey = normalizeNextAction(sourceRef);
+    if (sourceKey && sourceKey === targetKey) {
+      return 'Um atalho não pode executar a si mesmo na próxima ação.';
+    }
+    if (!actionExists(targetKey, preferences)) {
+      return 'A próxima automação escolhida não existe mais.';
+    }
+    if (!canActionChainTo(targetKey)) {
+      return 'A próxima automação escolhida não pode ser executada automaticamente.';
+    }
+    if (!isChainCompatible(sourceRef, targetKey)) {
+      return 'A próxima ação escolhida não é compatível com esta automação.';
+    }
+    const cycle = findNextActionCycle(sourceKey || sourceRef, targetKey, preferences);
+    if (cycle) {
+      const labels = cycle.map((ref) => describeActionRef(ref, preferences)?.shortLabel || ref.split(':')[1] || ref).join(' → ');
+      return `Esse encadeamento cria um ciclo (${labels}).`;
+    }
+    return '';
+  }
+
+  function listChainTargetGroups(sourceRef, preferences) {
+    if (!canActionChainFrom(sourceRef)) return [];
+    const prefs = preferences || {};
+    const groupDefs = [
+      { id: 'forward', label: 'Encaminhamentos', refs: (prefs.forwardShortcuts || []).map((item) => `forward:${item.shortcut}`) },
+      { id: 'upload', label: 'Uploads', refs: (prefs.uploadShortcuts || []).map((item) => `upload:${item.shortcut}`) },
+      { id: 'document', label: 'Modelos de documentos', refs: (prefs.documentShortcuts || []).map((item) => `document:${item.shortcut}`) },
+      { id: 'command', label: 'Comandos da paleta', refs: PALETTE_COMMANDS.map((cmd) => `command:${cmd.id}`) },
+    ];
+    return groupDefs
+      .map((group) => ({
+        id: group.id,
+        label: group.label,
+        items: group.refs
+          .filter((ref) => !validateNextAction(sourceRef, ref, prefs))
+          .map((ref) => describeActionRef(ref, prefs))
+          .filter(Boolean),
+      }))
+      .filter((group) => group.items.length > 0);
+  }
+
+  function remapNextActionRefs(preferences, oldRef, newRef) {
+    const oldKey = normalizeNextAction(oldRef);
+    const newKey = normalizeNextAction(newRef);
+    if (!oldKey || !preferences || oldKey === newKey) return preferences;
+    const rewriteItem = (item) => {
+      if (normalizeNextAction(item?.nextAction) !== oldKey) return item;
+      const { nextAction: _removed, ...rest } = item;
+      return newKey ? { ...rest, nextAction: newKey } : rest;
+    };
+    const nextCommandActions = { ...(preferences.commandNextActions || {}) };
+    for (const [cmdId, target] of Object.entries(nextCommandActions)) {
+      if (normalizeNextAction(target) === oldKey) {
+        if (newKey) nextCommandActions[cmdId] = newKey;
+        else delete nextCommandActions[cmdId];
+      }
+    }
+    return {
+      ...preferences,
+      forwardShortcuts: (preferences.forwardShortcuts || []).map(rewriteItem),
+      uploadShortcuts: (preferences.uploadShortcuts || []).map(rewriteItem),
+      documentShortcuts: (preferences.documentShortcuts || []).map(rewriteItem),
+      commandNextActions: nextCommandActions,
+    };
+  }
+
+  function findDependentNextActions(preferences, targetRef) {
+    const targetKey = normalizeNextAction(targetRef);
+    if (!targetKey || !preferences) return [];
+    const dependents = [];
+    for (const [kind, listKey] of [['forward', 'forwardShortcuts'], ['upload', 'uploadShortcuts'], ['document', 'documentShortcuts']]) {
+      for (const item of preferences[listKey] || []) {
+        if (normalizeNextAction(item?.nextAction) === targetKey) {
+          const info = describeActionRef({ kind, id: item.shortcut }, preferences);
+          if (info) dependents.push(info);
+        }
+      }
+    }
+    for (const [cmdId, nextRef] of Object.entries(preferences.commandNextActions || {})) {
+      if (normalizeNextAction(nextRef) === targetKey) {
+        const info = describeActionRef({ kind: 'command', id: cmdId }, preferences);
+        if (info) dependents.push(info);
+      }
+    }
+    return dependents;
   }
 
   /** Texto do modelo em HTML simples para o editor do SUAP: um parágrafo por bloco, quebras viram <br>. */
@@ -459,7 +720,42 @@
       ? SUMMARY_BLOCK_IDS.filter((id) => source.hiddenSummaryBlocks.includes(id))
       : [];
 
-    return { version: VERSION, forwardShortcuts, uploadShortcuts, documentShortcuts, commandShortcuts, upload, despacho, despachoModelos, hiddenSummaryBlocks };
+    const commandNextActions = {};
+    if (source.commandNextActions && typeof source.commandNextActions === 'object') {
+      for (const command of PALETTE_COMMANDS) {
+        const nextAction = normalizeNextAction(source.commandNextActions[command.id]);
+        if (nextAction) commandNextActions[command.id] = nextAction;
+      }
+    }
+
+    const draft = {
+      version: VERSION,
+      forwardShortcuts,
+      uploadShortcuts,
+      documentShortcuts,
+      commandShortcuts,
+      commandNextActions,
+      upload,
+      despacho,
+      despachoModelos,
+      hiddenSummaryBlocks,
+    };
+
+    // Segunda passagem: remove encadeamentos inválidos, órfãos, incompatíveis ou cíclicos.
+    for (const [kind, list] of [['forward', draft.forwardShortcuts], ['upload', draft.uploadShortcuts], ['document', draft.documentShortcuts]]) {
+      for (const item of list) {
+        if (item.nextAction && validateNextAction({ kind, id: item.shortcut }, item.nextAction, draft)) {
+          delete item.nextAction;
+        }
+      }
+    }
+    for (const command of PALETTE_COMMANDS) {
+      if (draft.commandNextActions[command.id] && validateNextAction({ kind: 'command', id: command.id }, draft.commandNextActions[command.id], draft)) {
+        delete draft.commandNextActions[command.id];
+      }
+    }
+
+    return draft;
   }
 
   const templateText = (value, rule) => (rule.multiline ? multiLine(value, rule.max) : singleLine(value, rule.max));
@@ -563,8 +859,24 @@
     allShortcuts,
     PALETTE_COMMAND_SYSTEMS,
     PALETTE_COMMANDS,
+    COMMAND_CHAIN_RULES,
     validateCommandShortcut,
     commandShortcut,
+    parseActionRef,
+    formatActionRef,
+    normalizeNextAction,
+    canCommandChainFrom,
+    canCommandChainTo,
+    canActionChainFrom,
+    canActionChainTo,
+    isChainCompatible,
+    getNextAction,
+    describeActionRef,
+    findNextActionCycle,
+    validateNextAction,
+    listChainTargetGroups,
+    remapNextActionRefs,
+    findDependentNextActions,
     documentContentHtml,
     cloneDefaultForward,
     cloneDefaultSemDespacho,

@@ -331,4 +331,104 @@ describe('preferências do servidor na extensão', () => {
     const preferences = await api.load({ get: vi.fn().mockRejectedValue(new Error('indisponível')) });
     expect(preferences.forwardShortcuts[0].shortcut).toBe('encdg');
   });
+
+  it('valida, normaliza, lista, remapeia e quebra ciclos do encadeamento automático', () => {
+    const chainApi = api as unknown as {
+      COMMAND_CHAIN_RULES: Record<string, { fromScope: string; toScope: string }>;
+      canCommandChainFrom: (id: string) => boolean;
+      canCommandChainTo: (id: string) => boolean;
+      validateNextAction: (sourceRef: unknown, targetRef: unknown, prefs: unknown) => string;
+      listChainTargetGroups: (sourceRef: unknown, prefs: unknown) => Array<{ id: string; label: string; items: Array<{ ref: string; shortLabel: string }> }>;
+      remapNextActionRefs: (prefs: unknown, oldRef: unknown, newRef: unknown) => Preferences & { commandNextActions: Record<string, string> };
+      findDependentNextActions: (prefs: unknown, targetRef: unknown) => Array<{ ref: string; shortLabel: string }>;
+    };
+
+    // Sem fluxo habilitado, nextAction fica omitido nos atalhos padrão.
+    const defaults = api.normalize(null) as Preferences & { commandNextActions: Record<string, string> };
+    expect('nextAction' in defaults.forwardShortcuts[0]).toBe(false);
+    expect('nextAction' in defaults.uploadShortcuts[0]).toBe(false);
+    expect(defaults.commandNextActions).toEqual({});
+
+    // Regras restritas aos comandos operacionais atuais (sem buscas e sem removidos capa/desp/acao).
+    expect(chainApi.canCommandChainFrom('enc')).toBe(true);
+    expect(chainApi.canCommandChainFrom('ddf055')).toBe(true);
+    expect(chainApi.canCommandChainFrom('printup')).toBe(true);
+    expect(chainApi.canCommandChainTo('printup')).toBe(true);
+    expect(chainApi.canCommandChainFrom('condh')).toBe(false);
+    expect(chainApi.canCommandChainTo('condh')).toBe(false);
+    expect(chainApi.canCommandChainFrom('vis')).toBe(false);
+    expect(chainApi.canCommandChainTo('vis')).toBe(true);
+    expect(chainApi.canCommandChainFrom('solrecfin')).toBe(false);
+    expect(chainApi.canCommandChainTo('solrecfin')).toBe(true);
+
+    // Cadeia válida entre categorias e ponte SIAFI -> SUAP via printup.
+    const valid = api.normalize({
+      forwardShortcuts: [
+        forward({ shortcut: 'encdg', nextAction: 'command:vis' }),
+        forward({ shortcut: 'encs', semDespacho: true }),
+      ],
+      uploadShortcuts: [
+        { shortcut: 'up', title: 'Upload', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação', nextAction: 'document:despliq' },
+      ],
+      documentShortcuts: [
+        { shortcut: 'despliq', title: 'Despacho', templateId: '1026154', assunto: 'Liquidação', texto: 'Corpo', nextAction: 'forward:encdg' },
+      ],
+      commandNextActions: {
+        deducao: 'command:ddf055',
+        ddf055: 'command:printup',
+        printup: 'forward:encdg',
+        print: 'command:solrecfin',
+      },
+    }) as Preferences & { commandNextActions: Record<string, string> };
+
+    expect((valid.forwardShortcuts[0] as ForwardShortcut & { nextAction?: string }).nextAction).toBe('command:vis');
+    expect((valid.uploadShortcuts[0] as UploadShortcut & { nextAction?: string }).nextAction).toBe('document:despliq');
+    expect((valid.documentShortcuts[0] as DocumentShortcut & { nextAction?: string }).nextAction).toBe('forward:encdg');
+    expect(valid.commandNextActions).toEqual({
+      deducao: 'command:ddf055',
+      ddf055: 'command:printup',
+      printup: 'forward:encdg',
+      print: 'command:solrecfin',
+    });
+
+    // Rejeita autoencadeamento, alvo inexistente, incompatível entre sistemas e ciclos.
+    expect(chainApi.validateNextAction('forward:encdg', 'forward:encdg', valid)).toContain('si mesmo');
+    expect(chainApi.validateNextAction('forward:encdg', 'forward:inexistente', valid)).toContain('não existe');
+    expect(chainApi.validateNextAction('forward:encdg', 'command:deducao', valid)).toContain('não é compatível');
+    expect(chainApi.validateNextAction('command:print', 'forward:encdg', valid)).toContain('não é compatível');
+    expect(chainApi.validateNextAction('command:vis', 'forward:encdg', valid)).toContain('não suporta');
+    expect(chainApi.validateNextAction('command:vis', 'upload:up', valid)).toContain('não suporta');
+    expect(chainApi.validateNextAction('forward:encdg', 'upload:up', {
+      ...valid,
+      forwardShortcuts: [forward({ shortcut: 'encdg' }), forward({ shortcut: 'encs', semDespacho: true })],
+      uploadShortcuts: [{ shortcut: 'up', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação', nextAction: 'document:despliq' }],
+      documentShortcuts: [{ shortcut: 'despliq', templateId: '1026154', assunto: 'Liquidação', texto: '', nextAction: 'forward:encdg' }],
+    })).toContain('cria um ciclo (encdg → up → despliq → encdg)');
+
+    // listChainTargetGroups exclui o próprio atalho, buscas e alvos que criam ciclo.
+    const groupsForUpload = chainApi.listChainTargetGroups('upload:up', {
+      ...valid,
+      forwardShortcuts: [forward({ shortcut: 'encdg', nextAction: 'upload:up' }), forward({ shortcut: 'encs', semDespacho: true })],
+      uploadShortcuts: [{ shortcut: 'up', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação' }],
+    });
+    const forwardGroup = groupsForUpload.find((g) => g.id === 'forward')!;
+    expect(forwardGroup.items.map((item) => item.shortLabel)).toEqual(['encs']);
+
+    // Segunda passagem de normalize quebra ciclo persistido de fora e remove referências inválidas.
+    const brokenCycle = api.normalize({
+      forwardShortcuts: [forward({ shortcut: 'aa', nextAction: 'forward:bb' }), forward({ shortcut: 'bb', nextAction: 'forward:aa' })],
+      uploadShortcuts: [{ shortcut: 'up', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação', nextAction: 'command:condh' }],
+      commandNextActions: { condh: 'forward:aa', enc: 'command:ddf055', print: 'command:solrecfin' },
+    }) as Preferences & { commandNextActions: Record<string, string> };
+    expect((brokenCycle.forwardShortcuts[0] as ForwardShortcut & { nextAction?: string }).nextAction).toBeUndefined();
+    expect((brokenCycle.forwardShortcuts[1] as ForwardShortcut & { nextAction?: string }).nextAction).toBe('forward:aa');
+    expect((brokenCycle.uploadShortcuts[0] as UploadShortcut & { nextAction?: string }).nextAction).toBeUndefined();
+    expect(brokenCycle.commandNextActions).toEqual({ print: 'command:solrecfin' });
+
+    // Remapeamento e dependentes ao renomear/excluir.
+    expect(chainApi.findDependentNextActions(valid, 'forward:encdg').map((item) => item.ref)).toEqual(['document:despliq', 'command:printup']);
+    const remapped = chainApi.remapNextActionRefs(valid, 'forward:encdg', 'forward:encdir');
+    expect((remapped.documentShortcuts[0] as DocumentShortcut & { nextAction?: string }).nextAction).toBe('forward:encdir');
+    expect(remapped.commandNextActions.printup).toBe('forward:encdir');
+  });
 });

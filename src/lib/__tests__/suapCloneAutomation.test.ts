@@ -353,4 +353,20 @@ describe('suap-atividades-extension clone-document.js', () => {
     expect(automation.parsePayloadFromHash('')).toBeNull();
     expect(automation.parsePayloadFromHash('#siagesClone=%7B%22source%22%3A%22x%22%7D')).toBeNull();
   });
+
+  it('preserva siagesFlow no hash ao limpar siagesClone na clonagem', async () => {
+    const automation = loadContentScript();
+    const originalUrl = window.location.href;
+    document.body.innerHTML = '<form><input id="id_assunto"><button type="submit">Salvar</button></form>';
+    const flowToken = encodeURIComponent(JSON.stringify({ v: 1, next: 'forward:encdg', steps: 1, expectEditor: true }));
+    window.history.replaceState({}, '', `/documento_eletronico/clonar_documento/1026154/#siagesClone=${encodeURIComponent(JSON.stringify(automationPayload))}&siagesFlow=${flowToken}`);
+    try {
+      await automation.initCloneAutomation();
+      const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      expect(params.get('siagesClone')).toBeNull();
+      expect(params.get('siagesFlow')).not.toBeNull();
+    } finally {
+      window.history.replaceState({}, '', originalUrl);
+    }
+  });
 });

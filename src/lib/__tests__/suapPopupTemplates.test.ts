@@ -694,8 +694,9 @@ it('lista os comandos fixos da paleta e permite trocar só o atalho', async () =
   expect(element('command-editor').hidden).toBe(false);
   expect(element('command-editor-title').textContent).toBe('Atalho de Consultar RP/NP');
   expect(input('command-shortcut').value).toBe('condh');
-  // O nome e a descrição não são editáveis: o editor só tem o atalho.
-  expect(element('command-form').querySelectorAll('input, textarea, select')).toHaveLength(1);
+  // Busca pura não exibe encadeamento: só o campo de atalho fica habilitado.
+  expect(element('command-chain-fieldset').hidden).toBe(true);
+  expect(Array.from(element('command-form').querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, textarea, select')).filter((field) => !field.disabled)).toHaveLength(1);
 
   input('command-shortcut').value = 'up';
   fireEvent.submit(element('command-form'));
@@ -761,4 +762,82 @@ it('não oferece a seção quando o módulo de preferências não está disponí
   expect(element('templates-forwards-panel').classList.contains('is-active')).toBe(false);
   expect(element('templates-documents-panel').classList.contains('is-active')).toBe(false);
   expect(element('templates-uploads-panel').classList.contains('is-active')).toBe(false);
+});
+
+it('configura fluxo automático nas 4 categorias, impede ciclos, remapeia renomeações e restaura ao desfazer', async () => {
+  const { stored } = openPopup({
+    stored: {
+      documentShortcuts: [{ shortcut: 'despliq', title: 'Despacho liquidação', templateId: '1026154', assunto: 'Liquidação', texto: 'Texto' }],
+    },
+  });
+  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
+
+  // 1. Editar encdg -> exigir seleção quando marcado -> salvar encadeado para upload:up.
+  clickLabel('Editar encdg');
+  expect(element('forward-chain-target-field').hidden).toBe(true);
+  input('forward-chain-enabled').click();
+  expect(element('forward-chain-target-field').hidden).toBe(false);
+  fireEvent.submit(element('forward-form'));
+  await waitFor(() => expect(element('forward-form-message').textContent).toContain('Escolha a próxima automação encadeada'));
+
+  const targetOptions = Array.from(select('forward-chain-target').options).map((opt) => opt.value);
+  expect(targetOptions).toContain('upload:up');
+  expect(targetOptions).toContain('document:despliq');
+  expect(targetOptions).toContain('command:cie');
+  expect(targetOptions).not.toContain('forward:encdg');
+  expect(targetOptions).not.toContain('command:deducao');
+
+  select('forward-chain-target').value = 'upload:up';
+  fireEvent.submit(element('forward-form'));
+  await waitFor(() => expect(rowMeta('forward-list')[0]).toContain('Próxima: up'));
+  expect((stored().forwardShortcuts[0] as { nextAction?: string }).nextAction).toBe('upload:up');
+
+  // 2. Ciclo impedido ao editar upload:up: forward:encdg não aparece como alvo.
+  (document.querySelector('.nav-item[data-section="templates-uploads"]') as HTMLButtonElement).click();
+  await waitFor(() => expect(rowShortcuts('upload-list')).toEqual(['up']));
+  clickLabel('Editar up');
+  input('upload-chain-enabled').click();
+  expect(Array.from(select('upload-chain-target').options).map((opt) => opt.value)).not.toContain('forward:encdg');
+
+  // Renomear up -> upnf atualiza encdg.nextAction para upload:upnf; encadear para despliq também funciona.
+  input('upload-shortcut').value = 'upnf';
+  select('upload-chain-target').value = 'document:despliq';
+  fireEvent.submit(element('upload-form'));
+  await waitFor(() => expect(rowShortcuts('upload-list')).toEqual(['upnf']));
+  expect((stored().forwardShortcuts[0] as { nextAction?: string }).nextAction).toBe('upload:upnf');
+  expect((stored().uploadShortcuts[0] as { nextAction?: string }).nextAction).toBe('document:despliq');
+
+  // 3. Excluir upnf remove referência dependente e exibe aviso; Desfazer restaura ambos.
+  clickLabel('Excluir upnf');
+  await waitFor(() => expect(element('upload-message').textContent).toContain('Fluxo automático removido de encdg'));
+  expect((stored().forwardShortcuts[0] as { nextAction?: string }).nextAction).toBeUndefined();
+  element('btn-upload-undo').click();
+  await waitFor(() => expect(rowShortcuts('upload-list')).toEqual(['upnf']));
+  expect((stored().forwardShortcuts[0] as { nextAction?: string }).nextAction).toBe('upload:upnf');
+
+  // 4. Modelo de documento também permite habilitar próxima ação.
+  (document.querySelector('.nav-item[data-section="templates-documents"]') as HTMLButtonElement).click();
+  await waitFor(() => expect(rowShortcuts('document-list')).toEqual(['despliq']));
+  clickLabel('Editar despliq');
+  input('document-chain-enabled').click();
+  select('document-chain-target').value = 'command:enc';
+  fireEvent.submit(element('document-form'));
+  await waitFor(() => expect(rowMeta('document-list')[0]).toContain('Próxima: enc'));
+  expect((stored().documentShortcuts[0] as { nextAction?: string }).nextAction).toBe('command:enc');
+
+  // 5. Comando fixo elegível (printup) habilita encadeamento para SUAP e Restaurar limpa o fluxo.
+  (document.querySelector('.nav-item[data-section="templates-commands"]') as HTMLButtonElement).click();
+  clickLabel('Editar comando Capturar e anexar no SUAP');
+  expect(element('command-chain-fieldset').hidden).toBe(false);
+  input('command-chain-enabled').click();
+  expect(Array.from(select('command-chain-target').options).map((opt) => opt.value)).toContain('forward:encdg');
+  select('command-chain-target').value = 'forward:encdg';
+  fireEvent.submit(element('command-form'));
+  await waitFor(() => expect(document.querySelector('#command-list .shortcut-row[data-shortcut="printup"] .shortcut-meta')?.textContent).toContain('Próxima: encdg'));
+  expect((stored() as unknown as { commandNextActions: Record<string, string> }).commandNextActions).toEqual({ printup: 'forward:encdg' });
+
+  const restorePrintup = document.querySelector('[aria-label="Restaurar o atalho padrão de Capturar e anexar no SUAP"]') as HTMLButtonElement;
+  expect(restorePrintup.disabled).toBe(false);
+  restorePrintup.click();
+  await waitFor(() => expect((stored() as unknown as { commandNextActions: Record<string, string> }).commandNextActions).toEqual({}));
 });

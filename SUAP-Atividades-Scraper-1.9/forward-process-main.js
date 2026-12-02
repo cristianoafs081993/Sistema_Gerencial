@@ -35,7 +35,11 @@
   }
 
   function stripHash() {
-    if (window.history?.replaceState) window.history.replaceState(null, document.title, `${window.location.pathname}${window.location.search}`);
+    if (!window.history?.replaceState) return;
+    const params = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+    params.delete(HASH_PARAM);
+    const nextHash = params.toString();
+    window.history.replaceState(null, document.title, `${window.location.pathname}${window.location.search}${nextHash ? `#${nextHash}` : ''}`);
   }
 
   const form = () => document.getElementById('tramite_formencaminharparasetor')

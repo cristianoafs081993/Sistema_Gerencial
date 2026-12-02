@@ -63,7 +63,10 @@
 
   function stripAutomationHash() {
     if (!window.location.hash || !window.history || !window.history.replaceState) return;
-    window.history.replaceState(null, document.title, `${window.location.pathname}${window.location.search}`);
+    const params = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+    params.delete(HASH_PARAM);
+    const nextHash = params.toString();
+    window.history.replaceState(null, document.title, `${window.location.pathname}${window.location.search}${nextHash ? `#${nextHash}` : ''}`);
   }
 
   function storePendingAutomation(payload, stage) {

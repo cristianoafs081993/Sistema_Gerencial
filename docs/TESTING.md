@@ -1,5 +1,11 @@
 # Testes
 
+Encadeamento automático da próxima ação do fluxo nos atalhos da extensão (`1.9.113`):
+- `suapUserPreferences.test.ts`: cobre omissão de `nextAction` quando desabilitado, validação e escopos de `COMMAND_CHAIN_RULES`, rejeição de autoencadeamento/incompatibilidade/ciclos, passagem dupla em `normalize()`, `listChainTargetGroups()`, `remapNextActionRefs()` e `findDependentNextActions()`.
+- `suapPopupTemplates.test.ts`: cobre caixa **Habilitar executar automaticamente a próxima ação do fluxo** e seletor **Próxima automação encadeada** nas 4 categorias (oculto em buscas como `condh`), prevenção de ciclos na UI, remapeamento ao renomear atalhos, aviso/desfazer ao excluir dependentes e limpeza no botão **Restaurar**.
+- `suapForwardProcessAutomation.test.ts`, `suapUploadAutomation.test.ts` e `suapCloneAutomation.test.ts`: garantem preservação do parâmetro `siagesFlow` no hash e sinalização de uploads do `printup`.
+- `suapCommandPaletteGlobal.test.ts`: cobre propagação de `siagesFlow`, banner acessível **Cancelar próxima** seguro sob Trusted Types, execução pós-submit sem autoclique em Salvar/Confirmar, limpeza antes de navegar, aborto em erro do SUAP, espera em 2 etapas no editor de texto, abertura da paleta pré-preenchida sem `processId`, ponte entre perfis no `printup`, limite de 5 etapas e fluxos SIAFI (`print -> solrecfin`, `deducao -> ddf055`).
+
 Copiar subtotais e desconsiderar capturas no `solrecfin`:
 - `siafiSolrecfin.test.ts`: cobre botão de cópia de subtotais (linha resumida e rodapé `Subtotal`, copiando valor numérico sem `R$`, sem alternar expansão), caixas para desconsiderar/reconsiderar capturas individuais (recalculando subtotal, contagem ativa e persistência no armazenamento local, mantendo grupo em `R$ 0,00` quando todas estão desmarcadas), ação **Considerar todas** e ausência do texto informativo removido (`O acumulado reinicia`).
 

@@ -96,7 +96,10 @@
 
   function stripUploadAutomationHash() {
     if (!window.location.hash || !window.history?.replaceState) return;
-    const url = `${window.location.pathname}${window.location.search}`;
+    const params = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+    params.delete(HASH_PARAM);
+    const nextHash = params.toString();
+    const url = `${window.location.pathname}${window.location.search}${nextHash ? `#${nextHash}` : ''}`;
     window.history.replaceState(null, document.title, url);
   }
 
@@ -574,6 +577,14 @@
 
     let payload = parseUploadPayloadFromHash(window.location.hash);
     if (payload) {
+      if (payload.siafiUploadId) {
+        try {
+          document.documentElement.dataset.siagesPrintupSuapId = String(payload.suapId || '');
+          window.dispatchEvent(new CustomEvent('siages-printup-upload-detected', {
+            detail: { suapId: String(payload.suapId || ''), siafiUploadId: payload.siafiUploadId },
+          }));
+        } catch (_) {}
+      }
       stripUploadAutomationHash();
     } else {
       payload = loadPendingUploadAutomation();
