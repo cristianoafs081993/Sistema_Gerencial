@@ -469,7 +469,9 @@ describe('Layout', () => {
     expect(screen.getByRole('button', { name: 'Documentos' })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('filtra o menu pela busca ignorando acentos', () => {
+  it('não mostra busca nem mais usados dentro do menu lateral', () => {
+    localStorage.setItem('siages-nav-usage', JSON.stringify({ contratos: 5 }));
+
     renderWithProviders(
       <MemoryRouter>
         <Layout>
@@ -478,30 +480,8 @@ describe('Layout', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.change(screen.getByLabelText('Buscar no menu'), { target: { value: 'credito' } });
-
-    expect(screen.getByRole('link', { name: 'Crédito disponível' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Empenhos' })).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText('Buscar no menu'), { target: { value: 'xyz-inexistente' } });
-    expect(screen.getByText('Nenhum módulo encontrado.')).toBeInTheDocument();
-  });
-
-  it('mostra os módulos mais usados no topo do menu', () => {
-    localStorage.setItem('siages-nav-usage', JSON.stringify({ contratos: 5, 'refeitorio-insumos': 3, empenhos: 1 }));
-
-    renderWithProviders(
-      <MemoryRouter initialEntries={['/empenhos']}>
-        <Layout>
-          <div>conteudo</div>
-        </Layout>
-      </MemoryRouter>,
-    );
-
-    const maisUsados = screen.getByTestId('sidebar-mais-usados');
-    const labels = Array.from(maisUsados.querySelectorAll('a')).map((link) => link.textContent);
-    expect(labels).toEqual(['Contratos', 'Refeitório', 'Empenhos']);
-    expect(JSON.parse(localStorage.getItem('siages-nav-usage') || '{}').empenhos).toBe(2);
+    expect(screen.queryByLabelText('Buscar no menu')).not.toBeInTheDocument();
+    expect(screen.queryByText('Mais usados')).not.toBeInTheDocument();
   });
 
   it('exibe o cabeçalho padrão da tela (módulo e título) quando a página não declara o próprio', () => {
