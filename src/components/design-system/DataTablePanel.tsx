@@ -12,7 +12,7 @@ interface DataTablePanelProps {
   /**
    * Versão para celular (normalmente `MobileCardList` + `MobileDataCard`).
    * Quando informada, abaixo de 768px ela substitui a tabela e o painel perde a
-   * moldura, para os cards ocuparem a largura da tela.
+   * moldura e o título/descrição, para os cards ocuparem a tela.
    */
   mobile?: ReactNode;
   /** Conteúdo exibido abaixo da lista em qualquer largura (ex.: paginação). */
@@ -35,8 +35,9 @@ export function DataTablePanel({
 
   return (
     <SectionPanel
-      title={title}
-      description={description}
+      // No celular os cards já se explicam: título e descrição só ocupariam a tela.
+      title={showMobile ? undefined : title}
+      description={showMobile ? undefined : description}
       actions={actions}
       className={cn(
         'overflow-hidden',

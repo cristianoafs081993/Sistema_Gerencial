@@ -45,7 +45,7 @@ Arquivo: `src/components/design-system/DataTablePanel.tsx`
 
 Wrapper oficial de tabela baseado em `SectionPanel`, com overflow horizontal padronizado.
 
-- `mobile`: versão para celular (normalmente `MobileCardList` + `MobileDataCard`). Abaixo de 768px ela substitui a tabela e o painel perde a moldura, para os cards ocuparem a largura da tela. Sem essa prop, a tabela continua no celular com rolagem horizontal.
+- `mobile`: versão para celular (normalmente `MobileCardList` + `MobileDataCard`). Abaixo de 768px ela substitui a tabela e o painel perde a moldura, o título e a descrição (as `actions` continuam), para os cards ocuparem a tela. Sem essa prop, a tabela continua no celular com rolagem horizontal.
 - `footer`: conteúdo exibido abaixo da lista nas duas versões (use para `TablePagination`).
 
 ### `ResponsiveDataView`, `MobileCardList`, `MobileDataCard`, `MobileSortControl`
