@@ -465,6 +465,7 @@ Observacoes operacionais:
   - `campus_scope_reason`
 - `situacao_derivada_motivo` registra se a decisao veio de historico vigente, historico vencido sem renovacao, rescisao/cancelamento, fallback sem historico ou historico vencido com fatura recente (excecao para contratos ativos com faturas nos ultimos 120 dias)
 - `campus_scope_reason` registra se o contrato entrou por UG do campus, evidencia operacional da Reitoria ou ficou fora do escopo
+- `sync_fingerprint` guarda o SHA-256 do payload gravado pelo `sync-contratos-comprasnet` (contrato com campos derivados, empenhos, faturas, itens, histórico, arquivos e recursos, mais a semana corrente). Se for igual ao da execução atual, o sync não regrava o contrato nem seus filhos (migration `20261202110000_contratos_api_sync_fingerprint.sql`)
 
 ### `contratos_api_historico`
 

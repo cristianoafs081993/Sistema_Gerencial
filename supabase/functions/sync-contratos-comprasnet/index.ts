@@ -24,6 +24,10 @@ import {
   isContratoApiCampusFatura,
   isContratoApiDisplayFatura,
 } from '../../../src/utils/contratosApiStatus.ts';
+import {
+  computeContratoSyncFingerprint,
+  isContratoSyncUnchanged,
+} from '../../../src/utils/contratosSyncFingerprint.ts';
 
 const CONTRATOS_API_BASE = 'https://contratos.comprasnet.gov.br/api';
 const DEFAULT_UASG = '158366';
@@ -526,14 +530,32 @@ async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: 
         vigencia_fim_derivada: string | null;
         situacao_derivada_motivo: string | null;
         campus_scope_reason: string | null;
+        sync_fingerprint?: string | null;
       }
     >();
+    let fingerprintAvailable = true;
     for (const apiIdChunk of chunk(contratosPayload.map((c) => c.api_contrato_id), 300)) {
       if (apiIdChunk.length === 0) continue;
-      const { data: existingRows } = await supabase
-        .from('contratos_api')
-        .select('id, api_contrato_id, situacao_derivada, vigencia_inicio_derivada, vigencia_fim_derivada, situacao_derivada_motivo, campus_scope_reason')
-        .in('api_contrato_id', apiIdChunk);
+      const existingSelect = 'id, api_contrato_id, situacao_derivada, vigencia_inicio_derivada, vigencia_fim_derivada, situacao_derivada_motivo, campus_scope_reason';
+      let existingRows: unknown[] | null = null;
+      if (fingerprintAvailable) {
+        const { data, error } = await supabase
+          .from('contratos_api')
+          .select(`${existingSelect}, sync_fingerprint`)
+          .in('api_contrato_id', apiIdChunk);
+        if (error && isMissingSchemaError(error)) {
+          fingerprintAvailable = false;
+        } else {
+          existingRows = data;
+        }
+      }
+      if (!fingerprintAvailable) {
+        const { data } = await supabase
+          .from('contratos_api')
+          .select(existingSelect)
+          .in('api_contrato_id', apiIdChunk);
+        existingRows = data;
+      }
       for (const row of (existingRows ?? []) as Array<{
         id: string;
         api_contrato_id: number;
@@ -542,18 +564,26 @@ async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: 
         vigencia_fim_derivada: string | null;
         situacao_derivada_motivo: string | null;
         campus_scope_reason: string | null;
+        sync_fingerprint?: string | null;
       }>) {
         existingByApiId.set(Number(row.api_contrato_id), row);
       }
     }
 
-    const { data: upserted, error: upsertError } = await supabase
-      .from('contratos_api')
-      .upsert(contratosPayload, { onConflict: 'api_contrato_id' })
-      .select('id, api_contrato_id');
-    if (upsertError) throw upsertError;
-
-    const mappedContratos = (upserted ?? []) as { id: string; api_contrato_id: number }[];
+    // Contratos já conhecidos usam o id existente; só os novos são inseridos
+    // aqui. O upsert final (com os campos derivados) grava o que mudou.
+    const novosContratos = contratosPayload.filter((contrato) => !existingByApiId.has(contrato.api_contrato_id));
+    const mappedContratos: { id: string; api_contrato_id: number }[] = contratosPayload
+      .filter((contrato) => existingByApiId.has(contrato.api_contrato_id))
+      .map((contrato) => ({ id: existingByApiId.get(contrato.api_contrato_id)!.id, api_contrato_id: contrato.api_contrato_id }));
+    if (novosContratos.length > 0) {
+      const { data: upserted, error: upsertError } = await supabase
+        .from('contratos_api')
+        .upsert(novosContratos, { onConflict: 'api_contrato_id' })
+        .select('id, api_contrato_id');
+      if (upsertError) throw upsertError;
+      mappedContratos.push(...((upserted ?? []) as { id: string; api_contrato_id: number }[]));
+    }
     const remoteByApiId = new Map(contratosPayload.map((contrato) => [contrato.api_contrato_id, contrato]));
     const contractWork = mappedContratos.filter((contrato) => remoteByApiId.has(contrato.api_contrato_id));
     const now = new Date();
@@ -715,16 +745,48 @@ async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: 
       };
     });
 
-    const { error: derivedUpsertError } = await supabase
-      .from('contratos_api')
-      .upsert(contratosPayloadWithDerived, { onConflict: 'api_contrato_id' });
-    if (derivedUpsertError) throw derivedUpsertError;
+    const payloadWithDerivedByApiId = new Map(contratosPayloadWithDerived.map((contrato) => [contrato.api_contrato_id, contrato]));
+    const fingerprintByContratoId = new Map<string, string>();
+    const changedContratoIds = new Set<string>();
+    for (const item of contractData) {
+      const fingerprint = await computeContratoSyncFingerprint({
+        unidadeCodigo,
+        contrato: payloadWithDerivedByApiId.get(item.apiContratoId) ?? null,
+        replaceChildren: item.replaceChildren,
+        empenhos: item.empenhos,
+        faturas: item.rawFaturas,
+        itens: item.itens,
+        historico: item.historico,
+        arquivos: item.arquivos ?? null,
+        recursos: item.recursos,
+        extraCampusScopes: item.extraCampusScopes,
+      }, now);
+      fingerprintByContratoId.set(item.contratoApiId, fingerprint);
+      const stored = existingByApiId.get(item.apiContratoId)?.sync_fingerprint;
+      if (!fingerprintAvailable || !isContratoSyncUnchanged(stored, fingerprint)) {
+        changedContratoIds.add(item.contratoApiId);
+      }
+    }
+    const changedApiIds = new Set(
+      contractData.filter((item) => changedContratoIds.has(item.contratoApiId)).map((item) => item.apiContratoId),
+    );
+    const contratosParaGravar = contratosPayloadWithDerived.filter((contrato) =>
+      changedApiIds.has(contrato.api_contrato_id) || !contractDataByApiId.has(contrato.api_contrato_id),
+    );
+    const unchangedContracts = contractData.length - changedContratoIds.size;
 
-    const contratoApiIds = contractWork.map((contrato) => contrato.id);
+    for (const contratoChunk of chunk(contratosParaGravar, 200)) {
+      const { error: derivedUpsertError } = await supabase
+        .from('contratos_api')
+        .upsert(contratoChunk, { onConflict: 'api_contrato_id' });
+      if (derivedUpsertError) throw derivedUpsertError;
+    }
+
+    const contratoApiIds = contractWork.map((contrato) => contrato.id).filter((id) => changedContratoIds.has(id));
     const updatedAtIso = new Date().toISOString();
     const campusScopeMap = new Map<string, { contrato_api_id: string; campus_uasg: string; scope_reason: string; updated_at: string }>();
 
-    for (const item of contractData) {
+    for (const item of contractData.filter((contract) => changedContratoIds.has(contract.contratoApiId))) {
       if (['ug_campus', 'reitoria_com_empenho_campus', 'reitoria_com_fatura_campus'].includes(item.derived.campus_scope_reason)) {
         campusScopeMap.set(`${item.contratoApiId}:${unidadeCodigo}`, {
           contrato_api_id: item.contratoApiId,
@@ -763,7 +825,7 @@ async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: 
       }
     }
 
-    const replacedContractData = contractData.filter((item) => item.replaceChildren);
+    const replacedContractData = contractData.filter((item) => item.replaceChildren && changedContratoIds.has(item.contratoApiId));
     const replacedContratoApiIds = replacedContractData.map((item) => item.contratoApiId);
     if (replacedContratoApiIds.length > 0) {
       await deleteChildrenForContracts(supabase, replacedContratoApiIds);
@@ -841,7 +903,9 @@ async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: 
     // Cada contrato ativo faz ~8 substituicoes (documentos + recursos). Em serie, isso passava do
     // tempo limite da Edge Function (~150s), entao processamos contratos e recursos em paralelo.
     await mapWithConcurrency(
-      contractData.filter((contract) => contract.arquivos !== undefined || contract.recursos.length > 0),
+      contractData.filter((contract) =>
+        changedContratoIds.has(contract.contratoApiId) && (contract.arquivos !== undefined || contract.recursos.length > 0)
+      ),
       async (contract) => {
         const tarefas: Promise<void>[] = [];
         if (contract.arquivos !== undefined) {
@@ -871,6 +935,25 @@ async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: 
       error,
     })));
 
+    // A impressão digital só é gravada depois que contrato e filhos foram
+    // gravados com sucesso; com erro de recurso, o contrato é refeito amanhã.
+    if (fingerprintAvailable && comprasDocumentosDisponiveis && recursosDisponiveis) {
+      const fingerprintsToStore = contractData.filter((item) =>
+        changedContratoIds.has(item.contratoApiId) && item.resourceErrors.length === 0
+      );
+      await mapWithConcurrency(
+        fingerprintsToStore,
+        async (item) => {
+          const { error } = await supabase
+            .from('contratos_api')
+            .update({ sync_fingerprint: fingerprintByContratoId.get(item.contratoApiId) })
+            .eq('id', item.contratoApiId);
+          if (error && !isMissingSchemaError(error)) throw error;
+        },
+        6,
+      );
+    }
+
     const derivedActiveContracts = contratosPayloadWithDerived.filter((contrato) => contrato.situacao_derivada).length;
     const derivedInactiveContracts = contratosPayloadWithDerived.length - derivedActiveContracts;
 
@@ -899,6 +982,8 @@ async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: 
       details: {
         unidade_codigo: unidadeCodigo,
         processed_contracts: contractWork.length,
+        unchanged_contracts: unchangedContracts,
+        sync_fingerprint_enabled: fingerprintAvailable,
         source,
         derived_active_contracts: derivedActiveContracts,
         derived_inactive_contracts: derivedInactiveContracts,
