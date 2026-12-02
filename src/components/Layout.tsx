@@ -2,14 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMyProfilePhoto } from '@/services/userProfile';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  Banknote,
   Bell,
   ChevronDown,
   ChevronRight,
-  Clock3,
-  FileStack,
+  History,
   FolderSync,
-  FileText,
   KeyRound,
   ImageOff,
   Image as ImageIcon,
@@ -19,13 +16,8 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  ScrollText,
   Search,
-  Settings2,
-  UtensilsCrossed,
-  Warehouse,
   Wrench,
-  Zap,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -34,7 +26,17 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useMaintenance } from '@/contexts/MaintenanceContext';
 import { AIAssistantWidget } from '@/components/ai/AIAssistantWidget';
 import { useOptionalData } from '@/contexts/DataContext';
-import { appScreenGroups, appScreens, type AppScreenGroupId } from '@/lib/appScreens';
+import {
+  buildNavigationSections,
+  filterNavigationSections,
+  findActiveItemIds,
+  findActiveSectionId,
+  getMostUsedScreens,
+  isChildPathActive,
+  isItemActive,
+  readNavigationUsage,
+  recordNavigationVisit,
+} from '@/lib/sidebarNavigation';
 import { cn } from '@/lib/utils';
 import { DEFAULT_IFRN_CAMPUS_UASG, IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { Button } from '@/components/ui/button';
@@ -58,95 +60,6 @@ import { DataAvailabilityBoundary } from '@/components/DataAvailabilityBoundary'
 
 interface LayoutProps {
   children: React.ReactNode;
-}
-
-type NavigationLeaf = {
-  name: string;
-  href: string;
-  screenId: string;
-  icon?: React.ComponentType<{ className?: string }>;
-};
-
-type NavigationItem = NavigationLeaf & {
-  children?: NavigationLeaf[];
-};
-
-type NavigationSection = {
-  title: string;
-  icon: React.ComponentType<{ className?: string }>;
-  items: NavigationItem[];
-};
-
-const groupIcons: Record<AppScreenGroupId, React.ComponentType<{ className?: string }>> = {
-  orcamentario: Landmark,
-  financeiro: Banknote,
-  contratos: FileStack,
-  licitacoes: ScrollText,
-  energia: Zap,
-  operacoes: Warehouse,
-  refeitorio: UtensilsCrossed,
-  documentos: FileText,
-  automacoes: Clock3,
-  administracao: Settings2,
-};
-
-const nestedNavigation: Record<string, NavigationLeaf[]> = {
-  planejamento: [
-    { name: 'Campus', href: '/planejamento/campus', screenId: 'planejamento-campus' },
-    { name: 'Sistêmico', href: '/planejamento/sistemico', screenId: 'planejamento-sistemico' },
-    { name: 'Emendas parlamentares', href: '/planejamento/emendas-parlamentares', screenId: 'planejamento-emendas' },
-  ],
-  'editor-documentos': [
-    { name: 'Despacho de Liquidação', href: '/editor-documentos/despacho-liquidacao', screenId: 'editor-documentos-despacho' },
-    { name: 'ETP — Serviços Contínuos', href: '/editor-documentos/estudo-tecnico-preliminar-servicos-continuos', screenId: 'editor-documentos-etp' },
-    { name: 'Mapa de Risco', href: '/editor-documentos/mapa-riscos-licitacao', screenId: 'editor-documentos-mapa-riscos' },
-    { name: 'Termo de Referência', href: '/editor-documentos/termo-referencia-compras', screenId: 'editor-documentos-termo' },
-    { name: 'Contrato de Serviço IFRN', href: '/editor-documentos/contrato-servico-ifrn', screenId: 'editor-documentos-contrato' },
-  ],
-  'pesquisa-precos': [
-    { name: 'Cotações', href: '/pesquisa-precos', screenId: 'pesquisa-precos' },
-    { name: 'Cadastro de Fornecedores', href: '/cadastro-fornecedores', screenId: 'cadastro-fornecedores' },
-    { name: 'Capacitação EAD', href: '/pesquisa-precos/ead', screenId: 'pesquisa-precos-ead' },
-  ],
-};
-
-function buildNavigationSections(canAccessScreen: (screenId: string) => boolean): NavigationSection[] {
-  return appScreenGroups
-    .slice()
-    .sort((left, right) => left.sortOrder - right.sortOrder)
-    .map((group) => {
-      const items = appScreens
-        .filter((screen) => screen.groupId === group.id && !screen.hiddenFromNavigation && canAccessScreen(screen.id))
-        .sort((left, right) => left.sortOrder - right.sortOrder)
-        .map((screen) => ({
-          name: screen.name,
-          href: screen.path,
-          screenId: screen.id,
-          icon: screen.icon,
-          children: nestedNavigation[screen.id]?.filter((child) => canAccessScreen(child.screenId)),
-        }));
-
-      return { title: group.name, icon: groupIcons[group.id], items };
-    })
-    .filter((section) => section.items.length > 0);
-}
-
-function isPathActive(pathname: string, href: string) {
-  if (href === '/') return pathname === '/';
-  if (href === '/planejamento') return pathname.startsWith('/planejamento') || pathname.startsWith('/atividades');
-  if (href === '/editor-documentos') return pathname === '/editor-documentos';
-  if (href === '/requisicao-compra') return pathname.startsWith('/requisicao-compra') || pathname === '/refeitorio';
-  if (href === '/refeitorio') return pathname.startsWith('/refeitorio') || pathname.startsWith('/requisicao-compra');
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-function isChildPathActive(pathname: string, href: string) {
-  if (href === '/requisicao-compra') return pathname.startsWith('/requisicao-compra');
-  return pathname === href;
-}
-
-function isItemActive(pathname: string, item: NavigationItem) {
-  return isPathActive(pathname, item.href) || Boolean(item.children?.some((child) => isChildPathActive(pathname, child.href)));
 }
 
 export function Layout({ children }: LayoutProps) {
@@ -187,43 +100,26 @@ export function Layout({ children }: LayoutProps) {
   const isTerceirizado = userGroups.some((group) => group.slug === 'terceirizado');
   const activeCampus = userCampus ?? { codigo: DEFAULT_IFRN_CAMPUS_UASG, nome: 'Currais Novos' };
 
-  const navigationSections = useMemo(() => {
-    const sections = buildNavigationSections(canAccessScreen);
-    if (!navigationSearch.trim()) return sections;
-
-    const query = navigationSearch.toLowerCase();
-    return sections
-      .map((section) => {
-        const filteredItems = section.items.filter((item) => {
-          const matchName = item.name.toLowerCase().includes(query);
-          const matchChildren = item.children?.some((child) =>
-            child.name.toLowerCase().includes(query)
-          );
-          return matchName || matchChildren;
-        });
-        return { ...section, items: filteredItems };
-      })
-      .filter((section) => section.items.length > 0);
-  }, [canAccessScreen, navigationSearch]);
+  const allNavigationSections = useMemo(() => buildNavigationSections(canAccessScreen), [canAccessScreen]);
+  const navigationSections = useMemo(
+    () => filterNavigationSections(allNavigationSections, navigationSearch),
+    [allNavigationSections, navigationSearch],
+  );
+  const isSearchingNavigation = navigationSearch.trim().length > 0;
 
   const defaultPasswordToastRef = useRef<string | null>(null);
-  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {};
-    navigationSections.forEach((section) => {
-      initial[section.title] = section.title === 'Refeitório' || section.items.some((item) => isItemActive(location.pathname, item));
-    });
-    return initial;
-  });
-
-  const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {};
-    navigationSections.forEach((section) => {
-      section.items.forEach((item) => {
-        if (item.children?.length) initial[item.screenId] = isItemActive(location.pathname, item);
-      });
-    });
-    return initial;
-  });
+  // O menu abre só a seção (e o submenu) da tela atual. Abrir outra seção fecha a anterior.
+  const [expandedSectionId, setExpandedSectionId] = useState<string | null>(() =>
+    findActiveSectionId(allNavigationSections, location.pathname),
+  );
+  const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>(() =>
+    findActiveItemIds(allNavigationSections, location.pathname),
+  );
+  const [navigationUsage, setNavigationUsage] = useState(readNavigationUsage);
+  const mostUsedScreens = useMemo(
+    () => getMostUsedScreens(navigationUsage, canAccessScreen),
+    [navigationUsage, canAccessScreen],
+  );
 
   const isConsultor = location.pathname === '/consultor';
   const isMapeamentos = location.pathname.startsWith('/mapeamentos');
@@ -256,50 +152,31 @@ export function Layout({ children }: LayoutProps) {
     toast.warning('Sua conta foi criada com a senha padrão "ifrn". Recomenda-se trocar a senha no próximo acesso.');
   }, [session?.user?.id, session?.user?.user_metadata?.uses_default_password]);
 
+  const resetNavigationToCurrentScreen = () => {
+    setExpandedSectionId(findActiveSectionId(allNavigationSections, location.pathname));
+    setExpandedSubmenus(findActiveItemIds(allNavigationSections, location.pathname));
+  };
+
   useEffect(() => {
-    setExpandedSections((current) => {
-      const next = { ...current };
-      let changed = false;
+    resetNavigationToCurrentScreen();
+    setSidebarOpen(false);
+    setNavigationUsage(recordNavigationVisit(location.pathname));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
 
-      navigationSections.forEach((section) => {
-        const hasActiveItem = section.items.some((item) => isItemActive(location.pathname, item));
-        if (hasActiveItem && !next[section.title]) {
-          next[section.title] = true;
-          changed = true;
-        }
-        if (navigationSearch.trim() && !next[section.title]) {
-          next[section.title] = true;
-          changed = true;
-        }
-      });
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen]);
 
-      return changed ? next : current;
-    });
-
-    setExpandedSubmenus((current) => {
-      const next = { ...current };
-      let changed = false;
-
-      navigationSections.forEach((section) => {
-        section.items.forEach((item) => {
-          if (item.children?.length && isItemActive(location.pathname, item) && !next[item.screenId]) {
-            next[item.screenId] = true;
-            changed = true;
-          }
-          if (navigationSearch.trim()) {
-            const query = navigationSearch.toLowerCase();
-            const childMatches = item.children?.some((child) => child.name.toLowerCase().includes(query));
-            if (childMatches && !next[item.screenId]) {
-              next[item.screenId] = true;
-              changed = true;
-            }
-          }
-        });
-      });
-
-      return changed ? next : current;
-    });
-  }, [location.pathname, navigationSections, navigationSearch]);
+  const openMobileSidebar = () => {
+    resetNavigationToCurrentScreen();
+    setSidebarOpen(true);
+  };
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
@@ -346,8 +223,8 @@ export function Layout({ children }: LayoutProps) {
     }
   };
 
-  const toggleSection = (title: string) => {
-    setExpandedSections((current) => ({ ...current, [title]: !current[title] }));
+  const toggleSection = (sectionId: string) => {
+    setExpandedSectionId((current) => (current === sectionId ? null : sectionId));
   };
 
   const toggleSubmenu = (screenId: string) => {
@@ -389,7 +266,7 @@ export function Layout({ children }: LayoutProps) {
                   <h1 className="font-extrabold text-lg tracking-[-0.04em] leading-none text-foreground flex items-center gap-1.5 m-0">
                     SIAGES <span className="text-[9px] tracking-[0.08em] uppercase bg-accent text-accent-foreground px-1.5 py-0.5 rounded-md font-bold">Beta</span>
                   </h1>
-                  <p className="text-[9px] font-semibold uppercase text-muted-foreground tracking-[0.2em] m-0 mt-1 truncate">Administração e Gestão Estratégica</p>
+                  <p className="hidden text-[9px] font-semibold uppercase text-muted-foreground tracking-[0.2em] m-0 mt-1 truncate lg:block">Administração e Gestão Estratégica</p>
                 </div>
               )}
             </Link>
@@ -408,18 +285,80 @@ export function Layout({ children }: LayoutProps) {
           </div>
 
           {/* Navigation Section */}
-          <nav className={cn(
-            'min-h-0 flex-1 overflow-y-auto scrollbar-thin bg-sidebar',
-            isSidebarCollapsed ? 'px-2 py-3 space-y-3' : 'px-3.5 py-3 space-y-4'
-          )}>
+          <nav
+            aria-label="Menu principal"
+            className={cn(
+              'min-h-0 flex-1 overflow-y-auto scrollbar-thin bg-sidebar',
+              isSidebarCollapsed ? 'px-2 py-3 space-y-3' : 'px-3 py-3 space-y-1',
+            )}
+          >
+            {!isSidebarCollapsed && (
+              <div className="relative mb-3 sm:hidden">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="search"
+                  aria-label="Buscar no menu"
+                  value={navigationSearch}
+                  onChange={(event) => setNavigationSearch(event.target.value)}
+                  placeholder="Buscar no menu"
+                  className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-9 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 [&::-webkit-search-cancel-button]:hidden"
+                />
+                {isSearchingNavigation && (
+                  <button
+                    type="button"
+                    aria-label="Limpar busca do menu"
+                    onClick={() => setNavigationSearch('')}
+                    className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover-hover:hover:bg-muted"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {!isSidebarCollapsed && !isSearchingNavigation && mostUsedScreens.length > 0 && (
+              <div className="mb-2 border-b border-sidebar-border pb-3" data-testid="sidebar-mais-usados">
+                <p className="mb-1.5 flex items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-[0.17em] text-muted-foreground">
+                  <History className="h-3.5 w-3.5 shrink-0" />
+                  Mais usados
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {mostUsedScreens.map((screen) => {
+                    const ScreenIcon = screen.icon;
+                    const active = location.pathname === screen.href;
+                    return (
+                      <Link
+                        key={screen.screenId}
+                        to={screen.href}
+                        onClick={() => setSidebarOpen(false)}
+                        title={screen.name}
+                        className={cn(
+                          'flex min-w-0 items-center gap-2 rounded-lg border border-sidebar-border px-2.5 py-2 text-xs font-semibold text-sidebar-foreground no-underline transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground',
+                          active && 'border-transparent bg-sidebar-accent text-sidebar-accent-foreground',
+                        )}
+                      >
+                        {ScreenIcon && <ScreenIcon className="h-3.5 w-3.5 shrink-0" />}
+                        <span className="truncate">{screen.name}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {!isSidebarCollapsed && isSearchingNavigation && navigationSections.length === 0 && (
+              <p className="px-2.5 py-6 text-center text-sm text-muted-foreground">Nenhum módulo encontrado.</p>
+            )}
+
             {navigationSections.map((section) => {
-              const sectionExpanded = expandedSections[section.title] ?? true;
+              const sectionExpanded = isSearchingNavigation || expandedSectionId === section.id;
+              const sectionActive = section.items.some((item) => isItemActive(location.pathname, item));
               const SectionIcon = section.icon;
 
               if (isSidebarCollapsed) {
                 // Collapsed Rail Mode: Show concise icon triggers with tooltips
                 return (
-                  <div key={section.title} className="flex flex-col items-center space-y-1.5">
+                  <div key={section.id} className="flex flex-col items-center space-y-1.5">
                     {section.items.map((item) => {
                       const active = isItemActive(location.pathname, item);
                       const ItemIcon = item.icon || SectionIcon;
@@ -434,7 +373,7 @@ export function Layout({ children }: LayoutProps) {
                                 'flex h-10 w-10 items-center justify-center rounded-[9px] transition-all duration-150 relative group',
                                 active
                                   ? 'bg-sidebar-accent text-sidebar-accent-foreground font-bold'
-                                  : 'text-sidebar-foreground hover:bg-muted hover:text-foreground'
+                                  : 'text-sidebar-foreground hover-hover:hover:bg-muted hover-hover:hover:text-foreground'
                               )}
                               aria-label={item.name}
                             >
@@ -454,17 +393,18 @@ export function Layout({ children }: LayoutProps) {
 
               // Expanded Mode: Full hierarchical navigation
               return (
-                <div key={section.title} className="space-y-1">
+                <div key={section.id}>
                   <button
                     type="button"
+                    aria-expanded={sectionExpanded}
                     className={cn(
-                      'mb-1 flex w-full cursor-pointer select-none items-center justify-between rounded-md px-2.5 py-1 text-left text-[10px] font-bold tracking-[0.17em] text-muted-foreground uppercase transition-all duration-150 hover:bg-muted hover:text-foreground',
-                      sectionExpanded && 'text-foreground',
+                      'flex w-full cursor-pointer select-none items-center justify-between rounded-md px-2.5 py-2 text-left text-[10px] font-bold uppercase tracking-[0.17em] text-muted-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground',
+                      (sectionExpanded || sectionActive) && 'text-foreground',
                     )}
-                    onClick={() => toggleSection(section.title)}
+                    onClick={() => toggleSection(section.id)}
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <SectionIcon className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-all duration-150', sectionExpanded && 'text-primary')} />
+                      <SectionIcon className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors duration-150', sectionActive && 'text-primary')} />
                       <span className="truncate">{section.title}</span>
                     </span>
                     <ChevronRight
@@ -477,8 +417,8 @@ export function Layout({ children }: LayoutProps) {
 
                   <div
                     className={cn(
-                      'overflow-hidden pl-0.5 space-y-0.5 transition-[max-height,opacity] duration-200 ease-out',
-                      sectionExpanded ? 'max-h-[600px] opacity-100' : 'max-h-0 opacity-0',
+                      'overflow-hidden space-y-0.5 transition-[max-height,opacity,visibility] duration-200 ease-out',
+                      sectionExpanded ? 'max-h-[900px] pb-2 opacity-100' : 'invisible max-h-0 opacity-0',
                     )}
                   >
                     {section.items.map((item) => {
@@ -486,16 +426,17 @@ export function Layout({ children }: LayoutProps) {
                       const parentDirectlyActive = item.children?.length
                         ? location.pathname === item.href && !item.children.some(child => isChildPathActive(location.pathname, child.href))
                         : active;
-                      const submenuExpanded = expandedSubmenus[item.screenId] ?? false;
+                      const submenuExpanded = isSearchingNavigation || (expandedSubmenus[item.screenId] ?? false);
                       const ItemIcon = item.icon;
 
                       if (item.children?.length) {
                         return (
-                          <div key={item.screenId} className="mb-px">
+                          <div key={item.screenId}>
                             <button
                               type="button"
+                              aria-expanded={submenuExpanded}
                               className={cn(
-                                'relative flex w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-3 py-2.5 text-left text-sm font-semibold text-sidebar-foreground transition-all duration-150 hover:bg-muted hover:text-foreground group',
+                                'relative flex w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-3 py-2 text-left text-sm font-semibold text-sidebar-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground group',
                                 parentDirectlyActive && 'bg-sidebar-accent text-sidebar-accent-foreground font-bold',
                               )}
                               onClick={() => toggleSubmenu(item.screenId)}
@@ -503,10 +444,8 @@ export function Layout({ children }: LayoutProps) {
                               {ItemIcon && (
                                 <ItemIcon
                                   className={cn(
-                                    'h-4 w-4 shrink-0 transition-transform duration-150',
-                                    parentDirectlyActive
-                                      ? 'text-sidebar-accent-foreground'
-                                      : 'text-sidebar-foreground group-hover:text-foreground'
+                                    'h-4 w-4 shrink-0',
+                                    parentDirectlyActive ? 'text-sidebar-accent-foreground' : active ? 'text-primary' : 'text-sidebar-foreground',
                                   )}
                                 />
                               )}
@@ -521,8 +460,8 @@ export function Layout({ children }: LayoutProps) {
 
                             <div
                               className={cn(
-                                'overflow-hidden border-l border-sidebar-border ml-[20px] pl-1.5 space-y-0.5 transition-[max-height,opacity] duration-200 ease-out',
-                                submenuExpanded ? 'max-h-[500px] opacity-100' : 'max-h-0 opacity-0',
+                                'overflow-hidden border-l border-sidebar-border ml-[20px] pl-1.5 space-y-0.5 transition-[max-height,opacity,visibility] duration-200 ease-out',
+                                submenuExpanded ? 'max-h-[500px] py-0.5 opacity-100' : 'invisible max-h-0 opacity-0',
                               )}
                             >
                               {item.children.map((child) => {
@@ -534,7 +473,7 @@ export function Layout({ children }: LayoutProps) {
                                     to={child.href}
                                     onClick={() => setSidebarOpen(false)}
                                     className={cn(
-                                      'relative flex items-center gap-2 rounded-md py-1.5 pl-3 pr-2 text-xs font-semibold text-sidebar-foreground transition-all duration-150 hover:bg-muted hover:text-foreground',
+                                      'relative flex items-center gap-2 rounded-md py-2 pl-3 pr-2 text-xs font-semibold text-sidebar-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground',
                                       childActive && 'bg-sidebar-accent font-bold text-sidebar-accent-foreground',
                                     )}
                                   >
@@ -554,17 +493,15 @@ export function Layout({ children }: LayoutProps) {
                           to={item.href}
                           onClick={() => setSidebarOpen(false)}
                           className={cn(
-                            'relative flex items-center gap-2.5 rounded-[9px] px-3 py-2.5 text-sm font-semibold text-sidebar-foreground no-underline transition-all duration-150 hover:bg-muted hover:text-foreground group',
+                            'relative flex items-center gap-2.5 rounded-[9px] px-3 py-2 text-sm font-semibold text-sidebar-foreground no-underline transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground group',
                             active && 'bg-sidebar-accent text-sidebar-accent-foreground font-bold',
                           )}
                         >
                           {ItemIcon && (
                             <ItemIcon
                               className={cn(
-                                'h-4 w-4 shrink-0 transition-transform duration-150',
-                                active
-                                  ? 'text-sidebar-accent-foreground'
-                                  : 'text-sidebar-foreground group-hover:text-foreground'
+                                'h-4 w-4 shrink-0',
+                                active ? 'text-sidebar-accent-foreground' : 'text-sidebar-foreground',
                               )}
                             />
                           )}
@@ -653,7 +590,7 @@ export function Layout({ children }: LayoutProps) {
                 variant="ghost"
                 size="icon"
                 className="h-9 w-9 rounded-lg lg:hidden text-foreground"
-                onClick={() => setSidebarOpen(true)}
+                onClick={openMobileSidebar}
                 aria-label="Abrir menu"
               >
                 <Menu className="h-5 w-5" />

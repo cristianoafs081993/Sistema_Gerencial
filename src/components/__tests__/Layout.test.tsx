@@ -411,7 +411,65 @@ describe('Layout', () => {
     expect(screen.getByText(/eventos/i)).toBeInTheDocument();
   });
 
-  it('exibe o grupo Refeitório na barra lateral aberto por padrão com Dashboard e Requisição de Compra', () => {
+  it('agrupa Refeitório e Energia dentro de Operações e tira o Almoxarifado do menu', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/refeitorio/insumos']}>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Operações' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Refeitório' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'Requisição de Compra' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Energia' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Refeitório' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Almoxarifado' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Automações' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Economia de Tempo' })).toBeInTheDocument();
+  });
+
+  it('abre só a seção da tela atual e fecha a anterior ao abrir outra', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/empenhos']}>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    const orcamentario = screen.getByRole('button', { name: 'Orçamentário' });
+    const financeiro = screen.getByRole('button', { name: 'Financeiro' });
+    expect(orcamentario).toHaveAttribute('aria-expanded', 'true');
+    expect(financeiro).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Contratos' })).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(financeiro);
+
+    expect(financeiro).toHaveAttribute('aria-expanded', 'true');
+    expect(orcamentario).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('volta para a seção da tela atual ao reabrir o menu no celular', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/empenhos']}>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Documentos' }));
+    expect(screen.getByRole('button', { name: 'Orçamentário' })).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir menu' }));
+
+    expect(screen.getByRole('button', { name: 'Orçamentário' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Documentos' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('filtra o menu pela busca ignorando acentos', () => {
     renderWithProviders(
       <MemoryRouter>
         <Layout>
@@ -420,9 +478,30 @@ describe('Layout', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Refeitório')).toBeInTheDocument();
-    expect(screen.getByText('Requisição de Compra')).toBeInTheDocument();
-    expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(2);
+    fireEvent.change(screen.getByLabelText('Buscar no menu'), { target: { value: 'credito' } });
+
+    expect(screen.getByRole('link', { name: 'Crédito disponível' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Empenhos' })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Buscar no menu'), { target: { value: 'xyz-inexistente' } });
+    expect(screen.getByText('Nenhum módulo encontrado.')).toBeInTheDocument();
+  });
+
+  it('mostra os módulos mais usados no topo do menu', () => {
+    localStorage.setItem('siages-nav-usage', JSON.stringify({ contratos: 5, 'refeitorio-insumos': 3, empenhos: 1 }));
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/empenhos']}>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    const maisUsados = screen.getByTestId('sidebar-mais-usados');
+    const labels = Array.from(maisUsados.querySelectorAll('a')).map((link) => link.textContent);
+    expect(labels).toEqual(['Contratos', 'Refeitório', 'Empenhos']);
+    expect(JSON.parse(localStorage.getItem('siages-nav-usage') || '{}').empenhos).toBe(2);
   });
 
   it('exibe o cabeçalho padrão da tela (módulo e título) quando a página não declara o próprio', () => {

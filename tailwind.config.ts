@@ -2,6 +2,7 @@ import type { Config } from "tailwindcss";
 import tailwindcssAnimate from "tailwindcss-animate";
 import typography from "@tailwindcss/typography";
 import colors from "tailwindcss/colors";
+import plugin from "tailwindcss/plugin";
 
 export default {
   darkMode: ["class"],
@@ -258,5 +259,13 @@ export default {
       },
     },
   },
-  plugins: [tailwindcssAnimate, typography],
+  plugins: [
+    tailwindcssAnimate,
+    typography,
+    // `hover-hover:hover:*` só aplica o hover em dispositivos com ponteiro que passa por cima.
+    // Evita o realce "grudado" depois de um toque no celular.
+    plugin(({ addVariant }) => {
+      addVariant("hover-hover", "@media (hover: hover)");
+    }),
+  ],
 } satisfies Config;
