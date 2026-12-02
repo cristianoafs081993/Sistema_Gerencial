@@ -52,6 +52,16 @@ A paleta global consulta empenhos (`empenhos`) e contratos locais (`contratos` p
 
 Essa exclusão reduz interferência possível no login, mas não prova a origem de um `403 Forbidden`: a resposta pode ser produzida pelo próprio serviço gov.br antes de qualquer content script. Para separar as hipóteses, teste a versão 1.9.69 em uma janela normal, após recarregar a extensão. Cookies primários do site continuam sendo diferentes de cookies de terceiros; a configuração de terceiros não informa se há uma sessão gov.br antiga salva.
 
+## Comprar por ata (`comprar`)
+
+Desde 1.9.110, **Ctrl+K → comprar <item>** (ex.: `comprar cadeira`, `comprar papel a4` ou o código CATMAT/CATSER) mostra as opções de compra por ata de registro de preços, em ordem de prioridade:
+
+1. **Atas do campus**: itens de atas vigentes em que a UASG do usuário é gerenciadora ou participante, com saldo para empenho, fornecedor, valor unitário e vigência.
+2. **Outras unidades do IFRN**: o mesmo item em atas vigentes de outras UASGs do IFRN, com a gerenciadora, o saldo somado das unidades e se a ata aceita adesão.
+3. **Carona em atas de outros órgãos**: recolhido por padrão. Ao abrir (Enter ou clique), consulta o Compras.gov pela função `sync-atas-registro-precos` em modo `carona`, com até 3 códigos CATMAT/CATSER mais frequentes nos itens encontrados, e lista as atas vigentes de outros órgãos do menor preço para o maior (as do IFRN ficam de fora, pois já aparecem nos blocos acima).
+
+Os blocos 1 e 2 consultam a view `atas_registro_precos_itens_saldo` (`vigente = true`; todas as palavras digitadas precisam estar na descrição do item), com espera de 350 ms depois da digitação. Enter num item dos blocos 1 e 2 abre a ata na tela Atas e ARP do SIAGES (`/atas-registro-precos?ata=<ata_key>`); no bloco 3, abre a ata no PNCP. Atas de outros órgãos em que o campus é só participante não aparecem no bloco 1, porque a sincronização traz apenas atas gerenciadas por UASGs do IFRN.
+
 ## Destaque de comandos
 
 Desde 1.9.109, a palavra de comando digitada no início do campo aparece em verde, com um fundo suave (ex.: `condh`, `ne 2026NE…`, `enc 498930`, `print`). Termos de busca comuns ficam sem destaque. Prefixos como `ne`, `con`, `c`, `proc` e `alu` só destacam depois do espaço ou dos dois-pontos; comandos que rodam sozinhos (`condh`, `print`, `printup`, `solrecfin`, `dedcod`, `deducao`, `ddf055`, `sincronizar`) destacam assim que a palavra está completa. Atalhos personalizados em "Sua conta" (comandos, uploads, encaminhamentos e documentos) também contam. O destaque é desenhado por baixo do campo, que fica com o texto transparente; cursor, seleção e rolagem continuam os do campo.

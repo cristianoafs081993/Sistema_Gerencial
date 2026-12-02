@@ -490,6 +490,11 @@
   let condhRequestSequence = 0;
   let condhPermissionToken = '';
   let condhPermissionPromise = null;
+  let comprarState = { key: '', status: 'idle', proprias: [], ifrn: [], error: '' };
+  let comprarCarona = { key: '', status: 'idle', itens: [], codigos: [], error: '' };
+  let comprarCaronaOpen = false;
+  let comprarRequestSequence = 0;
+  let comprarDebounceTimer = null;
   const SOLRECFIN_STORAGE_KEY = 'siages_solrecfin_entries';
   let solrecfinEntries = [];
   let solrecfinReady;
@@ -1719,6 +1724,156 @@
     void loadCondhPage(query, 1);
   }
 
+  // Comando "comprar <termo>": opções de compra por ata de registro de preços, em ordem de prioridade:
+  // 1) atas em que o campus é gerenciador ou participante, 2) itens em atas de outras unidades do IFRN,
+  // 3) carona (adesão) em atas de outros órgãos, consultada só quando o usuário abre o bloco.
+  const COMPRAR_SELECT = [
+    'linha_key', 'item_key', 'ata_key', 'numero_ata', 'unidade_gerenciadora_codigo', 'unidade_gerenciadora_nome',
+    'data_vigencia_final', 'dias_para_vencer', 'link_ata_pncp', 'numero_item', 'codigo_item', 'descricao_item',
+    'fornecedor_nome', 'valor_unitario', 'unidade_codigo', 'unidade_nome', 'tipo_unidade', 'quantidade_registrada',
+    'saldo_empenho', 'saldo_adesoes', 'aceita_adesao',
+  ].join(',');
+  const COMPRAR_MIN_CHARS = 3;
+  const COMPRAR_GROUP_LIMIT = 15;
+
+  function cleanComprarTerm(value) {
+    return String(value || '').replace(/[,()*%"\\.:]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function resetComprarSearch() {
+    comprarRequestSequence += 1;
+    clearTimeout(comprarDebounceTimer);
+    comprarState = { key: '', status: 'idle', proprias: [], ifrn: [], error: '' };
+    comprarCarona = { key: '', status: 'idle', itens: [], codigos: [], error: '' };
+    comprarCaronaOpen = false;
+  }
+
+  function comprarNumber(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  // Agrupa as linhas (uma por item e unidade) em um registro por item de ata.
+  function groupComprarRows(rows, campusUasg) {
+    const proprias = [];
+    const byItem = new Map();
+    for (const row of rows) {
+      const unidade = String(row.unidade_codigo || '').trim();
+      if (unidade === campusUasg) {
+        proprias.push(row);
+        continue;
+      }
+      const current = byItem.get(row.item_key) || { ...row, participantes: [], saldoTotal: 0 };
+      if (unidade) current.participantes.push(row.unidade_nome || IFRN_CAMPUS_NAMES[unidade] || unidade);
+      current.saldoTotal += comprarNumber(row.saldo_empenho) || 0;
+      if (String(row.tipo_unidade || '').toUpperCase() === 'GERENCIADORA') {
+        current.aceita_adesao = row.aceita_adesao;
+        current.saldo_adesoes = row.saldo_adesoes;
+      }
+      byItem.set(row.item_key, current);
+    }
+    const proprioItens = new Set(proprias.map((row) => row.item_key));
+    const bySaldo = (a, b) => (comprarNumber(b.saldo_empenho ?? b.saldoTotal) || 0) - (comprarNumber(a.saldo_empenho ?? a.saldoTotal) || 0)
+      || (comprarNumber(a.valor_unitario) ?? Infinity) - (comprarNumber(b.valor_unitario) ?? Infinity);
+    proprias.sort(bySaldo);
+    const ifrn = Array.from(byItem.values()).filter((item) => !proprioItens.has(item.item_key));
+    ifrn.sort((a, b) => (b.saldoTotal - a.saldoTotal) || ((comprarNumber(a.valor_unitario) ?? Infinity) - (comprarNumber(b.valor_unitario) ?? Infinity)));
+    return { proprias, ifrn };
+  }
+
+  async function loadComprarResults(term) {
+    const requestId = ++comprarRequestSequence;
+    const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
+    const key = `${campusUasg}:${term.toLowerCase()}`;
+    try {
+      const filters = {
+        select: COMPRAR_SELECT,
+        vigente: 'is.true',
+        order: 'valor_unitario.asc.nullslast',
+        limit: '400',
+      };
+      if (/^\d{3,}$/.test(term)) {
+        filters.or = `(codigo_item.eq.${term},descricao_item.ilike."*${term}*")`;
+      } else {
+        // Todas as palavras precisam aparecer na descrição, em qualquer ordem ("papel a4" acha "PAPEL ... A4").
+        const words = term.split(' ').filter(Boolean).slice(0, 5);
+        filters.and = `(${words.map((word) => `descricao_item.ilike."*${word}*"`).join(',')})`;
+      }
+      const rows = await fetchFromSupabase('atas_registro_precos_itens_saldo', encodeRestQuery(filters));
+      if (requestId !== comprarRequestSequence) return;
+      const { proprias, ifrn } = groupComprarRows(Array.isArray(rows) ? rows : [], campusUasg);
+      comprarState = { key, status: 'success', proprias, ifrn, error: '' };
+    } catch (error) {
+      if (requestId !== comprarRequestSequence) return;
+      comprarState = { key, status: 'error', proprias: [], ifrn: [], error: error?.message || 'Não foi possível consultar as atas.' };
+    }
+    if (comprarCaronaOpen) void loadComprarCarona(term);
+    renderResults();
+  }
+
+  function ensureComprarSearch(term) {
+    const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
+    const key = `${campusUasg}:${term.toLowerCase()}`;
+    if (comprarState.key === key) return;
+    comprarRequestSequence += 1;
+    comprarState = { key, status: 'loading', proprias: [], ifrn: [], error: '' };
+    clearTimeout(comprarDebounceTimer);
+    // Espera a pessoa parar de digitar antes de consultar.
+    comprarDebounceTimer = setTimeout(() => { void loadComprarResults(term); }, 350);
+  }
+
+  // Códigos CATMAT/CATSER mais frequentes entre os itens encontrados (a carona busca por código).
+  function comprarCaronaCodes() {
+    const frequency = new Map();
+    for (const row of [...comprarState.proprias, ...comprarState.ifrn]) {
+      const code = String(row.codigo_item || '').replace(/\D/g, '');
+      if (code) frequency.set(code, (frequency.get(code) || 0) + 1);
+    }
+    return Array.from(frequency.entries()).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([code]) => code);
+  }
+
+  async function loadComprarCarona(term) {
+    const key = comprarState.key;
+    if (comprarState.status !== 'success' || comprarCarona.key === key) return;
+    const codigos = /^\d{3,}$/.test(term) ? [term] : comprarCaronaCodes();
+    if (!codigos.length) {
+      comprarCarona = { key, status: 'success', itens: [], codigos: [], error: '' };
+      renderResults();
+      return;
+    }
+    comprarCarona = { key, status: 'loading', itens: [], codigos, error: '' };
+    renderResults();
+    try {
+      let token = SUPABASE_ANON_KEY;
+      try {
+        const session = await globalThis.SiagesExtensionAuth?.getSession?.();
+        if (session?.accessToken) token = session.accessToken;
+      } catch (_) {}
+      const response = await fetch(`${SUPABASE_URL}/functions/v1/sync-atas-registro-precos`, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'carona', codigoItens: codigos, source: 'extensao-comprar' }),
+      });
+      if (!response.ok) throw new Error(`Não foi possível consultar as atas de outros órgãos (${response.status}).`);
+      const payload = await response.json();
+      if (comprarCarona.key !== key) return;
+      const ifrnUasgs = new Set(Object.keys(IFRN_CAMPUS_NAMES));
+      const itens = (Array.isArray(payload?.itens) ? payload.itens : [])
+        .filter((item) => !ifrnUasgs.has(String(item?.unidadeGerenciadoraCodigo || '').trim()));
+      comprarCarona = { key, status: 'success', itens, codigos, error: '' };
+    } catch (error) {
+      if (comprarCarona.key !== key) return;
+      comprarCarona = { key, status: 'error', itens: [], codigos, error: error?.message || 'Não foi possível consultar as atas de outros órgãos.' };
+    }
+    renderResults();
+  }
+
+  function toggleComprarCarona(term) {
+    comprarCaronaOpen = !comprarCaronaOpen;
+    if (comprarCaronaOpen) void loadComprarCarona(term);
+    renderResults();
+  }
+
   // Os dados da paleta vêm do cache compartilhado do service worker (palette-data-cache.js):
   // navegar no SUAP não consulta o Supabase de novo enquanto o cache estiver válido.
   const PALETTE_DATA_SOURCE = 'siages-palette-data';
@@ -2257,6 +2412,7 @@
     let isExplicitStudentSearch = false;
     let isExplicitDocumentSearch = false;
     let isExplicitCondhSearch = false;
+    let isExplicitComprarSearch = false;
 
     if (explicitProcess) {
       if (!isBareNumericProcess) {
@@ -2268,6 +2424,10 @@
     } else if (query.toLowerCase().startsWith('ne ') || query.toLowerCase().startsWith('empenho ') || query.toLowerCase().startsWith('ne:') || query.toLowerCase().startsWith('empenho:')) {
       query = rawVal.replace(/^(ne|empenho)[:\s]+/i, '').trim();
       scope = 'empenhos';
+    } else if (/^comprar(?:[:\s]|$)/i.test(query)) {
+      query = rawVal.replace(/^comprar(?:[:\s]+)?/i, '').trim();
+      scope = 'comprar';
+      isExplicitComprarSearch = true;
     } else if (/^condh(?:[:\s]|$)/i.test(query)) {
       query = rawVal.replace(/^condh(?:[:\s]+)?/i, '').trim();
       scope = 'condh';
@@ -2547,6 +2707,7 @@
       suapDocumentSearchAction,
       isExplicitDocumentSearch,
       isExplicitCondhSearch,
+      isExplicitComprarSearch,
       matchingEmpenhos,
       matchingContratos,
       suapContractSearchAction,
@@ -2674,6 +2835,177 @@
     });
   }
 
+  function comprarItemHtml(index, { title, badges = [], subtitle = [], metaLabel, metaValue, hint, color }) {
+    const isSelected = index === selectedIndex;
+    return `
+      <div class="suape-cp-item ${isSelected ? 'suape-cp-item-selected' : ''}" data-index="${index}">
+        <div class="suape-cp-item-icon" style="color: ${color}; background: ${color}15;">${ICONS.receipt}</div>
+        <div class="suape-cp-item-body">
+          <div class="suape-cp-item-title-row">
+            <span class="suape-cp-item-title-text suape-cp-comprar-title" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
+            ${badges.map((badge) => `<span class="suape-cp-badge">${escapeHtml(badge)}</span>`).join('')}
+          </div>
+          <p class="suape-cp-item-subtitle">
+            ${subtitle.map((part, i) => `<span class="${i === 0 ? 'suape-cp-subtitle-main' : 'suape-cp-subtitle-extra'}">${i === 0 ? '' : '• '}${escapeHtml(part)}</span>`).join('')}
+          </p>
+        </div>
+        <div class="suape-cp-item-meta">
+          <span class="suape-cp-item-meta-label">${escapeHtml(metaLabel)}</span>
+          <span class="suape-cp-item-meta-value value-dark">${escapeHtml(metaValue)}</span>
+        </div>
+        <span class="suape-cp-item-action-hint">${escapeHtml(hint)}</span>
+      </div>
+    `;
+  }
+
+  function comprarItemTitle(row) {
+    const text = String(row.descricao_item || row.descricaoItem || '').replace(/^["\s]+|["\s]+$/g, '').replace(/\s+/g, ' ');
+    return text || `Item ${row.numero_item || row.numeroItem || ''}`.trim();
+  }
+
+  function comprarGroupHeader(title, count, color) {
+    return `
+      <div class="suape-cp-group-header">
+        <span class="suape-cp-group-title" style="color: ${color};">${escapeHtml(title)}</span>
+        <span class="suape-cp-group-count">${escapeHtml(count)}</span>
+      </div>
+    `;
+  }
+
+  function comprarVigencia(row) {
+    const dias = comprarNumber(row.dias_para_vencer);
+    if (dias !== null && dias <= 90) return `Vence em ${dias} dia(s)`;
+    return row.data_vigencia_final ? `Vigente até ${formatDate(row.data_vigencia_final)}` : 'Vigente';
+  }
+
+  function renderComprarResults(queryText) {
+    const term = cleanComprarTerm(queryText);
+    const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
+    const campusName = IFRN_CAMPUS_NAMES[campusUasg] || campusUasg;
+    ['#suape-cp-count-all', '#suape-cp-count-empenhos', '#suape-cp-count-contratos', '#suape-cp-count-processo'].forEach((selector) => {
+      const count = overlayEl?.querySelector(selector);
+      if (count) count.style.display = 'none';
+    });
+    if (term.length < COMPRAR_MIN_CHARS) {
+      renderCondhMessage(
+        'Comprar por ata de registro de preços',
+        `Digite o item que quer comprar, como "comprar papel A4". Mostra primeiro as atas de ${campusName}, depois as de outras unidades do IFRN e, por último, as opções de carona.`,
+      );
+      return;
+    }
+    ensureComprarSearch(term);
+    const state = comprarState;
+    if (state.status === 'loading' || state.status === 'idle') {
+      renderCondhMessage('Procurando atas...', `Itens com "${term}" nas atas vigentes.`, true);
+      return;
+    }
+    if (state.status === 'error') {
+      renderCondhMessage('Não foi possível consultar as atas', state.error || 'Verifique sua sessão e tente novamente.');
+      return;
+    }
+
+    currentResults = [];
+    let html = '';
+    const proprias = state.proprias.slice(0, COMPRAR_GROUP_LIMIT);
+    html += comprarGroupHeader(`1. Atas de ${campusName}`, `${state.proprias.length} item(ns)`, '#0d9488');
+    if (!proprias.length) {
+      html += `<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">${escapeHtml(campusName)} não é gerenciador nem participante de ata vigente com esse item.</p>`;
+    }
+    for (const row of proprias) {
+      const index = currentResults.push({ type: 'comprar_ata', data: row }) - 1;
+      const saldo = comprarNumber(row.saldo_empenho);
+      const papel = String(row.tipo_unidade || '').toUpperCase() === 'GERENCIADORA' ? 'Gerenciadora' : 'Participante';
+      html += comprarItemHtml(index, {
+        title: comprarItemTitle(row),
+        badges: [papel, `Ata ${row.numero_ata}`],
+        subtitle: [row.fornecedor_nome || 'Fornecedor não informado', `Saldo ${saldo === null ? '—' : formatNumber(saldo)}`, comprarVigencia(row)],
+        metaLabel: 'Unitário',
+        metaValue: formatCurrency(row.valor_unitario || 0),
+        hint: 'Abrir ata ↵',
+        color: '#0d9488',
+      });
+    }
+
+    const ifrn = state.ifrn.slice(0, COMPRAR_GROUP_LIMIT);
+    html += comprarGroupHeader('2. Outras unidades do IFRN', `${state.ifrn.length} item(ns)`, '#2563eb');
+    if (!ifrn.length) {
+      html += '<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">Nenhuma outra ata vigente do IFRN com esse item.</p>';
+    }
+    for (const row of ifrn) {
+      const index = currentResults.push({ type: 'comprar_ata', data: row }) - 1;
+      const participantes = Array.from(new Set(row.participantes)).filter(Boolean);
+      const adesao = row.aceita_adesao === true ? 'Aceita adesão' : row.aceita_adesao === false ? 'Sem adesão' : '';
+      html += comprarItemHtml(index, {
+        title: comprarItemTitle(row),
+        badges: [`Ata ${row.numero_ata}`, adesao].filter(Boolean),
+        subtitle: [
+          `Gerenciadora: ${IFRN_CAMPUS_NAMES[row.unidade_gerenciadora_codigo] || row.unidade_gerenciadora_nome || row.unidade_gerenciadora_codigo}`,
+          participantes.length ? `Saldo ${formatNumber(row.saldoTotal)} em ${participantes.length} unidade(s)` : 'Saldo não sincronizado',
+          comprarVigencia(row),
+        ],
+        metaLabel: 'Unitário',
+        metaValue: formatCurrency(row.valor_unitario || 0),
+        hint: 'Abrir ata ↵',
+        color: '#2563eb',
+      });
+    }
+
+    const toggleIndex = currentResults.push({ type: 'comprar_carona_toggle', data: { term } }) - 1;
+    const carona = comprarCarona;
+    const caronaCount = comprarCaronaOpen && carona.status === 'success' ? `${carona.itens.length} opção(ões)` : '';
+    html += `
+      <div class="suape-cp-item ${toggleIndex === selectedIndex ? 'suape-cp-item-selected' : ''}" data-index="${toggleIndex}" data-comprar-toggle="1">
+        <div class="suape-cp-item-icon" style="color: #9333ea; background: #9333ea15;">${ICONS.search}</div>
+        <div class="suape-cp-item-body">
+          <div class="suape-cp-item-title-row">
+            <span class="suape-cp-item-title-text">3. Carona em atas de outros órgãos</span>
+            ${caronaCount ? `<span class="suape-cp-badge">${escapeHtml(caronaCount)}</span>` : ''}
+          </div>
+          <p class="suape-cp-item-subtitle"><span class="suape-cp-subtitle-main">${comprarCaronaOpen ? 'Atas vigentes de outros órgãos, do menor preço para o maior.' : 'Consulta o Compras.gov pelos códigos dos itens encontrados.'}</span></p>
+        </div>
+        <span class="suape-cp-item-action-hint">${comprarCaronaOpen ? 'Recolher ↵' : 'Mostrar ↵'}</span>
+      </div>
+    `;
+    if (comprarCaronaOpen) {
+      if (carona.status === 'loading' || carona.status === 'idle') {
+        html += '<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">Consultando atas de outros órgãos no Compras.gov...</p>';
+      } else if (carona.status === 'error') {
+        html += `<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">${escapeHtml(carona.error)}</p>`;
+      } else if (!carona.itens.length) {
+        html += `<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">${carona.codigos.length ? 'Nenhuma ata vigente de outro órgão com esses itens.' : 'Os itens encontrados não têm código CATMAT/CATSER para buscar carona. Tente "comprar" com o código do item.'}</p>`;
+      }
+      for (const item of carona.itens.slice(0, 20)) {
+        const index = currentResults.push({ type: 'comprar_carona', data: item }) - 1;
+        html += comprarItemHtml(index, {
+          title: comprarItemTitle(item),
+          badges: [`Ata ${item.numeroAta}`, item.maximoAdesao ? `Adesão até ${formatNumber(item.maximoAdesao)}` : ''].filter(Boolean),
+          subtitle: [
+            item.unidadeGerenciadoraNome || item.unidadeGerenciadoraCodigo || 'Órgão não informado',
+            item.fornecedorNome || 'Fornecedor não informado',
+            item.dataVigenciaFinal ? `Vigente até ${formatDate(item.dataVigenciaFinal)}` : 'Vigente',
+          ],
+          metaLabel: 'Unitário',
+          metaValue: formatCurrency(item.valorUnitario || 0),
+          hint: item.linkAtaPncp ? 'Abrir no PNCP ↵' : '',
+          color: '#9333ea',
+        });
+      }
+    }
+
+    if (selectedIndex >= currentResults.length) selectedIndex = Math.max(0, currentResults.length - 1);
+    setElementHtml(listEl, html);
+    listEl.querySelectorAll('.suape-cp-item').forEach((element) => {
+      element.addEventListener('click', () => {
+        const result = currentResults[Number(element.dataset.index)];
+        if (result) openResultDetail(result);
+      });
+      element.addEventListener('mouseenter', () => {
+        selectedIndex = Number(element.dataset.index);
+        updateSelectedVisual();
+      });
+    });
+  }
+
   // Render Results (Exact visual mirror of SIAGES)
   // Destaque da palavra de comando no campo (ex.: "condh", "ne", "enc"), para separar comando de termo de busca.
   const PREFIX_COMMAND_WORDS = [
@@ -2756,6 +3088,7 @@
       suapDocumentSearchAction,
       isExplicitDocumentSearch,
       isExplicitCondhSearch,
+      isExplicitComprarSearch,
       matchingEmpenhos,
       matchingContratos,
       suapContractSearchAction,
@@ -2773,6 +3106,11 @@
 
     if (isExplicitCondhSearch) {
       renderCondhResults(query);
+      return;
+    }
+
+    if (isExplicitComprarSearch) {
+      renderComprarResults(query);
       return;
     }
 
@@ -3470,6 +3808,16 @@
       openEmpenhoDetail(result.data);
     } else if (result.type === 'condh_document') {
       void openCondhDocumentDetail(result.data);
+    } else if (result.type === 'comprar_carona_toggle') {
+      toggleComprarCarona(result.data.term);
+    } else if (result.type === 'comprar_ata' || result.type === 'comprar_carona') {
+      const url = result.type === 'comprar_ata'
+        ? `${SIAGES_APP_URL}/atas-registro-precos?ata=${encodeURIComponent(result.data.ata_key || '')}`
+        : result.data.linkAtaPncp;
+      if (url) {
+        closePalette();
+        window.open(url, '_blank');
+      }
     } else if (result.type === 'contrato') {
       openContratoDetail(result.data);
     } else if (result.type === 'action' && result.data.externalUrl) {
@@ -3915,6 +4263,7 @@
     updateProcessChip();
     overlayEl.classList.add('suape-cp-visible');
     resetCondhSearch();
+    resetComprarSearch();
     inputEl.value = localCommand;
     const procId = getCurrentProcessId();
     if (procId) {
@@ -4323,6 +4672,7 @@
         closePalette();
         clearInterval(solrecfinDayTimer);
         clearTimeout(solrecfinNativeTimer);
+        clearTimeout(comprarDebounceTimer);
         window.removeEventListener('keydown', commandPaletteKeydown, true);
         document.removeEventListener('keydown', commandPaletteKeydown, true);
         window.removeEventListener('message', windowMessageListener);

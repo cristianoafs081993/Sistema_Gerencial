@@ -555,6 +555,14 @@
   color: var(--suape-cp-text) !important;
 }
 
+.suape-cp-comprar-title {
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
 .suape-cp-screen-title {
   font-size: 14px !important;
   font-weight: 600 !important;
