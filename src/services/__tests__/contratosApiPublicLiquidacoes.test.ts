@@ -633,3 +633,97 @@ describe('contratosApiService.getLiquidacoesPublicasPorEmpenho', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api-contratos/api/contrato/15510/faturas');
   });
 });
+
+describe('contratosApiService cache de liquidacoes em lote', () => {
+  const futuro = () => new Date(Date.now() + 60 * 60_000).toISOString();
+  const cacheRow = (key: string, id: string) => ({
+    id,
+    empenho_lookup_key: key,
+    empenho_numero: key,
+    empenho_numero_api: key,
+    unidade_contrato: '158366',
+    contrato_api_id: 1,
+    contrato_numero: '00001/2026',
+    contrato_objeto: 'Contrato',
+    fatura_id: Number(id.replace(/\D/g, '')) || 1,
+    numero_instrumento_cobranca: 'NF-1',
+    situacao: 'Siafi Apropriado',
+    valor_bruto: 100,
+    valor_liquido: 100,
+    data_emissao: '2026-04-10',
+    data_vencimento: null,
+    data_pagamento: null,
+    data_liquidacao: null,
+    processo: null,
+    valor_empenho: 100,
+    subelemento: '16',
+    fetched_at: '2026-04-24T10:00:00.000Z',
+  });
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    functionsInvokeMock.mockReset();
+    functionsInvokeMock.mockResolvedValue({ data: null, error: null });
+    supabaseFromMock.mockReset();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('le status e linhas de varias NEs com uma consulta por tabela e nao reaciona NEs com erro recente', async () => {
+    const contratosApiService = await loadService();
+    const statusIn = vi.fn();
+    const rowsIn = vi.fn();
+
+    const statuses = [
+      { empenho_lookup_key: '2026NE000001', empenho_numero: '2026NE000001', status: 'found', rows_count: 1, fetched_at: '2026-04-24T10:00:00.000Z', expires_at: futuro(), error_message: null },
+      { empenho_lookup_key: '2026NE000002', empenho_numero: '2026NE000002', status: 'error', rows_count: 0, fetched_at: '2026-04-24T10:00:00.000Z', expires_at: futuro(), error_message: 'Signal timed out.' },
+      { empenho_lookup_key: '2026NE000003', empenho_numero: '2026NE000003', status: 'not_found', rows_count: 0, fetched_at: '2026-04-24T10:00:00.000Z', expires_at: futuro(), error_message: null },
+    ];
+
+    supabaseFromMock.mockImplementation((table: string) => {
+      if (table === 'contratos_api_empenho_liquidacoes_cache_status') {
+        return {
+          select: () => ({
+            in: async (_column: string, keys: string[]) => {
+              statusIn(keys);
+              return { data: statuses.filter((row) => keys.includes(row.empenho_lookup_key)), error: null };
+            },
+          }),
+        };
+      }
+      if (table === 'contratos_api_empenho_liquidacoes_cache') {
+        return {
+          select: () => ({
+            in: (_column: string, keys: string[]) => {
+              rowsIn(keys);
+              return { order: async () => ({ data: [cacheRow('2026NE000001', 'c1')], error: null }) };
+            },
+          }),
+        };
+      }
+      throw new Error(`Tabela Supabase inesperada: ${table}`);
+    });
+
+    const result = await contratosApiService.getLiquidacoesPublicasPorEmpenhos([
+      '2026NE000001',
+      '2026NE000002',
+      '2026NE000003',
+      '2026NE000004',
+    ]);
+
+    expect(statusIn).toHaveBeenCalledTimes(1);
+    expect(statusIn).toHaveBeenCalledWith(['2026NE000001', '2026NE000002', '2026NE000003', '2026NE000004']);
+    expect(rowsIn).toHaveBeenCalledTimes(1);
+    expect(rowsIn).toHaveBeenCalledWith(['2026NE000001', '2026NE000002']);
+    expect(result).toHaveLength(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // Só a NE sem status no cache aciona o refresh; a NE com erro recente espera o backoff.
+    expect(functionsInvokeMock).toHaveBeenCalledTimes(1);
+    expect(functionsInvokeMock).toHaveBeenCalledWith('refresh-comprasnet-liquidacoes-cache', {
+      body: { empenhoNumero: '2026NE000004', source: 'frontend-cache-miss' },
+    });
+  });
+});
