@@ -1,8 +1,8 @@
 export const APP_BRAND = {
-  name: 'GovAnalytics',
+  name: 'SIAGES',
   tagline: 'Business Intelligence',
-  description: 'GovAnalytics para controle e execução orçamentária',
+  description: 'SIAGES - Painel Integrado de Gestão Organizacional',
   logoPath: '/govflow-logo.png',
-  iconPath: '/govflow-icon-192.png',
-  icon512Path: '/govflow-icon-512.png',
+  iconPath: '/siages-icon-192.png',
+  icon512Path: '/siages-icon-512.png',
 } as const;
