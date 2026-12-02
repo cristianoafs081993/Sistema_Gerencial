@@ -5,7 +5,6 @@ import {
   Bell,
   ChevronDown,
   ChevronRight,
-  History,
   FolderSync,
   KeyRound,
   ImageOff,
@@ -31,11 +30,8 @@ import {
   filterNavigationSections,
   findActiveItemIds,
   findActiveSectionId,
-  getMostUsedScreens,
   isChildPathActive,
   isItemActive,
-  readNavigationUsage,
-  recordNavigationVisit,
 } from '@/lib/sidebarNavigation';
 import { cn } from '@/lib/utils';
 import { DEFAULT_IFRN_CAMPUS_UASG, IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
@@ -115,11 +111,7 @@ export function Layout({ children }: LayoutProps) {
   const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>(() =>
     findActiveItemIds(allNavigationSections, location.pathname),
   );
-  const [navigationUsage, setNavigationUsage] = useState(readNavigationUsage);
-  const mostUsedScreens = useMemo(
-    () => getMostUsedScreens(navigationUsage, canAccessScreen),
-    [navigationUsage, canAccessScreen],
-  );
+
 
   const isConsultor = location.pathname === '/consultor';
   const isMapeamentos = location.pathname.startsWith('/mapeamentos');
@@ -160,7 +152,6 @@ export function Layout({ children }: LayoutProps) {
   useEffect(() => {
     resetNavigationToCurrentScreen();
     setSidebarOpen(false);
-    setNavigationUsage(recordNavigationVisit(location.pathname));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
@@ -292,60 +283,6 @@ export function Layout({ children }: LayoutProps) {
               isSidebarCollapsed ? 'px-2 py-3 space-y-3' : 'px-3 py-3 space-y-1',
             )}
           >
-            {!isSidebarCollapsed && (
-              <div className="relative mb-3 sm:hidden">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  type="search"
-                  aria-label="Buscar no menu"
-                  value={navigationSearch}
-                  onChange={(event) => setNavigationSearch(event.target.value)}
-                  placeholder="Buscar no menu"
-                  className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-9 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 [&::-webkit-search-cancel-button]:hidden"
-                />
-                {isSearchingNavigation && (
-                  <button
-                    type="button"
-                    aria-label="Limpar busca do menu"
-                    onClick={() => setNavigationSearch('')}
-                    className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover-hover:hover:bg-muted"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            )}
-
-            {!isSidebarCollapsed && !isSearchingNavigation && mostUsedScreens.length > 0 && (
-              <div className="mb-2 border-b border-sidebar-border pb-3" data-testid="sidebar-mais-usados">
-                <p className="mb-1.5 flex items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-[0.17em] text-muted-foreground">
-                  <History className="h-3.5 w-3.5 shrink-0" />
-                  Mais usados
-                </p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {mostUsedScreens.map((screen) => {
-                    const ScreenIcon = screen.icon;
-                    const active = location.pathname === screen.href;
-                    return (
-                      <Link
-                        key={screen.screenId}
-                        to={screen.href}
-                        onClick={() => setSidebarOpen(false)}
-                        title={screen.name}
-                        className={cn(
-                          'flex min-w-0 items-center gap-2 rounded-lg border border-sidebar-border px-2.5 py-2 text-xs font-semibold text-sidebar-foreground no-underline transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground',
-                          active && 'border-transparent bg-sidebar-accent text-sidebar-accent-foreground',
-                        )}
-                      >
-                        {ScreenIcon && <ScreenIcon className="h-3.5 w-3.5 shrink-0" />}
-                        <span className="truncate">{screen.name}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
             {!isSidebarCollapsed && isSearchingNavigation && navigationSections.length === 0 && (
               <p className="px-2.5 py-6 text-center text-sm text-muted-foreground">Nenhum módulo encontrado.</p>
             )}

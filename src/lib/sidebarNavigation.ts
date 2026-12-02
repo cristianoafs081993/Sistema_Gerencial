@@ -12,7 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 
-import { appScreenGroups, appScreens, getScreenForPath, type AppScreenGroupId } from '@/lib/appScreens';
+import { appScreenGroups, appScreens, type AppScreenGroupId } from '@/lib/appScreens';
 
 type IconComponent = ComponentType<{ className?: string }>;
 
@@ -194,66 +194,4 @@ export function findActiveItemIds(sections: NavigationSection[], pathname: strin
     });
   });
   return ids;
-}
-
-// ---------------------------------------------------------------------------
-// Mais usados: contagem local de acessos por tela (só neste navegador).
-// ---------------------------------------------------------------------------
-
-export const NAV_USAGE_STORAGE_KEY = 'siages-nav-usage';
-
-type UsageMap = Record<string, number>;
-
-export function readNavigationUsage(): UsageMap {
-  try {
-    const raw = localStorage.getItem(NAV_USAGE_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object') return {};
-    return Object.fromEntries(
-      Object.entries(parsed as Record<string, unknown>).filter(
-        (entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]),
-      ),
-    );
-  } catch {
-    return {};
-  }
-}
-
-export function recordNavigationVisit(pathname: string): UsageMap {
-  const screen = getScreenForPath(pathname);
-  const usage = readNavigationUsage();
-  if (!screen) return usage;
-
-  const next = { ...usage, [screen.id]: (usage[screen.id] ?? 0) + 1 };
-  try {
-    localStorage.setItem(NAV_USAGE_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // armazenamento indisponível: segue sem lembrar
-  }
-  return next;
-}
-
-export function getMostUsedScreens(
-  usage: UsageMap,
-  canAccessScreen: (screenId: string) => boolean,
-  limit = 4,
-): NavigationLeaf[] {
-  return Object.entries(usage)
-    .filter(([, count]) => count > 0)
-    .sort((left, right) => right[1] - left[1])
-    .map(([screenId]) => appScreens.find((screen) => screen.id === screenId))
-    .filter((screen): screen is NonNullable<typeof screen> => Boolean(screen && !screen.hiddenFromNavigation && !hiddenFromSidebar.has(screen.id) && canAccessScreen(screen.id)))
-    .slice(0, limit)
-    .map((screen) => {
-      // Telas homônimas (ex.: "Dashboard" do Refeitório) aparecem pelo nome do grupo;
-      // a do grupo que vem primeiro no menu mantém o próprio nome.
-      const groupOrder = (groupId: string) => appScreenGroups.find((group) => group.id === groupId)?.sortOrder ?? 0;
-      const firstHomonym = appScreens
-        .filter((other) => other.name === screen.name && !other.hiddenFromNavigation)
-        .sort((left, right) => groupOrder(left.groupId) - groupOrder(right.groupId))[0];
-      const groupName = appScreenGroups.find((group) => group.id === screen.groupId)?.name;
-      const name = firstHomonym && firstHomonym.id !== screen.id && groupName ? groupName : screen.name;
-      return { name, href: screen.path, screenId: screen.id, icon: screen.icon };
-    });
 }
