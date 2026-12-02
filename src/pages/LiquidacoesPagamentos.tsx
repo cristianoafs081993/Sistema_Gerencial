@@ -34,6 +34,38 @@ import { toast } from 'sonner';
 import { DocumentoDetalhesDialog } from '@/components/DocumentoDetalhesDialog';
 import { HeaderActions } from '@/components/HeaderParts';
 import { TablePagination } from '@/components/design-system/TablePagination';
+import {
+    MobileCardList,
+    MobileDataCard,
+    MobileSortControl,
+    ResponsiveDataView,
+    type MobileSortOption,
+} from '@/components/design-system/ResponsiveDataView';
+import { useIsMobile } from '@/hooks/use-mobile';
+
+const MOBILE_SORT_OPTIONS: MobileSortOption[] = [
+    { value: 'data_emissao', label: 'Emissão' },
+    { value: 'valor_original', label: 'Valor bruto' },
+    { value: 'favorecido_nome', label: 'Favorecido' },
+    { value: 'id', label: 'Documento' },
+    { value: 'estado', label: 'Situação' },
+];
+
+function formatDataEmissao(value?: string | null) {
+    if (!value) return '-';
+    try {
+        const dateStr = value.includes('T') ? value : `${value}T12:00:00`;
+        return format(new Date(dateStr), 'dd/MM/yyyy');
+    } catch {
+        return '-';
+    }
+}
+
+function estadoBadgeClass(estado?: string | null) {
+    if (estado === 'REALIZADO') return 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20';
+    if (estado === 'CANCELADO') return 'bg-red-500/10 text-red-600 border-red-500/20';
+    return 'bg-amber-500/10 text-amber-600 border-amber-500/20';
+}
 
 function getCondhDocumentFromHash() {
     const value = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('condh') || '';
@@ -59,6 +91,7 @@ export default function LiquidacoesPagamentos() {
     const [perPage, setPerPage] = useState(() => condhDocument ? 20 : 10);
     const [sortColumn, setSortColumn] = useState('data_emissao');
     const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+    const isMobile = useIsMobile();
 
     // Detalhes
     const [selectedDoc, setSelectedDoc] = useState<DocumentoDespesa | null>(null);
@@ -178,7 +211,7 @@ export default function LiquidacoesPagamentos() {
                 </div>
             </HeaderActions>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
                 <StatCard
                     title="Total de Documentos"
                     value={totalRecords}
@@ -212,8 +245,8 @@ export default function LiquidacoesPagamentos() {
             {/* Standard Filter Card */}
             <FilterPanel className="shadow-sm">
                 <CardContent className="p-0">
-                    <div className="flex flex-col sm:flex-row gap-4">
-                        <div className="relative flex-1">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:gap-4">
+                        <div className="relative col-span-2 sm:flex-1">
                             <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input
                                 placeholder="Buscar documento ou favorecido..."
@@ -222,17 +255,19 @@ export default function LiquidacoesPagamentos() {
                                 className="pl-9 h-10 text-sm input-system"
                             />
                         </div>
-                        <div className="w-full sm:w-[150px]">
+                        <div className="min-w-0 sm:w-[150px]">
                             <Input
                                 type="date"
+                                aria-label="Data inicial"
                                 value={startDate}
                                 onChange={e => { setStartDate(e.target.value); setPage(1); }}
                                 className="h-10 text-sm input-system"
                             />
                         </div>
-                        <div className="w-full sm:w-[150px]">
+                        <div className="min-w-0 sm:w-[150px]">
                             <Input
                                 type="date"
+                                aria-label="Data final"
                                 value={endDate}
                                 onChange={e => { setEndDate(e.target.value); setPage(1); }}
                                 className="h-10 text-sm input-system"
@@ -252,16 +287,70 @@ export default function LiquidacoesPagamentos() {
 
 
             {/* Main Table Card */}
-            <Card className="card-system shadow-sm border-none shadow-none mt-6">
-                <CardHeader className="px-6 py-4 border-b border-border-default/50 flex flex-row items-center justify-between bg-white">
+            <Card className="card-system shadow-sm border-none shadow-none mt-6 max-md:bg-transparent max-md:p-0 max-md:hover:shadow-none">
+                <CardHeader className="px-6 py-4 border-b border-border-default/50 flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 bg-white max-md:bg-transparent max-md:border-0 max-md:px-0 max-md:pt-0 max-md:pb-3">
                     <div className="flex items-center gap-3">
                         <CardTitle className="table-title">Documentos Hábeis</CardTitle>
                         <Badge variant="secondary" className="bg-slate-100 text-slate-600 font-bold px-2 py-0 h-5">
                             {totalRecords}
                         </Badge>
                     </div>
+                    {isMobile ? (
+                        <MobileSortControl
+                            className="w-full"
+                            options={MOBILE_SORT_OPTIONS}
+                            value={sortColumn}
+                            direction={sortDirection}
+                            onValueChange={(column) => {
+                                setSortColumn(column);
+                                setPage(1);
+                            }}
+                            onDirectionChange={(direction) => {
+                                setSortDirection(direction);
+                                setPage(1);
+                            }}
+                        />
+                    ) : null}
                 </CardHeader>
                 <CardContent className="p-0">
+                    <ResponsiveDataView
+                        mobile={
+                            <MobileCardList
+                                isLoading={isLoading}
+                                isEmpty={documentos.length === 0}
+                                empty="Nenhum registro encontrado com os parâmetros selecionados."
+                            >
+                                {documentos.map((doc) => {
+                                    const valorPago = calculateDocumentoValorPago(doc);
+                                    return (
+                                        <MobileDataCard
+                                            key={doc.id}
+                                            onClick={() => handleViewDetails(doc)}
+                                            ariaLabel={`Ver detalhes do documento ${formatDocumentoId(doc.id)}`}
+                                            eyebrow={formatDataEmissao(doc.data_emissao)}
+                                            badges={
+                                                <Badge variant="outline" className={`h-5 px-1.5 text-[10px] font-bold uppercase ${estadoBadgeClass(doc.estado)}`}>
+                                                    {doc.estado}
+                                                </Badge>
+                                            }
+                                            title={<span className="font-mono text-primary">{formatDocumentoId(doc.id)}</span>}
+                                            subtitle={doc.favorecido_nome}
+                                            valueLabel="Bruto"
+                                            value={doc.valor_original ? formatCurrency(doc.valor_original) : '-'}
+                                            valueClassName="text-primary"
+                                            fields={[
+                                                {
+                                                    label: 'Pago',
+                                                    value: <span className="font-semibold text-emerald-600 dark:text-emerald-400">{valorPago > 0 ? formatCurrency(valorPago) : '-'}</span>,
+                                                },
+                                                { label: 'CNPJ/CPF', value: doc.favorecido_documento ? formatarDocumento(doc.favorecido_documento) : undefined },
+                                            ]}
+                                        />
+                                    );
+                                })}
+                            </MobileCardList>
+                        }
+                        table={
                     <div className="overflow-hidden">
                         <Table className="table-fixed w-full">
                             <TableHeader className="bg-slate-50/50">
@@ -376,6 +465,8 @@ export default function LiquidacoesPagamentos() {
                             </TableBody>
                         </Table>
                     </div>
+                        }
+                    />
                 </CardContent>
             <TablePagination
                 page={page}

@@ -20,6 +20,7 @@ import { ContratosSyncDialog } from '@/components/modals/ContratosSyncDialog';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { ActiveFilterChips, type ActiveFilterItem } from '@/components/design-system/ActiveFilterChips';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
+import { MobileCardList, MobileDataCard } from '@/components/design-system/ResponsiveDataView';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { getAuthUserMatricula, permissionMatchesAuthUser } from '@/lib/terceirizadoIdentity';
@@ -784,6 +785,62 @@ export default function Contratos() {
     return { contagens };
   }, [visibleContratos, matchesView]);
 
+  // Valores derivados de cada contrato, compartilhados pela tabela (desktop) e pelos cards (celular).
+  const getContratoRowModel = (c: (typeof filteredContratos)[number]) => {
+    const apiContrato = c.apiContrato ?? apiContratoByNumero.get(normalizeContratoNumero(c.numero));
+    const hasReitoriaOrigin = apiContrato?.unidade_origem_codigo === REITORIA_UG || apiContrato?.unidade_codigo === REITORIA_UG;
+    const empenhosVinculados = getEmpenhosDoContrato(c.localId);
+    const empenhosApiSomente = getEmpenhosApiSomente(empenhosVinculados, apiContrato);
+    const empenhoBadgeItems = [
+      ...empenhosVinculados.map((empenho) => ({
+        type: 'local' as const,
+        numero: empenho.numero,
+        empenho,
+      })),
+      ...empenhosApiSomente.map((empenho) => ({
+        type: 'api' as const,
+        numero: empenho.numero,
+        empenho,
+      })),
+    ].sort((a, b) => compareEmpenhoRefs(a.numero, b.numero));
+    const historicoApi = apiContrato ? (apiHistoricosByContratoApiId.get(apiContrato.id) ?? []) : [];
+    const valorTotalContrato = getValorTotalContrato(c, apiContrato, historicoApi);
+    const totalEmpenhado = getValorEmpenhadoContrato(c.localId, apiContrato);
+
+    const totalALiquidar =
+      empenhosVinculados.reduce((sum, e) => sum + getSaldoEmpenhoLocal(e), 0) +
+      empenhosApiSomente.reduce((sum, e) => sum + getSaldoEmpenhoApiPreferLocal(e), 0);
+    const favoriteEntity = c.localId
+      ? { type: 'contrato' as const, id: c.localId }
+      : apiContrato
+        ? { type: 'contrato_api' as const, id: apiContrato.id }
+        : null;
+    const contratoFavorite = favoriteEntity ? isFavorite(favoriteEntity.type, favoriteEntity.id) : false;
+
+    const contractFaturas = apiFaturas.filter((f) => f.contrato_api_id === apiContrato?.id);
+    const openFaturas = contractFaturas.filter((f) => {
+      const status = (f.situacao || '').toLowerCase();
+      return status !== 'pago' && status !== 'siafi apropriado';
+    });
+    const hasOpenInvoice = openFaturas.length > 0;
+    return {
+      apiContrato,
+      hasReitoriaOrigin,
+      empenhosVinculados,
+      empenhosApiSomente,
+      empenhoBadgeItems,
+      historicoApi,
+      valorTotalContrato,
+      totalEmpenhado,
+      totalALiquidar,
+      favoriteEntity,
+      contratoFavorite,
+      contractFaturas,
+      openFaturas,
+      hasOpenInvoice,
+    };
+  };
+
   if (isLoading || isApiLoading || isPermissionsLoading) {
     return (
       <>
@@ -851,7 +908,98 @@ export default function Contratos() {
 
 
 
-      <DataTablePanel title="Contratos" description="Valor global do instrumento; execução e saldos dos empenhos vinculados ao campus. Os saldos incluem RAP." className="mt-6">
+      <DataTablePanel
+        title="Contratos"
+        description="Valor global do instrumento; execução e saldos dos empenhos vinculados ao campus. Os saldos incluem RAP."
+        className="mt-6"
+        mobile={
+          filteredContratos.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+              {visibleContratos.length === 0 && contratos.length === 0 && apiContratos.length === 0 ? (
+                <CampusDataUnavailable campusUasg={campusUasg} moduleName="Contratos" />
+              ) : (
+                'Nenhum contrato encontrado.'
+              )}
+            </div>
+          ) : (
+            <MobileCardList>
+              {filteredContratos.map((c) => {
+                const {
+                  apiContrato,
+                  hasReitoriaOrigin,
+                  empenhoBadgeItems,
+                  valorTotalContrato,
+                  totalEmpenhado,
+                  totalALiquidar,
+                  favoriteEntity,
+                  contratoFavorite,
+                  openFaturas,
+                  hasOpenInvoice,
+                } = getContratoRowModel(c);
+                return (
+                  <MobileDataCard
+                    key={c.id}
+                    className={hasOpenInvoice ? 'border-l-4 border-l-warning' : undefined}
+                    onClick={() => void openContractDetails(c)}
+                    ariaLabel={`Ver detalhes do contrato ${c.numero}`}
+                    eyebrow={`${safeFormatDate(c.data_inicio)} a ${safeFormatDate(c.data_termino)}`}
+                    badges={
+                      <>
+                        <Badge variant={vigenciaVariant(c.data_termino, apiContrato)} className="h-5 whitespace-nowrap px-1.5 text-[10px]">
+                          {contractDeadlineLabel(c.data_termino)}
+                        </Badge>
+                        {hasOpenInvoice ? (
+                          <Badge variant="outline" className="h-5 whitespace-nowrap border-status-warning/40 bg-status-warning/10 px-1.5 text-[10px] text-status-warning">
+                            {openFaturas.length} {openFaturas.length === 1 ? 'fatura pendente' : 'faturas pendentes'}
+                          </Badge>
+                        ) : null}
+                        {hasReitoriaOrigin ? (
+                          <Badge variant="secondary" className="h-5 rounded-md px-1.5 text-[10px]">Origem Reitoria</Badge>
+                        ) : null}
+                      </>
+                    }
+                    actions={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={contratoFavorite ? `Remover contrato ${c.numero} dos favoritos` : `Favoritar contrato ${c.numero}`}
+                        className={cn('h-9 w-9', contratoFavorite ? 'text-warning' : 'text-muted-foreground')}
+                        disabled={isFavoritePending || !favoriteEntity}
+                        onClick={() => {
+                          if (favoriteEntity) void toggleFavorite(favoriteEntity.type, favoriteEntity.id);
+                        }}
+                      >
+                        <Star className={cn('h-4 w-4', contratoFavorite ? 'fill-current' : '')} />
+                      </Button>
+                    }
+                    title={<span className="font-data text-primary">{c.numero}</span>}
+                    subtitle={c.contratada}
+                    valueLabel="Valor global"
+                    value={formatCurrency(valorTotalContrato)}
+                    valueClassName="text-action-primary"
+                    description={apiContrato?.objeto || 'Objeto não informado'}
+                    fields={[
+                      {
+                        label: `Empenhado (${empenhoBadgeItems.length})`,
+                        value: formatCurrency(totalEmpenhado),
+                      },
+                      {
+                        label: 'A liquidar',
+                        value: (
+                          <span className={cn('font-semibold', totalALiquidar > 0 ? 'text-status-warning' : 'text-status-success')}>
+                            {formatCurrency(totalALiquidar)}
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
+                );
+              })}
+            </MobileCardList>
+          )
+        }
+      >
         <Table>
           <TableHeader className="bg-surface-subtle/70">
             <TableRow className="hover:bg-transparent border-b border-border-default/50">
@@ -889,42 +1037,22 @@ export default function Contratos() {
               </TableRow>
             ) : (
               filteredContratos.map((c) => {
-                const apiContrato = c.apiContrato ?? apiContratoByNumero.get(normalizeContratoNumero(c.numero));
-                const hasReitoriaOrigin = apiContrato?.unidade_origem_codigo === REITORIA_UG || apiContrato?.unidade_codigo === REITORIA_UG;
-                const empenhosVinculados = getEmpenhosDoContrato(c.localId);
-                const empenhosApiSomente = getEmpenhosApiSomente(empenhosVinculados, apiContrato);
-                const empenhoBadgeItems = [
-                  ...empenhosVinculados.map((empenho) => ({
-                    type: 'local' as const,
-                    numero: empenho.numero,
-                    empenho,
-                  })),
-                  ...empenhosApiSomente.map((empenho) => ({
-                    type: 'api' as const,
-                    numero: empenho.numero,
-                    empenho,
-                  })),
-                ].sort((a, b) => compareEmpenhoRefs(a.numero, b.numero));
-                const historicoApi = apiContrato ? (apiHistoricosByContratoApiId.get(apiContrato.id) ?? []) : [];
-                const valorTotalContrato = getValorTotalContrato(c, apiContrato, historicoApi);
-                const totalEmpenhado = getValorEmpenhadoContrato(c.localId, apiContrato);
-
-                const totalALiquidar =
-                  empenhosVinculados.reduce((sum, e) => sum + getSaldoEmpenhoLocal(e), 0) +
-                  empenhosApiSomente.reduce((sum, e) => sum + getSaldoEmpenhoApiPreferLocal(e), 0);
-                const favoriteEntity = c.localId
-                  ? { type: 'contrato' as const, id: c.localId }
-                  : apiContrato
-                    ? { type: 'contrato_api' as const, id: apiContrato.id }
-                    : null;
-                const contratoFavorite = favoriteEntity ? isFavorite(favoriteEntity.type, favoriteEntity.id) : false;
-
-                const contractFaturas = apiFaturas.filter((f) => f.contrato_api_id === apiContrato?.id);
-                const openFaturas = contractFaturas.filter((f) => {
-                  const status = (f.situacao || '').toLowerCase();
-                  return status !== 'pago' && status !== 'siafi apropriado';
-                });
-                const hasOpenInvoice = openFaturas.length > 0;
+                const {
+                  apiContrato,
+                  hasReitoriaOrigin,
+                  empenhosVinculados,
+                  empenhosApiSomente,
+                  empenhoBadgeItems,
+                  historicoApi,
+                  valorTotalContrato,
+                  totalEmpenhado,
+                  totalALiquidar,
+                  favoriteEntity,
+                  contratoFavorite,
+                  contractFaturas,
+                  openFaturas,
+                  hasOpenInvoice,
+                } = getContratoRowModel(c);
 
                 return (
                   <TableRow

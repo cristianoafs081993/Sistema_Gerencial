@@ -19,6 +19,7 @@ import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
 import { TablePagination } from '@/components/design-system/TablePagination';
+import { MobileCardList, MobileDataCard } from '@/components/design-system/ResponsiveDataView';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -543,7 +544,54 @@ export default function LicitacoesPregoes() {
         </div>
       </FilterPanel>
 
-      <DataTablePanel title={`Pregões de ${campusLabel}`} description={`${result.count} pregão(ões) no filtro atual`}>
+      <DataTablePanel
+        title={`Pregões de ${campusLabel}`}
+        description={`${result.count} pregão(ões) no filtro atual`}
+        mobile={
+          listQuery.error ? (
+            <div className="rounded-xl border border-dashed border-destructive/40 px-4 py-8 text-center text-sm text-destructive">
+              Não foi possível carregar os pregões: {listQuery.error instanceof Error ? listQuery.error.message : 'erro desconhecido'}
+            </div>
+          ) : (
+            <MobileCardList
+              isLoading={listQuery.isLoading}
+              isEmpty={result.rows.length === 0}
+              empty="Nenhum pregão encontrado neste filtro."
+            >
+              {result.rows.map((row) => (
+                <MobileDataCard
+                  key={row.numeroControlePncp}
+                  onClick={() => setSelected(row)}
+                  ariaLabel={`Ver detalhes do ${numeroPregao(row)}`}
+                  eyebrow={<span className="capitalize">{formatSessaoPregao(row.dataEncerramentoProposta)}</span>}
+                  badges={
+                    <>
+                      <FaseBadge row={row} />
+                      {row.srp ? <Badge variant="outline" className="h-5 px-1.5 text-[10px]">SRP</Badge> : null}
+                    </>
+                  }
+                  title={numeroPregao(row)}
+                  subtitle={campusNome(row.uasgCodigo) ?? row.uasgNome ?? row.uasgCodigo}
+                  value={<EconomiaCell row={row} />}
+                  valueClassName="text-sm font-normal font-ui"
+                  description={row.objetoCompra ?? undefined}
+                />
+              ))}
+            </MobileCardList>
+          )
+        }
+        footer={
+          <TablePagination
+            page={page}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            totalItems={result.count}
+            pageSize={pageSize}
+            pageSizeOptions={[25, 50, 100]}
+            onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+          />
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow>
@@ -576,15 +624,6 @@ export default function LicitacoesPregoes() {
             ))}
           </TableBody>
         </Table>
-        <TablePagination
-          page={page}
-          totalPages={totalPages}
-          onPageChange={setPage}
-          totalItems={result.count}
-          pageSize={pageSize}
-          pageSizeOptions={[25, 50, 100]}
-          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
-        />
       </DataTablePanel>
 
       <PregaoDetalheSheet pregao={selected} onOpenChange={(open) => { if (!open) setSelected(null); }} />

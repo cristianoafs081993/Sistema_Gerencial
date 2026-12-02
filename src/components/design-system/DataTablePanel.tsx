@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 interface DataTablePanelProps {
   title?: string;
@@ -8,6 +9,14 @@ interface DataTablePanelProps {
   actions?: ReactNode;
   className?: string;
   tableContainerClassName?: string;
+  /**
+   * Versão para celular (normalmente `MobileCardList` + `MobileDataCard`).
+   * Quando informada, abaixo de 768px ela substitui a tabela e o painel perde a
+   * moldura, para os cards ocuparem a largura da tela.
+   */
+  mobile?: ReactNode;
+  /** Conteúdo exibido abaixo da lista em qualquer largura (ex.: paginação). */
+  footer?: ReactNode;
   children: ReactNode;
 }
 
@@ -17,16 +26,26 @@ export function DataTablePanel({
   actions,
   className,
   tableContainerClassName,
+  mobile,
+  footer,
   children,
 }: DataTablePanelProps) {
+  const isMobile = useIsMobile();
+  const showMobile = isMobile && mobile !== undefined;
+
   return (
     <SectionPanel
       title={title}
       description={description}
       actions={actions}
-      className={cn('overflow-hidden', className)}
+      className={cn(
+        'overflow-hidden',
+        showMobile && 'overflow-visible border-0 bg-transparent p-0 shadow-none hover:shadow-none',
+        className,
+      )}
     >
-      <div className={cn('overflow-x-auto', tableContainerClassName)}>{children}</div>
+      {showMobile ? mobile : <div className={cn('overflow-x-auto', tableContainerClassName)}>{children}</div>}
+      {footer}
     </SectionPanel>
   );
 }

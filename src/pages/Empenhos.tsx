@@ -35,6 +35,12 @@ import { SegmentedControl } from '@/components/design-system/SegmentedControl';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { ActiveFilterChips, type ActiveFilterItem } from '@/components/design-system/ActiveFilterChips';
 import { TablePagination } from '@/components/design-system/TablePagination';
+import {
+  MobileCardList,
+  MobileDataCard,
+  MobileSortControl,
+  type MobileSortOption,
+} from '@/components/design-system/ResponsiveDataView';
 
 import { formatCurrency, formatarDocumento } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -293,9 +299,9 @@ export default function Empenhos() {
       <FilterPanel>
         <CardContent className="p-0">
           {/* Linha 1: Busca e Filtros Básicos */}
-          <div className="flex flex-col sm:flex-row gap-4">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap gap-2 sm:gap-4">
 
-            <div className="relative flex-1">
+            <div className="relative flex-1 sm:min-w-[220px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 aria-label="Buscar empenhos"
@@ -305,68 +311,70 @@ export default function Empenhos() {
                 className="pl-9 h-10 text-sm input-system"
               />
             </div>
-            <div className="w-full sm:w-[150px]">
-              <Select value={filterDimensao} onValueChange={setFilterDimensao}>
-                <SelectTrigger className="input-system h-10">
-                  <SelectValue placeholder="Dimensão" />
-                </SelectTrigger>
-                <SelectContent className="rounded-sm">
-                  <SelectItem value="all">Todas dimensões</SelectItem>
-                  {DIMENSOES.map((d) => (
-                    <SelectItem key={d.codigo} value={d.codigo}>
-                      {d.nome}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="w-full sm:w-[150px]">
-              <Select value={filterStatus} onValueChange={setFilterStatus}>
-                <SelectTrigger className="input-system h-10">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent className="rounded-sm">
-                  <SelectItem value="all">Todos status</SelectItem>
-                  <SelectItem value="pendente">Pendente</SelectItem>
-                  {activeTab !== 'restos' && <SelectItem value="liquidado">Liquidado</SelectItem>}
-                  <SelectItem value="pago">Pago</SelectItem>
-                  <SelectItem value="cancelado">Cancelado</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="inline-flex h-10 overflow-hidden rounded-lg border border-border bg-card">
+            <div className="grid grid-cols-2 gap-2 sm:contents">
+              <div className="min-w-0 sm:w-[150px]">
+                <Select value={filterDimensao} onValueChange={setFilterDimensao}>
+                  <SelectTrigger className="input-system h-10" aria-label="Dimensão">
+                    <SelectValue placeholder="Dimensão" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-sm">
+                    <SelectItem value="all">Todas dimensões</SelectItem>
+                    {DIMENSOES.map((d) => (
+                      <SelectItem key={d.codigo} value={d.codigo}>
+                        {d.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="min-w-0 sm:w-[150px]">
+                <Select value={filterStatus} onValueChange={setFilterStatus}>
+                  <SelectTrigger className="input-system h-10" aria-label="Status">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-sm">
+                    <SelectItem value="all">Todos status</SelectItem>
+                    <SelectItem value="pendente">Pendente</SelectItem>
+                    {activeTab !== 'restos' && <SelectItem value="liquidado">Liquidado</SelectItem>}
+                    <SelectItem value="pago">Pago</SelectItem>
+                    <SelectItem value="cancelado">Cancelado</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="inline-flex h-10 min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+                <Button
+                  type="button"
+                  variant={favoritesFilter === 'all' ? 'default' : 'ghost'}
+                  className="h-10 flex-1 rounded-none px-2 sm:px-4 text-xs font-semibold"
+                  onClick={() => setFavoritesFilter('all')}
+                >
+                  Todos
+                </Button>
+                <Button
+                  type="button"
+                  variant={favoritesFilter === 'favorites' ? 'default' : 'ghost'}
+                  className="h-10 flex-1 gap-1 rounded-none px-2 sm:px-4 text-xs font-semibold"
+                  onClick={() => setFavoritesFilter('favorites')}
+                >
+                  <Star className="h-3.5 w-3.5" />
+                  Favoritos
+                </Button>
+              </div>
               <Button
-                type="button"
-                variant={favoritesFilter === 'all' ? 'default' : 'ghost'}
-                className="h-10 rounded-none px-4 text-xs font-semibold"
-                onClick={() => setFavoritesFilter('all')}
+                variant={showAdvancedFilters ? "secondary" : "outline"}
+                onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+                className="gap-2 h-10"
+                aria-expanded={showAdvancedFilters}
               >
-                Todos
-              </Button>
-              <Button
-                type="button"
-                variant={favoritesFilter === 'favorites' ? 'default' : 'ghost'}
-                className="h-10 rounded-none px-4 text-xs font-semibold"
-                onClick={() => setFavoritesFilter('favorites')}
-              >
-                <Star className="h-3.5 w-3.5" />
-                Favoritos
+                <Filter className="w-4 h-4" />
+                Mais filtros
               </Button>
             </div>
-            <Button
-              variant={showAdvancedFilters ? "secondary" : "outline"}
-              onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
-              className="gap-2 h-10"
-              aria-expanded={showAdvancedFilters}
-            >
-              <Filter className="w-4 h-4" />
-              Mais filtros
-            </Button>
           </div>
 
           {/* Linha 2: Filtros Avançados (Colapsável) */}
           {showAdvancedFilters && (
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 mt-4 bg-muted rounded-lg border border-border">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 p-3 md:p-4 mt-3 md:mt-4 bg-muted rounded-lg border border-border">
               <div className="space-y-1">
                 <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Componente Funcional</label>
                 <Select value={filterComponente} onValueChange={setFilterComponente}>
@@ -626,6 +634,80 @@ function EmpenhoRow({
   );
 }
 
+function EmpenhoCard({
+  empenho,
+  type,
+  handleOpenDialog,
+  isFavorite,
+  toggleFavorite,
+  isFavoritePending,
+  rapReferenceYear,
+  isChild = false,
+}: {
+  empenho: Empenho;
+  type: 'execucao' | 'restos';
+  handleOpenDialog: (e: Empenho) => void;
+  isFavorite: (entityType: 'empenho', entityId: string) => boolean;
+  toggleFavorite: (entityType: 'empenho', entityId: string) => Promise<unknown>;
+  isFavoritePending?: boolean;
+  rapReferenceYear: number;
+  isChild?: boolean;
+}) {
+  const favorite = isFavorite('empenho', empenho.id);
+  const valorPrincipal = type === 'restos' ? getRapBase(empenho, rapReferenceYear) : empenho.valor;
+  const saldo = type === 'restos'
+    ? getRapSaldo(empenho, rapReferenceYear)
+    : empenho.valor - (empenho.valorLiquidado || 0);
+  const saldoClass = type === 'restos'
+    ? (saldo > 0 ? 'text-status-warning' : 'text-muted-foreground')
+    : (saldo > 0 ? 'text-status-success' : saldo < 0 ? 'text-status-error' : 'text-muted-foreground');
+  const dataEmpenho = empenho.dataEmpenho instanceof Date && !Number.isNaN(empenho.dataEmpenho.getTime())
+    ? format(empenho.dataEmpenho, 'dd/MM/yyyy')
+    : undefined;
+  const orcamento = [empenho.origemRecurso, empenho.planoInterno].filter(Boolean).join(' • ');
+
+  return (
+    <MobileDataCard
+      className={isChild ? 'ml-3 bg-muted/30' : undefined}
+      onClick={() => handleOpenDialog(empenho)}
+      ariaLabel={`Abrir empenho ${empenho.numero}`}
+      eyebrow={dataEmpenho}
+      badges={
+        <Badge variant="outline" className={`h-5 px-1.5 text-[10px] font-semibold ${statusColors[empenho.status] || ''}`}>
+          {statusLabels[empenho.status] || empenho.status}
+        </Badge>
+      }
+      actions={
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={favorite ? `Remover empenho ${empenho.numero} dos favoritos` : `Favoritar empenho ${empenho.numero}`}
+          className={`h-9 w-9 ${favorite ? 'text-amber-500' : 'text-muted-foreground'}`}
+          disabled={isFavoritePending}
+          onClick={() => void toggleFavorite('empenho', empenho.id)}
+        >
+          <Star className={`h-4 w-4 ${favorite ? 'fill-current' : ''}`} />
+        </Button>
+      }
+      title={<span className="font-mono text-primary">{empenho.numero}</span>}
+      subtitle={empenho.favorecidoNome || '-'}
+      valueLabel={type === 'execucao' ? 'Empenhado' : 'Inscrito'}
+      value={formatCurrency(valorPrincipal)}
+      description={empenho.descricao || undefined}
+      fields={[
+        {
+          label: type === 'execucao' ? 'A liquidar' : 'Saldo atual',
+          value: <span className={`font-semibold ${saldoClass}`}>{formatCurrency(saldo)}</span>,
+        },
+        { label: 'CNPJ/CPF', value: empenho.favorecidoDocumento ? formatarDocumento(empenho.favorecidoDocumento) : undefined },
+        { label: 'Processo', value: empenho.processo || undefined, full: true },
+        type === 'execucao' ? { label: 'PTRES • PI', value: orcamento || undefined, full: true } : { label: 'PTRES • PI', value: undefined },
+      ]}
+    />
+  );
+}
+
 function EmpenhosTable({
   empenhos,
   type,
@@ -756,6 +838,116 @@ function EmpenhosTable({
     setPage(1);
   }, [empenhos.length, perPage, groupBy]);
 
+  const mobileSortOptions: MobileSortOption[] = [
+    { value: 'numero', label: 'Número' },
+    { value: 'favorecido', label: 'Favorecido' },
+    { value: 'valor', label: type === 'execucao' ? 'Empenhado' : 'Inscrito' },
+    { value: 'saldo', label: type === 'execucao' ? 'A liquidar' : 'Saldo atual' },
+  ];
+
+  const emptyState = isTerceirizado ? (
+    <div className="flex flex-col items-center justify-center gap-1.5 py-4 not-italic">
+      <span className="font-semibold text-text-primary text-sm">Nenhum empenho atribuído</span>
+      <span className="text-xs text-muted-foreground max-w-md">
+        Você não possui empenhos vinculados ao seu usuário no momento. Solicite ao fiscal ou gestor do contrato a vinculação das Notas de Empenho em Cadastro de Terceirizados.
+      </span>
+    </div>
+  ) : (
+    'Nenhum empenho encontrado.'
+  );
+
+  const pagination = (
+    <TablePagination
+      page={safePage}
+      totalPages={totalPages}
+      onPageChange={setPage}
+      totalItems={totalRecords}
+      pageSize={perPage}
+      onPageSizeChange={(value) => {
+        setPerPage(value);
+        setPage(1);
+      }}
+    />
+  );
+
+  const mobileList = (
+    <div className="space-y-3">
+      <MobileSortControl
+        options={mobileSortOptions}
+        value={sortKey}
+        direction={sortDir}
+        onValueChange={(key) => {
+          setSortKey(key);
+          setPage(1);
+        }}
+        onDirectionChange={(direction) => {
+          setSortDir(direction);
+          setPage(1);
+        }}
+      />
+      <MobileCardList isLoading={isLoading} isEmpty={paginatedData.length === 0} empty={emptyState}>
+        {paginatedData.map((row, idx) => {
+          if (row.isGroup) {
+            const isExpanded = expandedGroups[row.name];
+            const saldoClass = type === 'restos'
+              ? (row.saldoTotal > 0 ? 'text-status-warning' : 'text-muted-foreground')
+              : (row.saldoTotal > 0 ? 'text-status-success' : row.saldoTotal < 0 ? 'text-status-error' : 'text-muted-foreground');
+            return (
+              <Fragment key={`group-${idx}`}>
+                <MobileDataCard
+                  className="bg-muted/50"
+                  onClick={() => toggleGroup(row.name)}
+                  ariaLabel={`${isExpanded ? 'Recolher' : 'Expandir'} empenhos de ${row.name}`}
+                  eyebrow={
+                    <span className="inline-flex items-center gap-1">
+                      <ChevronRight className={`h-3.5 w-3.5 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+                      {row.items.length} {row.items.length === 1 ? 'empenho' : 'empenhos'}
+                    </span>
+                  }
+                  title={row.name}
+                  valueLabel={type === 'execucao' ? 'Empenhado' : 'Inscrito'}
+                  value={formatCurrency(row.valorTotal)}
+                  fields={[
+                    {
+                      label: type === 'execucao' ? 'A liquidar' : 'Saldo atual',
+                      value: <span className={`font-semibold ${saldoClass}`}>{formatCurrency(row.saldoTotal)}</span>,
+                    },
+                  ]}
+                />
+                {isExpanded && row.items.map((empenho) => (
+                  <EmpenhoCard
+                    key={empenho.id}
+                    empenho={empenho}
+                    type={type}
+                    handleOpenDialog={handleOpenDialog}
+                    isFavorite={isFavorite}
+                    toggleFavorite={toggleFavorite}
+                    isFavoritePending={isFavoritePending}
+                    rapReferenceYear={rapReferenceYear}
+                    isChild
+                  />
+                ))}
+              </Fragment>
+            );
+          }
+          const single = row as { isGroup: false; item: Empenho };
+          return (
+            <EmpenhoCard
+              key={single.item.id}
+              empenho={single.item}
+              type={type}
+              handleOpenDialog={handleOpenDialog}
+              isFavorite={isFavorite}
+              toggleFavorite={toggleFavorite}
+              isFavoritePending={isFavoritePending}
+              rapReferenceYear={rapReferenceYear}
+            />
+          );
+        })}
+      </MobileCardList>
+    </div>
+  );
+
   const SortHeader = ({ label, colKey, align = 'left', className = '' }: { label: string; colKey: string; align?: 'left' | 'right' | 'center'; className?: string }) => (
     <TableHead
       className={`h-11 px-2 sm:px-2.5 text-xs font-semibold cursor-pointer hover:bg-muted/80 transition-colors select-none ${align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : ''} ${className}`}
@@ -772,6 +964,8 @@ function EmpenhosTable({
 
   return (
     <DataTablePanel
+      mobile={mobileList}
+      footer={pagination}
       actions={
         <div className="flex items-center gap-2">
           <Button
@@ -781,9 +975,11 @@ function EmpenhosTable({
             disabled={isLoading || empenhos.length === 0}
             className="h-8 gap-2 btn-secondary"
             title="Exporta todos os empenhos desta aba, respeitando os filtros aplicados"
+            aria-label="Exportar Excel"
           >
             <Download className="h-4 w-4" />
-            Exportar Excel
+            <span className="hidden sm:inline">Exportar Excel</span>
+            <span className="sm:hidden">Excel</span>
           </Button>
           <Button
             variant={groupBy === 'favorecido' ? 'default' : 'outline'}
@@ -792,7 +988,12 @@ function EmpenhosTable({
             className="h-8 gap-2 btn-secondary"
           >
             <Layers className="h-4 w-4" />
-            {groupBy === 'favorecido' ? 'Desagrupar' : 'Agrupar por Favorecido'}
+            {groupBy === 'favorecido' ? 'Desagrupar' : (
+              <>
+                <span className="hidden sm:inline">Agrupar por Favorecido</span>
+                <span className="sm:hidden">Agrupar</span>
+              </>
+            )}
           </Button>
         </div>
       }>
@@ -907,17 +1108,6 @@ function EmpenhosTable({
               )}
             </TableBody>
           </Table>
-        <TablePagination
-          page={safePage}
-          totalPages={totalPages}
-          onPageChange={setPage}
-          totalItems={totalRecords}
-          pageSize={perPage}
-          onPageSizeChange={(value) => {
-            setPerPage(value);
-            setPage(1);
-          }}
-        />
     </DataTablePanel>
   );
 }

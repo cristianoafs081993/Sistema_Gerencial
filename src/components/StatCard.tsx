@@ -69,10 +69,10 @@ export function StatCard({
         "bg-card border border-border",
         "shadow-xs hover:shadow-md hover:border-primary/25",
         "transition-all duration-200",
-        "p-5",
+        "p-3.5 sm:p-5",
         "group",
       )}>
-        <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
           <div className="text-xs font-semibold text-muted-foreground">
             {title}
           </div>
@@ -82,7 +82,7 @@ export function StatCard({
         {isLoading ? (
           <Skeleton className="h-8 w-3/5 mt-1 mb-1" />
         ) : (
-          <h3 className={cn("text-[26px] font-bold tracking-[-0.03em] leading-tight", valueColorMap[stitchColor])}>
+          <h3 className={cn("break-words text-lg sm:text-[26px] font-bold tracking-[-0.03em] leading-tight tabular-nums", valueColorMap[stitchColor])}>
             {value}
           </h3>
         )}
