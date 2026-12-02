@@ -1119,6 +1119,89 @@
 }
 .suape-cp-solrecfin-documents td:last-child { white-space: nowrap !important; }
 .suape-cp-solrecfin-documents tfoot { font-weight: 700 !important; }
+.suape-cp-solrecfin-value-cell {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  white-space: nowrap !important;
+}
+.suape-cp-solrecfin-copy {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 26px !important;
+  height: 26px !important;
+  padding: 0 !important;
+  border: 1px solid var(--suape-cp-border) !important;
+  border-radius: 6px !important;
+  background: var(--suape-cp-chip-bg) !important;
+  color: var(--suape-cp-text-muted) !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease !important;
+}
+.suape-cp-solrecfin-copy:hover {
+  background: var(--suape-cp-primary-soft) !important;
+  border-color: var(--suape-cp-primary-border) !important;
+  color: var(--suape-cp-primary) !important;
+}
+.suape-cp-solrecfin-copy.is-copied {
+  background: var(--suape-cp-primary-soft) !important;
+  border-color: var(--suape-cp-primary-border) !important;
+  color: var(--suape-cp-primary) !important;
+}
+.suape-cp-solrecfin-copy:focus-visible,
+.suape-cp-solrecfin-check:focus-visible,
+.suape-cp-solrecfin-restore:focus-visible {
+  outline: 2px solid var(--suape-cp-primary) !important;
+  outline-offset: 2px !important;
+}
+.suape-cp-solrecfin-check-col {
+  width: 52px !important;
+  text-align: center !important;
+}
+.suape-cp-solrecfin-check {
+  width: 15px !important;
+  height: 15px !important;
+  margin: 0 !important;
+  accent-color: var(--suape-cp-primary) !important;
+  cursor: pointer !important;
+  vertical-align: middle !important;
+}
+.suape-cp-solrecfin-entry-ignored > td {
+  opacity: 0.58 !important;
+  color: var(--suape-cp-text-muted) !important;
+}
+.suape-cp-solrecfin-entry-ignored .suape-cp-solrecfin-entry-value {
+  text-decoration: line-through !important;
+}
+.suape-cp-solrecfin-ignored-note {
+  margin-left: 6px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--suape-cp-text-muted) !important;
+}
+.suape-cp-solrecfin-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  margin-top: 14px !important;
+}
+.suape-cp-solrecfin-restore {
+  border: 1px solid var(--suape-cp-primary-border) !important;
+  border-radius: 8px !important;
+  padding: 8px 12px !important;
+  background: var(--suape-cp-primary-soft) !important;
+  color: var(--suape-cp-primary) !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+.suape-cp-solrecfin-restore:hover {
+  background: var(--suape-cp-primary) !important;
+  color: #ffffff !important;
+}
 
 .suape-cp-tabs {
   display: flex !important;

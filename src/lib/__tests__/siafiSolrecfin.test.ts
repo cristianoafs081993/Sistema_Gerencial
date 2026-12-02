@@ -7,11 +7,12 @@ import { extensionFixturePath } from '@/test/extensionFixtures';
 
 const commandPalette = readFileSync(extensionFixturePath('command-palette.js'), 'utf8');
 const originalLocationDescriptor=Object.getOwnPropertyDescriptor(window,'location');
-type Entry = { captureId: string; capturedAt?: string; day?: string; code: string | null; source: string; valueCents: number | null; warning?: string };
+type Entry = { captureId: string; capturedAt?: string; day?: string; code: string | null; source: string; valueCents: number | null; warning?: string; ignored?: boolean };
 type Api = {
   buildEntry: (record: unknown) => Entry;
   aggregate: (entries: Entry[]) => Array<{ code: string; source: string; valueCents: number; captures: number }>;
   parseCents: (value: unknown) => number | null;
+  formatCopyValue: (cents: number) => string;
   getEntries: () => Entry[];
   day: (value?: string | Date) => string | null;
   days: () => string[];
@@ -161,6 +162,7 @@ describe('solrecfin da extensão SIAFI', () => {
     await capture('ontem', '105', '50,00', '2026NE000005', '230000', '2026-10-13T12:00:00Z');
     await api.remember(record([{ label: 'Valor do Documento', value: '900,00' }], { captureId: 'pendente', document: { year: '2026', type: 'NP', number: '999' } }));
     api.show();
+    expect(document.querySelector('.suape-cp-detail-body')).not.toHaveTextContent('O acumulado reinicia');
 
     const buttons = document.querySelectorAll<HTMLButtonElement>('[data-solrecfin-toggle]');
     expect(buttons).toHaveLength(3);
@@ -237,5 +239,99 @@ describe('solrecfin da extensão SIAFI', () => {
     api.show();
     expect(document.querySelector('[data-solrecfin-toggle]')).toHaveAttribute('aria-expanded', 'false');
     expect(api.getEntries()).toHaveLength(4);
+  });
+
+  it('copia o subtotal formatado sem R$ na linha resumida e no rodapé sem alternar a expansão', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const api = helper();
+    await api.remember(record([
+      { label: 'Valor do Documento', value: '4.366,98' }, { label: 'Empenho', value: '2026NE000111' },
+    ], { captureId: 'c1', document: { year: '2026', type: 'RP', number: '238' } }));
+    await api.remember(record([
+      { label: 'Valor do Documento', value: '63.314,64' }, { label: 'Empenho', value: '2026NE000017' },
+    ], { captureId: 'c2', document: { year: '2026', type: 'NP', number: '326' } }));
+    api.show();
+
+    const toggle = document.querySelector<HTMLButtonElement>('[data-solrecfin-toggle]')!;
+    const summaryCopy = document.querySelector<HTMLButtonElement>('[data-solrecfin-row] [data-solrecfin-copy]')!;
+    expect(summaryCopy.dataset.solrecfinCopy).toBe('67.681,62');
+    expect(api.formatCopyValue(6768162)).toBe('67.681,62');
+
+    fireEvent.click(summaryCopy);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(writeText).toHaveBeenCalledWith('67.681,62');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(summaryCopy.classList.contains('is-copied')).toBe(true);
+    expect(document.querySelector('[data-solrecfin-status]')).toHaveTextContent('Subtotal 67.681,62 copiado (EXE001, fonte 1000000000).');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const footerCopy = document.querySelector<HTMLButtonElement>('.suape-cp-solrecfin-documents tfoot [data-solrecfin-copy]')!;
+    fireEvent.click(footerCopy);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(writeText).toHaveBeenLastCalledWith('67.681,62');
+    expect(writeText).toHaveBeenCalledTimes(2);
+  });
+
+  it('permite desconsiderar e reconsiderar capturas individuais, mantendo o grupo em R$ 0,00 e persistindo a escolha', async () => {
+    const api = helper();
+    const capture = (captureId: string, number: string, value: string, empenho: string) => api.remember(record([
+      { label: 'Valor do Documento', value }, { label: 'Empenho', value: empenho },
+    ], { captureId, document: { year: '2026', type: 'NP', number } }));
+    await capture('c1', '101', '100,25', '2026NE000001');
+    await capture('c2', '102', '20,50', '2026NE000002');
+    expect(api.aggregate([
+      { captureId: 'c1', code: 'EXE001', source: '1000000000', valueCents: 10025, ignored: true },
+      { captureId: 'c2', code: 'EXE001', source: '1000000000', valueCents: 2050 },
+      { captureId: 'c3', code: 'RAP001', source: '1000000000', valueCents: 5000, ignored: true },
+    ])).toEqual([
+      { code: 'EXE001', source: '1000000000', valueCents: 2050, captures: 1 },
+      { code: 'RAP001', source: '1000000000', valueCents: 0, captures: 0 },
+    ]);
+
+    api.show();
+    fireEvent.click(document.querySelector('[data-solrecfin-toggle]')!);
+
+    const firstCheck = document.querySelector<HTMLInputElement>('[data-solrecfin-ignore="c1"]')!;
+    expect(firstCheck.checked).toBe(true);
+    firstCheck.checked = false;
+    fireEvent.change(firstCheck);
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(document.querySelector('[data-solrecfin-toggle]')).toHaveAttribute('aria-expanded', 'true');
+    expect(document.querySelector('[data-solrecfin-row]')!).toHaveTextContent('20,50');
+    expect(document.querySelector('[data-solrecfin-row]')!).toHaveTextContent('1 de 2 capturas');
+    expect(document.querySelector('.suape-cp-solrecfin-documents tfoot')).toHaveTextContent('Subtotal (1 de 2 capturas)');
+    expect(document.querySelector('.suape-cp-solrecfin-documents tfoot')).toHaveTextContent('20,50');
+    expect(document.querySelector<HTMLButtonElement>('[data-solrecfin-row] [data-solrecfin-copy]')?.dataset.solrecfinCopy).toBe('20,50');
+    expect(document.querySelector('[data-solrecfin-entry="c1"]')?.classList.contains('suape-cp-solrecfin-entry-ignored')).toBe(true);
+    expect(document.querySelector('[data-solrecfin-ignored-count]')).toHaveTextContent('(1 desconsiderada)');
+    expect(document.querySelector('[data-solrecfin-status]')).toHaveTextContent('Valor de 2026 NP 101 desconsiderado do cálculo.');
+    expect(JSON.parse(window.localStorage.getItem('siages_solrecfin_entries')!).find((entry: Entry) => entry.captureId === 'c1')?.ignored).toBe(true);
+
+    // Reabre o diálogo e confirma persistência.
+    api.show();
+    expect(document.querySelector('[data-solrecfin-row]')!).toHaveTextContent('20,50');
+    fireEvent.click(document.querySelector('[data-solrecfin-toggle]')!);
+
+    // Desmarca a última captura ativa: o grupo permanece visível com R$ 0,00.
+    const secondCheck = document.querySelector<HTMLInputElement>('[data-solrecfin-ignore="c2"]')!;
+    secondCheck.checked = false;
+    fireEvent.change(secondCheck);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(document.querySelector('[data-solrecfin-row]')!).toHaveTextContent('0,00');
+    expect(document.querySelector('[data-solrecfin-row]')!).toHaveTextContent('0 de 2 capturas');
+    expect(document.querySelector('[data-solrecfin-ignored-count]')).toHaveTextContent('(2 desconsideradas)');
+
+    // "Considerar todas" reativa todas as capturas do dia.
+    fireEvent.click(document.querySelector('[data-solrecfin-restore-all]')!);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(document.querySelector('[data-solrecfin-toggle]')).toHaveAttribute('aria-expanded', 'true');
+    expect(document.querySelector('[data-solrecfin-row]')!).toHaveTextContent('120,75');
+    expect(document.querySelector('[data-solrecfin-row]')!).toHaveTextContent('2 capturas');
+    expect(document.querySelector('[data-solrecfin-ignored-count]')).toBeNull();
+    expect(document.querySelector('[data-solrecfin-restore-all]')).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem('siages_solrecfin_entries')!).some((entry: Entry) => entry.ignored)).toBe(false);
   });
 });

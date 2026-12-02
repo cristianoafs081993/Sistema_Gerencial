@@ -1,5 +1,8 @@
 # Testes
 
+Copiar subtotais e desconsiderar capturas no `solrecfin`:
+- `siafiSolrecfin.test.ts`: cobre botão de cópia de subtotais (linha resumida e rodapé `Subtotal`, copiando valor numérico sem `R$`, sem alternar expansão), caixas para desconsiderar/reconsiderar capturas individuais (recalculando subtotal, contagem ativa e persistência no armazenamento local, mantendo grupo em `R$ 0,00` quando todas estão desmarcadas), ação **Considerar todas** e ausência do texto informativo removido (`O acumulado reinicia`).
+
 Comandos da paleta separados por sistema (SUAP, SIAFI e SIAGES) e encaminhamento sem despacho configurável (`encs`):
 - `suapUserPreferences.test.ts`: garante que `PALETTE_COMMAND_SYSTEMS` expõe `suap`, `siafi` e `siages` nessa ordem, que `capa`, `desp`, `acao` e `encs` deixaram os comandos fixos (liberando esses atalhos), e cobre validação de `semDespacho`, `encs` padrão e migração v1→v2.
 - `suapPopupTemplates.test.ts`: garante que **Comandos da paleta** renderiza os painéis agrupados por sistema (`SUAP` com 8 comandos, `SIAFI` com 6 comandos e `SIAGES` com 8 comandos) e cobre a edição de `encs` com a opção **Encaminhar sem despacho** em **Encaminhamentos**.

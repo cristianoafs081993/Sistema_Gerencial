@@ -638,8 +638,10 @@
       if (!entry?.code || entry.valueCents === null || entry.valueCents === undefined) continue;
       const key = `${entry.code}|${entry.source}`;
       const current = groups.get(key) || { code: entry.code, source: entry.source, valueCents: 0, captures: 0 };
-      current.valueCents += Number(entry.valueCents) || 0;
-      current.captures += 1;
+      if (!entry.ignored) {
+        current.valueCents += Number(entry.valueCents) || 0;
+        current.captures += 1;
+      }
       groups.set(key, current);
     }
     return Array.from(groups.values()).sort((left, right) => left.code.localeCompare(right.code) || left.source.localeCompare(right.source));
@@ -681,35 +683,76 @@
     });
   }
 
+  async function copyTextToClipboard(text) {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = typeof document.execCommand === 'function' ? document.execCommand('copy') : false;
+      document.body.removeChild(textarea);
+      return Boolean(copied);
+    } catch (_) {
+      return false;
+    }
+  }
+
   function solrecfinFormatCents(cents) { return formatCurrency(Number(cents || 0) / 100); }
 
-  function renderSolrecfinGroup(group, index, dailyEntries) {
+  function solrecfinFormatCopyValue(cents) {
+    return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(cents || 0) / 100);
+  }
+
+  function solrecfinCaptureCountLabel(active, total) {
+    const noun = total === 1 ? 'captura' : 'capturas';
+    return active === total ? `${total} ${noun}` : `${active} de ${total} ${noun}`;
+  }
+
+  function renderSolrecfinGroup(group, index, dailyEntries, expandedKeys = new Set()) {
     // Use the same inclusion rule as the aggregate, preserving each capture.
     const entries = dailyEntries.filter(entry => entry?.code === group.code && entry.source === group.source && entry.valueCents !== null && entry.valueCents !== undefined);
     const panelId = `suape-solrecfin-group-${index}`;
+    const groupKey = `${group.code}|${group.source}`;
+    const isExpanded = expandedKeys.has(groupKey);
     const label = escapeHtml(`${group.code}, fonte ${group.source}`);
+    const copyValue = solrecfinFormatCopyValue(group.valueCents);
+    const countLabel = solrecfinCaptureCountLabel(group.captures, entries.length);
     return `<tr class="suape-cp-solrecfin-row" data-solrecfin-row>
-      <td><button type="button" class="suape-cp-solrecfin-toggle" data-solrecfin-toggle aria-expanded="false" aria-controls="${panelId}" aria-label="Expandir NPs/RPs de ${label}"><span class="suape-cp-solrecfin-chevron" aria-hidden="true">›</span><span class="font-mono">${escapeHtml(group.code)}</span><span class="suape-cp-solrecfin-count">${entries.length} ${entries.length === 1 ? 'captura' : 'capturas'}</span></button></td>
+      <td><button type="button" class="suape-cp-solrecfin-toggle" data-solrecfin-toggle data-solrecfin-group-key="${escapeHtml(groupKey)}" aria-expanded="${String(isExpanded)}" aria-controls="${panelId}" aria-label="${isExpanded ? 'Recolher' : 'Expandir'} NPs/RPs de ${label}"><span class="suape-cp-solrecfin-chevron" aria-hidden="true">›</span><span class="font-mono">${escapeHtml(group.code)}</span><span class="suape-cp-solrecfin-count">${countLabel}</span></button></td>
       <td class="font-mono">${escapeHtml(group.source)}</td>
-      <td>${solrecfinFormatCents(group.valueCents)}</td></tr>
-      <tr id="${panelId}" class="suape-cp-solrecfin-panel" hidden><td colspan="3">
+      <td><span class="suape-cp-solrecfin-value-cell"><span>${solrecfinFormatCents(group.valueCents)}</span><button type="button" class="suape-cp-solrecfin-copy" data-solrecfin-copy="${escapeHtml(copyValue)}" data-solrecfin-copy-label="${label}" aria-label="Copiar subtotal ${escapeHtml(copyValue)} de ${label}" title="Copiar ${escapeHtml(copyValue)}">${ICONS.copy}</button></span></td></tr>
+      <tr id="${panelId}" class="suape-cp-solrecfin-panel" ${isExpanded ? '' : 'hidden'}><td colspan="3">
         <div class="suape-cp-solrecfin-scroll" role="region" aria-label="NPs/RPs de ${label}" tabindex="0">
           <table class="suape-cp-detail-table suape-cp-solrecfin-documents">
             <caption>Capturas que compõem ${label}</caption>
-            <thead><tr><th scope="col">NP/RP</th><th scope="col">Empenho</th><th scope="col">PTRES</th><th scope="col">Hora (Brasília)</th><th scope="col">Valor</th></tr></thead>
+            <thead><tr><th scope="col" class="suape-cp-solrecfin-check-col">Somar</th><th scope="col">NP/RP</th><th scope="col">Empenho</th><th scope="col">PTRES</th><th scope="col">Hora (Brasília)</th><th scope="col">Valor</th></tr></thead>
             <tbody>${entries.map(entry => {
               const date = new Date(entry.capturedAt);
               const time = Number.isFinite(date.getTime()) ? date.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Não informada';
-              return `<tr><td>${escapeHtml(entry.document || 'NP/RP não identificada')}</td><td class="font-mono">${escapeHtml(entry.empenho || 'Não informado')}</td><td class="font-mono">${escapeHtml(entry.ptres || 'Não informado')}</td><td>${time}</td><td>${solrecfinFormatCents(entry.valueCents)}</td></tr>`;
+              const docText = entry.document || 'NP/RP não identificada';
+              const safeDoc = escapeHtml(docText);
+              const safeId = escapeHtml(entry.captureId);
+              const ignored = Boolean(entry.ignored);
+              return `<tr class="${ignored ? 'suape-cp-solrecfin-entry-ignored' : ''}" data-solrecfin-entry="${safeId}"><td class="suape-cp-solrecfin-check-col"><input type="checkbox" class="suape-cp-solrecfin-check" data-solrecfin-ignore="${safeId}" data-solrecfin-doc="${safeDoc}" ${ignored ? '' : 'checked'} aria-label="${ignored ? `Considerar ${safeDoc} no subtotal` : `Desconsiderar ${safeDoc} do subtotal`}" title="${ignored ? 'Considerar no subtotal' : 'Desconsiderar do subtotal'}"></td><td>${safeDoc}</td><td class="font-mono">${escapeHtml(entry.empenho || 'Não informado')}</td><td class="font-mono">${escapeHtml(entry.ptres || 'Não informado')}</td><td>${time}</td><td class="suape-cp-solrecfin-entry-value">${solrecfinFormatCents(entry.valueCents)}</td></tr>`;
             }).join('')}</tbody>
-            <tfoot><tr><th scope="row" colspan="4">Subtotal (${entries.length} ${entries.length === 1 ? 'captura' : 'capturas'})</th><td>${solrecfinFormatCents(group.valueCents)}</td></tr></tfoot>
+            <tfoot><tr><th scope="row" colspan="5">Subtotal (${countLabel})</th><td><span class="suape-cp-solrecfin-value-cell"><span>${solrecfinFormatCents(group.valueCents)}</span><button type="button" class="suape-cp-solrecfin-copy" data-solrecfin-copy="${escapeHtml(copyValue)}" data-solrecfin-copy-label="${label}" aria-label="Copiar subtotal ${escapeHtml(copyValue)} de ${label}" title="Copiar ${escapeHtml(copyValue)}">${ICONS.copy}</button></span></td></tr></tfoot>
           </table>
         </div>
-        <p class="suape-cp-empty-desc">Cada linha corresponde a uma captura incluída no cálculo. Capturas repetidas do mesmo documento aparecem separadamente.</p>
+        <p class="suape-cp-empty-desc">Desmarque uma captura para desconsiderar o valor no cálculo. Capturas repetidas do mesmo documento aparecem separadamente.</p>
       </td></tr>`;
   }
 
-  function openSolrecfinDetail(day = solrecfinDay()) {
+  function openSolrecfinDetail(day = solrecfinDay(), options = {}) {
+    const { expandedKeys = new Set(), statusText = '', focusSelector = '' } = options || {};
     const days = solrecfinDays();
     solrecfinSelectedDay = days.includes(day) ? day : days[0];
     solrecfinEntries = retainSolrecfinHistory(solrecfinEntries);
@@ -717,16 +760,22 @@
     const body = detailDialogEl.querySelector('.suape-cp-detail-body');
     const groups = aggregateSolrecfinEntries(dailyEntries);
     const pending = dailyEntries.filter(entry => entry.warning);
+    const ignoredDailyCount = dailyEntries.filter(entry => entry?.code && entry.valueCents !== null && entry.valueCents !== undefined && entry.ignored).length;
+    const hasActions = ignoredDailyCount > 0 || solrecfinSelectedDay === days[0];
     detailDialogEl.querySelector('.suape-cp-detail-title').textContent = 'Solicitação financeira (solrecfin)';
     setElementHtml(body, `<div class="suape-cp-info-card">
       <label class="suape-cp-info-row"><span class="suape-cp-info-key">Dia:</span><select data-solrecfin-day aria-label="Dia da solicitação financeira">${days.map(item => `<option value="${item}" ${item === solrecfinSelectedDay ? 'selected' : ''}>${item.split('-').reverse().join('/')}${item === days[0] ? ' (hoje)' : ''}</option>`).join('')}</select></label>
-      <p class="suape-cp-empty-desc">O acumulado reinicia à meia-noite de Brasília. Histórico de 7 dias, incluindo hoje.</p>
-      <div class="suape-cp-info-row"><span class="suape-cp-info-key">Capturas do dia:</span><span class="suape-cp-info-val" data-solrecfin-count>${dailyEntries.length}</span></div>
-      ${groups.length ? `<div class="suape-cp-solrecfin-scroll"><table class="suape-cp-detail-table"><thead><tr><th scope="col">Código</th><th scope="col">Fonte</th><th scope="col">Valor</th></tr></thead><tbody>${groups.map((group, index) => renderSolrecfinGroup(group, index, dailyEntries)).join('')}</tbody></table></div>` : '<p class="suape-cp-empty-desc">Nenhuma captura válida acumulada.</p>'}
+      <div class="suape-cp-info-row"><span class="suape-cp-info-key">Capturas do dia:</span><span class="suape-cp-info-val"><span data-solrecfin-count>${dailyEntries.length}</span>${ignoredDailyCount ? `<span class="suape-cp-solrecfin-ignored-note" data-solrecfin-ignored-count>(${ignoredDailyCount} ${ignoredDailyCount === 1 ? 'desconsiderada' : 'desconsideradas'})</span>` : ''}</span></div>
+      ${groups.length ? `<div class="suape-cp-solrecfin-scroll"><table class="suape-cp-detail-table"><thead><tr><th scope="col">Código</th><th scope="col">Fonte</th><th scope="col">Valor</th></tr></thead><tbody>${groups.map((group, index) => renderSolrecfinGroup(group, index, dailyEntries, expandedKeys)).join('')}</tbody></table></div>` : '<p class="suape-cp-empty-desc">Nenhuma captura válida acumulada.</p>'}
       ${pending.length ? `<p class="suape-cp-empty-desc">Pendências não somadas: ${pending.map(entry => escapeHtml(entry.warning)).join('; ')}.</p>` : ''}
-      ${solrecfinSelectedDay === days[0] ? '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button type="button" data-solrecfin-clear class="suape-cp-detail-close-action">Limpar acumulado de hoje</button></div>' : ''}
-      <p data-solrecfin-status role="status"></p>
+      ${hasActions ? `<div class="suape-cp-solrecfin-actions">${ignoredDailyCount > 0 ? '<button type="button" data-solrecfin-restore-all class="suape-cp-solrecfin-restore">Considerar todas</button>' : ''}${solrecfinSelectedDay === days[0] ? '<button type="button" data-solrecfin-clear class="suape-cp-detail-close-action">Limpar acumulado de hoje</button>' : ''}</div>` : ''}
+      <p data-solrecfin-status role="status">${escapeHtml(statusText)}</p>
     </div>`);
+    const getExpandedKeys = () => new Set(
+      Array.from(body.querySelectorAll('[data-solrecfin-toggle][aria-expanded="true"]'))
+        .map(btn => btn.getAttribute('data-solrecfin-group-key'))
+        .filter(Boolean),
+    );
     body.querySelector('[data-solrecfin-day]').addEventListener('change', event => openSolrecfinDetail(event.target.value));
     body.querySelectorAll('[data-solrecfin-toggle]').forEach(button => button.addEventListener('click', () => {
       const expanded = button.getAttribute('aria-expanded') !== 'true';
@@ -738,6 +787,81 @@
       // Native button handles keyboard activation; the whole summary row is clickable.
       if (!event.target.closest('button')) row.querySelector('[data-solrecfin-toggle]').click();
     }));
+    body.querySelectorAll('[data-solrecfin-copy]').forEach(button => button.addEventListener('click', async event => {
+      event.stopPropagation();
+      const value = button.getAttribute('data-solrecfin-copy') || '';
+      const copyLabel = button.getAttribute('data-solrecfin-copy-label') || '';
+      const copied = await copyTextToClipboard(value);
+      const statusEl = body.querySelector('[data-solrecfin-status]');
+      if (copied) {
+        clearTimeout(Number(button.dataset.copyTimer || 0));
+        setElementHtml(button, ICONS.check);
+        button.classList.add('is-copied');
+        if (statusEl) statusEl.textContent = `Subtotal ${value} copiado (${copyLabel}).`;
+        button.dataset.copyTimer = String(setTimeout(() => {
+          if (button.isConnected) {
+            setElementHtml(button, ICONS.copy);
+            button.classList.remove('is-copied');
+          }
+        }, 1600));
+      } else if (statusEl) {
+        statusEl.textContent = 'Não foi possível copiar o valor.';
+      }
+    }));
+    body.querySelectorAll('[data-solrecfin-ignore]').forEach(checkbox => checkbox.addEventListener('change', async () => {
+      const captureId = checkbox.getAttribute('data-solrecfin-ignore');
+      const docName = checkbox.getAttribute('data-solrecfin-doc') || 'captura';
+      const ignored = !checkbox.checked;
+      const targetDay = solrecfinSelectedDay;
+      const currentExpanded = getExpandedKeys();
+      checkbox.disabled = true;
+      try {
+        await queueSolrecfinChange(async () => {
+          solrecfinEntries = solrecfinEntries.map(entry => {
+            if (entry.captureId !== captureId) return entry;
+            if (ignored) return { ...entry, ignored: true };
+            const { ignored: _removed, ...rest } = entry;
+            return rest;
+          });
+          await writeSolrecfinStorage();
+        });
+        const escapedId = globalThis.CSS?.escape ? globalThis.CSS.escape(captureId) : captureId.replace(/["\\]/g, '\\$&');
+        openSolrecfinDetail(targetDay, {
+          expandedKeys: currentExpanded,
+          statusText: ignored ? `Valor de ${docName} desconsiderado do cálculo.` : `Valor de ${docName} incluído novamente no cálculo.`,
+          focusSelector: `[data-solrecfin-ignore="${escapedId}"]`,
+        });
+      } catch (_) {
+        checkbox.checked = !ignored;
+        checkbox.disabled = false;
+        const statusEl = body.querySelector('[data-solrecfin-status]');
+        if (statusEl) statusEl.textContent = 'Não foi possível salvar. Tente novamente.';
+      }
+    }));
+    body.querySelector('[data-solrecfin-restore-all]')?.addEventListener('click', async event => {
+      const targetDay = solrecfinSelectedDay;
+      const currentExpanded = getExpandedKeys();
+      const targetButton = event.currentTarget;
+      targetButton.disabled = true;
+      try {
+        await queueSolrecfinChange(async () => {
+          solrecfinEntries = solrecfinEntries.map(entry => {
+            if (entry.day !== targetDay || !entry.ignored) return entry;
+            const { ignored: _removed, ...rest } = entry;
+            return rest;
+          });
+          await writeSolrecfinStorage();
+        });
+        openSolrecfinDetail(targetDay, {
+          expandedKeys: currentExpanded,
+          statusText: 'Todas as capturas do dia voltaram a ser consideradas.',
+        });
+      } catch (_) {
+        const statusEl = body.querySelector('[data-solrecfin-status]');
+        if (statusEl) statusEl.textContent = 'Não foi possível salvar. Tente novamente.';
+        targetButton.disabled = false;
+      }
+    });
     body.querySelector('[data-solrecfin-clear]')?.addEventListener('click', async event => {
       event.target.disabled = true;
       try {
@@ -751,6 +875,9 @@
         event.target.disabled = false;
       }
     });
+    if (focusSelector) {
+      try { body.querySelector(focusSelector)?.focus(); } catch (_) {}
+    }
     detailOverlayEl.classList.add('suape-cp-visible');
     clearInterval(solrecfinDayTimer);
     const displayedToday = days[0];
@@ -795,6 +922,8 @@
     user: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
     sun: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
     moon: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    copy: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+    check: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
   };
 
   // Screen groups definition (Exact 1:1 match with SIAGES appScreenGroups)
@@ -5196,6 +5325,7 @@
     window.__suapeBuildUploadAutomationData = buildUploadAutomationData;
     window.__suapePersistUploadAutomation = persistUploadAutomation;
     window.__suapeSolrecfin = { buildEntry: buildSolrecfinEntry, aggregate: aggregateSolrecfinEntries, parseCents: solrecfinMoneyToCents,
+      formatCopyValue: solrecfinFormatCopyValue,
       getEntries: () => solrecfinEntries, day: solrecfinDay, days: solrecfinDays, retain: retainSolrecfinHistory,
       remember: rememberSolrecfinCapture, show: () => { createPaletteDOM(); openSolrecfinDetail(); },
       destroy: () => {
