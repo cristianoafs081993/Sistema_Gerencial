@@ -740,6 +740,7 @@ Observacao:
 - a migration agenda `refresh-comprasnet-liquidacoes-cache-hourly` com Supabase Cron/pg_net para executar a cada hora
 - resultados encontrados recebem TTL de 12 horas
 - resultados `not_found` recebem TTL de 1 hora
+- erros (ex.: timeout da API publica) recebem TTL crescente: 15 min no primeiro erro e 4x o TTL anterior a cada erro seguido (1 h, 4 h), ate 12 h; o frontend nao reaciona a function para entradas `error` ainda validas, deixando o reprocessamento para o cron horario
 
 ### `refresh-portal-transparencia-itens-cache`
 
