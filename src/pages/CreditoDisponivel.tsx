@@ -7,6 +7,7 @@ import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { TablePagination } from '@/components/design-system/TablePagination';
+import { MobileCardList, MobileDataCard } from '@/components/design-system/ResponsiveDataView';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -89,8 +90,8 @@ export default function CreditoDisponivel() {
       </HeaderActions>
 
       <FilterPanel>
-        <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_180px_180px]">
-          <div className="relative">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-[minmax(260px,1fr)_180px_180px]">
+          <div className="relative col-span-2 lg:col-span-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
             <Input
               value={search}
@@ -109,7 +110,7 @@ export default function CreditoDisponivel() {
               resetPage();
             }}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-label="PTRES">
               <SelectValue placeholder="PTRES" />
             </SelectTrigger>
             <SelectContent>
@@ -124,7 +125,7 @@ export default function CreditoDisponivel() {
               resetPage();
             }}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-label="Saldo">
               <SelectValue placeholder="Saldo" />
             </SelectTrigger>
             <SelectContent>
@@ -139,6 +140,45 @@ export default function CreditoDisponivel() {
       <DataTablePanel
         title="Relatório de crédito disponível"
         description="Clique em uma linha para ver os empenhos do ano e descentralizações do PTRES."
+        mobile={
+          <MobileCardList
+            isLoading={isLoading}
+            isEmpty={paginatedRows.length === 0}
+            empty="Nenhuma linha encontrada."
+          >
+            {paginatedRows.map((row) => (
+              <MobileDataCard
+                key={row.id}
+                onClick={() => handleOpenMovimentacoes(row)}
+                ariaLabel={`Ver empenhos e descentralizações do PTRES ${row.ptres}`}
+                title={
+                  <>
+                    <span className="font-normal text-muted-foreground">PTRES </span>
+                    <span className="font-mono">{row.ptres}</span>
+                  </>
+                }
+                subtitle={row.planoInterno ? <span className="font-mono">{row.planoInterno}</span> : undefined}
+                valueLabel="Disponível"
+                value={formatCurrency(row.valor)}
+                valueClassName={row.valor === 0 ? 'text-muted-foreground' : 'text-primary'}
+                description={row.descricao || undefined}
+              />
+            ))}
+          </MobileCardList>
+        }
+        footer={
+          <TablePagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filteredRows.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(value) => {
+              setPageSize(value);
+              setPage(1);
+            }}
+          />
+        }
       >
         <Table>
           <TableHeader>
@@ -193,17 +233,6 @@ export default function CreditoDisponivel() {
             )}
           </TableBody>
         </Table>
-        <TablePagination
-          page={safePage}
-          totalPages={totalPages}
-          totalItems={filteredRows.length}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={(value) => {
-            setPageSize(value);
-            setPage(1);
-          }}
-        />
       </DataTablePanel>
 
       <CreditoDisponivelMovimentacoesModal

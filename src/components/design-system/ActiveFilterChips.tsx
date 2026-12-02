@@ -37,7 +37,7 @@ export function ActiveFilterChips({
         className,
       )}
     >
-      <div className="flex items-center gap-1.5 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider shrink-0">
+      <div className="hidden sm:flex items-center gap-1.5 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider shrink-0">
         <Filter className="h-3.5 w-3.5 text-primary" />
         <span>Filtros ativos:</span>
       </div>
@@ -68,7 +68,7 @@ export function ActiveFilterChips({
             variant="ghost"
             size="sm"
             onClick={onClearAll}
-            className="h-7 px-2 text-[11px] font-semibold text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg gap-1 transition-colors cursor-pointer ml-1"
+            className="h-7 px-2 text-[11px] font-semibold text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg gap-1 transition-colors cursor-pointer sm:ml-1"
           >
             <RotateCcw className="h-3 w-3" />
             Limpar filtros
@@ -77,7 +77,7 @@ export function ActiveFilterChips({
       </div>
 
       {filteredCount !== undefined && (
-        <div className="text-[11px] font-medium text-muted-foreground shrink-0 ml-auto tabular-nums">
+        <div className="w-full sm:w-auto text-[11px] font-medium text-muted-foreground shrink-0 sm:ml-auto tabular-nums">
           {totalCount !== undefined ? (
             <span>
               <strong className="text-foreground">{filteredCount}</strong> de {totalCount} registros

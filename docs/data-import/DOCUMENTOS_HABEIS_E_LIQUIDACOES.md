@@ -122,3 +122,7 @@ CSV recomendado: `21 -Retenções por NP.csv`. O importador converte `Documento 
 ## Leitura no Dashboard
 
 - `transparenciaService.getLiquidacoesPorEmpenhos` busca os DHs de várias NEs em lotes de 40 (`empenho_numero` com `ilike` combinados em `or`), e filtra no cliente pela NE normalizada. Antes era uma consulta por NE a cada atualização do Dashboard.
+
+## Exibição no celular
+
+- Em `/liquidacoes-pagamentos`, abaixo de 768px, cada DH vira um card (emissão, situação, documento, favorecido, bruto e pago). A ordenação do celular usa as mesmas colunas da consulta paginada (`orderBy`/`orderDirection`), então não há mudança no contrato com `transparenciaService.getDocumentos`.

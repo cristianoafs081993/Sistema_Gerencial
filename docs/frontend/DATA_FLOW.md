@@ -581,3 +581,7 @@ Os PTRES planejados exclusivamente pela DIGPE (unidade SUAP `6`, UG `158155`) e 
 - O cliente Supabase (`src/lib/supabase.ts`) usa `observedFetch` (`src/lib/supabaseFetchObserver.ts`): mede chamadas a `/functions/v1/*` e `/rest/v1/rpc/*` sem alterar requisição nem resposta, e registra só falhas 5xx/rede de tabelas.
 - Os dados vão a `record_usage_batch` a cada minuto e ao esconder/fechar a aba. `signOut()` do `AuthContext` audita o logout e encerra a sessão de uso antes do `supabase.auth.signOut()`.
 - Leitura: `src/pages/UsoSistema.tsx` via `get_usage_report` (`src/services/usageReportService.ts`), com exportação XLSX. Detalhes em [USAGE_OBSERVABILITY](../ops/USAGE_OBSERVABILITY.md).
+
+## Listagens no celular
+
+- Empenhos, Descentralizações e as demais telas de tabela leem os mesmos dados do `DataContext`/serviços no celular e no desktop. Abaixo de 768px (`useIsMobile`) a apresentação troca a tabela por cards (`MobileDataCard`); filtros, ordenação, paginação e totais usam o mesmo estado da tabela, sem consulta extra. Padrão em [PAGE_PATTERNS](../design-system/PAGE_PATTERNS.md).

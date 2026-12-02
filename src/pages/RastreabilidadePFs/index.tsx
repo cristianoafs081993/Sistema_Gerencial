@@ -25,6 +25,22 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Search, Filter, ArrowUpDown, ChevronRight, Eye } from 'lucide-react';
 import { PFDetailsDialog } from '@/components/modals/PFDetailsDialog';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
+import {
+  MobileCardList,
+  MobileDataCard,
+  MobileSortControl,
+  ResponsiveDataView,
+  type MobileSortOption,
+} from '@/components/design-system/ResponsiveDataView';
+import { useIsMobile } from '@/hooks/use-mobile';
+
+const MOBILE_SORT_OPTIONS: MobileSortOption[] = [
+  { value: 'data_solicitacao', label: 'Data da solicitação' },
+  { value: 'valor', label: 'Valor' },
+  { value: 'ppf_campus', label: 'PPF' },
+  { value: 'status', label: 'Status' },
+  { value: 'fonte_recurso', label: 'Fonte' },
+];
 import { rastreabilidadePFsService } from '@/services/rastreabilidadePFs';
 
 export default function RastreabilidadePFs() {
@@ -41,6 +57,7 @@ export default function RastreabilidadePFs() {
   // Ordenação
   const [sortKey, setSortKey] = useState<keyof RastreabilidadePF>('data_solicitacao');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const isMobile = useIsMobile();
 
   // Detalhes
   const [selectedPF, setSelectedPF] = useState<RastreabilidadePF | null>(null);
@@ -150,7 +167,7 @@ export default function RastreabilidadePFs() {
 
   return (
     <div className="space-y-6 pb-10">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
         <StatCard
           title="Total Solicitado"
           value={formatCurrency(totalSolicitado)}
@@ -177,10 +194,10 @@ export default function RastreabilidadePFs() {
       <FilterPanel className="shadow-sm">
         <CardContent className="p-0">
           <div className="flex flex-col sm:flex-row gap-4">
-            <div className="flex-1 flex flex-wrap items-center gap-2">
-              <div className="w-full sm:w-[140px]">
+            <div className="flex-1 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <div className="min-w-0 sm:w-[140px]">
                 <Select value={mesFilter} onValueChange={setMesFilter}>
-                  <SelectTrigger className="input-system h-10 w-full">
+                  <SelectTrigger className="input-system h-10 w-full" aria-label="Mês">
                     <SelectValue placeholder="Mês" />
                   </SelectTrigger>
                   <SelectContent className="rounded-sm">
@@ -190,9 +207,9 @@ export default function RastreabilidadePFs() {
                 </Select>
               </div>
 
-              <div className="w-full sm:w-[140px]">
+              <div className="min-w-0 sm:w-[140px]">
                 <Select value={fonteFilter} onValueChange={setFonteFilter}>
-                  <SelectTrigger className="input-system h-10 w-full">
+                  <SelectTrigger className="input-system h-10 w-full" aria-label="Fonte">
                     <SelectValue placeholder="Fonte" />
                   </SelectTrigger>
                   <SelectContent className="rounded-sm">
@@ -202,9 +219,9 @@ export default function RastreabilidadePFs() {
                 </Select>
               </div>
 
-              <div className="w-full sm:w-[140px]">
+              <div className="min-w-0 sm:w-[140px]">
                 <Select value={tipoFilter} onValueChange={setTipoFilter}>
-                  <SelectTrigger className="input-system h-10 w-full">
+                  <SelectTrigger className="input-system h-10 w-full" aria-label="Tipo">
                     <SelectValue placeholder="Tipo" />
                   </SelectTrigger>
                   <SelectContent className="rounded-sm">
@@ -214,9 +231,9 @@ export default function RastreabilidadePFs() {
                 </Select>
               </div>
 
-              <div className="w-full sm:w-[140px]">
+              <div className="min-w-0 sm:w-[140px]">
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="input-system h-10 w-full">
+                  <SelectTrigger className="input-system h-10 w-full" aria-label="Status">
                     <SelectValue placeholder="Status" />
                   </SelectTrigger>
                   <SelectContent className="rounded-sm">
@@ -230,16 +247,54 @@ export default function RastreabilidadePFs() {
         </CardContent>
       </FilterPanel>
 
-      <Card className="shadow-sm card-system overflow-hidden">
-        <CardHeader className="px-6 py-4 border-b border-border-default/50 flex flex-row items-center justify-between bg-white">
+      <Card className="shadow-sm card-system overflow-hidden max-md:overflow-visible max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:shadow-none max-md:hover:shadow-none">
+        <CardHeader className="px-6 py-4 border-b border-border-default/50 flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 bg-white max-md:bg-transparent max-md:border-0 max-md:px-0 max-md:pt-0 max-md:pb-3">
           <div className="flex items-center gap-3">
             <CardTitle className="table-title">Rastreabilidade de PFs</CardTitle>
             <Badge variant="secondary" className="bg-slate-100 text-slate-600 font-bold px-2 py-0 h-5">
               {processedData.length}
             </Badge>
           </div>
+          {isMobile ? (
+            <>
+              <span className="text-sm font-bold tabular-nums">{formatCurrency(totalSolicitado)}</span>
+              <MobileSortControl
+                className="w-full"
+                options={MOBILE_SORT_OPTIONS}
+                value={sortKey}
+                direction={sortOrder}
+                onValueChange={(key) => setSortKey(key as keyof RastreabilidadePF)}
+                onDirectionChange={setSortOrder}
+              />
+            </>
+          ) : null}
         </CardHeader>
         <CardContent className="p-0">
+          <ResponsiveDataView
+            mobile={
+              <MobileCardList isLoading={loading} isEmpty={processedData.length === 0}>
+                {processedData.map((row, i) => (
+                  <MobileDataCard
+                    key={i}
+                    onClick={() => openDetails(row)}
+                    ariaLabel={`Ver detalhes da PF ${row.ppf_campus}`}
+                    eyebrow={formatDate(row.data_solicitacao)}
+                    badges={
+                      <>
+                        <Badge className={`${statusColorMap[row.status?.toUpperCase() || ''] || getStatusBadgeVariant(row.status)} h-5 border-none px-1.5 text-[10px] font-bold uppercase`}>
+                          {row.status}
+                        </Badge>
+                      </>
+                    }
+                    title={<span className="font-mono text-primary">{row.ppf_campus}</span>}
+                    subtitle={[row.tipo, row.mes_referencia].filter(Boolean).join(' · ')}
+                    value={formatCurrency(row.valor)}
+                    fields={[{ label: 'Fonte', value: row.fonte_recurso }]}
+                  />
+                ))}
+              </MobileCardList>
+            }
+            table={
           <div className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-slate-50/50">
@@ -347,6 +402,8 @@ export default function RastreabilidadePFs() {
               </TableFooter>
             </Table>
           </div>
+            }
+          />
         </CardContent>
       </Card>
 

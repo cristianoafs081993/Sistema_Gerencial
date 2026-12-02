@@ -9,6 +9,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
+import { MobileCardList, MobileDataCard } from '@/components/design-system/ResponsiveDataView';
 import { TableSkeletonRows } from '@/components/design-system/TableSkeletonRows';
 import {
   FinanceiroDisponivelCard,
@@ -47,7 +48,38 @@ export default function Financeiro() {
 
   return (
     <div className="space-y-6 pb-10">
-      <DataTablePanel>
+      <DataTablePanel
+        mobile={
+          <MobileCardList
+            isLoading={isLoadingInitial}
+            isEmpty={cardsComSaldo.length === 0}
+            empty="Nenhum registro com saldo disponivel."
+          >
+            {cardsComSaldo.map((card) => (
+              <MobileDataCard
+                key={`${card.fonteCodigo}-${card.vinculacaoCodigo}`}
+                title={
+                  <>
+                    <span className="font-normal text-muted-foreground">Fonte </span>
+                    <span className="font-mono">{card.fonteCodigo}</span>
+                  </>
+                }
+                subtitle={card.fonteDescricao || undefined}
+                valueLabel="Disponível"
+                value={formatCurrency(card.saldoDisponivel)}
+                valueClassName="text-action-primary"
+                fields={[
+                  {
+                    label: 'Vinculação',
+                    value: [card.vinculacaoCodigo, card.vinculacaoDescricao].filter(Boolean).join(' · '),
+                    full: true,
+                  },
+                ]}
+              />
+            ))}
+          </MobileCardList>
+        }
+      >
         <Table>
           <TableHeader className="bg-slate-50/50">
             <TableRow className="hover:bg-transparent border-b border-border-default/50">
@@ -59,7 +91,7 @@ export default function Financeiro() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isLoadingInitial || isUploading ? (
+            {isLoadingInitial ? (
               <TableSkeletonRows
                 rows={8}
                 columns={5}

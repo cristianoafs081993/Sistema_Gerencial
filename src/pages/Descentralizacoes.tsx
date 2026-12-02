@@ -26,6 +26,14 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { ActiveFilterChips, type ActiveFilterItem } from '@/components/design-system/ActiveFilterChips';
+import {
+    MobileCardList,
+    MobileDataCard,
+    MobileSortControl,
+    ResponsiveDataView,
+    type MobileSortOption,
+} from '@/components/design-system/ResponsiveDataView';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuth } from '@/contexts/AuthContext';
 
 import { toast } from 'sonner';
@@ -69,6 +77,14 @@ function deriveDimensaoFromPI(planoInterno: string): string {
     }
     return '';
 }
+
+const MOBILE_SORT_OPTIONS: MobileSortOption[] = [
+    { value: 'dataEmissao', label: 'Data' },
+    { value: 'valor', label: 'Valor' },
+    { value: 'dimensao', label: 'Dimensão' },
+    { value: 'origemRecurso', label: 'PTRES' },
+    { value: 'planoInterno', label: 'PI' },
+];
 
 function formatDateBR(date: Date | undefined): string {
     if (!date) return '-';
@@ -121,6 +137,7 @@ export default function Descentralizacoes() {
     const [filterDimensao, setFilterDimensao] = useState('all');
     const [filterOrigem, setFilterOrigem] = useState('all');
     const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+    const isMobile = useIsMobile();
 
     // Sorting
     const [sortConfig, setSortConfig] = useState<{ key: keyof Descentralizacao; direction: 'asc' | 'desc' } | null>(null);
@@ -245,43 +262,47 @@ export default function Descentralizacoes() {
             {/* Filters */}
             <FilterPanel className="shadow-sm">
                 <CardContent className="p-0">
-                    <div className="flex flex-col sm:flex-row gap-4">
+                    <div className="flex flex-col sm:flex-row gap-2 sm:gap-4">
                         <div className="relative flex-1">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input
-                                placeholder="Buscar por dimensão, origem, plano ou descrição..."
+                                aria-label="Buscar descentralizações"
+                                placeholder="Buscar por dimensão, PTRES, PI ou descrição..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 className="pl-9 h-10 text-sm input-system"
                             />
                         </div>
-                        <div className="w-full sm:w-[190px]">
-                            <Select value={filterDimensao} onValueChange={setFilterDimensao}>
-                                <SelectTrigger className="input-system h-10">
-                                    <SelectValue placeholder="Dimensão" />
-                                </SelectTrigger>
-                                <SelectContent className="rounded-sm">
-                                    <SelectItem value="all">Todas as dimensões</SelectItem>
-                                    {DIMENSOES.map((d) => (
-                                        <SelectItem key={d.codigo} value={d.codigo}>
-                                            {d.nome}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                        <div className="flex gap-2 sm:contents">
+                            <div className="min-w-0 flex-1 sm:w-[190px] sm:flex-none">
+                                <Select value={filterDimensao} onValueChange={setFilterDimensao}>
+                                    <SelectTrigger className="input-system h-10" aria-label="Dimensão">
+                                        <SelectValue placeholder="Dimensão" />
+                                    </SelectTrigger>
+                                    <SelectContent className="rounded-sm">
+                                        <SelectItem value="all">Todas as dimensões</SelectItem>
+                                        {DIMENSOES.map((d) => (
+                                            <SelectItem key={d.codigo} value={d.codigo}>
+                                                {d.nome}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <Button
+                                variant={showAdvancedFilters ? "secondary" : "outline"}
+                                onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+                                className="gap-2 h-10 shrink-0 font-bold"
+                                aria-expanded={showAdvancedFilters}
+                            >
+                                <Filter className="w-4 h-4" />
+                                Opções
+                            </Button>
                         </div>
-                        <Button
-                            variant={showAdvancedFilters ? "secondary" : "outline"}
-                            onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
-                            className="gap-2 h-10 font-bold"
-                        >
-                            <Filter className="w-4 h-4" />
-                            Opções
-                        </Button>
                     </div>
 
                     {showAdvancedFilters && (
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-slate-50/50 rounded-lg border border-border-default/50">
+                        <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 p-3 sm:p-4 bg-slate-50/50 rounded-lg border border-border-default/50">
                             <div className="space-y-2">
                                 <label className="text-sm font-medium text-slate-600">Origem de Recurso</label>
                                 <Select value={filterOrigem} onValueChange={setFilterOrigem}>
@@ -324,14 +345,58 @@ export default function Descentralizacoes() {
             </FilterPanel>
 
 
-            {/* Table */}
-            <Card className="card-system overflow-hidden border-none shadow-none mt-6">
-                <CardHeader className="px-6 py-4 border-b border-border-default/50 flex flex-row items-center justify-end">
-                    <Badge variant="secondary" className="text-sm px-3 py-1 bg-slate-100 text-slate-700 border-none">
+            {/* Listagem: cards no celular, tabela a partir do tablet */}
+            <Card className="card-system overflow-hidden border-none shadow-none mt-4 md:mt-6 p-0 md:p-5 bg-transparent md:bg-card">
+                <CardHeader className="px-0 pt-0 pb-3 md:px-6 md:py-4 border-b-0 md:border-b border-border-default/50 flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+                    <span className="text-xs text-muted-foreground md:hidden">
+                        {sortedDescentralizacoes.length} {sortedDescentralizacoes.length === 1 ? 'registro' : 'registros'}
+                    </span>
+                    <Badge variant="secondary" className="ml-auto text-sm px-3 py-1 bg-slate-100 text-slate-700 border-none">
                         Total: {formatCurrency(totalResumoFiltrado)}
                     </Badge>
+                    {isMobile ? (
+                        <MobileSortControl
+                            className="w-full"
+                            options={MOBILE_SORT_OPTIONS}
+                            value={sortConfig?.key ?? null}
+                            direction={sortConfig?.direction ?? 'desc'}
+                            onValueChange={(key) => setSortConfig({ key: key as keyof Descentralizacao, direction: sortConfig?.direction ?? 'desc' })}
+                            onDirectionChange={(direction) => sortConfig && setSortConfig({ ...sortConfig, direction })}
+                        />
+                    ) : null}
                 </CardHeader>
                 <CardContent className="p-0">
+                    <ResponsiveDataView
+                        mobile={
+                            <MobileCardList
+                                isLoading={isLoading}
+                                isEmpty={sortedDescentralizacoes.length === 0}
+                                empty="Nenhuma descentralização encontrada."
+                            >
+                                {sortedDescentralizacoes.map((descentralizacao) => (
+                                    <MobileDataCard
+                                        key={descentralizacao.id}
+                                        eyebrow={formatDateBR(descentralizacao.dataEmissao)}
+                                        badges={
+                                            <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-semibold bg-slate-100 text-slate-700">
+                                                {descentralizacao.dimensao.split(' - ')[0] || '-'}
+                                            </Badge>
+                                        }
+                                        title={
+                                            <>
+                                                <span className="font-normal text-muted-foreground">PTRES </span>
+                                                <span className="font-mono">{descentralizacao.origemRecurso || '-'}</span>
+                                            </>
+                                        }
+                                        subtitle={[descentralizacao.planoInterno, descentralizacao.naturezaDespesa].filter(Boolean).join(' · ') || undefined}
+                                        value={formatCurrency(descentralizacao.valor)}
+                                        valueClassName={descentralizacao.valor < 0 ? 'text-red-600' : 'text-action-primary'}
+                                        description={descentralizacao.descricao || undefined}
+                                    />
+                                ))}
+                            </MobileCardList>
+                        }
+                        table={
                     <div className="overflow-hidden">
                         <Table className="table-fixed w-full">
                             <TableHeader className="bg-slate-50/50">
@@ -424,6 +489,8 @@ export default function Descentralizacoes() {
                             </TableBody>
                         </Table>
                     </div>
+                        }
+                    />
                 </CardContent>
             </Card>
         </div>

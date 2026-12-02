@@ -38,6 +38,16 @@ Estrutura:
 
 As tabelas devem usar cabeçalho suave, linhas com divisores claros, efeito de hover suave (`row-hover`) e tipografia tabular `IBM Plex Mono` para dados.
 
+### No celular (mobile first)
+
+Abaixo de 768px a tabela não é encolhida: cada linha vira um `MobileDataCard` (via `DataTablePanel mobile` ou `ResponsiveDataView`). Regras:
+
+1. O card mostra primeiro o que identifica e o que importa: data e situação no topo, identificador como título, valor principal em destaque à direita. Colunas secundárias vão para `fields` ou ficam no detalhe.
+2. A ordenação que existia no cabeçalho da tabela passa para `MobileSortControl`, acima da lista.
+3. Filtros: busca em largura total; selects e "Mais filtros"/"Opções" em duas colunas.
+4. Indicadores (`StatCard`) em 2 colunas no celular; o `StatCard` já reduz espaçamento e fonte abaixo de 640px.
+5. A paginação vai no `footer` do `DataTablePanel`, para aparecer nas duas versões.
+
 ## Padrão: Contratos
 
 `/contratos` segue o padrão de tabela operacional sem indicadores: `PageHeader compact`, busca em `FilterPanel`, visões (`Vigentes`, `A vencer em 90 dias`, `Com faturas pendentes`, `Vencidos (120d)`, `Favoritos`) em `SegmentedControl` com a contagem de cada uma, e `DataTablePanel`. Cada contrato mostra a vigência em `Badge` (`success` > 90 dias, `warning` até 90 dias, `danger` vencido ou encerrado). Linhas com fatura pendente usam o token `warning`; o carregamento usa `PageLoadingSkeleton`. As regras de cada visão ficam em um único predicado (`matchesView`), usado no filtro e nas contagens.

@@ -27,6 +27,7 @@ import { formatCurrency, formatDocumentoId } from '@/lib/utils';
 import { format } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
 import { HeaderActions } from '@/components/HeaderParts';
+import { MobileCardList, MobileDataCard, ResponsiveDataView } from '@/components/design-system/ResponsiveDataView';
 
 interface NecessidadeFonte {
   fonte: string;
@@ -184,8 +185,8 @@ export default function ConciliacaoPfs() {
 
       {/* Pending Documents Table */}
       <div className="space-y-4 pt-4">
-        <Card className="shadow-sm card-system overflow-hidden">
-          <CardHeader className="px-6 py-4 border-b border-border-default/50 flex flex-row items-center justify-between bg-white">
+        <Card className="shadow-sm card-system overflow-hidden max-md:overflow-visible max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:shadow-none max-md:hover:shadow-none">
+          <CardHeader className="px-6 py-4 border-b border-border-default/50 flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 bg-white max-md:bg-transparent max-md:border-0 max-md:px-0 max-md:pt-0 max-md:pb-3">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-primary/10 rounded-lg">
                 <ArrowRightCircle className="h-5 w-5 text-primary" />
@@ -211,6 +212,36 @@ export default function ConciliacaoPfs() {
             </div>
           </CardHeader>
           <CardContent className="p-0">
+            <ResponsiveDataView
+              mobile={
+                <MobileCardList
+                  isLoading={loading}
+                  isEmpty={filteredDocs.length === 0}
+                  empty={selectedFonte ? "Nenhuma liquidação pendente nesta fonte." : "Nenhuma liquidação pendente no sistema. Parabéns!"}
+                >
+                  {filteredDocs.map((doc) => (
+                    <MobileDataCard
+                      key={doc.id}
+                      eyebrow={format(new Date(`${doc.data_emissao}T12:00:00`), 'dd/MM/yyyy')}
+                      badges={
+                        <Badge variant="secondary" className="h-5 px-1.5 font-mono text-[10px] bg-slate-100 text-slate-600">
+                          Fonte {doc.fonte_sof}
+                        </Badge>
+                      }
+                      title={<span className="font-mono text-primary">{formatDocumentoId(doc.id)}</span>}
+                      subtitle={doc.favorecido_nome}
+                      valueLabel="Pendente"
+                      value={formatCurrency(doc.valor_pendente)}
+                      valueClassName="text-status-error"
+                      fields={[
+                        { label: 'Liquidado', value: formatCurrency(doc.valor_liquidado) },
+                        { label: 'Pago', value: formatCurrency(doc.valor_pago) },
+                      ]}
+                    />
+                  ))}
+                </MobileCardList>
+              }
+              table={
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader className="bg-slate-50/50">
@@ -263,6 +294,8 @@ export default function ConciliacaoPfs() {
                 </TableBody>
               </Table>
             </div>
+              }
+            />
           </CardContent>
         </Card>
       </div>

@@ -250,4 +250,47 @@ describe('Descentralizacoes', () => {
 
     expect(within(screen.getByRole('table')).getAllByText(/231802/)).toHaveLength(1);
   });
+
+  describe('no celular', () => {
+    const originalWidth = window.innerWidth;
+
+    beforeEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 360 });
+    });
+
+    afterEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: originalWidth });
+    });
+
+    it('troca a tabela por cards com valor, data e PTRES em destaque', () => {
+      render(<Descentralizacoes />);
+
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      const cards = screen.getAllByTestId('mobile-data-card');
+      expect(cards).toHaveLength(5);
+      expect(within(cards[0]).getByText('231796')).toBeInTheDocument();
+      expect(within(cards[0]).getByText('R$ 100,00')).toBeInTheDocument();
+      expect(within(cards[0]).getByText('01/04/2026')).toBeInTheDocument();
+    });
+
+    it('permite ordenar os cards por valor sem cabeçalho de tabela', async () => {
+      render(<Descentralizacoes />);
+
+      fireEvent.change(screen.getAllByRole('combobox').at(-1)!, { target: { value: 'valor' } });
+
+      await waitFor(() => {
+        const values = screen
+          .getAllByTestId('mobile-data-card')
+          .map((card) => within(card).getByText(/R\$/).textContent);
+        expect(values[0]).toContain('100,00');
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Inverter para/i }));
+
+      await waitFor(() => {
+        const first = screen.getAllByTestId('mobile-data-card')[0];
+        expect(within(first).getByText(/R\$/).textContent).toContain('10,00');
+      });
+    });
+  });
 });

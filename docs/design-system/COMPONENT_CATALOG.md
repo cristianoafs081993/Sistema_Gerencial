@@ -30,7 +30,7 @@ Container padrão para seções com título, descrição, ações, rodapé opcio
 
 Arquivo: `src/components/design-system/FilterPanel.tsx`
 
-Area padronizada de filtros. Deve ser usada antes de tabelas e consultas operacionais. Suporta slot de rodapé opcional (`footer`).
+Area padronizada de filtros. Deve ser usada antes de tabelas e consultas operacionais. Suporta slot de rodapé opcional (`footer`). No celular (< 640px) o título padrão "Filtros" é ocultado e o espaçamento interno cai para 12px; títulos personalizados e `actions` continuam visíveis. Em telas de listagem, coloque a busca em largura total e agrupe os selects e o botão de filtros avançados em duas colunas no celular.
 
 ### `ActiveFilterChips`
 
@@ -44,6 +44,22 @@ Barra institucional de chips e tags para filtros ativos (Eixo 04). Exibe badges 
 Arquivo: `src/components/design-system/DataTablePanel.tsx`
 
 Wrapper oficial de tabela baseado em `SectionPanel`, com overflow horizontal padronizado.
+
+- `mobile`: versão para celular (normalmente `MobileCardList` + `MobileDataCard`). Abaixo de 768px ela substitui a tabela e o painel perde a moldura, o título e a descrição (as `actions` continuam), para os cards ocuparem a tela. Sem essa prop, a tabela continua no celular com rolagem horizontal.
+- `footer`: conteúdo exibido abaixo da lista nas duas versões (use para `TablePagination`).
+
+### `ResponsiveDataView`, `MobileCardList`, `MobileDataCard`, `MobileSortControl`
+
+Arquivo: `src/components/design-system/ResponsiveDataView.tsx`
+
+Padrão mobile first das telas de listagem. Abaixo de 768px (`useIsMobile`) as linhas da tabela viram cards; a tabela continua igual a partir do tablet. Só uma das versões entra no DOM.
+
+- `ResponsiveDataView`: `table` e `mobile`, para listas que não usam `DataTablePanel`.
+- `MobileCardList`: lista com estados de carregamento (skeleton) e vazio.
+- `MobileDataCard`: `eyebrow` (data), `badges` (situação, dimensão), `title` (identificador: NE, documento, PTRES), `subtitle` (favorecido), `value` em destaque à direita com `valueLabel`, `description` em até 2 linhas e `fields` (pares rótulo/valor em 2 colunas; campos vazios somem). Com `onClick` o card vira botão acessível por toque e teclado; `actions` (favoritar etc.) não disparam o clique do card.
+- `MobileSortControl`: ordenação no celular, onde não há cabeçalho de tabela: select do campo + botão que inverte a direção.
+
+Em uso: Planejamento, Empenhos, Descentralizações, Crédito disponível, Liquidações e Pagamentos, Rastreabilidade de PFs, Conciliação de PFs, Financeiro, Pregões e Contratos.
 
 ### `ChartPanel`
 
