@@ -1,6 +1,6 @@
 # PAGE_PATTERNS
 
-Este documento resume as diretrizes de composição e padrões visuais de páginas do GovAnalytics.
+Este documento resume as diretrizes de composição e padrões visuais de páginas do SIAGES.
 
 ## Shell global
 

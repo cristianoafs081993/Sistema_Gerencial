@@ -1,6 +1,6 @@
 # Pasta de Capturas de Tela (Screenshots)
 
-Coloque aqui as capturas de tela do sistema **GovAnalytics** para que elas apareçam automaticamente na apresentação gerencial [apresentacao_sistema.html](../apresentacao_sistema.html).
+Coloque aqui as capturas de tela do sistema **SIAGES** para que elas apareçam automaticamente na apresentação gerencial [apresentacao_sistema.html](../apresentacao_sistema.html).
 
 ## Nomes e formatos recomendados:
 

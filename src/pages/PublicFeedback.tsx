@@ -318,7 +318,7 @@ export default function PublicFeedback() {
           <AlertTriangle className="h-16 w-16 text-amber-500 mx-auto" />
           <h2 className="text-xl font-black text-slate-800">Ops! Ambiente indisponível</h2>
           <p className="text-sm text-slate-500">{errorState || 'Ambiente inválido.'}</p>
-          <div className="text-xs text-slate-400 font-mono mt-4">GovAnalytics • IFRN</div>
+          <div className="text-xs text-slate-400 font-mono mt-4">SIAGES • IFRN</div>
         </div>
       </div>
     );
@@ -807,7 +807,7 @@ export default function PublicFeedback() {
 
         {/* Footer branding */}
         <div className="text-center space-y-1">
-          <div className="text-[10px] text-slate-400 font-mono">GovAnalytics Portal de Serviços</div>
+          <div className="text-[10px] text-slate-400 font-mono">SIAGES Portal de Serviços</div>
           <div className="flex items-center justify-center gap-1.5 text-[9px] text-slate-400">
             <ShieldCheck className="h-3 w-3 text-emerald-600" />
             Conexão segura SSL
