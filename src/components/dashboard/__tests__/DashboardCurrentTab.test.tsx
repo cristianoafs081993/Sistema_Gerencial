@@ -218,19 +218,33 @@ describe('DashboardCurrentTab', () => {
     expect(rectangles.some((r) => r.getAttribute('data-radius') === '0,4,4,0')).toBe(true);
   });
 
-  it('exibe a etapa Descentralizado no funil de execução entre Planejado e Empenhado', () => {
-    renderDashboardCurrentTab({ totalDescentralizado: 120000 });
+  it('mostra os cards iniciais como funil, com Descentralizado entre Planejado e Empenhado', () => {
+    renderDashboardCurrentTab({ totalDescentralizado: 120000, totalLiquidado: 55000, totalPago: 44000 });
 
     const funil = screen.getByRole('list', { name: 'Funil de execução' });
-    const etapas = within(funil).getAllByRole('listitem');
-    expect(etapas.map((etapa) => etapa.querySelector('span')?.textContent)).toEqual([
+    const cards = within(funil).getAllByRole('listitem');
+    expect(cards.map((card) => card.querySelector('span')?.textContent)).toEqual([
       'Planejado',
       'Descentralizado',
       'Empenhado',
-      'Liquidado',
-      'Pago',
+      'Liquidado / Pago',
     ]);
-    expect(within(etapas[1]).getByText('R$ 120.000,00')).toBeInTheDocument();
-    expect(within(etapas[1]).getByText('80.0% do planejado')).toBeInTheDocument();
+    expect(within(cards[1]).getByText('R$ 120.000,00')).toBeInTheDocument();
+    expect(within(cards[1]).getByText('80,0% do planejado')).toBeInTheDocument();
+    expect(within(cards[2]).getByText('73,3% do planejado · 91,7% do descentralizado')).toBeInTheDocument();
+    expect(within(cards[3]).getByText('50,0% do empenhado')).toBeInTheDocument();
+    expect(within(cards[3]).getByText('80,0% do liquidado')).toBeInTheDocument();
+
+    // todas as barras usam o Planejado como régua, como no antigo gráfico de funil
+    const barras = within(funil).getAllByRole('progressbar');
+    expect(barras.map((barra) => barra.getAttribute('aria-valuenow'))).toEqual(['100', '80', '73', '37', '29']);
+  });
+
+  it('não exibe mais o gráfico separado de funil nem a evolução da execução', () => {
+    renderDashboardCurrentTab({ contractSpendPanel: <div>painel de contratos</div> });
+
+    expect(screen.queryByText('Evolução da execução')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('list', { name: 'Funil de execução' })).toHaveLength(1);
+    expect(screen.getByText('painel de contratos')).toBeInTheDocument();
   });
 });

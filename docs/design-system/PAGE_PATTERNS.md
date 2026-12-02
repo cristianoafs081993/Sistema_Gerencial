@@ -74,10 +74,10 @@ Estrutura:
 ## Padrão 4: dashboard analítico
 
 Estrutura:
-1. `PageHeader` com descrição da visão ativa, filtros (`DashboardFiltersSheet`) nas ações e `Tabs` das visões na barra secundária; os painéis "Funil de execução" e "Detalhamento por origem" mostram só o título, sem descrição; no celular o botão Filtros fica na mesma linha das abas (abas com `px-3` abaixo de `sm` e, abaixo de 400px, botão só com ícone e contador, com o rótulo em `sr-only`);
-2. Uma única linha com até 4 `StatCard` no padrão "metric" — cada número aparece uma só vez na tela;
+1. `PageHeader` com descrição da visão ativa, filtros (`DashboardFiltersSheet`) nas ações e `Tabs` das visões na barra secundária; o painel "Detalhamento por origem" mostra só o título, sem descrição; no celular o botão Filtros fica na mesma linha das abas (abas com `px-3` abaixo de `sm` e, abaixo de 400px, botão só com ícone e contador, com o rótulo em `sr-only`);
+2. Uma única linha com 4 cards em forma de funil (`<ol aria-label="Funil de execução">`): Planejado → Descentralizado → Empenhado → Liquidado/Pago, mesmas etapas do app mobile. Toda barra usa o Planejado como régua e a legenda embaixo traz a razão entre etapas ("93,0% do planejado · 100,0% do descentralizado"). Cada número aparece uma só vez na tela; não há mais um gráfico de funil separado;
 3. Velocímetros (`GaugeChart`) de Empenhado/Descentralizado e Liquidado/Descentralizado;
-4. `ChartPanel` principal (evolução) ao lado do funil de execução (Planejado → Descentralizado → Empenhado → Liquidado → Pago, mesmas etapas do app mobile), com as razões entre etapas;
+4. `DashboardContractSpendPanel` ("Gasto mensal por contrato", largura total): uma linha por contrato com os 5 em destaque e o restante em "Outros" (só na legenda, com link para `/contratos`), seletor `SegmentedControl` 5 maiores / Favoritos / Pendentes, legenda em lista embaixo (nome curto + número) e toque na legenda para destacar uma linha. Cores categóricas em ordem fixa (`#257de0`, `#f47230`, `#00b894`, `#f2a600`, `#ee7fac`); a cor segue o contrato ao trocar de critério. Substituiu o antigo gráfico "Evolução da execução";
 5. Gráficos de apoio e tabela de detalhamento.
 
 Séries seguem a ordem azul-céu `#1E88E5`, ciano `#00B7DC`, azul profundo `#1565C0`, âmbar `#F2A93B` e verde `#2E9E6A`. Evite gradientes em texto, brilhos decorativos e cartões que repetem o mesmo valor.

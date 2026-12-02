@@ -12,6 +12,7 @@ import {
 import { isContratoApiCampusEmpenho } from '@/utils/contratosApiStatus';
 import { buildEmpenhoLookupKeys, normalizeContratoNumero } from '@/utils/contratosSync';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
+import { fetchAllSupabasePages } from '@/lib/supabasePagination';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 
@@ -1025,50 +1026,38 @@ export const contratosApiService = {
   },
 
   async getFaturasApi(contratoApiIds?: string[], period?: ContratoApiFaturasPeriod, campusUasg = DEFAULT_UASG): Promise<ContratoApiFaturaRow[]> {
-    let query = supabase
-      .from('contratos_api_faturas')
-      .select(CONTRATOS_API_FATURA_SELECT);
+    // O PostgREST corta cada resposta em 1000 linhas. Campi com muitos contratos (Reitoria,
+    // Natal Central) passam de 100 contratos e de 1000 faturas no ano: consultar em lotes de
+    // ids e paginar cada lote evita que o total saia cortado sem erro.
+    const idChunks = contratoApiIds && contratoApiIds.length > 0 ? chunk(contratoApiIds, 100) : [undefined];
 
-    if (contratoApiIds && contratoApiIds.length > 0 && contratoApiIds.length <= 100) {
-      query = query.in('contrato_api_id', contratoApiIds);
-    }
+    const fetchRows = async (select: string) => {
+      const rows: ContratoApiFaturaRow[] = [];
+      for (const ids of idChunks) {
+        const result = await fetchAllSupabasePages<ContratoApiFaturaRow>((from, to) => {
+          let query = supabase.from('contratos_api_faturas').select(select);
+          if (ids) query = query.in('contrato_api_id', ids);
+          if (period?.dataEmissaoInicio) query = query.gte('data_emissao', period.dataEmissaoInicio);
+          if (period?.dataEmissaoFim) query = query.lte('data_emissao', period.dataEmissaoFim);
+          return query.order('id', { ascending: true }).range(from, to) as unknown as PromiseLike<{
+            data: ContratoApiFaturaRow[] | null;
+            error: unknown;
+          }>;
+        });
+        if (result.error) return { data: null, error: result.error };
+        rows.push(...result.data);
+      }
+      return { data: rows, error: null };
+    };
 
-    if (period?.dataEmissaoInicio) {
-      query = query.gte('data_emissao', period.dataEmissaoInicio);
-    }
-
-    if (period?.dataEmissaoFim) {
-      query = query.lte('data_emissao', period.dataEmissaoFim);
-    }
-
-    let { data, error } = await query;
+    let { data, error } = await fetchRows(CONTRATOS_API_FATURA_SELECT);
 
     if (isMissingColumnError(error)) {
-      let legacyQuery = supabase
-        .from('contratos_api_faturas')
-        .select(CONTRATOS_API_FATURA_LEGACY_SELECT);
-
-      if (contratoApiIds && contratoApiIds.length > 0 && contratoApiIds.length <= 100) {
-        legacyQuery = legacyQuery.in('contrato_api_id', contratoApiIds);
-      }
-
-      if (period?.dataEmissaoInicio) {
-        legacyQuery = legacyQuery.gte('data_emissao', period.dataEmissaoInicio);
-      }
-
-      if (period?.dataEmissaoFim) {
-        legacyQuery = legacyQuery.lte('data_emissao', period.dataEmissaoFim);
-      }
-
-      ({ data, error } = await legacyQuery);
+      ({ data, error } = await fetchRows(CONTRATOS_API_FATURA_LEGACY_SELECT));
     }
 
     if (error) throwMigrationRequired(error);
-    const all = (data ?? []) as ContratoApiFaturaRow[];
-    const visible = all.filter((row) => isFaturaVisibleForDisplayUnidade(row.raw_data ?? row, campusUasg));
-    if (!contratoApiIds || contratoApiIds.length === 0 || contratoApiIds.length <= 100) return visible;
-    const set = new Set(contratoApiIds);
-    return visible.filter((row) => set.has(row.contrato_api_id));
+    return (data ?? []).filter((row) => isFaturaVisibleForDisplayUnidade(row.raw_data ?? row, campusUasg));
   },
 
   async getDocumentosApi(contratoApiIds?: string[]): Promise<ContratoApiDocumentoRow[]> {

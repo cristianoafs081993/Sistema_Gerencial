@@ -1,20 +1,16 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { PiggyBank, Receipt, TrendingUp, Wallet } from 'lucide-react';
 import {
-  Area,
   Bar,
   BarChart,
   CartesianGrid,
-  ComposedChart,
   Legend,
-  Line,
   Rectangle,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { StatCard } from '@/components/StatCard';
 import { ChartPanel } from '@/components/design-system/ChartPanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -22,7 +18,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatCurrency } from '@/lib/utils';
 import type { Atividade, Descentralizacao, Empenho } from '@/types';
 import type { EmpenhosForaDoPlanoResumo, PessoalResumo } from '@/utils/empenhosForaDoPlano';
-import { ExecutionTooltip } from './DashboardChartBits';
 import { GaugeChart } from './GaugeChart';
 import { DashboardOrigemAtividadesModal } from './DashboardOrigemAtividadesModal';
 import { formatCompactCurrency } from './utils';
@@ -75,12 +70,6 @@ type BudgetTreemapNode = {
   children: BudgetTreemapChild[];
 };
 
-const EXECUTION_CHART_COLORS = {
-  planejado: '#1565C0',
-  empenhado: '#1E88E5',
-  liquidado: '#00B7DC',
-} as const;
-
 // Paleta de séries do design system Céu (azul-céu, ciano, azul profundo, âmbar, verde, cinza-azulado)
 const SERIES_COLORS = ['#1E88E5', '#00B7DC', '#1565C0', '#F2A93B', '#2E9E6A', '#7C8DA6', '#90CAF9', '#D64545'];
 
@@ -97,7 +86,13 @@ type DashboardCurrentTabProps = {
   resumoForaDoPlano?: EmpenhosForaDoPlanoResumo;
   resumoPessoal?: PessoalResumo;
   dadosPorOrigem: OrigemResumo[];
+  /**
+   * Série mensal de planejado/empenhado/liquidado. O gráfico "Evolução da execução" saiu do
+   * dashboard (substituído pelo gasto mensal por contrato); o cálculo segue coberto por testes.
+   */
   dadosMensais: MensalResumo[];
+  /** Painel "Gasto mensal por contrato", no lugar da antiga evolução da execução. */
+  contractSpendPanel?: ReactNode;
   budgetTreemapData: BudgetTreemapNode[];
   activeBudgetDimension: string | null;
   highlightedBudgetDimension: string | null;
@@ -122,7 +117,7 @@ export function DashboardCurrentTab({
   resumoForaDoPlano,
   resumoPessoal,
   dadosPorOrigem,
-  dadosMensais,
+  contractSpendPanel,
   budgetTreemapData,
   activeBudgetDimension,
   highlightedBudgetDimension,
@@ -144,103 +139,135 @@ export function DashboardCurrentTab({
 
   const percent = (value: number, total: number) => (total > 0 ? (value / total) * 100 : 0);
 
-  const funnelSteps = [
+  const formatPercent = (value: number) => `${value.toFixed(1).replace('.', ',')}%`;
+  const descentralizadoNegativo = aDescentralizar < 0;
+
+  const funnelCards = [
     {
-      label: 'Planejado',
-      value: totalPlanejado,
-      ratio: 100,
-      ratioLabel: `${filteredData.atividades.length} atividades`,
-      barClassName: 'bg-primary',
+      title: 'Planejado',
+      icon: Wallet,
+      iconClassName: 'text-primary',
+      steps: [
+        {
+          label: 'Planejado',
+          value: totalPlanejado,
+          ratio: totalPlanejado > 0 ? 100 : 0,
+          ratioLabel: `${filteredData.atividades.length} atividades`,
+          barClassName: 'bg-primary',
+          textClassName: 'text-primary',
+        },
+      ],
     },
     {
-      label: 'Descentralizado',
-      value: totalDescentralizado,
-      ratio: percent(totalDescentralizado, totalPlanejado),
-      ratioLabel: `${percent(totalDescentralizado, totalPlanejado).toFixed(1)}% do planejado`,
-      barClassName: 'bg-brand-600',
+      title: 'Descentralizado',
+      icon: Receipt,
+      iconClassName: descentralizadoNegativo ? 'text-destructive' : 'text-brand-600',
+      steps: [
+        {
+          label: 'Descentralizado',
+          value: totalDescentralizado,
+          ratio: percent(totalDescentralizado, totalPlanejado),
+          ratioLabel: `${formatPercent(percent(totalDescentralizado, totalPlanejado))} do planejado`,
+          barClassName: descentralizadoNegativo ? 'bg-destructive' : 'bg-brand-600',
+          textClassName: descentralizadoNegativo ? 'text-destructive' : 'text-brand-600',
+        },
+      ],
     },
     {
-      label: 'Empenhado',
-      value: totalEmpenhado,
-      ratio: percent(totalEmpenhado, totalPlanejado),
-      ratioLabel: `${percent(totalEmpenhado, totalPlanejado).toFixed(1)}% do planejado · ${percent(totalEmpenhado, totalDescentralizado).toFixed(1)}% do descentralizado`,
-      barClassName: 'bg-brand-sky',
+      title: 'Empenhado',
+      icon: TrendingUp,
+      iconClassName: 'text-brand-sky',
+      steps: [
+        {
+          label: 'Empenhado',
+          value: totalEmpenhado,
+          ratio: percent(totalEmpenhado, totalPlanejado),
+          ratioLabel: `${formatPercent(percent(totalEmpenhado, totalPlanejado))} do planejado · ${formatPercent(percent(totalEmpenhado, totalDescentralizado))} do descentralizado`,
+          barClassName: 'bg-brand-sky',
+          textClassName: 'text-brand-sky',
+        },
+      ],
     },
     {
-      label: 'Liquidado',
-      value: totalLiquidado,
-      ratio: percent(totalLiquidado, totalPlanejado),
-      ratioLabel: `${percent(totalLiquidado, totalEmpenhado).toFixed(1)}% do empenhado · ${percent(totalLiquidado, totalDescentralizado).toFixed(1)}% do descentralizado`,
-      barClassName: 'bg-brand-cyan',
-    },
-    {
-      label: 'Pago',
-      value: totalPago,
-      ratio: percent(totalPago, totalPlanejado),
-      ratioLabel: `${percent(totalPago, totalLiquidado).toFixed(1)}% do liquidado`,
-      barClassName: 'bg-brand-green',
+      title: 'Liquidado / Pago',
+      testId: 'liquidado-pago-card',
+      icon: PiggyBank,
+      iconClassName: 'text-success',
+      steps: [
+        {
+          label: 'Liquidado',
+          value: totalLiquidado,
+          ratio: percent(totalLiquidado, totalPlanejado),
+          ratioLabel: `${formatPercent(percent(totalLiquidado, totalEmpenhado))} do empenhado`,
+          barClassName: 'bg-brand-cyan',
+          textClassName: 'text-brand-aqua',
+        },
+        {
+          label: 'Pago',
+          value: totalPago,
+          ratio: percent(totalPago, totalPlanejado),
+          ratioLabel: `${formatPercent(percent(totalPago, totalLiquidado))} do liquidado`,
+          barClassName: 'bg-brand-green',
+          textClassName: 'text-brand-green',
+        },
+      ],
     },
   ];
 
   return (
     <div className="space-y-6">
-      <section aria-label="Indicadores de execução" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Planejado"
-          value={formatCurrency(totalPlanejado)}
-          icon={Wallet}
-          stitchColor="vibrant-blue"
-          progress={100}
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="Descentralizado"
-          value={formatCurrency(totalDescentralizado)}
-          icon={Receipt}
-          stitchColor={aDescentralizar >= 0 ? 'emerald-green' : 'red-500'}
-          progress={percent(totalDescentralizado, totalPlanejado)}
-          progressLabel="do planejado"
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="Empenhado"
-          value={formatCurrency(totalEmpenhado)}
-          icon={TrendingUp}
-          stitchColor="purple"
-          progress={percent(totalEmpenhado, totalPlanejado)}
-          progressLabel="do planejado"
-          isLoading={isLoading}
-        />
-        <div data-testid="liquidado-pago-card" className="rounded-xl border border-border bg-card p-5 shadow-xs transition-shadow duration-200 hover:shadow-md">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-muted-foreground">Liquidado / Pago</p>
-            <PiggyBank className="h-4 w-4 shrink-0 text-success" />
-          </div>
-          <div className="space-y-3">
-            {[
-              { label: 'Liquidado', value: totalLiquidado, ratio: percent(totalLiquidado, totalEmpenhado), bar: 'bg-brand-cyan', text: 'text-brand-aqua' },
-              { label: 'Pago', value: totalPago, ratio: percent(totalPago, totalLiquidado), bar: 'bg-brand-green', text: 'text-brand-green' },
-            ].map((item) => (
-              <div key={item.label}>
-                <div className="mb-1 flex items-baseline justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">{item.label}</span>
-                  {isLoading ? (
-                    <span className="h-4 w-24 animate-pulse rounded bg-muted" />
+      {/* Cards iniciais em forma de funil: toda barra mede a etapa contra o Planejado
+          (mesma régua do antigo gráfico "Funil de execução", que saiu da tela). */}
+      <ol aria-label="Funil de execução" className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+        {funnelCards.map((card) => (
+          <li
+            key={card.title}
+            data-testid={card.testId}
+            className="rounded-xl border border-border bg-card p-4 shadow-xs transition-shadow duration-200 hover:shadow-md sm:p-5"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-muted-foreground">{card.title}</span>
+              <card.icon className={`h-4 w-4 shrink-0 ${card.iconClassName}`} aria-hidden />
+            </div>
+            <div className="space-y-3">
+              {card.steps.map((step) => (
+                <div key={step.label}>
+                  {card.steps.length > 1 ? (
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs text-muted-foreground">{step.label}</span>
+                      {isLoading ? (
+                        <span className="h-4 w-24 animate-pulse rounded bg-muted" />
+                      ) : (
+                        <span className={`text-base font-bold tracking-tight tabular-nums ${step.textClassName}`}>{formatCurrency(step.value)}</span>
+                      )}
+                    </div>
+                  ) : isLoading ? (
+                    <span className="block h-7 w-3/5 animate-pulse rounded bg-muted" />
                   ) : (
-                    <span className={`text-base font-bold tracking-tight ${item.text}`}>{formatCurrency(item.value)}</span>
+                    <p className={`text-xl font-bold leading-tight tracking-[-0.03em] tabular-nums sm:text-[26px] ${step.textClassName}`}>
+                      {formatCurrency(step.value)}
+                    </p>
                   )}
-                </div>
-                <div className="h-1 overflow-hidden rounded-full bg-muted">
                   <div
-                    className={`h-full rounded-full transition-all duration-700 ease-spring ${item.bar}`}
-                    style={{ width: `${Math.min(item.ratio, 100)}%` }}
-                  />
+                    className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
+                    role="progressbar"
+                    aria-label={`${step.label} sobre o planejado`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(Math.min(step.ratio, 100))}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-700 ease-spring ${step.barClassName}`}
+                      style={{ width: `${Math.min(step.ratio, 100)}%` }}
+                    />
+                  </div>
+                  {!isLoading ? <p className="mt-1 text-[11px] text-muted-foreground">{step.ratioLabel}</p> : null}
                 </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ol>
 
       {resumoPessoal && (resumoPessoal.quantidade > 0 || resumoPessoal.planejado > 0) ? (
         <section
@@ -367,88 +394,7 @@ export function DashboardCurrentTab({
         ))}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <ChartPanel
-          className="h-full lg:col-span-2"
-          title="Evolução da execução"
-          description={
-            dadosMensais.some((mes) => mes.empenhadoEstimado)
-              ? 'Acumulado mensal de planejado, empenhado e liquidado · empenhado mensal estimado pelo ritmo do liquidado'
-              : 'Acumulado mensal de planejado, empenhado e liquidado'
-          }
-          loading={isLoading}
-          actions={
-            <div className="flex flex-wrap gap-3 text-xs font-semibold text-muted-foreground">
-              {(['planejado', 'empenhado', 'liquidado'] as const).map((key) => (
-                <span key={key} className="inline-flex items-center gap-1.5 capitalize">
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: EXECUTION_CHART_COLORS[key] }} />
-                  {key}
-                </span>
-              ))}
-            </div>
-          }
-        >
-          <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={dadosMensais} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorEmpenhado" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={EXECUTION_CHART_COLORS.empenhado} stopOpacity={0.22} />
-                    <stop offset="100%" stopColor={EXECUTION_CHART_COLORS.empenhado} stopOpacity={0.02} />
-                  </linearGradient>
-                  <linearGradient id="colorLiquidado" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={EXECUTION_CHART_COLORS.liquidado} stopOpacity={0.2} />
-                    <stop offset="100%" stopColor={EXECUTION_CHART_COLORS.liquidado} stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="hsl(var(--border))" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'currentColor', fontSize: 12, fontWeight: 600 }} className="text-muted-foreground" />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  width={74}
-                  tick={{ fill: 'currentColor', fontSize: 12, fontWeight: 600 }}
-                  className="text-muted-foreground"
-                  tickFormatter={formatCompactCurrency}
-                />
-                <Tooltip content={<ExecutionTooltip />} cursor={{ stroke: 'hsl(var(--border))', strokeDasharray: '4 4' }} />
-                <Area type="monotone" dataKey="empenhado" stroke={EXECUTION_CHART_COLORS.empenhado} strokeWidth={2.5} fill="url(#colorEmpenhado)" name="Empenhado" />
-                <Area type="monotone" dataKey="liquidado" stroke={EXECUTION_CHART_COLORS.liquidado} strokeWidth={2.5} fill="url(#colorLiquidado)" name="Liquidado" />
-                <Line
-                  type="monotone"
-                  dataKey="planejado"
-                  stroke={EXECUTION_CHART_COLORS.planejado}
-                  strokeWidth={2}
-                  strokeDasharray="7 7"
-                  dot={false}
-                  activeDot={{ r: 4, fill: EXECUTION_CHART_COLORS.planejado, stroke: '#ffffff', strokeWidth: 2 }}
-                  name="Planejado"
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </ChartPanel>
-
-        <ChartPanel title="Funil de execução" loading={isLoading} className="h-full">
-          <ol className="space-y-4" aria-label="Funil de execução">
-            {funnelSteps.map((step) => (
-              <li key={step.label}>
-                <div className="mb-1.5 flex items-baseline justify-between gap-3">
-                  <span className="text-sm font-bold text-foreground">{step.label}</span>
-                  <span className="font-mono text-sm font-semibold text-foreground">{formatCurrency(step.value)}</span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={`h-full rounded-full transition-all duration-700 ease-spring ${step.barClassName}`}
-                    style={{ width: `${Math.min(step.ratio, 100)}%` }}
-                  />
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">{step.ratioLabel}</p>
-              </li>
-            ))}
-          </ol>
-        </ChartPanel>
-      </div>
+      {contractSpendPanel ? <div className="min-w-0">{contractSpendPanel}</div> : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ChartPanel
