@@ -201,6 +201,54 @@
   margin: 0 !important;
 }
 
+/* Destaque da palavra de comando: o texto é desenhado por baixo, com o comando colorido,
+   e o campo fica com o texto transparente (o cursor e a seleção continuam visíveis). */
+.suape-cp-input-wrap {
+  position: relative !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+.suape-cp-input-highlight {
+  position: absolute !important;
+  inset: 0 !important;
+  display: none !important;
+  overflow: hidden !important;
+  white-space: pre !important;
+  pointer-events: none !important;
+  font-size: 15.5px !important;
+  font-weight: 500 !important;
+  line-height: 32px !important;
+  height: 32px !important;
+  letter-spacing: normal !important;
+  color: var(--suape-cp-text) !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.suape-cp-has-command .suape-cp-input-highlight {
+  display: block !important;
+}
+
+.suape-cp-has-command .suape-cp-input {
+  color: transparent !important;
+  caret-color: var(--suape-cp-text) !important;
+  position: relative !important;
+  letter-spacing: normal !important;
+}
+
+.suape-cp-command-word {
+  color: var(--suape-cp-primary) !important;
+  background: var(--suape-cp-primary-soft) !important;
+  box-shadow: 0 0 0 2px var(--suape-cp-primary-soft) !important;
+  border-radius: 4px !important;
+  font: inherit !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
 .suape-cp-input::placeholder {
   color: var(--suape-cp-text-dim) !important;
   font-weight: 400 !important;
