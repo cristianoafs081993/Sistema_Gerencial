@@ -226,7 +226,8 @@
     },
     {
       "matches": [
-        "https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar/*"
+        "https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar/*",
+        "https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar_sem_despacho/*"
       ],
       "js": [
         "forward-process-main.js"

@@ -1,5 +1,11 @@
 # Testes
 
+Comandos da paleta separados por sistema (SUAP, SIAFI e SIAGES) e encaminhamento sem despacho configurável (`encs`):
+- `suapUserPreferences.test.ts`: garante que `PALETTE_COMMAND_SYSTEMS` expõe `suap`, `siafi` e `siages` nessa ordem, que `capa`, `desp`, `acao` e `encs` deixaram os comandos fixos (liberando esses atalhos), e cobre validação de `semDespacho`, `encs` padrão e migração v1→v2.
+- `suapPopupTemplates.test.ts`: garante que **Comandos da paleta** renderiza os painéis agrupados por sistema (`SUAP` com 8 comandos, `SIAFI` com 6 comandos e `SIAGES` com 8 comandos) e cobre a edição de `encs` com a opção **Encaminhar sem despacho** em **Encaminhamentos**.
+- `suapCommandPaletteGlobal.test.ts`: confirma remoção de `capa`, `desp` e `acao` da paleta `Ctrl+K` (inclusive no destaque de palavra de comando), o destaque dinâmico de `encs` e o envio de `semDespacho: true` no hash para `/processo_eletronico/processo/encaminhar_sem_despacho/*`.
+- `suapForwardProcessAutomation.test.ts`: cobre preenchimento de campus, setor e perfil na rota `encaminhar_sem_despacho` mesmo sem campos de despacho e senha.
+
 Observabilidade de uso (site, extensão 1.9.107 e relatório):
 - `usageTelemetry.test.ts`: sessão compartilhada entre abas e renovada após 30 min parado, tempo ativo só com aba visível e interação recente, sem sinal vazio em aba parada, agregação de funções/exportações, teto e deduplicação de erros, fim da sessão no logout e falha de envio silenciosa.
 - `supabaseFetchObserver.test.ts`: classificação de funções/RPCs/tabelas, exclusão da própria telemetria, resposta intacta, cancelamento e ouvinte quebrado isolado.

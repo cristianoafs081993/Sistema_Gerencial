@@ -377,6 +377,15 @@ describe('paleta global da extensao Suape', () => {
 
     fireEvent.input(input, { target: { value: 'c 12/2024' } });
     expect(commandWord()).toBe('c');
+
+    fireEvent.input(input, { target: { value: 'encs 498930' } });
+    expect(commandWord()).toBe('encs');
+
+    for (const removed of ['capa 498930', 'desp 498930', 'acao print']) {
+      fireEvent.input(input, { target: { value: removed } });
+      expect(wrap).not.toHaveClass('suape-cp-has-command');
+      expect(commandWord()).toBeNull();
+    }
   });
 
   it('usa o cache compartilhado do service worker em vez de consultar o Supabase em cada página', async () => {
@@ -666,7 +675,7 @@ describe('paleta global da extensao Suape', () => {
     fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
     const encsInput = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
     fireEvent.input(encsInput, { target: { value: '498930 encs' } });
-    expect(document.body.textContent).toContain('Encaminhar Sem Despacho');
+    expect(document.body.textContent).toContain('Encaminhar sem despacho');
     fireEvent.keyDown(encsInput, { key: 'Enter' });
     expect(assignedUrl).toBe('https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar_sem_despacho/498930/');
 
@@ -687,14 +696,25 @@ describe('paleta global da extensao Suape', () => {
       setor: { id: '841', text: 'DG/CN' },
     });
 
-    // 4. Apenas o ID '498930' lista todas as ações do processo
+    // 4. Apenas o ID '498930' lista as ações do processo (sem capa e desp, que foram excluídos)
     fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
     const idInput = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
     fireEvent.input(idInput, { target: { value: '498930' } });
     expect(document.body.textContent).toContain('Ações do Processo #498930');
     expect(document.body.textContent).toContain('Fazer Upload de Documento');
     expect(document.body.textContent).toContain('Encaminhar Processo');
-    expect(document.body.textContent).toContain('Ver Capa do Processo');
+    expect(document.body.textContent).toContain('Encaminhar sem despacho');
+    expect(document.body.textContent).toContain('Visualizar Árvore de Documentos');
+    expect(document.body.textContent).not.toContain('Ver Capa do Processo');
+    expect(document.body.textContent).not.toContain('Adicionar Despacho / Documento');
+
+    // 5. Comandos removidos (capa, desp, acao) não abrem mais ações da paleta
+    fireEvent.input(idInput, { target: { value: 'capa 498930' } });
+    expect(document.body.textContent).not.toContain('Ver Capa do Processo');
+    fireEvent.input(idInput, { target: { value: 'desp 498930' } });
+    expect(document.body.textContent).not.toContain('Adicionar Despacho / Documento');
+    fireEvent.input(idInput, { target: { value: 'acao print' } });
+    expect(document.body.textContent).not.toContain('Capturar liquidação');
   });
 
   it('usa os atalhos de encaminhamento e o upload configurados pelo servidor no popup', async () => {
@@ -780,6 +800,43 @@ describe('paleta global da extensao Suape', () => {
     input = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
     fireEvent.input(input, { target: { value: 'encgab 498930' } });
     expect(document.body.textContent).toContain('Encaminhar ao Gabinete');
+
+    // Encaminhar sem despacho configurado com destino envia semDespacho: true no hash.
+    storageListeners.forEach((listener) => listener({
+      'siages-user-preferences': {
+        newValue: {
+          ...preferences,
+          forwardShortcuts: [
+            ...preferences.forwardShortcuts,
+            {
+              shortcut: 'encs',
+              title: 'Encaminhar sem despacho à COFIN',
+              semDespacho: true,
+              despacho: 'texto ignorado',
+              campus: { id: '3', text: 'CN' },
+              setor: { id: '900', text: 'COFIN/CN' },
+              papel: 'CONTADOR',
+            },
+          ],
+        },
+      },
+    }, 'sync'));
+    fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
+    input = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
+    fireEvent.input(input, { target: { value: 'encs 498930' } });
+    expect(document.body.textContent).toContain('Encaminhar sem despacho à COFIN');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(assignedUrl).toContain('https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar_sem_despacho/498930/#siagesEncaminhar=');
+    expect(JSON.parse(decodeURIComponent(assignedUrl.split('#siagesEncaminhar=')[1]))).toEqual({
+      source: 'siages',
+      version: 1,
+      action: 'suap_forward_process',
+      suapId: '498930',
+      semDespacho: true,
+      campus: { id: '3', text: 'CN' },
+      setor: { id: '900', text: 'COFIN/CN' },
+      papel: 'CONTADOR',
+    });
   });
 
   it('usa atalhos de upload e de documento configurados no popup', async () => {

@@ -1095,15 +1095,24 @@
     };
   }
 
-  // Encaminhamento preenchido por um atalho configurado (ex.: encdg → DG/CN).
+  // Encaminhamento preenchido por um atalho configurado (ex.: encdg → DG/CN, encs → sem despacho).
   // Campus e setor levam os IDs do SUAP; a senha nunca é preenchida.
   function buildForwardAutomationData(processId, item) {
+    const semDespacho = Boolean(item.semDespacho);
+    const basePath = semDespacho
+      ? `/processo_eletronico/processo/encaminhar_sem_despacho/${processId}/`
+      : `/processo_eletronico/processo/encaminhar/${processId}/`;
+    const hasAutofill = Boolean((!semDespacho && item.despacho) || item.campus || item.setor || item.papel);
+    if (!hasAutofill) {
+      return { payload: null, url: basePath };
+    }
     const payload = {
       source: 'siages',
       version: 1,
       action: 'suap_forward_process',
       suapId: String(processId),
-      ...(item.despacho ? { despacho: item.despacho } : {}),
+      ...(semDespacho ? { semDespacho: true } : {}),
+      ...(!semDespacho && item.despacho ? { despacho: item.despacho } : {}),
       ...(item.campus ? { campus: item.campus } : {}),
       ...(item.setor ? { setor: item.setor } : {}),
       ...(item.papel ? { papel: item.papel } : {}),
@@ -1111,7 +1120,7 @@
     const hashPayload = encodeURIComponent(JSON.stringify(payload));
     return {
       payload,
-      url: `/processo_eletronico/processo/encaminhar/${processId}/#siagesEncaminhar=${hashPayload}`,
+      url: `${basePath}#siagesEncaminhar=${hashPayload}`,
     };
   }
 
@@ -1169,36 +1178,24 @@
         color: '#2563eb',
         badge: commandBadge('enc'),
       },
-      ...getForwardShortcuts().map((item) => ({
-        id: `proc-encaminhar-atalho-${item.shortcut}`,
-        title: forwardShortcutTitle(item),
-        subtitle: `Tramitar processo #${processId} para ${item.setor?.text || 'o setor configurado'} com o formulário preenchido`,
-        shortcuts: [item.shortcut],
-        url: buildForwardAutomationData(processId, item).url,
-        icon: 'send',
-        color: '#1d4ed8',
-        badge: item.shortcut,
-      })),
-      {
-        id: 'proc-encaminhar-sem-despacho',
-        title: 'Encaminhar Sem Despacho',
-        subtitle: `Tramitar processo #${processId} direto sem despacho`,
-        shortcuts: ['encs', 'semdespacho', 'encsem', 'tramitarsem', 'sem'],
-        url: `/processo_eletronico/processo/encaminhar_sem_despacho/${processId}/`,
-        icon: 'fastForward',
-        color: '#d97706',
-        badge: commandBadge('encs'),
-      },
-      {
-        id: 'proc-capa',
-        title: 'Ver Capa do Processo',
-        subtitle: `Página principal e dados do processo #${processId}`,
-        shortcuts: ['capa', 'proc', 'processo', 'home'],
-        url: `/processo_eletronico/processo/${processId}/`,
-        icon: 'folder',
-        color: '#475569',
-        badge: commandBadge('capa'),
-      },
+      ...getForwardShortcuts().map((item) => {
+        const semDespacho = Boolean(item.semDespacho);
+        const destino = item.setor?.text;
+        return {
+          id: `proc-encaminhar-atalho-${item.shortcut}`,
+          title: forwardShortcutTitle(item),
+          subtitle: semDespacho
+            ? (destino
+              ? `Tramitar processo #${processId} sem despacho para ${destino} com o formulário preenchido`
+              : `Tramitar processo #${processId} direto sem despacho`)
+            : `Tramitar processo #${processId} para ${destino || 'o setor configurado'} com o formulário preenchido`,
+          shortcuts: [item.shortcut],
+          url: buildForwardAutomationData(processId, item).url,
+          icon: semDespacho ? 'fastForward' : 'send',
+          color: semDespacho ? '#d97706' : '#1d4ed8',
+          badge: item.shortcut,
+        };
+      }),
       {
         id: 'proc-visualizar',
         title: 'Visualizar Árvore de Documentos',
@@ -1208,16 +1205,6 @@
         icon: 'gitFork',
         color: '#7c3aed',
         badge: commandBadge('vis'),
-      },
-      {
-        id: 'proc-despacho',
-        title: 'Adicionar Despacho / Documento',
-        subtitle: `Criar novo documento no processo #${processId}`,
-        shortcuts: ['desp', 'add', 'novo', 'texto'],
-        url: `/processo_eletronico/adicionar_despacho/${processId}/`,
-        icon: 'filePlus',
-        color: '#059669',
-        badge: commandBadge('desp'),
       },
       {
         id: 'proc-ciencia',
@@ -2731,10 +2718,7 @@
       ...getUploadShortcuts().map((item) => item.shortcut),
       'enc', 'encaminhar', 'despacho', 'tramitar',
       ...getForwardShortcuts().map((item) => item.shortcut),
-      'encs', 'semdespacho', 'encsem', 'tramitarsem', 'sem',
-      'capa', 'proc', 'processo', 'p', 'home',
       'vis', 'docs', 'arvore', 'timeline',
-      'desp', 'add', 'novo', 'texto',
       'cie', 'ciencia', 'notificar',
     ]);
 
@@ -2751,7 +2735,7 @@
         return { processId: pid, actionCommand: cmd, isExplicitProcessId: true };
       }
     } else if (matchProcId) {
-      return { processId: matchProcId[1], actionCommand: 'proc', isExplicitProcessId: true };
+      return { processId: matchProcId[1], actionCommand: '', isExplicitProcessId: true };
     } else if (matchJustId) {
       return { processId: matchJustId[1] || matchJustId[2], actionCommand: '', isExplicitProcessId: true };
     }
@@ -2844,9 +2828,6 @@
     } else if (query.toLowerCase().startsWith('tela ') || query.toLowerCase().startsWith('modulo ') || query.toLowerCase().startsWith('tela:') || query.toLowerCase().startsWith('modulo:')) {
       query = rawVal.replace(/^(tela|modulo)[:\s]+/i, '').trim();
       scope = 'screens';
-    } else if (query.toLowerCase().startsWith('acao ') || query.toLowerCase().startsWith('atalho ') || query.toLowerCase().startsWith('acao:') || query.toLowerCase().startsWith('atalho:')) {
-      query = rawVal.replace(/^(acao|atalho)[:\s]+/i, '').trim();
-      scope = 'actions';
     }
 
     // Auto-detect format patterns
@@ -2894,17 +2875,22 @@
         })),
         { shortcut: 'upload', title: 'Fazer Upload de Documento', example: 'upload 498930', desc: 'Digite "upload <id_processo>" para abrir o upload com o upload padrão' },
         { shortcut: 'enc', title: 'Encaminhar Processo', example: 'enc 498930', desc: 'Digite "enc <id_processo>" para tramitar com despacho' },
-        ...getForwardShortcuts().map((item) => ({
-          shortcut: item.shortcut,
-          title: forwardShortcutTitle(item),
-          example: `${item.shortcut} 498930`,
-          desc: `Digite "${item.shortcut} <id_processo>" para tramitar a ${item.setor?.text || 'o setor configurado'} com o formulário preenchido`,
-          icon: 'send',
-        })),
-        { shortcut: 'encs', title: 'Encaminhar Sem Despacho', example: 'encs 498930', desc: 'Digite "encs <id_processo>" para tramitar direto' },
-        { shortcut: 'capa', title: 'Ver Capa do Processo', example: 'capa 498930', desc: 'Digite "capa <id_processo>" para abrir a página principal' },
+        ...getForwardShortcuts().map((item) => {
+          const semDespacho = Boolean(item.semDespacho);
+          const destino = item.setor?.text;
+          return {
+            shortcut: item.shortcut,
+            title: forwardShortcutTitle(item),
+            example: `${item.shortcut} 498930`,
+            desc: semDespacho
+              ? (destino
+                ? `Digite "${item.shortcut} <id_processo>" para tramitar sem despacho para ${destino}`
+                : `Digite "${item.shortcut} <id_processo>" para tramitar direto sem despacho`)
+              : `Digite "${item.shortcut} <id_processo>" para tramitar a ${destino || 'o setor configurado'} com o formulário preenchido`,
+            icon: semDespacho ? 'fastForward' : 'send',
+          };
+        }),
         { shortcut: 'vis', title: 'Visualizar Árvore de Documentos', example: 'vis 498930', desc: 'Digite "vis <id_processo>" para ver a timeline e documentos' },
-        { shortcut: 'desp', title: 'Adicionar Despacho / Documento', example: 'desp 498930', desc: 'Digite "desp <id_processo>" para criar novo documento' },
         { shortcut: 'cie', title: 'Solicitar Ciência', example: 'cie 498930', desc: 'Digite "cie <id_processo>" para notificar interessados' },
       ];
       const matchedGuide = shortcutGuides.find((g) => g.shortcut === q);
@@ -3404,9 +3390,9 @@
   const PREFIX_COMMAND_WORDS = [
     'ne', 'empenho', 'condh', 'contrato', 'contratos', 'con', 'c',
     'processo', 'processos', 'proc', 'p', 'aluno', 'alunos', 'alu', 'matricula', 'mat', 'a',
-    'documento', 'documentos', 'docto', 'doc', 'd', 'tela', 'modulo', 'acao', 'atalho',
+    'documento', 'documentos', 'docto', 'doc', 'd', 'tela', 'modulo',
     'upload', 'upld', 'enc', 'encaminhar', 'tramitar',
-    'encs', 'semdespacho', 'encsem', 'tramitarsem', 'capa', 'vis', 'desp', 'cie', 'ciencia', 'notificar',
+    'vis', 'cie', 'ciencia', 'notificar',
   ];
   // Comandos que funcionam sozinhos: destacam assim que a palavra está completa.
   const STANDALONE_COMMAND_WORDS = ['credito', 'creditos', 'desc', 'descentralizacao', 'descentralizacoes', 'ativ', 'atividade', 'atividades', 'condh', 'print', 'printup', 'solrecfin', 'dedcod', 'deducao', 'dob035', 'ddf055', 'sincronizar'];
