@@ -59,7 +59,7 @@ Padrão mobile first das telas de listagem. Abaixo de 768px (`useIsMobile`) as l
 - `MobileDataCard`: `eyebrow` (data), `badges` (situação, dimensão), `title` (identificador: NE, documento, PTRES), `subtitle` (favorecido), `value` em destaque à direita com `valueLabel`, `description` em até 2 linhas e `fields` (pares rótulo/valor em 2 colunas; campos vazios somem). Com `onClick` o card vira botão acessível por toque e teclado; `actions` (favoritar etc.) não disparam o clique do card.
 - `MobileSortControl`: ordenação no celular, onde não há cabeçalho de tabela: select do campo + botão que inverte a direção.
 
-Em uso: Empenhos, Descentralizações, Crédito disponível, Liquidações e Pagamentos, Rastreabilidade de PFs, Conciliação de PFs, Financeiro, Pregões e Contratos.
+Em uso: Planejamento, Empenhos, Descentralizações, Crédito disponível, Liquidações e Pagamentos, Rastreabilidade de PFs, Conciliação de PFs, Financeiro, Pregões e Contratos.
 
 ### `ChartPanel`
 

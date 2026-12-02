@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { HeaderActions } from '@/components/HeaderParts';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { TablePagination } from '@/components/design-system/TablePagination';
+import { MobileCardList, MobileDataCard, ResponsiveDataView } from '@/components/design-system/ResponsiveDataView';
 import { AtividadeDialog } from '@/components/modals/AtividadeDialog';
 import { ConfirmDialog } from '@/components/modals/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
@@ -323,7 +324,7 @@ export default function Atividades() {
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="flex flex-col gap-4 sm:flex-row">
+              <div className="flex flex-col gap-2 sm:flex-row sm:gap-4">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
@@ -334,9 +335,10 @@ export default function Atividades() {
                   />
                 </div>
 
-                <div className="w-full sm:w-[180px]">
+                <div className="flex gap-2 sm:contents">
+                <div className="min-w-0 flex-1 sm:w-[180px] sm:flex-none">
                   <Select value={filterDimensao} onValueChange={setFilterDimensao}>
-                    <SelectTrigger className="input-system h-10">
+                    <SelectTrigger className="input-system h-10" aria-label="Dimensao">
                       <SelectValue placeholder="Dimensao" />
                     </SelectTrigger>
                     <SelectContent className="rounded-sm">
@@ -354,15 +356,17 @@ export default function Atividades() {
                   type="button"
                   variant={showAdvancedFilters ? 'secondary' : 'outline'}
                   onClick={() => setShowAdvancedFilters((value) => !value)}
-                  className="h-10 gap-2 font-bold"
+                  className="h-10 shrink-0 gap-2 font-bold"
+                  aria-expanded={showAdvancedFilters}
                 >
                   <Filter className="h-4 w-4" />
                   Opcoes
                 </Button>
+                </div>
               </div>
 
               {showAdvancedFilters ? (
-                <div className="grid grid-cols-1 gap-4 rounded-lg border border-border-default/50 bg-slate-50/50 p-4 animate-in fade-in duration-200 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 rounded-lg border border-border-default/50 bg-slate-50/50 p-3 sm:gap-4 sm:p-4 animate-in fade-in duration-200 md:grid-cols-3">
                   <div className="space-y-1">
                     <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                       Componente Funcional
@@ -418,8 +422,8 @@ export default function Atividades() {
         </CardContent>
       </FilterPanel>
 
-      <Card className="card-system mt-6 border-none shadow-none">
-        <CardHeader className="flex flex-row items-center justify-between border-b border-border-default/50 bg-white px-6 py-4">
+      <Card className="card-system mt-6 border-none shadow-none max-md:mt-4 max-md:bg-transparent max-md:p-0 max-md:hover:shadow-none">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-border-default/50 bg-white px-6 py-4 max-md:border-0 max-md:bg-transparent max-md:px-0 max-md:pb-3 max-md:pt-0">
           <div className="flex items-center gap-3">
             <CardTitle className="table-title">{currentView.tableTitle}</CardTitle>
             <Badge variant="secondary" className="h-5 bg-slate-100 px-2 py-0 font-bold text-slate-600">
@@ -429,6 +433,50 @@ export default function Atividades() {
         </CardHeader>
 
         <CardContent className="p-0">
+          <ResponsiveDataView
+            mobile={
+              <MobileCardList
+                isLoading={isPageLoading}
+                isEmpty={paginatedAtividades.length === 0}
+                empty={`Nenhum registro encontrado em ${currentView.label.toLowerCase()}.`}
+              >
+                {paginatedAtividades.map((atividade) => {
+                  const id = atividade.id.toString();
+                  return (
+                    <MobileDataCard
+                      key={atividade.id}
+                      onClick={() => handleOpenDialog(atividade)}
+                      ariaLabel={`Editar atividade ${atividade.atividade}`}
+                      className={selectedIds.has(id) ? 'ring-2 ring-primary/40' : undefined}
+                      badges={
+                        <Badge variant="outline" className="h-5 border-slate-200 px-1.5 text-[10px] font-bold uppercase tracking-wider">
+                          {atividade.dimensao ? atividade.dimensao.split(' - ')[0] : 'N/D'}
+                        </Badge>
+                      }
+                      actions={
+                        <label className="flex h-9 w-9 items-center justify-center">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 rounded border-slate-300"
+                            aria-label={`Selecionar atividade ${atividade.atividade}`}
+                            checked={selectedIds.has(id)}
+                            onChange={() => toggleSelect(id)}
+                          />
+                        </label>
+                      }
+                      title={atividade.atividade}
+                      value={formatCurrency(atividade.valorTotal)}
+                      description={atividade.descricao || undefined}
+                      fields={[
+                        { label: 'Componente', value: atividade.componenteFuncional || undefined },
+                        { label: 'Origem', value: atividade.origemRecurso ? <span className="font-mono">{atividade.origemRecurso}</span> : undefined },
+                      ]}
+                    />
+                  );
+                })}
+              </MobileCardList>
+            }
+            table={
           <div className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-slate-50/50">
@@ -556,6 +604,8 @@ export default function Atividades() {
               </TableBody>
             </Table>
           </div>
+            }
+          />
         </CardContent>
 
         <TablePagination
