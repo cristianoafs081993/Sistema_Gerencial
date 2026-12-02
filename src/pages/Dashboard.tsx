@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/design-system/PageHeader';
 import { DashboardContractExecutionTab } from '@/components/dashboard/DashboardContractExecutionTab';
 import { CampusDataUnavailable } from '@/components/CampusDataUnavailable';
 import { DashboardCurrentTab } from '@/components/dashboard/DashboardCurrentTab';
+import { DashboardContractSpendPanel } from '@/components/dashboard/DashboardContractSpendPanel';
 import { DashboardFiltersSheet } from '@/components/dashboard/DashboardFiltersSheet';
 import { DashboardRapTab } from '@/components/dashboard/DashboardRapTab';
 import { getReadableTextColor, mixHexColors } from '@/components/dashboard/utils';
@@ -1956,6 +1957,7 @@ export default function Dashboard() {
             resumoPessoal={resumoPessoal}
             dadosPorOrigem={dadosPorOrigem}
             dadosMensais={dadosMensais}
+            contractSpendPanel={<DashboardContractSpendPanel campusUasg={campusUasg} period={contractExpensePeriod} />}
             budgetTreemapData={budgetTreemapData}
             activeBudgetDimension={activeBudgetDimension}
             highlightedBudgetDimension={highlightedBudgetDimension}

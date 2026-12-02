@@ -179,7 +179,12 @@ export default function Contratos() {
   const detailRequest = useRef(0);
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [viewFilter, setViewFilter] = useState<ViewFilter>('all');
+  // O dashboard inicial abre esta tela já filtrada (?visao=favorites|pending).
+  const [viewFilter, setViewFilter] = useState<ViewFilter>(() => {
+    if (typeof window === 'undefined') return 'all';
+    const visao = new URLSearchParams(window.location.search).get('visao');
+    return visao === 'favorites' || visao === 'pending' ? visao : 'all';
+  });
   const { favoriteIdsByType, isFavorite, toggleFavorite, isPending: isFavoritePending } = useUserFavorites();
   const [sortConfig, setSortConfig] = useState<{
     key: string;

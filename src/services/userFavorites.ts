@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
-import { useAuth } from '@/contexts/AuthContext';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 
 export type FavoriteEntityType = 'empenho' | 'contrato' | 'contrato_api';
@@ -103,8 +103,8 @@ export const userFavoritesService = {
 };
 
 export function useUserFavorites() {
-  const { user } = useAuth();
-  const userId = user?.id;
+  // Opcional: painéis do dashboard também são renderizados fora do AuthProvider (testes/prévias).
+  const userId = useOptionalAuth()?.user?.id;
   const queryClient = useQueryClient();
   const queryKey = userFavoritesQueryKeys.byUser(userId);
 

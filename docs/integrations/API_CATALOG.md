@@ -189,6 +189,13 @@ Endpoints observados:
 - `/contrato/{api_contrato_id}/despesas_acessorias`
 - `/contrato/{api_contrato_id}/terceirizados`
 
+Leitura de faturas sincronizadas (`contratosApiService.getFaturasApi`):
+
+- le `contratos_api_faturas` em lotes de ate 100 `contrato_api_id` (`in(...)`) e pagina cada lote de 1000 em 1000 linhas com `range`, ordenando por `id`; o filtro de periodo (`data_emissao`) vai na propria consulta
+- antes da mudanca, campi com mais de 100 contratos (Reitoria, Natal Central) consultavam todas as faturas do periodo sem filtro de contrato e o PostgREST devolvia so as primeiras 1000 linhas, sem erro
+- o filtro de unidade contratante (`raw_data.contratante`) continua no cliente, como antes; o fallback para o select legado (coluna ausente) tambem foi mantido
+- consumidores: tela de Contratos, abas Orcamento e Contratos do Dashboard e a paleta de comandos
+
 Descoberta publica em tempo real no modal de empenho:
 
 - o modal de [EmpenhoDialog.tsx](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/components/modals/EmpenhoDialog.tsx) consulta a API publica via `contratosApiService.getLiquidacoesPublicasPorEmpenho`
