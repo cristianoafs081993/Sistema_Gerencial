@@ -365,6 +365,8 @@ export type PregaoEmpenho = {
   valorLiquidado: number | null;
   valorPago: number | null;
   naBaseLocal: boolean;
+  /** exato: NE registrada no Contratos.gov com a licitação; provavel: citada no texto da NE no SIAFI. */
+  origem: 'exato' | 'provavel';
 };
 
 export type PregaoExecucao = {
@@ -401,6 +403,7 @@ export function mapPregaoExecucao(data: unknown): PregaoExecucao {
         valorLiquidado: numberOrNull(row.valorLiquidado),
         valorPago: numberOrNull(row.valorPago),
         naBaseLocal: row.naBaseLocal === true,
+        origem: row.origem === 'provavel' ? 'provavel' : 'exato',
       };
     }),
   };

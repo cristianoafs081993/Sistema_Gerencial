@@ -193,9 +193,7 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
           </div>
           {data.empenhos.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {data.sincronizadoEm
-                ? 'Nenhum empenho ligado a este pregão no Portal da Transparência.'
-                : 'Os empenhos deste pregão ainda não foram verificados. A verificação automática roda a cada 30 minutos.'}
+              Nenhuma nota de empenho ligada a este pregão.
             </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-border">
@@ -212,7 +210,10 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
                   {data.empenhos.map((empenho) => (
                     <TableRow key={empenho.empenho}>
                       <TableCell className="text-xs">
-                        <div className="font-medium text-text-primary">{empenho.empenhoResumido ?? empenho.empenho}</div>
+                        <div className="flex items-center gap-1.5 font-medium text-text-primary">
+                          {empenho.empenhoResumido ?? empenho.empenho}
+                          {empenho.origem === 'provavel' ? <Badge variant="outline" className="text-[10px]">provável</Badge> : null}
+                        </div>
                         <div className="text-muted-foreground">{campusNome(empenho.ugEmitente) ?? empenho.ugEmitente ?? '-'} · {formatDataCurta(empenho.dataEmissao)}</div>
                       </TableCell>
                       <TableCell className="max-w-[220px] text-xs">{empenho.favorecidoNome ?? empenho.observacao ?? '-'}</TableCell>
@@ -225,8 +226,9 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
             </div>
           )}
           <p className="text-[11px] text-muted-foreground">
-            Origem do vínculo: {data.fonte}, pela UG, número e modalidade da licitação. Liquidado e pago vêm da base SIAFI do sistema quando o empenho está nela.
-            {data.sincronizadoEm ? ` Verificado ${formatTempoDecorrido(data.sincronizadoEm)}.` : ''}
+            Origem do vínculo: NE registrada no Contratos.gov com a UASG, o número e a modalidade da licitação.
+            {data.empenhos.some((empenho) => empenho.origem === 'provavel') ? ' As marcadas como provável foram achadas pelo texto da NE no SIAFI.' : ''}
+            {' '}Liquidado e pago vêm da base SIAFI do sistema quando o empenho está nela.
           </p>
         </>
       ) : null}

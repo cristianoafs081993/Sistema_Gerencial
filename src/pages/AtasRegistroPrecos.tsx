@@ -51,6 +51,7 @@ import {
 import { cn } from '@/lib/utils';
 import {
   atasRegistroPrecosService,
+  type AtaEmpenhoVinculo,
   type AtaItemSaldoEscopo,
   type AtaItemSaldoOrdem,
   type AtaItemSaldoRow,
@@ -157,6 +158,76 @@ function SyncStatusBar({
         ) : null}
       </span>
     </div>
+  );
+}
+
+function EmpenhosDaAta({ ataKey, campus }: { ataKey: string; campus: string }) {
+  const { data: empenhos = [], isLoading, error } = useQuery({
+    queryKey: ['atas-empenhos-ata', ataKey],
+    queryFn: () => atasRegistroPrecosService.listEmpenhosDaAta(ataKey),
+    staleTime: 60_000,
+  });
+  const temProvavel = empenhos.some((empenho) => empenho.origem === 'provavel');
+
+  return (
+    <section className="space-y-2" aria-label="Empenhos desta ata">
+      <h3 className="text-sm font-semibold text-text-primary">Empenhos desta ata</h3>
+      {isLoading ? (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</div>
+      ) : error ? (
+        <p className="text-sm text-destructive">Não foi possível carregar os empenhos: {error instanceof Error ? error.message : 'erro desconhecido'}</p>
+      ) : empenhos.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhuma nota de empenho ligada a esta ata.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Item</TableHead>
+                <TableHead>Empenho</TableHead>
+                <TableHead className="text-right">Valor</TableHead>
+                <TableHead className="text-right">Liquidado</TableHead>
+                <TableHead className="text-right">Pago</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {empenhos.map((empenho: AtaEmpenhoVinculo) => (
+                <TableRow
+                  key={`${empenho.ugEmitente}-${empenho.empenho}-${empenho.numeroItem ?? ''}`}
+                  className={empenho.ugEmitente === campus ? 'bg-primary/[0.04]' : undefined}
+                >
+                  <TableCell className="text-xs tabular-nums">{empenho.numeroItem ?? '-'}</TableCell>
+                  <TableCell className="text-xs">
+                    <div className="flex items-center gap-1.5 font-medium text-text-primary">
+                      {empenho.empenho}
+                      {empenho.origem === 'provavel' ? <Badge variant="outline" className="text-[10px]">provável</Badge> : null}
+                    </div>
+                    <div className="text-muted-foreground">
+                      {campusNome(empenho.ugEmitente) ?? empenho.ugEmitente ?? '-'}
+                      {empenho.dataEmissao ? ` · ${formatDataCurta(empenho.dataEmissao)}` : ''}
+                      {empenho.quantidade != null ? ` · ${formatQuantidade(empenho.quantidade)} un.` : ''}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right text-xs tabular-nums">
+                    {formatMoeda(empenho.valorItem ?? empenho.valorEmpenho)}
+                    {empenho.valorItem != null && empenho.valorEmpenho != null && empenho.valorEmpenho !== empenho.valorItem ? (
+                      <div className="text-muted-foreground">NE: {formatMoeda(empenho.valorEmpenho)}</div>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="text-right text-xs tabular-nums">{empenho.naBaseSiafi ? formatMoeda(empenho.valorLiquidado) : 'fora da base SIAFI'}</TableCell>
+                  <TableCell className="text-right text-xs tabular-nums">{empenho.naBaseSiafi ? formatMoeda(empenho.valorPago) : '-'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      <p className="text-[11px] text-muted-foreground">
+        Origem do vínculo: NE registrada no Contratos.gov com a licitação e o item da compra.
+        {temProvavel ? ' As marcadas como provável foram achadas pelo texto da NE no SIAFI (pregão, UASG e item citados), sem registro no Contratos.gov.' : ''}
+        {' '}Liquidado e pago vêm da base SIAFI do sistema.
+      </p>
+    </section>
   );
 }
 
@@ -277,6 +348,7 @@ function AtaDetalheSheet({
                   </TableBody>
                 </Table>
               </div>
+              {ataKey ? <EmpenhosDaAta ataKey={ataKey} campus={campus} /> : null}
             </>
           ) : (
             <p className="text-sm text-muted-foreground">Ata sem itens sincronizados.</p>

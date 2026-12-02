@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +20,7 @@ vi.mock('@/services/atasRegistroPrecos', () => ({
     list: vi.fn(),
     listItensSaldo: vi.fn(),
     listItensSaldoDaAta: vi.fn(),
+    listEmpenhosDaAta: vi.fn(),
     getIndicadores: vi.fn(),
     getSyncStatus: vi.fn(),
     buscarCarona: vi.fn(),
@@ -86,6 +87,7 @@ describe('AtasRegistroPrecos', () => {
     mockedAuth.mockReturnValue({ userCampus: { codigo: '158366', nome: 'Currais Novos' } } as ReturnType<typeof useAuth>);
     mockedService.listItensSaldo.mockResolvedValue({ rows: [itemCampus], count: 1 });
     mockedService.listItensSaldoDaAta.mockResolvedValue([itemCampus]);
+    mockedService.listEmpenhosDaAta.mockResolvedValue([]);
     mockedService.list.mockResolvedValue({ rows: [], count: 0 });
     mockedService.getIndicadores.mockResolvedValue({
       atasVigentes: 3,
@@ -151,6 +153,28 @@ describe('AtasRegistroPrecos', () => {
     expect(await screen.findByText('Ata 00002/2026')).toBeInTheDocument();
     expect(mockedService.listItensSaldoDaAta).toHaveBeenCalledWith('158366-00002/2026');
     expect(await screen.findByText('(seu campus)')).toBeInTheDocument();
+  });
+
+  it('mostra os empenhos ligados a ata, marcando os provaveis', async () => {
+    mockedService.listEmpenhosDaAta.mockResolvedValue([
+      {
+        numeroItem: '00001', empenho: '2026NE000110', ugEmitente: '158366', origem: 'exato', dataEmissao: '2026-09-01',
+        quantidade: 10, valorItem: 1248, valorEmpenho: 1248, valorLiquidado: 600, valorPago: 500, naBaseSiafi: true,
+      },
+      {
+        numeroItem: null, empenho: '2026NE000200', ugEmitente: '158366', origem: 'provavel', dataEmissao: null,
+        quantidade: null, valorItem: null, valorEmpenho: 900, valorLiquidado: 0, valorPago: 0, naBaseSiafi: true,
+      },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByText('BOTIJÃO PARA GÁS 13 KG'));
+
+    const secao = await screen.findByRole('region', { name: 'Empenhos desta ata' });
+    expect(await within(secao).findByText('2026NE000110')).toBeInTheDocument();
+    expect(mockedService.listEmpenhosDaAta).toHaveBeenCalledWith('158366-00002/2026');
+    expect(within(secao).getByText('R$ 1.248,00')).toBeInTheDocument();
+    expect(within(secao).getAllByText('provável')).toHaveLength(1);
+    expect(within(secao).getByText(/texto da NE no SIAFI/)).toBeInTheDocument();
   });
 
   it('busca carona em outros orgaos sob demanda', async () => {

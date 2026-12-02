@@ -340,6 +340,40 @@ export type AtaItemSaldoRow = {
   valorSaldo: number | null;
 };
 
+/** NE ligada a uma ata (ver função ata_registro_precos_empenhos). */
+export type AtaEmpenhoVinculo = {
+  numeroItem: string | null;
+  empenho: string;
+  ugEmitente: string | null;
+  origem: 'exato' | 'provavel';
+  dataEmissao: string | null;
+  quantidade: number | null;
+  valorItem: number | null;
+  valorEmpenho: number | null;
+  valorLiquidado: number | null;
+  valorPago: number | null;
+  naBaseSiafi: boolean;
+};
+
+export function mapAtaEmpenhos(data: unknown): AtaEmpenhoVinculo[] {
+  return (Array.isArray(data) ? data : []).map((item): AtaEmpenhoVinculo => {
+    const row = recordOrEmpty(item);
+    return {
+      numeroItem: stringOrNull(row.numeroItem),
+      empenho: String(row.empenho ?? ''),
+      ugEmitente: stringOrNull(row.ugEmitente),
+      origem: row.origem === 'provavel' ? 'provavel' : 'exato',
+      dataEmissao: stringOrNull(row.dataEmissao),
+      quantidade: numberOrNull(row.quantidade),
+      valorItem: numberOrNull(row.valorItem),
+      valorEmpenho: numberOrNull(row.valorEmpenho),
+      valorLiquidado: numberOrNull(row.valorLiquidado),
+      valorPago: numberOrNull(row.valorPago),
+      naBaseSiafi: row.naBaseSiafi === true,
+    };
+  }).filter((row) => row.empenho);
+}
+
 export type AtasIndicadores = {
   atasVigentes: number;
   itensComSaldo: number;
@@ -495,6 +529,13 @@ export const atasRegistroPrecosService = {
       .limit(2000);
     if (error) throw error;
     return (data ?? []).map((row) => mapAtaItemSaldoRow(row as unknown as DbRow));
+  },
+
+  async listEmpenhosDaAta(ataKey: string): Promise<AtaEmpenhoVinculo[]> {
+    if (!ataKey) return [];
+    const { data, error } = await supabase.rpc('ata_registro_precos_empenhos', { p_ata_key: ataKey });
+    if (error) throw error;
+    return mapAtaEmpenhos(data);
   },
 
   async getIndicadores(unidadeCodigo: string): Promise<AtasIndicadores> {

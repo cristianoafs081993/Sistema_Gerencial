@@ -61,7 +61,7 @@ Sem isso:
 - `PORTAL_TRANSPARENCIA_API_KEY` ou `VITE_PORTAL_TRANSPARENCIA_API_KEY`
   - chave `chave-api-dados` do Portal da Transparencia
   - usada pelo proxy local do Vite para injetar a credencial nas chamadas `/api-transparencia`; se ausente, o proxy usa o fallback operacional atual do codigo
-  - no Supabase, `PORTAL_TRANSPARENCIA_API_KEY` e obrigatoria para o modo `empenhos` de `sync-licitacoes-pncp` (vinculo pregao -> empenho); esse modo nao tem chave de fallback no codigo e falha com mensagem clara se o segredo faltar
+  - no Supabase, `PORTAL_TRANSPARENCIA_API_KEY` so e usada pelo modo legado `empenhos` de `sync-licitacoes-pncp`, que nao tem mais cron (o vinculo pregao/ata -> empenho vem de Contratos.gov e SIAFI); esse modo nao tem chave de fallback no codigo e falha com mensagem clara se o segredo faltar
 
 ## OCR de PDFs escaneados (frontend)
 

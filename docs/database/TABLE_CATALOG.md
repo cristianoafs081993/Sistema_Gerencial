@@ -930,11 +930,25 @@ Funcoes relacionadas:
 - `licitacoes_pncp_indicadores(p_unidade)`: sessoes nos proximos 15 dias, recebendo propostas, em julgamento, homologados em 12 meses e economia (estimado - homologado) somada so nos itens com resultado
 - `licitacao_pncp_desdobramentos(p_numero_controle)`: atas (`atas_registro_precos`, por UASG gerenciadora + numero e ano da compra) e contratos (`contratos_api`, por `raw_data.licitacao_numero` + UASG, modalidade pregao) que sairam do pregao
 
+### `ne_licitacao_vinculos` (view)
+
+Finalidade:
+
+- liga cada nota de empenho a uma licitacao (UASG da compra + numero/ano + modalidade e, quando houver, o item da compra) sem o Portal da Transparencia
+- `origem = exato`: NE registrada no Contratos.gov como instrumento do tipo Empenho (`contratos_api.raw_data->>'tipo' = 'Empenho'`), com `raw_data.unidade_compra`, `raw_data.licitacao_numero`, `raw_data.modalidade` (Pregao = 05, Dispensa = 06) e `contratos_api_itens.numero_item_compra`
+- `origem = provavel`: NE do SIAFI (`empenhos.descricao`) que cita pregao/SRP/ARP com numero/ano e UASG (e o item, quando citado); so entra quando a NE nao tem vinculo exato
+- chave com a NE do SIAFI: `empenhos.numero = empenho` e `campus_uasg` = UG emitente (ou UG de origem do instrumento)
+
+Funcoes relacionadas:
+
+- `ata_registro_precos_empenhos(p_ata_key)`: NEs da ata, pela compra da ata (UASG gerenciadora + numero + ano + modalidade), fornecedor da ata (CNPJ so digitos) e item, com valores da NE no SIAFI
+- `licitacao_pncp_execucao(p_numero_controle)` (migration `20261202100000_vinculo_ne_licitacao.sql`): passou a usar esta view; empenhado/liquidado/pago vem da NE no SIAFI (ou do valor do instrumento no Contratos.gov quando a NE nao esta na base)
+
 ### `licitacoes_pncp_empenhos`
 
 Finalidade:
 
-- empenhos ligados a cada pregao pela chave estruturada do Portal da Transparencia (UG + numero NNNNNAAAA + modalidade), sem casamento por texto
+- legado: empenhos ligados a cada pregao pelo Portal da Transparencia (UG + numero NNNNNAAAA + modalidade). Desde `20261202100000_vinculo_ne_licitacao.sql` nao e mais lida pela tela nem alimentada pelo cron (o vinculo vem de `ne_licitacao_vinculos`)
 
 Campos-chave:
 
@@ -943,7 +957,7 @@ Campos-chave:
 
 Funcoes relacionadas:
 
-- `licitacao_pncp_execucao(p_numero_controle)`: empenhado, liquidado e pago do pregao; liquidado/pago vem de `empenhos` (base SIAFI) por `campus_uasg = ug_emitente` e `numero = empenho_resumido`; o a empenhar e calculado no frontend como homologado - empenhado
+- `licitacao_pncp_execucao(p_numero_controle)`: ver `ne_licitacao_vinculos`; o a empenhar e calculado no frontend como homologado - empenhado
 - `atas_registro_precos_indicadores` passou a devolver `valorEmpenhado` = soma de (quantidade registrada - saldo para empenho) x valor unitario nas atas vigentes do campus
 
 ### `licitacoes_pncp_sync_runs`
