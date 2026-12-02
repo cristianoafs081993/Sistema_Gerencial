@@ -165,6 +165,104 @@ describe('paleta global da extensao Suape', () => {
     expect(document.getElementById('suape-cp-overlay')).not.toHaveClass('suape-cp-visible');
     expect(openMock).not.toHaveBeenCalled();
   });
+  it('comprar lista as atas do campus, depois as do IFRN e só consulta carona ao abrir o bloco', async () => {
+    vi.useFakeTimers();
+    installExtensionAuth();
+    const row = (overrides: Record<string, unknown>) => ({
+      item_key: 'item-a', ata_key: 'ata-a', numero_ata: '00001/2026', unidade_gerenciadora_codigo: '158366',
+      unidade_gerenciadora_nome: 'CAMPUS CURRAIS NOVOS', data_vigencia_final: '2027-06-10', dias_para_vencer: 190,
+      numero_item: '00001', codigo_item: '20460', descricao_item: 'Cadeira plástica empilhável', fornecedor_nome: 'Fornecedor A',
+      valor_unitario: 50, unidade_codigo: '158366', tipo_unidade: 'GERENCIADORA', saldo_empenho: 30, aceita_adesao: true,
+      ...overrides,
+    });
+    const rows = [
+      row({}),
+      row({ unidade_codigo: '158369', tipo_unidade: 'PARTICIPANTE', saldo_empenho: 10 }),
+      row({ item_key: 'item-b', ata_key: 'ata-b', numero_ata: '00004/2026', unidade_gerenciadora_codigo: '158369', descricao_item: 'Cadeira giratória', unidade_codigo: '158369', saldo_empenho: 5 }),
+      row({ item_key: 'item-b', ata_key: 'ata-b', numero_ata: '00004/2026', unidade_gerenciadora_codigo: '158369', descricao_item: 'Cadeira giratória', unidade_codigo: '158370', tipo_unidade: 'PARTICIPANTE', saldo_empenho: 3 }),
+    ];
+    const requests: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      requests.push({ url, init });
+      if (url.includes('/functions/v1/sync-atas-registro-precos')) {
+        return { ok: true, status: 200, json: async () => ({ itens: [
+          { chave: 'x', numeroAta: '00010/2026', unidadeGerenciadoraCodigo: '999999', unidadeGerenciadoraNome: 'Órgão Teste', descricaoItem: 'Cadeira de teste', valorUnitario: 40, linkAtaPncp: 'https://pncp.gov.br/app/atas/x' },
+          { chave: 'y', numeroAta: '00002/2026', unidadeGerenciadoraCodigo: '158368', descricaoItem: 'Cadeira do IFRN', valorUnitario: 45 },
+        ] }) };
+      }
+      if (url.includes('atas_registro_precos_itens_saldo')) {
+        const itemKey = new URL(url).searchParams.get('item_key')?.replace(/^eq\./, '');
+        const data = itemKey ? rows.filter((r) => r.item_key === itemKey) : [...rows];
+        return { ok: true, status: 200, json: async () => data };
+      }
+      return new Promise(() => {});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    const input = openPalette();
+    fireEvent.input(input, { target: { value: 'comprar ca' } });
+    expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Comprar por ata de registro de preços');
+
+    fireEvent.input(input, { target: { value: 'comprar cadeira plas' } });
+    await vi.advanceTimersByTimeAsync(400);
+    const ataRequest = requests.find(({ url }) => url.includes('atas_registro_precos_itens_saldo'));
+    const params = new URL(ataRequest!.url).searchParams;
+    expect(params.get('and')).toBe('(descricao_item.ilike."*cadeira*",descricao_item.ilike."*plas*")');
+    expect(params.get('vigente')).toBe('is.true');
+
+    const list = document.querySelector('.suape-cp-list')!;
+    expect(list).toHaveTextContent('1. Atas de Currais Novos');
+    expect(list).toHaveTextContent('Gerenciadora');
+    expect(list).toHaveTextContent('2. Outras unidades do IFRN');
+    expect(list).toHaveTextContent('Cadeira giratória');
+    expect(list).toHaveTextContent('Saldo 8 em 2 unidade(s)');
+    expect(list).toHaveTextContent('3. Carona em atas de outros órgãos');
+    expect(requests.some(({ url }) => url.includes('/functions/v1/'))).toBe(false);
+
+    fireEvent.click(list.querySelector('[data-comprar-toggle]')!);
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    const caronaRequest = requests.find(({ url }) => url.includes('/functions/v1/sync-atas-registro-precos'));
+    expect(JSON.parse(String(caronaRequest!.init!.body))).toMatchObject({ mode: 'carona', codigoItens: ['20460'] });
+    await waitFor(() => expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Órgão Teste'));
+    // Atas de unidades do IFRN não se repetem como carona.
+    expect(document.querySelector('.suape-cp-list')).not.toHaveTextContent('Cadeira do IFRN');
+
+    // Com muitos itens, cada bloco mostra 3 e um "Ver mais" com o restante.
+    const manyRows = Array.from({ length: 8 }, (_, i) => row({ item_key: `many-${i}`, ata_key: `ata-m${i}`, descricao_item: `Mesa ${i}` }));
+    const original = rows.splice(0, rows.length, ...manyRows);
+    fireEvent.input(input, { target: { value: 'comprar mesa' } });
+    await vi.advanceTimersByTimeAsync(400);
+    await flushMicrotasks();
+    rows.splice(0, rows.length, ...original);
+    await waitFor(() => expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Ver mais 5'));
+    expect(Array.from(document.querySelectorAll('.suape-cp-list .suape-cp-item')).filter((el) => el.textContent?.includes('Mesa '))).toHaveLength(3);
+    fireEvent.click(document.querySelector('[data-comprar-more="proprias"]')!);
+    expect(Array.from(document.querySelectorAll('.suape-cp-list .suape-cp-item')).filter((el) => el.textContent?.includes('Mesa '))).toHaveLength(8);
+    expect(document.querySelector('[data-comprar-more]')).toBeNull();
+    fireEvent.input(input, { target: { value: 'comprar cadeira plas' } });
+    await vi.advanceTimersByTimeAsync(400);
+    await flushMicrotasks();
+
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const firstAta = document.querySelector<HTMLElement>('.suape-cp-item[data-index="0"]')!;
+    fireEvent.click(firstAta);
+    expect(open).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    const detailRequest = requests.filter(({ url }) => url.includes('atas_registro_precos_itens_saldo')).at(-1)!;
+    expect(new URL(detailRequest.url).searchParams.get('item_key')).toBe('eq.item-a');
+    await waitFor(() => expect(document.body).toHaveTextContent('Unidades (2)'));
+    expect(document.body).toHaveTextContent('(seu campus)');
+    expect(document.body).toHaveTextContent('Fornecedor A');
+    const siagesButton = Array.from(document.querySelectorAll<HTMLElement>('.suape-cp-detail-link-btn'))
+      .find((button) => button.textContent?.includes('SIAGES'))!;
+    fireEvent.click(siagesButton);
+    expect(open).toHaveBeenCalledWith('https://www.siages.com.br/atas-registro-precos?ata=ata-a', '_blank');
+  });
+
   it('destaca a palavra de comando no campo e deixa termos de busca sem destaque', () => {
     installExtensionAuth();
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));

@@ -51,6 +51,7 @@
     Object.freeze({ id: 'upload', shortcut: 'upload', label: 'Upload padrão', description: 'Upload com o primeiro atalho de Uploads', example: 'upload 498930' }),
     Object.freeze({ id: 'ne', shortcut: 'ne', label: 'Buscar empenho', description: 'Saldo e dados da nota de empenho', example: 'ne 2026NE000123' }),
     Object.freeze({ id: 'condh', shortcut: 'condh', label: 'Consultar RP/NP', description: 'Documentos hábeis por CPF/CNPJ ou número', example: 'condh 12345678000190' }),
+    Object.freeze({ id: 'comprar', shortcut: 'comprar', label: 'Comprar por ata', description: 'Atas do campus, do IFRN e opções de carona', example: 'comprar papel A4' }),
     Object.freeze({ id: 'con', shortcut: 'con', label: 'Buscar contrato', description: 'Contratos e dossiê', example: 'con 12/2026' }),
     Object.freeze({ id: 'proc', shortcut: 'proc', label: 'Buscar processo', description: 'Consulta de processos no SUAP', example: 'proc 23035.000123/2026-11' }),
     Object.freeze({ id: 'alu', shortcut: 'alu', label: 'Buscar aluno', description: 'Registro acadêmico no SUAP', example: 'alu maria' }),

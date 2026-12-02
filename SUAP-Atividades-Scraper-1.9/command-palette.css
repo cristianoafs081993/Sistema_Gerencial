@@ -555,6 +555,48 @@
   color: var(--suape-cp-text) !important;
 }
 
+.suape-cp-detail-links {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  margin-top: 14px !important;
+}
+
+.suape-cp-detail-link-btn {
+  border: 1px solid var(--suape-cp-primary-border) !important;
+  background: var(--suape-cp-primary-soft) !important;
+  color: var(--suape-cp-primary) !important;
+  border-radius: 8px !important;
+  padding: 7px 12px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+
+.suape-cp-detail-link-btn:hover {
+  filter: brightness(0.95) !important;
+}
+
+.suape-cp-comprar-title {
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.suape-cp-comprar-more {
+  min-height: 0 !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+}
+
+.suape-cp-comprar-more .suape-cp-item-title-text {
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: var(--suape-cp-more-color, #0d9488) !important;
+}
+
 .suape-cp-screen-title {
   font-size: 14px !important;
   font-weight: 600 !important;
