@@ -69,3 +69,4 @@ Depois que o cabecalho e encontrado, as colunas usadas sao:
 
 - o arquivo de exemplo salvo no repo parece ter cabecalho fora das primeiras linhas visiveis, entao a busca heuristica do cabecalho e parte do contrato
 - a documentacao do layout do arquivo deve registrar a linha real do cabecalho e um exemplo validado
+- a tela `/financeiro` mostra o saldo por fonte em cards no celular (`DataTablePanel mobile`); a leitura continua sendo o último arquivo carregado. A referência a um estado `isUploading` inexistente, que derrubava a tela ao fim do carregamento, foi removida.

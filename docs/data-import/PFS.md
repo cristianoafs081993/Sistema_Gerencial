@@ -81,3 +81,4 @@ Importar duas bases de PFs, correlacionar solicitacao, aprovacao e liberacao, gr
 - a regra de correlacao e de negocio, nao apenas tecnica
 - a view `vw_rastreabilidade_pf` e usada no frontend, mas precisa ser confirmada como versionada no banco
 - este fluxo merece documentacao futura com exemplos de headers reais e mapeamento coluna -> campo
+- no celular, Rastreabilidade de PFs e Conciliação de PFs exibem os registros em cards, com a mesma ordenação e os mesmos filtros da tabela; não há mudança de leitura de dados
