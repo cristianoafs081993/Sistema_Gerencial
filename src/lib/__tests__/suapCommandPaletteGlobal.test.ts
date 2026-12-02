@@ -191,7 +191,10 @@ describe('paleta global da extensao Suape', () => {
           { chave: 'y', numeroAta: '00002/2026', unidadeGerenciadoraCodigo: '158368', descricaoItem: 'Cadeira do IFRN', valorUnitario: 45 },
         ] }) };
       }
-      if (url.includes('atas_registro_precos_itens_saldo')) return { ok: true, status: 200, json: async () => rows };
+      if (url.includes('atas_registro_precos_itens_saldo')) {
+        const itemKey = new URL(url).searchParams.get('item_key')?.replace(/^eq\./, '');
+        return { ok: true, status: 200, json: async () => (itemKey ? rows.filter((r) => r.item_key === itemKey) : rows) };
+      }
       return new Promise(() => {});
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -229,6 +232,17 @@ describe('paleta global da extensao Suape', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const firstAta = document.querySelector<HTMLElement>('.suape-cp-item[data-index="0"]')!;
     fireEvent.click(firstAta);
+    expect(open).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    const detailRequest = requests.filter(({ url }) => url.includes('atas_registro_precos_itens_saldo')).at(-1)!;
+    expect(new URL(detailRequest.url).searchParams.get('item_key')).toBe('eq.item-a');
+    await waitFor(() => expect(document.body).toHaveTextContent('Unidades (2)'));
+    expect(document.body).toHaveTextContent('(seu campus)');
+    expect(document.body).toHaveTextContent('Fornecedor A');
+    const siagesButton = Array.from(document.querySelectorAll<HTMLElement>('.suape-cp-detail-link-btn'))
+      .find((button) => button.textContent?.includes('SIAGES'))!;
+    fireEvent.click(siagesButton);
     expect(open).toHaveBeenCalledWith('https://www.siages.com.br/atas-registro-precos?ata=ata-a', '_blank');
   });
 

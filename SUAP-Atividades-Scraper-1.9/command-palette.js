@@ -2921,7 +2921,7 @@
         subtitle: [row.fornecedor_nome || 'Fornecedor não informado', `Saldo ${saldo === null ? '—' : formatNumber(saldo)}`, comprarVigencia(row)],
         metaLabel: 'Unitário',
         metaValue: formatCurrency(row.valor_unitario || 0),
-        hint: 'Abrir ata ↵',
+        hint: 'Detalhes ↵',
         color: '#0d9488',
       });
     }
@@ -2945,7 +2945,7 @@
         ],
         metaLabel: 'Unitário',
         metaValue: formatCurrency(row.valor_unitario || 0),
-        hint: 'Abrir ata ↵',
+        hint: 'Detalhes ↵',
         color: '#2563eb',
       });
     }
@@ -2986,7 +2986,7 @@
           ],
           metaLabel: 'Unitário',
           metaValue: formatCurrency(item.valorUnitario || 0),
-          hint: item.linkAtaPncp ? 'Abrir no PNCP ↵' : '',
+          hint: 'Detalhes ↵',
           color: '#9333ea',
         });
       }
@@ -3810,14 +3810,10 @@
       void openCondhDocumentDetail(result.data);
     } else if (result.type === 'comprar_carona_toggle') {
       toggleComprarCarona(result.data.term);
-    } else if (result.type === 'comprar_ata' || result.type === 'comprar_carona') {
-      const url = result.type === 'comprar_ata'
-        ? `${SIAGES_APP_URL}/atas-registro-precos?ata=${encodeURIComponent(result.data.ata_key || '')}`
-        : result.data.linkAtaPncp;
-      if (url) {
-        closePalette();
-        window.open(url, '_blank');
-      }
+    } else if (result.type === 'comprar_ata') {
+      void openComprarAtaDetail(result.data);
+    } else if (result.type === 'comprar_carona') {
+      openComprarCaronaDetail(result.data);
     } else if (result.type === 'contrato') {
       openContratoDetail(result.data);
     } else if (result.type === 'action' && result.data.externalUrl) {
@@ -3908,6 +3904,148 @@
       </div>
     `);
 
+    detailOverlayEl.classList.add('suape-cp-visible');
+  }
+
+  function comprarLinkButtons(links) {
+    const buttons = links.filter((link) => link.url).map((link) => `
+      <button type="button" class="suape-cp-detail-link-btn" data-url="${escapeHtml(link.url)}">${escapeHtml(link.label)} ↗</button>
+    `).join('');
+    return buttons ? `<div class="suape-cp-detail-links">${buttons}</div>` : '';
+  }
+
+  function bindComprarLinkButtons(body) {
+    body.querySelectorAll('.suape-cp-detail-link-btn').forEach((button) => {
+      button.addEventListener('click', () => {
+        const url = button.dataset.url;
+        if (!url) return;
+        closePalette();
+        window.open(url, '_blank');
+      });
+    });
+  }
+
+  function comprarInfoRow(label, value, mono = false) {
+    if (value === null || value === undefined || value === '') return '';
+    return `<div class="suape-cp-info-row"><span class="suape-cp-info-key">${escapeHtml(label)}:</span><span class="suape-cp-info-val${mono ? ' font-mono' : ''}">${escapeHtml(value)}</span></div>`;
+  }
+
+  function renderComprarAtaDetail(body, row, unidades) {
+    const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
+    const campusRow = unidades.find((unidade) => String(unidade.unidade_codigo || '').trim() === campusUasg);
+    const gerenciadora = unidades.find((unidade) => String(unidade.tipo_unidade || '').toUpperCase() === 'GERENCIADORA') || row;
+    const saldoCampus = comprarNumber(campusRow?.saldo_empenho);
+    const saldoAdesoes = comprarNumber(gerenciadora.saldo_adesoes ?? row.saldo_adesoes);
+    const aceitaAdesao = gerenciadora.aceita_adesao ?? row.aceita_adesao;
+    const gerenciadoraNome = IFRN_CAMPUS_NAMES[row.unidade_gerenciadora_codigo] || row.unidade_gerenciadora_nome || row.unidade_gerenciadora_codigo;
+    const unidadesOrdenadas = unidades.filter((unidade) => unidade.unidade_codigo).sort((a, b) => {
+      const rank = (unidade) => (String(unidade.unidade_codigo).trim() === campusUasg ? 0 : String(unidade.tipo_unidade || '').toUpperCase() === 'GERENCIADORA' ? 1 : 2);
+      return rank(a) - rank(b) || (comprarNumber(b.saldo_empenho) || 0) - (comprarNumber(a.saldo_empenho) || 0);
+    });
+
+    setElementHtml(body, `
+      <div class="suape-cp-metric-grid">
+        <div class="suape-cp-metric-card">
+          <p class="suape-cp-metric-label">Valor unitário</p>
+          <p class="suape-cp-metric-value">${formatCurrency(row.valor_unitario || 0)}</p>
+        </div>
+        <div class="suape-cp-metric-card ${saldoCampus ? 'metric-highlight' : ''}">
+          <p class="suape-cp-metric-label">Saldo de ${escapeHtml(IFRN_CAMPUS_NAMES[campusUasg] || campusUasg)}</p>
+          <p class="suape-cp-metric-value">${campusRow ? formatNumber(saldoCampus || 0) : 'Não participa'}</p>
+        </div>
+        <div class="suape-cp-metric-card">
+          <p class="suape-cp-metric-label">Saldo para adesões</p>
+          <p class="suape-cp-metric-value">${aceitaAdesao === false ? 'Não aceita' : saldoAdesoes === null ? '—' : formatNumber(saldoAdesoes)}</p>
+        </div>
+      </div>
+
+      <div class="suape-cp-info-card">
+        <p class="suape-cp-entry-desc" style="margin:0 0 8px;">${escapeHtml(comprarItemTitle(row))}</p>
+        ${comprarInfoRow('Ata', `${row.numero_ata} • item ${row.numero_item || '—'}`)}
+        ${comprarInfoRow('Gerenciadora', gerenciadoraNome)}
+        ${comprarInfoRow('Fornecedor', row.fornecedor_nome || 'Não informado')}
+        ${comprarInfoRow('Vigência', comprarVigencia(row))}
+        ${comprarInfoRow('CATMAT/CATSER', row.codigo_item, true)}
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+        <div class="suape-cp-group-header"><span class="suape-cp-group-title">Unidades (${unidadesOrdenadas.length})</span></div>
+        ${unidadesOrdenadas.length ? unidadesOrdenadas.map((unidade) => {
+          const codigo = String(unidade.unidade_codigo).trim();
+          const papel = String(unidade.tipo_unidade || '').toUpperCase() === 'GERENCIADORA' ? 'Gerenciadora' : 'Participante';
+          return `
+            <div class="suape-cp-entry-card">
+              <div class="suape-cp-entry-top">
+                <span class="suape-cp-entry-title">${escapeHtml(IFRN_CAMPUS_NAMES[codigo] || unidade.unidade_nome || codigo)}${codigo === campusUasg ? ' (seu campus)' : ''}</span>
+                <span class="suape-cp-entry-value">Saldo ${formatNumber(comprarNumber(unidade.saldo_empenho) || 0)}</span>
+              </div>
+              <p class="suape-cp-entry-desc">${papel}${comprarNumber(unidade.quantidade_registrada) ? ` • Registrado ${formatNumber(comprarNumber(unidade.quantidade_registrada))}` : ''}</p>
+            </div>
+          `;
+        }).join('') : '<p class="suape-cp-empty-desc">As unidades desta ata ainda não foram sincronizadas.</p>'}
+      </div>
+
+      ${comprarLinkButtons([
+        { label: 'Abrir no SIAGES', url: row.ata_key ? `${SIAGES_APP_URL}/atas-registro-precos?ata=${encodeURIComponent(row.ata_key)}` : '' },
+        { label: 'Abrir no PNCP', url: row.link_ata_pncp || '' },
+      ])}
+    `);
+    bindComprarLinkButtons(body);
+  }
+
+  async function openComprarAtaDetail(row) {
+    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
+    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Ata ${row.numero_ata || ''}`.trim();
+    setElementHtml(body, `
+      <div class="suape-cp-empty">
+        <div class="suape-cp-spinner"></div>
+        <p class="suape-cp-empty-title">Carregando a ata...</p>
+      </div>
+    `);
+    detailOverlayEl.classList.add('suape-cp-visible');
+    let unidades = [];
+    try {
+      const rows = await fetchFromSupabase('atas_registro_precos_itens_saldo', encodeRestQuery({
+        select: COMPRAR_SELECT,
+        item_key: `eq.${row.item_key}`,
+        limit: '100',
+      }));
+      unidades = Array.isArray(rows) ? rows : [];
+    } catch (_) {
+      unidades = [row];
+    }
+    if (!detailOverlayEl.classList.contains('suape-cp-visible')) return;
+    renderComprarAtaDetail(body, row, unidades.length ? unidades : [row]);
+  }
+
+  function openComprarCaronaDetail(item) {
+    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
+    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Carona: ata ${item.numeroAta || ''}`.trim();
+    setElementHtml(body, `
+      <div class="suape-cp-metric-grid">
+        <div class="suape-cp-metric-card">
+          <p class="suape-cp-metric-label">Valor unitário</p>
+          <p class="suape-cp-metric-value">${formatCurrency(item.valorUnitario || 0)}</p>
+        </div>
+        <div class="suape-cp-metric-card metric-highlight">
+          <p class="suape-cp-metric-label">Máximo por adesão</p>
+          <p class="suape-cp-metric-value">${item.maximoAdesao ? formatNumber(item.maximoAdesao) : '—'}</p>
+        </div>
+      </div>
+      <div class="suape-cp-info-card">
+        <p class="suape-cp-entry-desc" style="margin:0 0 8px;">${escapeHtml(comprarItemTitle(item))}</p>
+        ${comprarInfoRow('Órgão gerenciador', item.unidadeGerenciadoraNome || item.unidadeGerenciadoraCodigo || 'Não informado')}
+        ${comprarInfoRow('UASG', item.unidadeGerenciadoraCodigo, true)}
+        ${comprarInfoRow('Ata', `${item.numeroAta || '—'} • item ${item.numeroItem || '—'}`)}
+        ${comprarInfoRow('Fornecedor', item.fornecedorNome || 'Não informado')}
+        ${comprarInfoRow('Quantidade homologada', item.quantidadeHomologada ? formatNumber(item.quantidadeHomologada) : '')}
+        ${comprarInfoRow('Vigência', item.dataVigenciaFinal ? `Vigente até ${formatDate(item.dataVigenciaFinal)}` : 'Vigente')}
+        ${comprarInfoRow('CATMAT/CATSER', item.codigoItem, true)}
+      </div>
+      <p class="suape-cp-empty-desc" style="margin-top:10px;">A adesão depende da anuência do órgão gerenciador e do fornecedor. O saldo para adesões não vem nesta consulta: confira na ata.</p>
+      ${comprarLinkButtons([{ label: 'Abrir no PNCP', url: item.linkAtaPncp || '' }])}
+    `);
+    bindComprarLinkButtons(body);
     detailOverlayEl.classList.add('suape-cp-visible');
   }
 
