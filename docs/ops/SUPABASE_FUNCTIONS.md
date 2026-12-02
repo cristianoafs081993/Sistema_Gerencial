@@ -566,6 +566,7 @@ Uso:
 - deriva vinculos fatura-item de `dados_item_faturado`
 - deriva vinculos fatura-empenho de `dados_empenho`
 - grava contadores e falhas em `contratos_api_sync_runs`
+- calcula por contrato uma impressão digital (`contratos_api.sync_fingerprint`, ver `src/utils/contratosSyncFingerprint.ts`) do contrato com campos derivados e de todos os filhos retornados pela API; quando ela é igual à gravada, o contrato não é regravado e os filhos (`empenhos`, `faturas`, `itens`, `historico`, vínculos de fatura, documentos de compras, recursos e `contratos_api_campus_scope`) não são apagados nem reinseridos. A impressão digital inclui a semana corrente, o que força uma regravação completa por semana, e só é gravada depois que contrato e filhos foram gravados sem erro de recurso. Contratos já existentes não passam mais pelo primeiro upsert (só os novos são inseridos para obter o `id`). Os contadores `*_upserted` passam a refletir só o que foi regravado e `details.unchanged_contracts` informa quantos foram pulados. Sem a coluna (migration pendente), o sync volta ao comportamento anterior
 
 Dependencias:
 
