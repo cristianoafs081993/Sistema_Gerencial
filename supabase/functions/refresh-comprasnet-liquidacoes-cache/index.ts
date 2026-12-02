@@ -17,6 +17,10 @@ const DEFAULT_DISPLAY_UNIDADE = '158366';
 const FOUND_TTL_MS = 12 * 60 * 60 * 1000;
 const NOT_FOUND_TTL_MS = 60 * 60 * 1000;
 const ERROR_TTL_MS = 15 * 60 * 1000;
+// Erros seguidos (ex.: timeout da API do Contratos.gov) esperam cada vez mais
+// antes da próxima tentativa: 15 min, 1 h, 4 h e no máximo 12 h.
+const ERROR_TTL_MAX_MS = 12 * 60 * 60 * 1000;
+const ERROR_TTL_BACKOFF_FACTOR = 4;
 const CACHE_ROWS_SELECT = [
   'id',
   'empenho_lookup_key',
@@ -382,6 +386,23 @@ async function discoverLiquidacoes(
   return Array.from(uniqueRows.values());
 }
 
+function computeNextErrorTtlMs(previous: { status?: string | null; fetched_at?: string | null; expires_at?: string | null } | null) {
+  if (!previous || previous.status !== 'error' || !previous.fetched_at || !previous.expires_at) return ERROR_TTL_MS;
+  const previousTtl = new Date(previous.expires_at).getTime() - new Date(previous.fetched_at).getTime();
+  if (!Number.isFinite(previousTtl) || previousTtl <= 0) return ERROR_TTL_MS;
+  return Math.min(Math.max(previousTtl, ERROR_TTL_MS) * ERROR_TTL_BACKOFF_FACTOR, ERROR_TTL_MAX_MS);
+}
+
+async function getNextErrorTtlMs(supabase: SupabaseClient, lookupKey: string) {
+  const { data, error } = await supabase
+    .from('contratos_api_empenho_liquidacoes_cache_status')
+    .select('status, fetched_at, expires_at')
+    .eq('empenho_lookup_key', lookupKey)
+    .maybeSingle();
+  if (error) return ERROR_TTL_MS;
+  return computeNextErrorTtlMs(data as { status?: string; fetched_at?: string; expires_at?: string } | null);
+}
+
 async function replaceCacheRows(
   supabase: SupabaseClient,
   empenhoNumero: string,
@@ -430,6 +451,7 @@ async function replaceCacheRows(
   } catch (error) {
     const now = new Date();
     const message = error instanceof Error ? error.message : String(error);
+    const errorTtlMs = await getNextErrorTtlMs(supabase, lookupKey);
     const { error: statusError } = await supabase
       .from('contratos_api_empenho_liquidacoes_cache_status')
       .upsert({
@@ -439,7 +461,7 @@ async function replaceCacheRows(
         unidades_consultadas: unidades,
         rows_count: 0,
         fetched_at: now.toISOString(),
-        expires_at: addMilliseconds(now, ERROR_TTL_MS),
+        expires_at: addMilliseconds(now, errorTtlMs),
         error_message: message,
       }, { onConflict: 'empenho_lookup_key' });
     if (statusError) throw statusError;

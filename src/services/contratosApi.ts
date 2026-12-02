@@ -408,6 +408,14 @@ async function fetchJson<T = unknown>(url: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+function chunk<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let index = 0; index < items.length; index += size) {
+    chunks.push(items.slice(index, index + size));
+  }
+  return chunks;
+}
+
 async function mapWithConcurrency<T, R>(
   items: T[],
   worker: (item: T) => Promise<R>,
@@ -608,20 +616,10 @@ async function getCachedLiquidacoesPublicasPorEmpenho(
     throw statusError;
   }
 
-  if (!status) return { available: true, hasStatus: false, status: 'missing', isFresh: false, rowsCount: 0, rows: [] };
+  if (!status) return buildLiquidacoesCacheLookup(null, []);
 
   const typedStatus = status as LiquidacoesCacheStatus;
-  const isFresh = new Date(typedStatus.expires_at).getTime() > Date.now();
-  if (typedStatus.status === 'not_found') {
-    return {
-      available: true,
-      hasStatus: true,
-      status: typedStatus.status,
-      isFresh,
-      rowsCount: Number(typedStatus.rows_count ?? 0),
-      rows: [] as ContratoApiPublicLiquidacaoRow[],
-    };
-  }
+  if (typedStatus.status === 'not_found') return buildLiquidacoesCacheLookup(typedStatus, []);
 
   const { data: rows, error: rowsError } = await client
     .from('contratos_api_empenho_liquidacoes_cache')
@@ -634,18 +632,132 @@ async function getCachedLiquidacoesPublicasPorEmpenho(
     throw rowsError;
   }
 
-  const rawRows = (rows ?? []) as LiquidacoesCacheRow[];
+  return buildLiquidacoesCacheLookup(typedStatus, (rows ?? []) as LiquidacoesCacheRow[]);
+}
+
+function buildLiquidacoesCacheLookup(
+  status: LiquidacoesCacheStatus | null,
+  rawRows: LiquidacoesCacheRow[],
+): LiquidacoesCacheLookup {
+  if (!status) return { available: true, hasStatus: false, status: 'missing', isFresh: false, rowsCount: 0, rows: [] };
+
+  const isFresh = new Date(status.expires_at).getTime() > Date.now();
+  if (status.status === 'not_found') {
+    return {
+      available: true,
+      hasStatus: true,
+      status: status.status,
+      isFresh,
+      rowsCount: Number(status.rows_count ?? 0),
+      rows: [] as ContratoApiPublicLiquidacaoRow[],
+    };
+  }
+
   const visibleRows = rawRows.filter((row) => isLiquidacaoCacheRowVisible(row));
-  const rowsCount = rawRows.length > 0 ? visibleRows.length : Number(typedStatus.rows_count ?? 0);
+  const rowsCount = rawRows.length > 0 ? visibleRows.length : Number(status.rows_count ?? 0);
 
   return {
     available: true,
     hasStatus: true,
-    status: typedStatus.status,
+    status: status.status,
     isFresh,
     rowsCount,
     rows: visibleRows.map(mapCacheRowToLiquidacao),
   };
+}
+
+const LIQUIDACOES_CACHE_BATCH_STATUS_CHUNK = 100;
+const LIQUIDACOES_CACHE_BATCH_ROWS_CHUNK = 25;
+
+// Lê status e linhas do cache de várias NEs com poucas consultas, no lugar de
+// duas consultas por NE.
+async function getCachedLiquidacoesPublicasPorEmpenhos(
+  numerosEmpenho: string[],
+  client: SupabaseClient = supabase,
+): Promise<Map<string, LiquidacoesCacheLookup> | null> {
+  const lookupKeys = Array.from(new Set(numerosEmpenho.map(buildCanonicalEmpenhoLookupKey).filter(Boolean)));
+  const statusByKey = new Map<string, LiquidacoesCacheStatus>();
+  const rowsByKey = new Map<string, LiquidacoesCacheRow[]>();
+
+  for (const keyChunk of chunk(lookupKeys, LIQUIDACOES_CACHE_BATCH_STATUS_CHUNK)) {
+    const { data, error } = await client
+      .from('contratos_api_empenho_liquidacoes_cache_status')
+      .select(LIQUIDACOES_CACHE_STATUS_SELECT)
+      .in('empenho_lookup_key', keyChunk);
+    if (error) {
+      if (isMissingTableError(error)) return null;
+      throw error;
+    }
+    for (const status of (data ?? []) as LiquidacoesCacheStatus[]) {
+      statusByKey.set(status.empenho_lookup_key, status);
+    }
+  }
+
+  const keysWithRows = lookupKeys.filter((key) => {
+    const status = statusByKey.get(key);
+    return status && status.status !== 'not_found';
+  });
+  for (const keyChunk of chunk(keysWithRows, LIQUIDACOES_CACHE_BATCH_ROWS_CHUNK)) {
+    const { data, error } = await client
+      .from('contratos_api_empenho_liquidacoes_cache')
+      .select(LIQUIDACOES_CACHE_ROWS_SELECT)
+      .in('empenho_lookup_key', keyChunk)
+      .order('data_emissao', { ascending: false });
+    if (error) {
+      if (isMissingTableError(error)) return null;
+      throw error;
+    }
+    for (const row of (data ?? []) as LiquidacoesCacheRow[]) {
+      const list = rowsByKey.get(row.empenho_lookup_key) ?? [];
+      list.push(row);
+      rowsByKey.set(row.empenho_lookup_key, list);
+    }
+  }
+
+  const result = new Map<string, LiquidacoesCacheLookup>();
+  for (const numero of numerosEmpenho) {
+    const key = buildCanonicalEmpenhoLookupKey(numero);
+    if (!key) continue;
+    result.set(numero, buildLiquidacoesCacheLookup(statusByKey.get(key) ?? null, rowsByKey.get(key) ?? []));
+  }
+  return result;
+}
+
+async function resolveCachedLiquidacoesPublicas(
+  numeroEmpenho: string,
+  cached: LiquidacoesCacheLookup,
+  client: SupabaseClient,
+): Promise<ContratoApiPublicLiquidacaoRow[]> {
+  if (!cached.available) return [];
+  if (cached.isFresh && cached.rows.length === 0 && cached.rowsCount > 0) {
+    const privilegedRows = await getLiquidacoesCacheRowsViaFunction(numeroEmpenho, {
+      readCacheOnly: true,
+      source: 'frontend-cache-read-fallback',
+    }, client);
+    if (privilegedRows) return privilegedRows;
+  }
+  if (cached.isFresh && cached.status !== 'error') return cached.rows;
+
+  // Erro recente (ex.: timeout da API do Contratos.gov): a Edge Function já
+  // agenda a próxima tentativa com espera crescente e o cron horário a refaz.
+  // Reacionar daqui a cada carregamento de tela gerava milhares de chamadas.
+  if (cached.isFresh && cached.status === 'error') return cached.rows;
+
+  // Linhas antigas sao preferiveis a bloquear a tela aguardando a API publica.
+  // A atualizacao continua em background e sera refletida na proxima consulta.
+  if (cached.rows.length > 0) {
+    triggerLiquidacoesCacheRefresh(numeroEmpenho, 'frontend-cache-stale', client);
+    return cached.rows;
+  }
+
+  // O carregamento inicial nunca deve esperar a API publica. O cache é
+  // atualizado em background e a tela é invalidada quando terminar.
+  triggerLiquidacoesCacheRefresh(
+    numeroEmpenho,
+    cached.hasStatus ? 'frontend-cache-stale' : 'frontend-cache-miss',
+    client,
+  );
+  return [];
 }
 
 async function getLiquidacoesCacheRowsViaFunction(
@@ -1080,6 +1192,35 @@ export const contratosApiService = {
     };
   },
 
+  async getLiquidacoesPublicasPorEmpenhos(
+    numerosEmpenho: string[],
+    unidadeCodigos: string | string[] = DEFAULT_PUBLIC_LIQUIDACOES_UASGS,
+    client: SupabaseClient = supabase,
+  ): Promise<ContratoApiPublicLiquidacaoRow[]> {
+    const numeros = Array.from(new Set(numerosEmpenho.filter(Boolean)));
+    if (numeros.length === 0) return [];
+
+    if (isDefaultPublicLiquidacoesUnidades(unidadeCodigos)) {
+      const cachedByNumero = await getCachedLiquidacoesPublicasPorEmpenhos(numeros, client);
+      if (!cachedByNumero) return [];
+      const rows = await mapWithConcurrency(
+        numeros,
+        (numero) => resolveCachedLiquidacoesPublicas(
+          numero,
+          cachedByNumero.get(numero) ?? { available: true, hasStatus: false, status: 'missing', isFresh: false, rowsCount: 0, rows: [] },
+          client,
+        ),
+        4,
+      );
+      return rows.flat();
+    }
+
+    const rows = await Promise.all(
+      numeros.map((numero) => contratosApiService.getLiquidacoesPublicasPorEmpenho(numero, unidadeCodigos, client)),
+    );
+    return rows.flat();
+  },
+
   async getLiquidacoesPublicasPorEmpenho(
     numeroEmpenho: string,
     unidadeCodigos: string | string[] = DEFAULT_PUBLIC_LIQUIDACOES_UASGS,
@@ -1087,31 +1228,7 @@ export const contratosApiService = {
   ): Promise<ContratoApiPublicLiquidacaoRow[]> {
     if (isDefaultPublicLiquidacoesUnidades(unidadeCodigos)) {
       const cached = await getCachedLiquidacoesPublicasPorEmpenho(numeroEmpenho, client);
-      if (!cached.available) return [];
-      if (cached.isFresh && cached.rows.length === 0 && cached.rowsCount > 0) {
-        const privilegedRows = await getLiquidacoesCacheRowsViaFunction(numeroEmpenho, {
-          readCacheOnly: true,
-          source: 'frontend-cache-read-fallback',
-        }, client);
-        if (privilegedRows) return privilegedRows;
-      }
-      if (cached.isFresh && cached.status !== 'error') return cached.rows;
-
-      // Linhas antigas sao preferiveis a bloquear a tela aguardando a API publica.
-      // A atualizacao continua em background e sera refletida na proxima consulta.
-      if (cached.rows.length > 0) {
-        triggerLiquidacoesCacheRefresh(numeroEmpenho, 'frontend-cache-stale', client);
-        return cached.rows;
-      }
-
-      // O carregamento inicial nunca deve esperar a API publica. O cache é
-      // atualizado em background e a tela é invalidada quando terminar.
-      triggerLiquidacoesCacheRefresh(
-        numeroEmpenho,
-        cached.hasStatus ? 'frontend-cache-stale' : 'frontend-cache-miss',
-        client,
-      );
-      return [];
+      return resolveCachedLiquidacoesPublicas(numeroEmpenho, cached, client);
     }
 
     const targetKeys = buildEmpenhoKeySet(numeroEmpenho);

@@ -83,6 +83,8 @@ const normalizeDocId = (id: string | undefined): string => {
     return trimmed.length > 12 ? trimmed.slice(-12) : trimmed;
 };
 
+const LIQUIDACOES_DH_BATCH_SIZE = 40;
+
 export const normalizeEmpenhoNumero = (numero?: string | null): string => {
     const normalized = String(numero || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
     const match = normalized.match(/(\d{4}NE\d{6})$/);
@@ -403,31 +405,40 @@ export const transparenciaService = {
         const uniqueNumeros = Array.from(new Set(empenhoNumeros.map(normalizeEmpenhoNumero).filter(Boolean)));
         if (uniqueNumeros.length === 0) return [];
 
+        const numerosSet = new Set(uniqueNumeros);
         const rows: LiquidacaoPorEmpenho[] = [];
+        const seen = new Set<string>();
 
-        for (const numero of uniqueNumeros) {
+        // Uma consulta por lote de NEs (antes era uma por NE, refeita a cada
+        // atualização do Dashboard).
+        for (let index = 0; index < uniqueNumeros.length; index += LIQUIDACOES_DH_BATCH_SIZE) {
+            const lote = uniqueNumeros.slice(index, index + LIQUIDACOES_DH_BATCH_SIZE);
             const { data, error } = await supabase
                 .from('documentos_habeis')
                 .select('id, empenho_numero, data_emissao, valor_original')
-                .ilike('empenho_numero', `%${numero}%`)
+                .or(lote.map((numero) => `empenho_numero.ilike.*${numero}*`).join(','))
                 .order('data_emissao', { ascending: true });
 
             if (error) throw error;
 
-            rows.push(
-                ...((data || []) as Array<Record<string, unknown>>)
-                    .map((row) => ({
-                        documentoHabil: String(row.id || ''),
-                        empenhoNumero: String(row.empenho_numero || ''),
-                        empenhoNumeroNormalizado: normalizeEmpenhoNumero(String(row.empenho_numero || '')),
-                        dataEmissao: String(row.data_emissao || ''),
-                        valor: Number(row.valor_original || 0),
-                    }))
-                    .filter((row) => row.documentoHabil && row.empenhoNumeroNormalizado === numero && row.dataEmissao && row.valor > 0),
-            );
+            for (const row of (data || []) as Array<Record<string, unknown>>) {
+                const mapped = {
+                    documentoHabil: String(row.id || ''),
+                    empenhoNumero: String(row.empenho_numero || ''),
+                    empenhoNumeroNormalizado: normalizeEmpenhoNumero(String(row.empenho_numero || '')),
+                    dataEmissao: String(row.data_emissao || ''),
+                    valor: Number(row.valor_original || 0),
+                };
+                if (!mapped.documentoHabil || !numerosSet.has(mapped.empenhoNumeroNormalizado)) continue;
+                if (!mapped.dataEmissao || mapped.valor <= 0) continue;
+                const dedupeKey = `${mapped.documentoHabil}:${mapped.empenhoNumeroNormalizado}`;
+                if (seen.has(dedupeKey)) continue;
+                seen.add(dedupeKey);
+                rows.push(mapped);
+            }
         }
 
-        return rows;
+        return rows.sort((a, b) => a.dataEmissao.localeCompare(b.dataEmissao));
     },
 
     async getDocumentos(filters?: {

@@ -1392,7 +1392,8 @@ export default function Dashboard() {
     queryKey: ['dashboard-liquidacoes-por-empenho', campusUasg, empenhoNumerosCorrente],
     queryFn: () => transparenciaService.getLiquidacoesPorEmpenhos(empenhoNumerosCorrente),
     enabled: empenhoNumerosCorrente.length > 0,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 15 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const { data: contratosApiEmpenhos = EMPTY_ARRAY } = useQuery({
@@ -1411,16 +1412,14 @@ export default function Dashboard() {
     queryKey: ['dashboard-contratos-api-liquidacoes', campusUasg, empenhoNumerosCorrente],
     queryFn: async () => {
       try {
-        const rows = await Promise.all(
-          empenhoNumerosCorrente.map((numero) => contratosApiService.getLiquidacoesPublicasPorEmpenho(numero, [campusUasg, '158155'])),
-        );
-        return rows.flat();
+        return await contratosApiService.getLiquidacoesPublicasPorEmpenhos(empenhoNumerosCorrente, [campusUasg, '158155']);
       } catch {
         return EMPTY_ARRAY;
       }
     },
     enabled: empenhoNumerosCorrente.length > 0,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 15 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const totalLiquidado = useMemo(

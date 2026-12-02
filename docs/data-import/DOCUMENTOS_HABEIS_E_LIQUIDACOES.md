@@ -118,3 +118,7 @@ CSV recomendado: `21 -Retenções por NP.csv`. O importador converte `Documento 
   - import manual de arquivo
   - sincronizacao remota com API
   - enriquecimento local no banco
+
+## Leitura no Dashboard
+
+- `transparenciaService.getLiquidacoesPorEmpenhos` busca os DHs de várias NEs em lotes de 40 (`empenho_numero` com `ilike` combinados em `or`), e filtra no cliente pela NE normalizada. Antes era uma consulta por NE a cada atualização do Dashboard.
