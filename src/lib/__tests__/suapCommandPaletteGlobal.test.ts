@@ -263,6 +263,92 @@ describe('paleta global da extensao Suape', () => {
     expect(open).toHaveBeenCalledWith('https://www.siages.com.br/atas-registro-precos?ata=ata-a', '_blank');
   });
 
+  it('credito, desc e atividade mostram os dados das telas do SIAGES na própria paleta', async () => {
+    installExtensionAuth();
+    const requests: string[] = [];
+    const json = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = decodeURIComponent(String(input));
+      requests.push(url);
+      if (url.includes('creditos_disponiveis_detalhes') && url.includes('limit=1')) {
+        return json([{ import_batch_id: 'lote-1', imported_at: '2026-12-01T10:53:38Z' }]);
+      }
+      if (url.includes('creditos_disponiveis_detalhes')) {
+        return json([
+          { id: 'c1', ptres: '171166', plano_interno: 'L4572P56GPN', descricao: 'DIGPE-ACOES DE CAPACITACAO', valor: '4020.76' },
+          { id: 'c2', ptres: '231796', plano_interno: 'L20RLP60ADN', descricao: 'PROAD-MATERIAL DE CONSUMO', valor: '178.19' },
+          { id: 'c3', ptres: '230446', plano_interno: 'CFF53M9601N', descricao: 'PNAE - ALIMENTACAO', valor: '0' },
+        ]);
+      }
+      if (url.includes('descentralizacoes') && url.includes('origem_recurso=eq.231796')) {
+        return json([{ id: 'd9', nota_credito: '2026NC000500', data_emissao: '2026-05-02', plano_interno: 'L20RLP60ADN', natureza_despesa: '339030', valor: '1500' }]);
+      }
+      if (url.includes('descentralizacoes')) {
+        return json([
+          { id: 'd1', nota_credito: '2026NC001226', data_emissao: '2026-10-26', operacao_tipo: 'DESCENTRALIZACAO DE CREDITO', dimensao: 'EN - Ensino', origem_recurso: '231798', plano_interno: 'L21B3P19ENN', descricao: 'PROCESSO 23421.006874.2026-62', valor: '2850' },
+          { id: 'd2', nota_credito: '2026NC001223', data_emissao: '2026-10-23', operacao_tipo: 'ANULACAO DE DESCENTRALIZACAO DE CREDITO', dimensao: 'AE - Atividades Estudantis', origem_recurso: '261941', descricao: 'Estorno', valor: '-31732.88' },
+        ]);
+      }
+      if (url.includes('/atividades')) {
+        return json([
+          { id: 'a1', atividade: 'Manutenção da infraestrutura de redes sem fio', dimensao: 'TI - Tecnologia da Informação', origem_recurso: '231796', valor_total: '12000', saldo_disponivel: '3000', sync_active: true },
+          { id: 'a2', atividade: 'Atividade removida do plano', dimensao: 'AD - Administração', valor_total: '500', saldo_disponivel: '0', sync_active: false },
+          { id: 'a3', atividade: 'Emissão de CDO', dimensao: 'AD - Administração', valor_total: '0', saldo_disponivel: '0', sync_active: null },
+        ]);
+      }
+      return new Promise(() => {});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    const input = openPalette();
+    const list = () => document.querySelector('.suape-cp-list')!;
+    const wrap = input.parentElement!;
+
+    fireEvent.input(input, { target: { value: 'crédito disponível' } });
+    expect(wrap.querySelector('.suape-cp-command-word')?.textContent).toBe('crédito');
+    await waitFor(() => expect(list()).toHaveTextContent('Crédito disponível — Currais Novos'));
+    expect(list()).toHaveTextContent('2 linha(s) com saldo');
+    expect(list()).toHaveTextContent('R$ 4.198,95');
+    expect(list()).toHaveTextContent('DIGPE-ACOES DE CAPACITACAO');
+    // Linha zerada fica de fora sem filtro.
+    expect(list()).not.toHaveTextContent('PNAE');
+    const loteRequest = requests.find((url) => url.includes('import_batch_id=eq.lote-1'))!;
+    expect(loteRequest).toContain('campus_uasg=eq.158366');
+
+    fireEvent.input(input, { target: { value: 'credito 231796' } });
+    expect(list()).toHaveTextContent('1 resultado(s)');
+    expect(list()).not.toHaveTextContent('DIGPE');
+    fireEvent.click(list().querySelector('.suape-cp-item[data-index="1"]')!);
+    await waitFor(() => expect(document.body).toHaveTextContent('Descentralizações do PTRES (1)'));
+    expect(document.body).toHaveTextContent('2026NC000500');
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    fireEvent.click(document.querySelector<HTMLElement>('.suape-cp-detail-link-btn')!);
+    expect(open).toHaveBeenCalledWith('https://www.siages.com.br/credito-disponivel', '_blank');
+
+    const creditoRequests = requests.filter((url) => url.includes('creditos_disponiveis_detalhes')).length;
+    const reopened = openPalette();
+    fireEvent.input(reopened, { target: { value: 'credito' } });
+    expect(list()).toHaveTextContent('DIGPE-ACOES DE CAPACITACAO');
+    // Dentro de 5 minutos, reabrir não consulta de novo.
+    expect(requests.filter((url) => url.includes('creditos_disponiveis_detalhes')).length).toBe(creditoRequests);
+
+    fireEvent.input(reopened, { target: { value: 'desc anulacao' } });
+    await waitFor(() => expect(list()).toHaveTextContent('Descentralizações — Currais Novos'));
+    expect(list()).toHaveTextContent('2026NC001223');
+    expect(list()).toHaveTextContent('Anulação');
+    expect(list()).not.toHaveTextContent('2026NC001226');
+
+    fireEvent.input(reopened, { target: { value: 'atividade redes' } });
+    await waitFor(() => expect(list()).toHaveTextContent('Atividades do planejamento — Currais Novos'));
+    expect(list()).toHaveTextContent('Manutenção da infraestrutura de redes sem fio');
+    fireEvent.input(reopened, { target: { value: 'atividade' } });
+    expect(list()).toHaveTextContent('2 atividade(s)');
+    expect(list()).not.toHaveTextContent('Atividade removida do plano');
+    fireEvent.click(list().querySelector('.suape-cp-item[data-index="0"]')!);
+    expect(open).toHaveBeenCalledWith('https://www.siages.com.br/planejamento', '_blank');
+  });
+
   it('destaca a palavra de comando no campo e deixa termos de busca sem destaque', () => {
     installExtensionAuth();
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));

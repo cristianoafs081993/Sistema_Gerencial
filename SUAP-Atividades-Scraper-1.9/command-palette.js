@@ -1753,6 +1753,353 @@
     comprarExpanded = { key: '', groups: new Set() };
   }
 
+  // Comandos de consulta (credito, desc, atividade): mostram na própria paleta os dados das telas
+  // Crédito disponível, Descentralizações e Planejamento do SIAGES, sem abrir o sistema.
+  // Cada conjunto é baixado uma vez e fica na memória da página por DATA_COMMAND_TTL_MS; a busca filtra no navegador.
+  const DATA_COMMAND_TTL_MS = 5 * 60 * 1000;
+  const DATA_COMMAND_PREVIEW = 30;
+  const dataCommandStates = new Map();
+
+  function normalizeSearchText(value) {
+    return String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  }
+
+  function matchesAllWords(haystack, term) {
+    const words = normalizeSearchText(term).split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const text = normalizeSearchText(haystack);
+    return words.every((word) => text.includes(word));
+  }
+
+  function dataNumber(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : 0;
+  }
+
+  function sumBy(rows, field) {
+    return rows.reduce((total, row) => total + dataNumber(row[field]), 0);
+  }
+
+  function formatImportedAt(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return formatDate(value);
+    return date.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  const DATA_COMMANDS = {
+    credito: {
+      pattern: /^cr[eé]ditos?(?:[\s:]+dispon[ií]ve(?:l|is))?(?=$|[:\s])/i,
+      label: 'Crédito disponível',
+      screenLabel: 'Crédito disponível',
+      screenPath: '/credito-disponivel',
+      color: '#0d9488',
+      hint: 'Digite parte do PTRES, do PI ou da descrição para filtrar, como "credito 231796".',
+      async load(campusUasg) {
+        // Mesmo critério da tela Crédito disponível: só o lote importado mais recente do campus.
+        const latest = await fetchFromSupabase('creditos_disponiveis_detalhes', encodeRestQuery({
+          select: 'import_batch_id,imported_at',
+          campus_uasg: `eq.${campusUasg}`,
+          order: 'imported_at.desc',
+          limit: '1',
+        }));
+        const batch = Array.isArray(latest) ? latest[0] : null;
+        if (!batch?.import_batch_id) return { rows: [], meta: {} };
+        const rows = await fetchFromSupabase('creditos_disponiveis_detalhes', encodeRestQuery({
+          select: 'id,ptres,plano_interno,descricao,valor',
+          campus_uasg: `eq.${campusUasg}`,
+          import_batch_id: `eq.${batch.import_batch_id}`,
+          order: 'valor.desc',
+        }));
+        return { rows: Array.isArray(rows) ? rows : [], meta: { importedAt: batch.imported_at } };
+      },
+      // Sem termo, mostra só o que tem saldo (como o filtro padrão da tela).
+      visible: (row, term) => Boolean(term) || dataNumber(row.valor) !== 0,
+      searchText: (row) => [row.ptres, row.plano_interno, row.descricao].join(' '),
+      summary(rows, state) {
+        const updated = formatImportedAt(state.meta?.importedAt);
+        return {
+          subtitle: [`${formatNumber(rows.length)} linha(s) com saldo`, updated ? `Relatório de ${updated}` : 'Nenhum relatório importado'],
+          metaLabel: 'Total',
+          metaValue: formatCurrency(sumBy(rows, 'valor')),
+        };
+      },
+      item: (row) => ({
+        title: row.descricao || `PTRES ${row.ptres}`,
+        badges: [`PTRES ${row.ptres}`],
+        subtitle: [row.plano_interno ? `PI ${row.plano_interno}` : 'Sem PI'],
+        metaLabel: 'Saldo',
+        metaValue: formatCurrency(row.valor),
+      }),
+      detailTitle: (row) => `Crédito: PTRES ${row.ptres}`,
+      detailMetrics: (row) => [{ label: 'Saldo disponível', value: formatCurrency(row.valor), highlight: true }],
+      detailInfo: (row) => [['PTRES', row.ptres, true], ['Plano interno', row.plano_interno, true], ['Descrição', row.descricao]],
+      // O detalhe lista as descentralizações recebidas pelo mesmo PTRES, como o modal da tela.
+      async detailExtra(row, campusUasg) {
+        if (!row.ptres) return '';
+        const rows = await fetchFromSupabase('descentralizacoes', encodeRestQuery({
+          select: 'id,nota_credito,data_emissao,operacao_tipo,descricao,plano_interno,natureza_despesa,valor',
+          campus_uasg: `eq.${campusUasg}`,
+          origem_recurso: `eq.${row.ptres}`,
+          order: 'data_emissao.desc.nullslast',
+          limit: '50',
+        }));
+        const list = Array.isArray(rows) ? rows : [];
+        return `
+          <div class="suape-cp-group-header"><span class="suape-cp-group-title">Descentralizações do PTRES (${list.length})</span><span class="suape-cp-group-count">${formatCurrency(sumBy(list, 'valor'))}</span></div>
+          ${list.length ? list.map((item) => dataEntryCard(
+            `${item.nota_credito || 'Sem NC'} • ${formatDate(item.data_emissao)}`,
+            formatCurrency(item.valor),
+            [item.plano_interno, item.natureza_despesa ? `ND ${item.natureza_despesa}` : '', item.descricao].filter(Boolean).join(' • '),
+          )).join('') : '<p class="suape-cp-empty-desc">Nenhuma descentralização registrada para este PTRES.</p>'}
+        `;
+      },
+    },
+    desc: {
+      pattern: /^(?:desc|descentraliza(?:[cç](?:[aã]o|[oõ]es))?)(?=$|[:\s])/i,
+      label: 'Descentralizações',
+      screenLabel: 'Descentralizações',
+      screenPath: '/descentralizacoes',
+      color: '#2563eb',
+      hint: 'Digite a NC, o PTRES, o PI, a natureza ou parte da descrição, como "desc 2026NC001226".',
+      async load(campusUasg) {
+        const rows = await fetchFromSupabase('descentralizacoes', encodeRestQuery({
+          select: 'id,nota_credito,data_emissao,operacao_tipo,dimensao,origem_recurso,natureza_despesa,plano_interno,descricao,valor',
+          campus_uasg: `eq.${campusUasg}`,
+          order: 'data_emissao.desc.nullslast',
+          limit: '2000',
+        }));
+        return { rows: Array.isArray(rows) ? rows : [], meta: {} };
+      },
+      visible: () => true,
+      searchText: (row) => [row.nota_credito, row.operacao_tipo, row.dimensao, row.origem_recurso, row.natureza_despesa, row.plano_interno, row.descricao].join(' '),
+      summary: (rows) => ({
+        subtitle: [`${formatNumber(rows.length)} lançamento(s)`, rows.length ? `Último em ${formatDate(rows[0].data_emissao)}` : 'Nenhum lançamento'],
+        metaLabel: 'Total líquido',
+        metaValue: formatCurrency(sumBy(rows, 'valor')),
+      }),
+      item: (row) => ({
+        title: row.descricao || row.nota_credito || 'Descentralização',
+        badges: [row.nota_credito, /anula/i.test(row.operacao_tipo || '') ? 'Anulação' : ''].filter(Boolean),
+        subtitle: [formatDate(row.data_emissao), row.dimensao, row.origem_recurso ? `PTRES ${row.origem_recurso}` : '', row.plano_interno].filter(Boolean),
+        metaLabel: 'Valor',
+        metaValue: formatCurrency(row.valor),
+      }),
+      detailTitle: (row) => row.nota_credito || 'Descentralização',
+      detailMetrics: (row) => [
+        { label: 'Valor', value: formatCurrency(row.valor), highlight: true },
+        { label: 'Emissão', value: formatDate(row.data_emissao) },
+      ],
+      detailInfo: (row) => [
+        ['Operação', row.operacao_tipo], ['Dimensão', row.dimensao], ['PTRES', row.origem_recurso, true],
+        ['Natureza', row.natureza_despesa, true], ['Plano interno', row.plano_interno, true], ['Descrição', row.descricao],
+      ],
+    },
+    atividade: {
+      pattern: /^(?:ativ|atividades?)(?=$|[:\s])/i,
+      label: 'Atividades do planejamento',
+      screenLabel: 'Planejamento',
+      screenPath: '/planejamento',
+      color: '#9333ea',
+      hint: 'Digite parte da atividade, da dimensão, do componente ou do PI, como "atividade manutenção".',
+      async load(campusUasg) {
+        const rows = await fetchFromSupabase('atividades', encodeRestQuery({
+          select: 'id,atividade,descricao,dimensao,componente_funcional,processo,tipo_atividade,valor_total,saldo_disponivel,origem_recurso,natureza_despesa,plano_interno,sync_active',
+          campus_uasg: `eq.${campusUasg}`,
+          order: 'valor_total.desc.nullslast',
+          limit: '3000',
+        }));
+        // Atividades que saíram do plano no SUAP ficam inativas e a tela também as esconde.
+        return { rows: (Array.isArray(rows) ? rows : []).filter((row) => row.sync_active !== false), meta: {} };
+      },
+      visible: () => true,
+      searchText: (row) => [row.atividade, row.descricao, row.dimensao, row.componente_funcional, row.processo, row.plano_interno, row.origem_recurso, row.natureza_despesa].join(' '),
+      summary: (rows) => ({
+        subtitle: [`${formatNumber(rows.length)} atividade(s)`, `Saldo ${formatCurrency(sumBy(rows, 'saldo_disponivel'))}`],
+        metaLabel: 'Planejado',
+        metaValue: formatCurrency(sumBy(rows, 'valor_total')),
+      }),
+      item: (row) => ({
+        title: row.atividade || row.descricao || 'Atividade',
+        badges: [String(row.dimensao || '').split(' - ')[0], row.tipo_atividade === 'campus' ? '' : row.tipo_atividade].filter(Boolean),
+        subtitle: [row.componente_funcional && row.componente_funcional !== '-' ? row.componente_funcional : '', row.origem_recurso ? `PTRES ${row.origem_recurso}` : '', `Saldo ${formatCurrency(row.saldo_disponivel)}`].filter(Boolean),
+        metaLabel: 'Planejado',
+        metaValue: formatCurrency(row.valor_total),
+      }),
+      detailTitle: () => 'Atividade do planejamento',
+      detailMetrics: (row) => [
+        { label: 'Valor planejado', value: formatCurrency(row.valor_total) },
+        { label: 'Saldo disponível', value: formatCurrency(row.saldo_disponivel), highlight: dataNumber(row.saldo_disponivel) > 0 },
+      ],
+      detailInfo: (row) => [
+        ['Atividade', row.atividade], ['Descrição', row.descricao !== row.atividade ? row.descricao : ''], ['Dimensão', row.dimensao],
+        ['Componente', row.componente_funcional !== '-' ? row.componente_funcional : ''], ['Processo', row.processo, true],
+        ['PTRES', row.origem_recurso, true], ['Natureza', row.natureza_despesa, true], ['Plano interno', row.plano_interno],
+      ],
+    },
+  };
+
+  function findDataCommand(text) {
+    for (const [id, command] of Object.entries(DATA_COMMANDS)) {
+      const match = String(text || '').match(command.pattern);
+      if (match) return { id, query: String(text).slice(match[0].length).replace(/^[:\s]+/, '').trim() };
+    }
+    return null;
+  }
+
+  function getDataCommandState(id) {
+    const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
+    let state = dataCommandStates.get(id);
+    if (!state || state.key !== campusUasg) {
+      state = { key: campusUasg, status: 'idle', rows: [], meta: {}, fetchedAt: 0, error: '', expanded: '' };
+      dataCommandStates.set(id, state);
+    }
+    const expired = state.status === 'success' && Date.now() - state.fetchedAt > DATA_COMMAND_TTL_MS;
+    if (state.status === 'idle' || state.status === 'error-retry' || expired) {
+      // Dado vencido continua na tela enquanto a nova consulta roda.
+      if (state.status !== 'success') state.status = 'loading';
+      state.fetchedAt = Date.now();
+      const requestKey = campusUasg;
+      DATA_COMMANDS[id].load(campusUasg).then(({ rows, meta }) => {
+        if (dataCommandStates.get(id) !== state || state.key !== requestKey) return;
+        Object.assign(state, { status: 'success', rows, meta, fetchedAt: Date.now(), error: '' });
+      }).catch((error) => {
+        if (dataCommandStates.get(id) !== state) return;
+        if (state.status !== 'success') {
+          Object.assign(state, { status: 'error', error: error?.message || 'Não foi possível consultar os dados.' });
+        }
+      }).finally(() => {
+        if (dataCommandStates.get(id) === state && overlayEl?.classList.contains('suape-cp-visible')) renderResults();
+      });
+    }
+    return state;
+  }
+
+  function dataEntryCard(title, value, desc) {
+    return `
+      <div class="suape-cp-entry-card">
+        <div class="suape-cp-entry-top">
+          <span class="suape-cp-entry-title">${escapeHtml(title)}</span>
+          <span class="suape-cp-entry-value">${escapeHtml(value)}</span>
+        </div>
+        ${desc ? `<p class="suape-cp-entry-desc">${escapeHtml(desc)}</p>` : ''}
+      </div>
+    `;
+  }
+
+  function renderDataCommandResults(id, queryText) {
+    const command = DATA_COMMANDS[id];
+    const term = String(queryText || '').trim();
+    const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
+    const campusName = IFRN_CAMPUS_NAMES[campusUasg] || campusUasg;
+    ['#suape-cp-count-all', '#suape-cp-count-empenhos', '#suape-cp-count-contratos', '#suape-cp-count-processo'].forEach((selector) => {
+      const count = overlayEl?.querySelector(selector);
+      if (count) count.style.display = 'none';
+    });
+    const state = getDataCommandState(id);
+    if (state.status === 'loading' || state.status === 'idle') {
+      renderCondhMessage(`Carregando ${command.label.toLowerCase()}...`, `Dados de ${campusName}.`, true);
+      return;
+    }
+    if (state.status === 'error') {
+      state.status = 'error-retry';
+      renderCondhMessage(`Não foi possível carregar ${command.label.toLowerCase()}`, state.error || 'Verifique sua sessão e tente novamente.');
+      return;
+    }
+
+    const filtered = state.rows.filter((row) => command.visible(row, term) && matchesAllWords(command.searchText(row), term));
+    const expanded = state.expanded === term;
+    const shown = expanded ? filtered : filtered.slice(0, DATA_COMMAND_PREVIEW);
+    const summary = command.summary(filtered, state);
+
+    currentResults = [];
+    let html = comprarGroupHeader(`${command.label} — ${campusName}`, term ? `${formatNumber(filtered.length)} resultado(s)` : '', command.color);
+    const screenIndex = currentResults.push({ type: 'data_screen', data: { id } }) - 1;
+    html += comprarItemHtml(screenIndex, {
+      title: `Abrir a tela ${command.screenLabel} no SIAGES`,
+      badges: term ? [`Filtro: ${term}`] : [],
+      subtitle: summary.subtitle,
+      metaLabel: summary.metaLabel,
+      metaValue: summary.metaValue,
+      hint: 'Abrir ↵',
+      color: command.color,
+    });
+    if (!filtered.length) {
+      html += `<p class="suape-cp-empty-desc" style="padding: 8px 14px 10px;">${escapeHtml(term ? `Nada encontrado com "${term}".` : 'Nenhum registro para mostrar.')} ${escapeHtml(command.hint)}</p>`;
+    }
+    for (const row of shown) {
+      const index = currentResults.push({ type: 'data_row', data: { id, row } }) - 1;
+      html += comprarItemHtml(index, { ...command.item(row), hint: 'Detalhes ↵', color: command.color });
+    }
+    if (shown.length < filtered.length) {
+      const index = currentResults.push({ type: 'data_more', data: { id, term } }) - 1;
+      html += `
+        <div class="suape-cp-item suape-cp-comprar-more ${index === selectedIndex ? 'suape-cp-item-selected' : ''}" data-index="${index}" data-data-more="${id}">
+          <div class="suape-cp-item-body">
+            <span class="suape-cp-item-title-text" style="--suape-cp-more-color: ${command.color};">Ver mais ${formatNumber(filtered.length - shown.length)}</span>
+          </div>
+          <span class="suape-cp-item-action-hint">Expandir ↵</span>
+        </div>
+      `;
+    }
+    if (selectedIndex >= currentResults.length) selectedIndex = Math.max(0, currentResults.length - 1);
+    setElementHtml(listEl, html);
+    listEl.querySelectorAll('.suape-cp-item').forEach((element) => {
+      element.addEventListener('click', () => {
+        const result = currentResults[Number(element.dataset.index)];
+        if (result) openResultDetail(result);
+      });
+      element.addEventListener('mouseenter', () => {
+        selectedIndex = Number(element.dataset.index);
+        updateSelectedVisual();
+      });
+    });
+  }
+
+  async function openDataCommandDetail(id, row) {
+    const command = DATA_COMMANDS[id];
+    const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
+    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
+    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = command.detailTitle(row);
+    const render = (extraHtml) => {
+      setElementHtml(body, `
+        <div class="suape-cp-metric-grid">
+          ${command.detailMetrics(row).map((metric) => `
+            <div class="suape-cp-metric-card ${metric.highlight ? 'metric-highlight' : ''}">
+              <p class="suape-cp-metric-label">${escapeHtml(metric.label)}</p>
+              <p class="suape-cp-metric-value">${escapeHtml(metric.value)}</p>
+            </div>
+          `).join('')}
+        </div>
+        <div class="suape-cp-info-card">
+          ${command.detailInfo(row).map(([label, value, mono]) => comprarInfoRow(label, value, mono)).join('')}
+        </div>
+        ${extraHtml ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${extraHtml}</div>` : ''}
+        ${comprarLinkButtons([{ label: `Abrir ${command.screenLabel} no SIAGES`, url: `${SIAGES_APP_URL}${command.screenPath}` }])}
+      `);
+      bindComprarLinkButtons(body);
+    };
+    const loading = command.detailExtra ? '<p class="suape-cp-empty-desc">Carregando...</p>' : '';
+    render(loading);
+    detailOverlayEl.classList.add('suape-cp-visible');
+    if (!command.detailExtra) return;
+    let extra = '';
+    try {
+      extra = await command.detailExtra(row, campusUasg);
+    } catch (_) {
+      extra = '<p class="suape-cp-empty-desc">Não foi possível carregar os dados relacionados.</p>';
+    }
+    if (!detailOverlayEl.classList.contains('suape-cp-visible')) return;
+    if (detailDialogEl.querySelector('.suape-cp-detail-title').textContent !== command.detailTitle(row)) return;
+    render(extra);
+  }
+
+  function expandDataCommand(id, term) {
+    const state = dataCommandStates.get(id);
+    if (state) state.expanded = term;
+    renderResults();
+  }
+
   function comprarNumber(value) {
     const number = Number(value);
     return Number.isFinite(number) ? number : null;
@@ -2432,6 +2779,8 @@
     let isExplicitDocumentSearch = false;
     let isExplicitCondhSearch = false;
     let isExplicitComprarSearch = false;
+    let explicitDataCommand = null;
+    const dataCommandMatch = explicitProcess ? null : findDataCommand(rawVal);
 
     if (explicitProcess) {
       if (!isBareNumericProcess) {
@@ -2443,6 +2792,10 @@
     } else if (query.toLowerCase().startsWith('ne ') || query.toLowerCase().startsWith('empenho ') || query.toLowerCase().startsWith('ne:') || query.toLowerCase().startsWith('empenho:')) {
       query = rawVal.replace(/^(ne|empenho)[:\s]+/i, '').trim();
       scope = 'empenhos';
+    } else if (dataCommandMatch) {
+      query = dataCommandMatch.query;
+      scope = dataCommandMatch.id;
+      explicitDataCommand = dataCommandMatch.id;
     } else if (/^comprar(?:[:\s]|$)/i.test(query)) {
       query = rawVal.replace(/^comprar(?:[:\s]+)?/i, '').trim();
       scope = 'comprar';
@@ -2727,6 +3080,7 @@
       isExplicitDocumentSearch,
       isExplicitCondhSearch,
       isExplicitComprarSearch,
+      explicitDataCommand,
       matchingEmpenhos,
       matchingContratos,
       suapContractSearchAction,
@@ -3055,7 +3409,7 @@
     'encs', 'semdespacho', 'encsem', 'tramitarsem', 'capa', 'vis', 'desp', 'cie', 'ciencia', 'notificar',
   ];
   // Comandos que funcionam sozinhos: destacam assim que a palavra está completa.
-  const STANDALONE_COMMAND_WORDS = ['condh', 'print', 'printup', 'solrecfin', 'dedcod', 'deducao', 'dob035', 'ddf055', 'sincronizar'];
+  const STANDALONE_COMMAND_WORDS = ['credito', 'creditos', 'desc', 'descentralizacao', 'descentralizacoes', 'ativ', 'atividade', 'atividades', 'condh', 'print', 'printup', 'solrecfin', 'dedcod', 'deducao', 'dob035', 'ddf055', 'sincronizar'];
 
   function getCommandKeywordSets() {
     const prefix = new Set(PREFIX_COMMAND_WORDS);
@@ -3074,10 +3428,11 @@
   }
 
   function findCommandKeyword(value) {
-    const match = String(value || '').match(/^(\s*)(#?\d{4,8}[:\s]+)?([a-zA-Z][a-zA-Z0-9]*)(?=$|[:\s])/);
+    const match = String(value || '').match(/^(\s*)(#?\d{4,8}[:\s]+)?([a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ0-9]*)(?=$|[:\s])/);
     if (!match) return null;
     const [, leading, idPrefix = '', word] = match;
-    const lower = word.toLowerCase();
+    // "crédito" e "credito" valem igual.
+    const lower = normalizeSearchText(word);
     const { prefix, standalone } = getCommandKeywordSets();
     const rest = String(value).slice(match[0].length);
     const isComplete = /^[:\s]/.test(rest);
@@ -3128,6 +3483,7 @@
       isExplicitDocumentSearch,
       isExplicitCondhSearch,
       isExplicitComprarSearch,
+      explicitDataCommand,
       matchingEmpenhos,
       matchingContratos,
       suapContractSearchAction,
@@ -3150,6 +3506,11 @@
 
     if (isExplicitComprarSearch) {
       renderComprarResults(query);
+      return;
+    }
+
+    if (explicitDataCommand) {
+      renderDataCommandResults(explicitDataCommand, query);
       return;
     }
 
@@ -3847,6 +4208,13 @@
       openEmpenhoDetail(result.data);
     } else if (result.type === 'condh_document') {
       void openCondhDocumentDetail(result.data);
+    } else if (result.type === 'data_screen') {
+      closePalette();
+      window.open(`${SIAGES_APP_URL}${DATA_COMMANDS[result.data.id].screenPath}`, '_blank');
+    } else if (result.type === 'data_row') {
+      void openDataCommandDetail(result.data.id, result.data.row);
+    } else if (result.type === 'data_more') {
+      expandDataCommand(result.data.id, result.data.term);
     } else if (result.type === 'comprar_more') {
       expandComprarGroup(result.data.group);
     } else if (result.type === 'comprar_carona_toggle') {
