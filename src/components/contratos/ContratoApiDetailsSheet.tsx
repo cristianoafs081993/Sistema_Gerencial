@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   AlertTriangle,
+  ArrowLeft,
   Building2,
   CalendarClock,
   ChevronDown,
@@ -768,9 +769,24 @@ export function ContratoApiDetailsSheet({
   const content = (<>
         <Header className={cn('border-b border-border px-6 py-4 bg-card shrink-0', pageMode && 'flex flex-wrap items-center gap-x-3 gap-y-1')}>
           <Title className={pageMode ? 'contents' : 'flex flex-wrap items-center gap-2'}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <FileText className="h-5 w-5" />
-            </span>
+            {pageMode ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                autoFocus
+                aria-label="Voltar aos contratos"
+                title="Voltar aos contratos"
+                onClick={() => onOpenChange(false)}
+                className="h-9 w-9 shrink-0 rounded-lg bg-primary/10 text-primary hover:bg-primary/20"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            ) : (
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <FileText className="h-5 w-5" />
+              </span>
+            )}
             <span className="text-lg font-bold text-foreground">Contrato {contrato?.numero ?? '-'}</span>
             {tabbedMode ? (
               <Badge variant="outline" className={cn('rounded-full text-xs font-bold', vigenciaBadge.className)}>{vigenciaBadge.label}</Badge>
@@ -1425,7 +1441,7 @@ export function ContratoApiDetailsSheet({
         )}
         </div>
     </>);
-  if (pageMode) return open ? <RecordDetailsPage backLabel="Voltar aos contratos" breadcrumb={{ parent: 'Contratos', current: contrato?.numero ?? "-" }} onBack={() => onOpenChange(false)}>{content}</RecordDetailsPage> : null;
+  if (pageMode) return open ? <RecordDetailsPage backLabel="Voltar aos contratos" backInHeader onBack={() => onOpenChange(false)}>{content}</RecordDetailsPage> : null;
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="flex h-[min(90vh,880px)] w-[calc(100vw-2rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0 bg-background sm:rounded-2xl border border-border shadow-2xl">{content}</DialogContent></Dialog>;
 
 }
