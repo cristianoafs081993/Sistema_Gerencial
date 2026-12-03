@@ -362,6 +362,7 @@ export interface SuapDadosCompletos {
     used_async_worker?: boolean;
     last_error_code?: string;
     last_error_message?: string;
+    next_retry_at?: string | null;
     updated_at?: string;
   };
   val_nf?: string;

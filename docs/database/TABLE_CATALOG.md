@@ -1519,6 +1519,7 @@ Observações operacionais e RLS:
 
 - A RLS de leitura permite somente o próprio `tenant_id`.
 - `process_extraction_jobs.current_run_id` aponta para a execução ativa/mais recente, sem substituir os históricos anteriores.
+- `process_extraction_jobs.next_retry_at` guarda quando um job `retryable` volta a ser chamado pelo pg_cron `process-pdf-retry-dispatch`; `rate_limit_retries` conta as novas tentativas por cota do Gemini e volta a 0 quando o job é reenfileirado manualmente (trigger `process_extraction_jobs_reset_retry`).
 
 ### Storage Bucket: `suap-pdfs`
 

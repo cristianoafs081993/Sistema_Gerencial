@@ -135,6 +135,10 @@ Opcional:
   - default no codigo: `gemini-2.5-flash-lite`
 - `PROCESS_PDF_WORKER_SECRET`
   - default no codigo: `SUPABASE_SERVICE_ROLE_KEY`
+- `PROCESS_PDF_RETRY_SECRET`
+  - opcional; o pg_cron `process-pdf-retry-dispatch` autentica com o segredo `process_pdf_retry_secret` do Vault, conferido pela RPC `verify_process_pdf_retry_secret`
+- `PROCESS_PDF_MAX_RATE_LIMIT_RETRIES`
+  - opcional, padrao 16 novas tentativas por erro de cota do Gemini
 - `OPENROUTER_API_KEY` e `OPENROUTER_MODEL`
   - segundo provedor de reparo, acionado quando o Gemini falhar e houver contexto textual explicito
 
