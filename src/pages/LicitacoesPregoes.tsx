@@ -4,17 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
-  CalendarClock,
   ExternalLink,
-  Gavel,
   Loader2,
-  PiggyBank,
   Search,
-  Timer,
 } from 'lucide-react';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
-import { StatCard } from '@/components/StatCard';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
@@ -445,19 +440,12 @@ export default function LicitacoesPregoes() {
     staleTime: 30_000,
   });
 
-  const indicadoresQuery = useQuery({
-    queryKey: ['pregoes-indicadores', unidade],
-    queryFn: () => licitacoesPncpService.getIndicadores(unidade),
-    staleTime: 60_000,
-  });
-
   const syncStatusQuery = useQuery({
     queryKey: ['pregoes-sync-status'],
     queryFn: () => licitacoesPncpService.getSyncStatus(),
     staleTime: 60_000,
   });
 
-  const indicadores = indicadoresQuery.data;
   const ultimoSucesso = syncStatusQuery.data?.ultimoSucesso ?? null;
   const ultimaExecucao = syncStatusQuery.data?.ultimaExecucao ?? null;
   const result = listQuery.data ?? { rows: [], count: 0 };
@@ -480,28 +468,6 @@ export default function LicitacoesPregoes() {
           isLoading={syncStatusQuery.isLoading}
         />
       </HeaderActions>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <button type="button" className="text-left" onClick={() => document.getElementById('pregoes-agenda')?.scrollIntoView?.({ behavior: 'smooth' })} aria-label="Ver agenda de sessões">
-          <StatCard title="Sessões em 15 dias" value={indicadores?.sessoesProximos15Dias ?? 0} subtitle={`pregões de ${campusLabel} com sessão marcada`} icon={CalendarClock} stitchColor="vibrant-blue" isLoading={indicadoresQuery.isLoading} />
-        </button>
-        <button type="button" className="text-left" onClick={() => aplicarFase('propostas')} aria-label="Ver pregões recebendo propostas">
-          <StatCard title="Recebendo propostas" value={indicadores?.recebendoPropostas ?? 0} subtitle="ainda dá para divulgar a fornecedores" icon={Timer} stitchColor="emerald-green" isLoading={indicadoresQuery.isLoading} />
-        </button>
-        <button type="button" className="text-left" onClick={() => aplicarFase('julgamento')} aria-label="Ver pregões em julgamento">
-          <StatCard title="Em julgamento" value={indicadores?.emJulgamento ?? 0} subtitle="sessão feita, falta homologar" icon={Gavel} stitchColor="amber" isLoading={indicadoresQuery.isLoading} />
-        </button>
-        <button type="button" className="text-left" onClick={() => aplicarFase('homologado')} aria-label="Ver pregões homologados">
-          <StatCard
-            title="Economia em 12 meses"
-            value={formatMoeda(indicadores?.economia12Meses ?? 0)}
-            subtitle={`${indicadores?.homologados12Meses ?? 0} homologado(s) · ${formatPercentual(indicadores?.percentualEconomia12Meses)} abaixo do estimado`}
-            icon={PiggyBank}
-            stitchColor="red-500"
-            isLoading={indicadoresQuery.isLoading}
-          />
-        </button>
-      </div>
 
       <div id="pregoes-agenda">
         <AgendaPanel unidade={unidade} onSelect={setSelected} />
