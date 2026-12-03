@@ -62,7 +62,7 @@ describe('LiquidacoesPagamentos', () => {
     mockedTransparenciaService.getDocumentoCompleto.mockResolvedValue(null as never);
   });
 
-  it('renderiza a lista de documentos hábeis e cartões com sucesso sem erros de runtime', async () => {
+  it('renderiza a lista de documentos hábeis sem os cartões de resumo superiores', async () => {
     renderPage();
 
     expect(screen.getByText('Documentos Hábeis')).toBeInTheDocument();
@@ -70,6 +70,10 @@ describe('LiquidacoesPagamentos', () => {
     expect(screen.getByText('2026NS000001')).toBeInTheDocument();
     expect(screen.getByText('REALIZADO')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Atualizar Dados/i })).toBeInTheDocument();
+    expect(screen.queryByText('Total de Documentos')).not.toBeInTheDocument();
+    expect(screen.queryByText('Documentos Filtrados')).not.toBeInTheDocument();
+    expect(screen.queryByText('Valor Total (Filtrado)')).not.toBeInTheDocument();
+    expect(screen.queryByText('Total Pago (Filtrado)')).not.toBeInTheDocument();
   });
 
   it('permite filtrar por termo de busca', async () => {

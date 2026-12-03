@@ -114,7 +114,13 @@ function PageHeaderView({
 const COMPACT_HEADER_GROUPS: string[] = ['orcamentario'];
 
 /** Telas avulsas sem título visível: o conteúdo já se identifica (abas ou painel com título próprio). */
-const COMPACT_HEADER_SCREENS: string[] = ['manutencao', 'refeitorio-insumos', 'licitacoes-pregoes', 'atas-registro-precos'];
+const COMPACT_HEADER_SCREENS: string[] = [
+  'manutencao',
+  'refeitorio-insumos',
+  'licitacoes-pregoes',
+  'atas-registro-precos',
+  'liquidacoes-pagamentos',
+];
 
 /** Cabeçalho automático do Layout para telas que não declaram `PageHeader` próprio. */
 export function AutoPageHeader() {

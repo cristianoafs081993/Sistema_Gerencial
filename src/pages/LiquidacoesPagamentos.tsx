@@ -7,7 +7,6 @@ import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { StatCard } from '@/components/StatCard';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { ActiveFilterChips, type ActiveFilterItem } from '@/components/design-system/ActiveFilterChips';
 
@@ -23,8 +22,6 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { 
     Search as SearchIcon, 
-    Eye, 
-    FileWarning as FileBadge,
     RefreshCcw as RefreshCcwIcon,
     ArrowUpDown,
     ArrowUp,
@@ -210,37 +207,6 @@ export default function LiquidacoesPagamentos() {
                     </Button>
                 </div>
             </HeaderActions>
-
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-                <StatCard
-                    title="Total de Documentos"
-                    value={totalRecords}
-                    icon={FileBadge}
-                    stitchColor="vibrant-blue"
-                    isLoading={isLoading}
-                />
-                <StatCard
-                    title="Documentos Filtrados"
-                    value={documentos.length}
-                    icon={SearchIcon}
-                    stitchColor="purple"
-                    isLoading={isLoading}
-                />
-                <StatCard
-                    title="Valor Total (Filtrado)"
-                    value={formatCurrency(documentos.reduce((sum, d) => sum + (d.valor_original || 0), 0))}
-                    icon={Eye}
-                    stitchColor="amber"
-                    isLoading={isLoading}
-                />
-                <StatCard
-                    title="Total Pago (Filtrado)"
-                    value={formatCurrency(documentos.reduce((sum, d) => sum + calculateDocumentoValorPago(d), 0))}
-                    icon={Eye}
-                    stitchColor="emerald-green"
-                    isLoading={isLoading}
-                />
-            </div>
 
             {/* Standard Filter Card */}
             <FilterPanel className="shadow-sm">

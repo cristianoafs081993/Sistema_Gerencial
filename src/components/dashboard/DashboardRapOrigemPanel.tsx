@@ -61,14 +61,14 @@ export function DashboardRapOrigemPanel({
                   percentual: item.percentual,
                   resumo: `${formatShortCurrency(item.liquidadoNoAno)} de ${formatShortCurrency(item.baseVigente)}`,
                   detalhe: `saldo ${formatShortCurrency(item.saldoAtual)}`,
-                  detalheClassName: 'text-status-error',
+                  detalheClassName: item.saldoAtual >= 0 ? 'text-status-success' : 'text-status-error',
                 }))}
               />
             }
             table={
           <div className="overflow-x-auto">
             <Table>
-              <TableHeader className="bg-slate-50/50">
+              <TableHeader className="bg-muted">
                 <TableRow className="border-b border-border-default/50 hover:bg-transparent">
                   <TableHead className="h-11 px-6 text-xs font-semibold uppercase tracking-wider">Origem de Recurso</TableHead>
                   <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider">Inscrito / Reinscrito</TableHead>
@@ -88,7 +88,7 @@ export function DashboardRapOrigemPanel({
                   dadosRapPorOrigem.map((item, index) => (
                     <TableRow
                       key={index}
-                      className="border-b transition-colors last:border-0 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 cursor-pointer group"
+                      className="border-b transition-colors last:border-0 row-hover cursor-pointer group focus-visible:outline-none focus-visible:bg-accent"
                       onClick={() => handleRowClick(item.origem)}
                       role="button"
                       tabIndex={0}
@@ -110,9 +110,9 @@ export function DashboardRapOrigemPanel({
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="px-4 py-4 text-right text-sm">{formatCurrency(item.baseVigente)}</TableCell>
-                      <TableCell className="px-4 py-4 text-right text-sm">{formatCurrency(item.liquidadoNoAno)}</TableCell>
-                      <TableCell className="px-4 py-4 text-right text-sm font-medium text-status-error">
+                      <TableCell className="px-4 py-4 text-right font-mono text-sm">{formatCurrency(item.baseVigente)}</TableCell>
+                      <TableCell className="px-4 py-4 text-right font-mono text-sm">{formatCurrency(item.liquidadoNoAno)}</TableCell>
+                      <TableCell className={`px-4 py-4 text-right font-mono text-sm font-semibold ${item.saldoAtual >= 0 ? 'text-status-success' : 'text-status-error'}`}>
                         {formatCurrency(item.saldoAtual)}
                       </TableCell>
                       <TableCell className="px-6 py-4 text-right">

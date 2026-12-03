@@ -61,17 +61,15 @@ describe('ContractSpendView', () => {
     expect(button).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('troca para favoritos e pendentes, ajustando o link de Ver todos', () => {
+  it('troca para favoritos ajustando o link de Ver todos e nao exibe Pendentes', () => {
     renderView(new Set(['c6']));
+
+    expect(screen.queryByRole('button', { name: 'Pendentes' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Favoritos' }));
     const legend = screen.getByRole('list', { name: 'Legenda do gráfico' });
     expect(within(legend).getAllByRole('listitem')[0]).toHaveTextContent('EMPRESA NUMERO6');
     expect(screen.getByRole('link', { name: /Ver todos/ })).toHaveAttribute('href', '/contratos?visao=favorites');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pendentes' }));
-    expect(within(legend).getAllByRole('listitem')[0]).toHaveTextContent('EMPRESA NUMERO7');
-    expect(screen.getByRole('link', { name: /Ver todos/ })).toHaveAttribute('href', '/contratos?visao=pending');
   });
 
   it('orienta o usuario quando nao ha favoritos', () => {

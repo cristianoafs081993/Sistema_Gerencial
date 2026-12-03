@@ -10,20 +10,18 @@ import { ptBR } from 'date-fns/locale';
  *   de 60% do total); repasses pontuais vão para "Outros";
  * - até 5 contratos em destaque; o restante vira "Outros" (cinza), que aparece na legenda
  *   e no tooltip mas não vira linha, para não achatar a escala dos 5 destacados;
- * - critérios: 5 maiores (padrão), favoritos do usuário e com fatura pendente;
+ * - critérios: 5 maiores (padrão) e favoritos do usuário;
  * - a cor acompanha o contrato, não a posição: ao trocar de critério, um contrato
  *   que já estava entre os 5 maiores mantém a cor.
  */
 
-export type ContractSpendCriterion = 'maiores' | 'favoritos' | 'pendentes';
+export type ContractSpendCriterion = 'maiores' | 'favoritos';
 
 export const CONTRACT_SPEND_MAX_SERIES = 5;
 export const CONTRACT_SPEND_OTHERS_KEY = 'outros';
 export const CONTRACT_SPEND_OTHERS_COLOR = '#b4bcc8';
 // Paleta categórica validada (ordem fixa, nunca ciclada); 5 slots + "Outros" em cinza.
 export const CONTRACT_SPEND_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
-
-const EXECUTED_STATUSES = new Set(['pago', 'siafi apropriado']);
 
 export type ContractSpendContrato = {
   id: string;
@@ -49,7 +47,6 @@ export type ContractSpendSeries = {
   label: string;
   color: string;
   total: number;
-  hasPending: boolean;
 };
 
 export type ContractSpendMonth = {
@@ -77,13 +74,6 @@ export const CONTRACT_SPEND_MIN_RECURRING_MONTHS = 3;
 /** Fatia máxima do total do contrato que um único mês pode ter para ainda contar como recorrente. */
 export const CONTRACT_SPEND_MAX_SINGLE_MONTH_SHARE = 0.6;
 
-const normalizeText = (value?: string | null) =>
-  String(value ?? '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .trim()
-    .toLowerCase();
-
 const toNumber = (value: unknown) => {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
@@ -93,8 +83,6 @@ export const getContractSpendValue = (fatura: Pick<ContractSpendFatura, 'valor_l
   const liquido = toNumber(fatura.valor_liquido);
   return liquido > 0 ? liquido : toNumber(fatura.valor_bruto);
 };
-
-export const isContractSpendPending = (situacao?: string | null) => !EXECUTED_STATUSES.has(normalizeText(situacao));
 
 const COMPANY_SUFFIXES =
   /\b(LTDA|LTDA\.|EIRELI|EPP|ME|S\/A|S\.A\.?|SA|S\/S|SOCIEDADE ANONIMA|LIMITADA|EMPRESA INDIVIDUAL)\b\.?/gi;
@@ -170,7 +158,6 @@ export function buildContractSpendChart(
   const periodEnd = options.period.endDate;
 
   const totals = new Map<string, number>();
-  const pending = new Set<string>();
   const byMonth = new Map<string, Map<string, number>>();
 
   for (const fatura of faturas) {
@@ -186,7 +173,6 @@ export function buildContractSpendChart(
     monthTotals.set(fatura.contrato_api_id, (monthTotals.get(fatura.contrato_api_id) ?? 0) + value);
     byMonth.set(key, monthTotals);
     totals.set(fatura.contrato_api_id, (totals.get(fatura.contrato_api_id) ?? 0) + value);
-    if (isContractSpendPending(fatura.situacao)) pending.add(fatura.contrato_api_id);
   }
 
   const ranked = Array.from(totals.entries())
@@ -216,7 +202,6 @@ export function buildContractSpendChart(
 
   const matches = ranked.filter((id) => {
     if (options.criterion === 'favoritos') return options.favoriteIds?.has(id) ?? false;
-    if (options.criterion === 'pendentes') return pending.has(id);
     return recurring.length === 0 || recurring.includes(id);
   });
   const highlighted = matches.slice(0, maxSeries);
@@ -249,7 +234,6 @@ export function buildContractSpendChart(
       label: `${fornecedor} - ${contrato.numero}`,
       color: colorById.get(id)!,
       total: totals.get(id) ?? 0,
-      hasPending: pending.has(id),
     };
   });
 

@@ -23,13 +23,11 @@ import { formatCompactCurrency } from './utils';
 const CRITERION_OPTIONS: Array<{ value: ContractSpendCriterion; label: string }> = [
   { value: 'maiores', label: '5 maiores' },
   { value: 'favoritos', label: 'Favoritos' },
-  { value: 'pendentes', label: 'Pendentes' },
 ];
 
 const CONTRATOS_LINK: Record<ContractSpendCriterion, string> = {
   maiores: '/contratos',
   favoritos: '/contratos?visao=favorites',
-  pendentes: '/contratos?visao=pending',
 };
 
 const EMPTY_CONTRATOS: ContratoApiRow[] = [];
@@ -117,9 +115,7 @@ export function ContractSpendView({
   const emptyCriterionMessage =
     criterion === 'favoritos' && chart.series.length === 0
       ? 'Nenhum contrato favorito com gasto no período. Marque a estrela na tela de Contratos para acompanhar aqui.'
-      : criterion === 'pendentes' && chart.series.length === 0
-        ? 'Nenhum contrato com fatura pendente no período.'
-        : null;
+      : null;
 
   const oneOffMessage =
     criterion === 'maiores' && chart.excludedOneOff > 0
@@ -127,8 +123,8 @@ export function ContractSpendView({
       : null;
 
   const overflowMessage =
-    chart.criterionMatches > chart.series.length && criterion !== 'maiores'
-      ? `Mostrando os ${chart.series.length} de maior gasto entre ${chart.criterionMatches} ${criterion === 'favoritos' ? 'favoritos' : 'contratos com pendência'}.`
+    chart.criterionMatches > chart.series.length && criterion === 'favoritos'
+      ? `Mostrando os ${chart.series.length} de maior gasto entre ${chart.criterionMatches} favoritos.`
       : null;
 
   return (
@@ -243,7 +239,7 @@ export function ContractSpendView({
             {chart.others.count > 0 ? (
               <li>
                 <Link
-                  to={CONTRATOS_LINK[criterion === 'maiores' ? 'maiores' : criterion]}
+                  to={CONTRATOS_LINK[criterion]}
                   className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-muted/50"
                 >
                   <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: CONTRACT_SPEND_OTHERS_COLOR }} />

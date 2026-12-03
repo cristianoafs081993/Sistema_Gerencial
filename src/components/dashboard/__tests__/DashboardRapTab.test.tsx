@@ -160,4 +160,36 @@ describe('DashboardRapTab', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: larguraOriginal });
     }
   });
+
+  it('segue o padrão visual da tabela de detalhamento por origem', () => {
+    renderDashboardRapTab({
+      dadosRapPorOrigem: [
+        ...mockDadosRapPorOrigem,
+        {
+          origem: '231798',
+          baseVigente: 1000,
+          liquidadoNoAno: 1200,
+          saldoAtual: -200,
+          percentual: 100,
+        },
+      ],
+    });
+
+    const table = screen.getByRole('region', { name: 'RAP por origem de recurso' }).querySelector('table');
+    expect(table?.querySelector('thead')).toHaveClass('bg-muted');
+
+    const rowPositivo = screen.getByText('231796').closest('tr');
+    const rowNegativo = screen.getByText('231798').closest('tr');
+    expect(rowPositivo).toBeInTheDocument();
+    expect(rowNegativo).toBeInTheDocument();
+    expect(rowPositivo).toHaveClass('row-hover', 'focus-visible:bg-accent');
+
+    const cellsPositivo = rowPositivo!.querySelectorAll('td');
+    expect(cellsPositivo[1]).toHaveClass('font-mono');
+    expect(cellsPositivo[2]).toHaveClass('font-mono');
+    expect(cellsPositivo[3]).toHaveClass('font-mono', 'font-semibold', 'text-status-success');
+
+    const cellsNegativo = rowNegativo!.querySelectorAll('td');
+    expect(cellsNegativo[3]).toHaveClass('font-mono', 'font-semibold', 'text-status-error');
+  });
 });

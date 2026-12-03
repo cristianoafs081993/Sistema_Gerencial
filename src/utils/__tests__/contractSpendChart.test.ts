@@ -16,7 +16,7 @@ const contratos = Array.from({ length: 7 }, (_, index) => ({
   fornecedor_nome: `FORNECEDOR ${index + 1} LTDA`,
 }));
 
-// c1 gasta mais, c7 gasta menos; c6 tem uma fatura pendente.
+// c1 gasta mais, c7 gasta menos.
 const faturas = contratos.flatMap((contrato, index) => [
   { contrato_api_id: contrato.id, data_emissao: '2026-01-10', situacao: 'Pago', valor_liquido: (7 - index) * 1000 },
   {
@@ -96,7 +96,7 @@ describe('buildContractSpendChart', () => {
     expect(chart.excludedOneOff).toBe(2);
     expect(chart.months[1][CONTRACT_SPEND_OTHERS_KEY]).toBe(2050);
 
-    // em Pendentes/Favoritos a escolha é do usuário: o repasse pode aparecer
+    // em Favoritos a escolha é do usuário: o repasse pode aparecer
     const favoritos = buildContractSpendChart(lista, [{ contrato_api_id: 'fundacao', data_emissao: '2026-02-10', valor_liquido: 2000 }], {
       criterion: 'favoritos',
       favoriteIds: new Set(['fundacao']),
@@ -132,14 +132,6 @@ describe('buildContractSpendChart', () => {
     expect(chart.series[0].color).toBe(CONTRACT_SPEND_COLORS[1]);
     expect(chart.series[1].color).toBe(CONTRACT_SPEND_COLORS[0]);
     expect(chart.others.count).toBe(5);
-  });
-
-  it('filtra contratos com fatura pendente', () => {
-    const chart = buildContractSpendChart(contratos, faturas, { criterion: 'pendentes', period, today });
-
-    expect(chart.series.map((serie) => serie.contratoId)).toEqual(['c6']);
-    expect(chart.series[0].hasPending).toBe(true);
-    expect(chart.criterionMatches).toBe(1);
   });
 
   it('limita favoritos a 5 e informa quantos atendem ao criterio', () => {

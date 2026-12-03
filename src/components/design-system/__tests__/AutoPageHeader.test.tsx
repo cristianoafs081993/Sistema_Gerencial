@@ -18,6 +18,7 @@ describe('AutoPageHeader', () => {
     ['/refeitorio/insumos', 'Dashboard', 'Refeitório'],
     ['/licitacoes-pregoes', 'Pregões por UASG', 'Licitações'],
     ['/atas-registro-precos', 'Atas e ARP', 'Licitações'],
+    ['/liquidacoes-pagamentos', 'Liquidações', 'Financeiro'],
   ])('não exibe módulo nem título visíveis em %s', (pathname, titulo, modulo) => {
     renderAt(pathname);
 
