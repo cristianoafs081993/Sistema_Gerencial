@@ -184,7 +184,8 @@ describe('LicitacoesPregoes', () => {
         valorLiquidado: 4000,
         valorPago: 3000,
         naBaseLocal: true,
-        origem: 'provavel',
+        origem: 'exato',
+        contrato: '00222/2026',
       }],
     });
     renderPage();
@@ -195,7 +196,7 @@ describe('LicitacoesPregoes', () => {
     expect(mockedService.getExecucao).toHaveBeenCalledWith('10877412000168-1-000077/2026');
     expect(within(sheet).getByText('A empenhar')).toBeInTheDocument();
     expect(within(sheet).getByText('R$ 20.000,00')).toBeInTheDocument();
-    expect(within(sheet).getByText('provável')).toBeInTheDocument();
+    expect(within(sheet).getByText(/Contrato 00222\/2026/)).toBeInTheDocument();
     expect(within(sheet).queryByText(/Origem do vínculo/)).not.toBeInTheDocument();
   });
 

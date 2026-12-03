@@ -158,11 +158,11 @@ describe('AtasRegistroPrecos', () => {
   it('mostra os empenhos ligados a ata, marcando os provaveis', async () => {
     mockedService.listEmpenhosDaAta.mockResolvedValue([
       {
-        numeroItem: '00001', empenho: '2026NE000110', ugEmitente: '158366', origem: 'exato', dataEmissao: '2026-09-01',
+        numeroItem: '00001', empenho: '2026NE000110', ugEmitente: '158366', origem: 'exato', contrato: '00222/2026', dataEmissao: '2026-09-01',
         quantidade: 10, valorItem: 1248, valorEmpenho: 1248, valorLiquidado: 600, valorPago: 500, naBaseSiafi: true,
       },
       {
-        numeroItem: null, empenho: '2026NE000200', ugEmitente: '158366', origem: 'provavel', dataEmissao: null,
+        numeroItem: null, empenho: '2026NE000200', ugEmitente: '158366', origem: 'provavel', contrato: null, dataEmissao: null,
         quantidade: null, valorItem: null, valorEmpenho: 900, valorLiquidado: 0, valorPago: 0, naBaseSiafi: true,
       },
     ]);
@@ -174,6 +174,7 @@ describe('AtasRegistroPrecos', () => {
     expect(mockedService.listEmpenhosDaAta).toHaveBeenCalledWith('158366-00002/2026');
     expect(within(secao).getByText('R$ 1.248,00')).toBeInTheDocument();
     expect(within(secao).getAllByText('provável')).toHaveLength(1);
+    expect(within(secao).getByText(/Contrato 00222\/2026/)).toBeInTheDocument();
     expect(within(secao).queryByText(/Origem do vínculo/)).not.toBeInTheDocument();
   });
 

@@ -210,7 +210,10 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
                           {empenho.empenhoResumido ?? empenho.empenho}
                           {empenho.origem === 'provavel' ? <Badge variant="outline" className="text-[10px]">provável</Badge> : null}
                         </div>
-                        <div className="text-muted-foreground">{campusNome(empenho.ugEmitente) ?? empenho.ugEmitente ?? '-'} · {formatDataCurta(empenho.dataEmissao)}</div>
+                        <div className="text-muted-foreground">
+                          {campusNome(empenho.ugEmitente) ?? empenho.ugEmitente ?? '-'} · {formatDataCurta(empenho.dataEmissao)}
+                          {empenho.contrato ? ` · Contrato ${empenho.contrato}` : ''}
+                        </div>
                       </TableCell>
                       <TableCell className="max-w-[220px] text-xs">{empenho.favorecidoNome ?? empenho.observacao ?? '-'}</TableCell>
                       <TableCell className="text-right text-xs tabular-nums">{formatMoeda(empenho.valor)}</TableCell>

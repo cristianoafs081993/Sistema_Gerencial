@@ -204,6 +204,7 @@ function EmpenhosDaAta({ ataKey, campus }: { ataKey: string; campus: string }) {
                     <div className="text-muted-foreground">
                       {campusNome(empenho.ugEmitente) ?? empenho.ugEmitente ?? '-'}
                       {empenho.dataEmissao ? ` · ${formatDataCurta(empenho.dataEmissao)}` : ''}
+                      {empenho.contrato ? ` · Contrato ${empenho.contrato}` : ''}
                       {empenho.quantidade != null ? ` · ${formatQuantidade(empenho.quantidade)} un.` : ''}
                     </div>
                   </TableCell>
