@@ -270,7 +270,7 @@ describe('DashboardOrigemAtividadesModal', () => {
     expect(dialog).toHaveAttribute('data-readonly', 'true');
   });
 
-  it('mostra o empenhado total da origem e lista os empenhos sem atividade identificada', () => {
+  it('mostra o empenhado total da origem no SIAFI, incluindo empenhos sem atividade', () => {
     const empenhoSemAtividade: Empenho = {
       ...mockEmpenhos[0],
       id: 'emp-orfao',
@@ -293,13 +293,7 @@ describe('DashboardOrigemAtividadesModal', () => {
       />,
     );
 
-    const resumo = screen.getByTestId('origem-empenhos-resumo');
-    expect(resumo).toHaveTextContent(/Empenhado na origem \(SIAFI\):\s*R\$\s*82\.000,00 em 3 empenhos/);
-
-    fireEvent.click(within(resumo).getByRole('button', { name: /sem atividade identificada/ }));
-    const lista = screen.getByRole('list', { name: 'Empenhos sem atividade identificada' });
-    expect(lista).toHaveTextContent('2024NE000999');
-    expect(lista).not.toHaveTextContent('2024NE000101');
+    expect(screen.getByTestId('origem-empenhado-siafi')).toHaveTextContent(/R\$\s*82\.000,00/);
   });
 
   it('mantém empenhos SIAFI sem RD ou vínculo manual como não associados mesmo com processo, descrição e siglas', () => {
@@ -394,7 +388,7 @@ describe('DashboardOrigemAtividadesModal', () => {
     );
 
     // A empenhar 60.000 (130.000 - 70.000 no SIAFI); livre no SUAP 55.000: 5.000 em requisicao.
-    expect(screen.getByTestId('origem-empenhos-resumo')).toHaveTextContent(/SIAFI\):\s*R\$\s*70\.000,00/);
+    expect(screen.getByTestId('origem-empenhado-siafi')).toHaveTextContent(/R\$\s*70\.000,00/);
     expect(screen.getByTestId('origem-em-requisicao')).toHaveTextContent(/Requisições em andamento\s*R\$\s*5\.000,00/);
   });
 });
