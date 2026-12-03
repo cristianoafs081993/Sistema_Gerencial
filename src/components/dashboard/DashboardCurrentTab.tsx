@@ -418,14 +418,7 @@ export function DashboardCurrentTab({
                     origem: item.origem,
                     percentual: item.percentual,
                     resumo: `${formatShortCurrency(item.empenhado)} de ${formatShortCurrency(item.planejado)}`,
-                    detalhe: (
-                      <span className="flex flex-col items-end leading-tight">
-                        <span>a empenhar {formatShortCurrency(saldo)}</span>
-                        {item.saldoSuap != null ? (
-                          <span className="text-[10px] font-medium text-muted-foreground">livre SUAP {formatShortCurrency(item.saldoSuap)}</span>
-                        ) : null}
-                      </span>
-                    ),
+                    detalhe: `a empenhar ${formatShortCurrency(saldo)}`,
                     detalheClassName: saldo >= 0 ? 'text-status-success' : 'text-status-error',
                   };
                 })}

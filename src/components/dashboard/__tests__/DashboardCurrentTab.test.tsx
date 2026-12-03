@@ -242,6 +242,16 @@ describe('DashboardCurrentTab', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: larguraOriginal });
     });
 
+    it('mostra só o saldo a empenhar, sem o livre no SUAP', () => {
+      renderDashboardCurrentTab({
+        dadosPorOrigem: [{ origem: '231796', planejado: 1000, empenhado: 800, saldo: 200, saldoSuap: 20, percentual: 80 }],
+      });
+
+      const lista = screen.getByRole('list', { name: 'Detalhamento por origem' });
+      expect(within(lista).getByText(/a empenhar/)).toBeInTheDocument();
+      expect(within(lista).queryByText(/livre SUAP/i)).not.toBeInTheDocument();
+    });
+
     it('troca a tabela de 5 colunas por uma lista compacta e mantém o toque abrindo as atividades', () => {
       renderDashboardCurrentTab({ rapOrigemPanel: <section aria-label="RAP por origem">RAP</section> });
 
