@@ -346,6 +346,8 @@ export type AtaEmpenhoVinculo = {
   empenho: string;
   ugEmitente: string | null;
   origem: 'exato' | 'provavel';
+  /** Contrato do Contratos.gov em que a NE está registrada, quando houver. */
+  contrato: string | null;
   dataEmissao: string | null;
   quantidade: number | null;
   valorItem: number | null;
@@ -363,6 +365,7 @@ export function mapAtaEmpenhos(data: unknown): AtaEmpenhoVinculo[] {
       empenho: String(row.empenho ?? ''),
       ugEmitente: stringOrNull(row.ugEmitente),
       origem: row.origem === 'provavel' ? 'provavel' : 'exato',
+      contrato: stringOrNull(row.contrato),
       dataEmissao: stringOrNull(row.dataEmissao),
       quantidade: numberOrNull(row.quantidade),
       valorItem: numberOrNull(row.valorItem),

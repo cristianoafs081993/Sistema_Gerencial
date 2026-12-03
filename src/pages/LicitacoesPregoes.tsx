@@ -215,7 +215,10 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
                           {empenho.empenhoResumido ?? empenho.empenho}
                           {empenho.origem === 'provavel' ? <Badge variant="outline" className="text-[10px]">provável</Badge> : null}
                         </div>
-                        <div className="text-muted-foreground">{campusNome(empenho.ugEmitente) ?? empenho.ugEmitente ?? '-'} · {formatDataCurta(empenho.dataEmissao)}</div>
+                        <div className="text-muted-foreground">
+                          {campusNome(empenho.ugEmitente) ?? empenho.ugEmitente ?? '-'} · {formatDataCurta(empenho.dataEmissao)}
+                          {empenho.contrato ? ` · Contrato ${empenho.contrato}` : ''}
+                        </div>
                       </TableCell>
                       <TableCell className="max-w-[220px] text-xs">{empenho.favorecidoNome ?? empenho.observacao ?? '-'}</TableCell>
                       <TableCell className="text-right text-xs tabular-nums">{formatMoeda(empenho.valor)}</TableCell>
@@ -227,7 +230,7 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
             </div>
           )}
           <p className="text-[11px] text-muted-foreground">
-            Origem do vínculo: NE registrada no Contratos.gov com a UASG, o número e a modalidade da licitação.
+            Origem do vínculo: NE registrada no Contratos.gov (sozinha ou dentro do contrato) com a UASG, o número e a modalidade da licitação.
             {data.empenhos.some((empenho) => empenho.origem === 'provavel') ? ' As marcadas como provável foram achadas pelo texto da NE no SIAFI.' : ''}
             {' '}Liquidado e pago vêm da base SIAFI do sistema quando o empenho está nela.
           </p>

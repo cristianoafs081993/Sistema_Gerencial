@@ -367,6 +367,8 @@ export type PregaoEmpenho = {
   naBaseLocal: boolean;
   /** exato: NE registrada no Contratos.gov com a licitação; provavel: citada no texto da NE no SIAFI. */
   origem: 'exato' | 'provavel';
+  /** Contrato do Contratos.gov em que a NE está registrada, quando houver. */
+  contrato: string | null;
 };
 
 export type PregaoExecucao = {
@@ -404,6 +406,7 @@ export function mapPregaoExecucao(data: unknown): PregaoExecucao {
         valorPago: numberOrNull(row.valorPago),
         naBaseLocal: row.naBaseLocal === true,
         origem: row.origem === 'provavel' ? 'provavel' : 'exato',
+        contrato: stringOrNull(row.contrato),
       };
     }),
   };
