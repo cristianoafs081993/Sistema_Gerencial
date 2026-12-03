@@ -205,6 +205,7 @@ function EmpenhosDaAta({ ataKey, campus }: { ataKey: string; campus: string }) {
                     <div className="text-muted-foreground">
                       {campusNome(empenho.ugEmitente) ?? empenho.ugEmitente ?? '-'}
                       {empenho.dataEmissao ? ` · ${formatDataCurta(empenho.dataEmissao)}` : ''}
+                      {empenho.contrato ? ` · Contrato ${empenho.contrato}` : ''}
                       {empenho.quantidade != null ? ` · ${formatQuantidade(empenho.quantidade)} un.` : ''}
                     </div>
                   </TableCell>
@@ -223,7 +224,7 @@ function EmpenhosDaAta({ ataKey, campus }: { ataKey: string; campus: string }) {
         </div>
       )}
       <p className="text-[11px] text-muted-foreground">
-        Origem do vínculo: NE registrada no Contratos.gov com a licitação e o item da compra.
+        Origem do vínculo: NE registrada no Contratos.gov, sozinha (com a licitação e o item da compra) ou dentro do contrato.
         {temProvavel ? ' As marcadas como provável foram achadas pelo texto da NE no SIAFI (pregão, UASG e item citados), sem registro no Contratos.gov.' : ''}
         {' '}Liquidado e pago vêm da base SIAFI do sistema.
       </p>
