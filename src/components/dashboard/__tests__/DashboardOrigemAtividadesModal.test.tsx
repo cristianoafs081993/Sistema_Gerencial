@@ -121,19 +121,20 @@ describe('DashboardOrigemAtividadesModal', () => {
     );
 
     expect(screen.getByRole('heading', { name: /Atividades com Saldo da Origem/i })).toBeInTheDocument();
-    expect(screen.getByText(/Origem \/ PTRES: 231796/i)).toBeInTheDocument();
+    expect(screen.getByText(/PTRES 231796/i)).toBeInTheDocument();
 
     // Cards de resumo
-    expect(screen.getByText('Saldo Disponível (SUAP)')).toBeInTheDocument();
-    expect(screen.getByText('Atividades exibidas')).toBeInTheDocument();
-    // O saldo oficial do SUAP prevalece e o empenhado acompanha: 100.000 - 55.000 = 45.000.
-    expect(screen.getByText('Empenhado (SUAP)')).toBeInTheDocument();
+    expect(screen.getByText('A empenhar (SIAFI)')).toBeInTheDocument();
+    expect(screen.getByText('Livre no SUAP')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Filtrar atividades' })).toHaveTextContent(/Com saldo\s*1/);
+    // Na linha, o consumido acompanha o saldo oficial do SUAP: 100.000 - 55.000 = 45.000.
+    expect(screen.getByText('Consumido (SUAP)')).toBeInTheDocument();
     expect(screen.getAllByText(/R\$\s*55\.000,00/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/R\$\s*100\.000,00/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/R\$\s*45\.000,00/i).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('mantem os cards financeiros iguais ao total das linhas exibidas', () => {
+  it('mantem o resumo com os totais da origem e o rodape com os das linhas exibidas', () => {
     render(
       <DashboardOrigemAtividadesModal
         open={true}
@@ -144,19 +145,24 @@ describe('DashboardOrigemAtividadesModal', () => {
       />,
     );
 
-    // Com o filtro padrao, card e rodape representam a mesma linha e o saldo oficial do SUAP.
-    expect(screen.getByText('Atividades exibidas:').parentElement).toHaveTextContent('1');
-    expect(screen.getAllByText(/R\$\s*100\.000,00/i).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/R\$\s*45\.000,00/i).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/R\$\s*55\.000,00/i).length).toBeGreaterThanOrEqual(2);
+    // O resumo traz a origem inteira, com os mesmos numeros da tabela "Detalhamento por origem":
+    // planejado 130.000, empenhado SIAFI 70.000, a empenhar 60.000 e livre no SUAP 55.000.
+    const resumo = screen.getByTestId('origem-resumo');
+    expect(resumo).toHaveTextContent(/R\$\s*130\.000,00/);
+    expect(resumo).toHaveTextContent(/R\$\s*70\.000,00/);
+    expect(screen.getByTestId('origem-a-empenhar')).toHaveTextContent(/R\$\s*60\.000,00/);
+    expect(screen.getByTestId('origem-livre-suap')).toHaveTextContent(/R\$\s*55\.000,00/);
 
-    fireEvent.click(screen.getByRole('button', { name: /Apenas com saldo/i }));
+    // Com o filtro padrao, o rodape mostra so a atividade com saldo.
+    const rodape = screen.getByText('Atividades exibidas:').parentElement!.parentElement!;
+    expect(rodape).toHaveTextContent(/Atividades exibidas:\s*1/);
+    expect(rodape).toHaveTextContent(/R\$\s*100\.000,00/);
 
-    // Ao exibir todas, o mesmo contrato continua valendo para todas as linhas.
-    expect(screen.getByText('Atividades exibidas:').parentElement).toHaveTextContent('2');
-    expect(screen.getAllByText(/R\$\s*130\.000,00/i).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/R\$\s*75\.000,00/i).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/R\$\s*55\.000,00/i).length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(screen.getByRole('button', { name: /^Todas/ }));
+
+    expect(rodape).toHaveTextContent(/Atividades exibidas:\s*2/);
+    expect(rodape).toHaveTextContent(/R\$\s*130\.000,00/);
+    expect(screen.getByTestId('origem-livre-suap')).toHaveTextContent(/R\$\s*55\.000,00/);
   });
 
   it('exibe exclusivamente as atividades com saldo > 0 por padrão', () => {
@@ -192,7 +198,7 @@ describe('DashboardOrigemAtividadesModal', () => {
       />,
     );
 
-    const toggleButton = screen.getByRole('button', { name: /Apenas com saldo/i });
+    const toggleButton = screen.getByRole('button', { name: /^Todas/ });
     fireEvent.click(toggleButton);
 
     // Agora ambas as atividades da origem 231796 devem estar visíveis
@@ -374,6 +380,21 @@ describe('DashboardOrigemAtividadesModal', () => {
     expect(screen.queryByText(/R\$\s*11\.119,12/i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/R\$\s*136\.358,00/i).length).toBeGreaterThanOrEqual(1);
     // O código do PI deve ser exibido de forma limpa
-    expect(screen.getAllByText(/PI:\s*L2994P23AEN/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/PI L2994P23AEN/i).length).toBeGreaterThanOrEqual(1);
+  });
+  it('mostra as requisicoes em andamento (a empenhar menos livre no SUAP) em um card proprio', () => {
+    render(
+      <DashboardOrigemAtividadesModal
+        open={true}
+        onOpenChange={onOpenChange}
+        origem="231796"
+        atividades={mockAtividades}
+        empenhos={mockEmpenhos}
+      />,
+    );
+
+    // A empenhar 60.000 (130.000 - 70.000 no SIAFI); livre no SUAP 55.000: 5.000 em requisicao.
+    expect(screen.getByTestId('origem-empenhos-resumo')).toHaveTextContent(/SIAFI\):\s*R\$\s*70\.000,00/);
+    expect(screen.getByTestId('origem-em-requisicao')).toHaveTextContent(/Requisições em andamento\s*R\$\s*5\.000,00/);
   });
 });

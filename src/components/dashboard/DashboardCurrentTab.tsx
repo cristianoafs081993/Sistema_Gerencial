@@ -11,6 +11,7 @@ import type { Atividade, Descentralizacao, Empenho } from '@/types';
 import type { EmpenhosForaDoPlanoResumo, PessoalResumo } from '@/utils/empenhosForaDoPlano';
 import { GaugeChart } from './GaugeChart';
 import { DashboardOrigemAtividadesModal } from './DashboardOrigemAtividadesModal';
+import type { OrigemResumo as OrigemResumoCompleto } from '@/utils/origemSaldo';
 import { DashboardOrigemMobileList, formatShortCurrency } from './DashboardOrigemMobileList';
 import { formatCompactCurrency } from './utils';
 
@@ -21,13 +22,8 @@ type DashboardFilteredData = {
   descentralizacoes: Descentralizacao[];
 };
 
-type OrigemResumo = {
-  origem: string;
-  planejado: number;
-  empenhado: number;
-  saldo: number;
-  percentual: number;
-};
+type OrigemResumo = Pick<OrigemResumoCompleto, 'origem' | 'planejado' | 'empenhado' | 'saldo' | 'percentual'> &
+  Partial<Pick<OrigemResumoCompleto, 'saldoSuap'>>;
 
 type MensalResumo = {
   name: string;
@@ -134,6 +130,10 @@ export function DashboardCurrentTab({
   const totalOrigemPlanejado = sortedDadosPorOrigem.reduce((sum, item) => sum + item.planejado, 0);
   const totalOrigemEmpenhado = sortedDadosPorOrigem.reduce((sum, item) => sum + item.empenhado, 0);
   const totalOrigemSaldo = normalizeCurrencyZero(sortedDadosPorOrigem.reduce((sum, item) => sum + item.saldo, 0));
+  const hasSaldoSuap = sortedDadosPorOrigem.some((item) => item.saldoSuap != null);
+  const totalOrigemSaldoSuap = hasSaldoSuap
+    ? normalizeCurrencyZero(sortedDadosPorOrigem.reduce((sum, item) => sum + (item.saldoSuap ?? 0), 0))
+    : null;
   const totalOrigemPercentual = totalOrigemPlanejado > 0 ? (totalOrigemEmpenhado / totalOrigemPlanejado) * 100 : 0;
 
   const funnelCards: Array<{
@@ -408,7 +408,7 @@ export function DashboardCurrentTab({
             mobile={
               <DashboardOrigemMobileList
                 ariaLabel="Detalhamento por origem"
-                caption="Empenhado de planejado · saldo"
+                caption="Empenhado de planejado · a empenhar"
                 actionLabel="ver atividades com saldo"
                 emptyMessage="Nenhuma origem de recurso correspondente aos filtros foi encontrada."
                 onSelect={handleRowClick}
@@ -418,7 +418,14 @@ export function DashboardCurrentTab({
                     origem: item.origem,
                     percentual: item.percentual,
                     resumo: `${formatShortCurrency(item.empenhado)} de ${formatShortCurrency(item.planejado)}`,
-                    detalhe: `saldo ${formatShortCurrency(saldo)}`,
+                    detalhe: (
+                      <span className="flex flex-col items-end leading-tight">
+                        <span>a empenhar {formatShortCurrency(saldo)}</span>
+                        {item.saldoSuap != null ? (
+                          <span className="text-[10px] font-medium text-muted-foreground">livre SUAP {formatShortCurrency(item.saldoSuap)}</span>
+                        ) : null}
+                      </span>
+                    ),
                     detalheClassName: saldo >= 0 ? 'text-status-success' : 'text-status-error',
                   };
                 })}
@@ -428,7 +435,7 @@ export function DashboardCurrentTab({
                         origem: 'Total',
                         percentual: totalOrigemPercentual,
                         resumo: `${formatShortCurrency(totalOrigemEmpenhado)} de ${formatShortCurrency(totalOrigemPlanejado)}`,
-                        detalhe: `saldo ${formatShortCurrency(totalOrigemSaldo)}`,
+                        detalhe: `a empenhar ${formatShortCurrency(totalOrigemSaldo)}`,
                         detalheClassName: totalOrigemSaldo >= 0 ? 'text-status-success' : 'text-status-error',
                       }
                     : undefined
@@ -443,14 +450,15 @@ export function DashboardCurrentTab({
                   <TableHead className="h-11 px-6 text-xs font-semibold uppercase tracking-wider">Origem de Recurso</TableHead>
                   <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider">Planejado</TableHead>
                   <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider">Empenhado</TableHead>
-                  <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider">Saldo</TableHead>
+                  <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider" title="Planejado menos o empenhado no SIAFI">A empenhar</TableHead>
+                  <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider" title="Saldo disponível das atividades no SUAP: já desconta requisições ainda sem empenho">Livre no SUAP</TableHead>
                   <TableHead className="h-11 px-6 text-right text-xs font-semibold uppercase tracking-wider">Execução</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {sortedDadosPorOrigem.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="h-32 text-center italic text-muted-foreground">
+                    <TableCell colSpan={6} className="h-32 text-center italic text-muted-foreground">
                       Nenhuma origem de recurso correspondente aos filtros foi encontrada.
                     </TableCell>
                   </TableRow>
@@ -487,6 +495,9 @@ export function DashboardCurrentTab({
                       <TableCell className={`px-4 py-4 text-right font-mono text-sm font-semibold ${saldo >= 0 ? 'text-status-success' : 'text-status-error'}`}>
                         {formatCurrency(saldo)}
                       </TableCell>
+                      <TableCell className="px-4 py-4 text-right font-mono text-sm text-text-secondary">
+                        {item.saldoSuap != null ? formatCurrency(item.saldoSuap) : <span className="font-sans text-muted-foreground">—</span>}
+                      </TableCell>
                       <TableCell className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <Progress value={Math.min(item.percentual, 100)} className="h-2 w-16" />
@@ -507,6 +518,9 @@ export function DashboardCurrentTab({
                     <TableCell className={`px-4 py-3.5 text-right font-mono text-sm font-bold ${totalOrigemSaldo >= 0 ? 'text-status-success' : 'text-status-error'}`}>
                       {formatCurrency(totalOrigemSaldo)}
                     </TableCell>
+                    <TableCell className="px-4 py-3.5 text-right font-mono text-sm font-bold text-text-secondary">
+                      {totalOrigemSaldoSuap != null ? formatCurrency(totalOrigemSaldoSuap) : '—'}
+                    </TableCell>
                     <TableCell className="px-6 py-3.5 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <Progress value={Math.min(totalOrigemPercentual, 100)} className="h-2 w-16" />
@@ -517,6 +531,12 @@ export function DashboardCurrentTab({
                 </TableFooter>
               ) : null}
             </Table>
+            {hasSaldoSuap ? (
+              <p className="border-t border-border px-6 py-2.5 text-[11px] text-muted-foreground" data-testid="origem-saldo-nota">
+                <strong className="font-semibold text-text-secondary">A empenhar</strong> é o planejado menos o empenhado no SIAFI.{' '}
+                <strong className="font-semibold text-text-secondary">Livre no SUAP</strong> é o saldo disponível das atividades, que já desconta requisições ainda sem empenho. A diferença entre os dois está em requisição.
+              </p>
+            ) : null}
           </div>
             }
           />

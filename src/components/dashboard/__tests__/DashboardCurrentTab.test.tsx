@@ -249,7 +249,7 @@ describe('DashboardCurrentTab', () => {
       const lista = screen.getByRole('list', { name: 'Detalhamento por origem' });
       const linhas = within(lista).getAllByRole('listitem');
       expect(linhas).toHaveLength(mockDadosPorOrigem.length);
-      expect(screen.getByText('Empenhado de planejado · saldo')).toBeInTheDocument();
+      expect(screen.getByText('Empenhado de planejado · a empenhar')).toBeInTheDocument();
 
       expect(lista).toBeInTheDocument();
       const totalMobile = screen.getByTestId('origem-mobile-total');
@@ -263,6 +263,25 @@ describe('DashboardCurrentTab', () => {
       const rap = screen.getByRole('region', { name: 'RAP por origem' });
       expect(lista.compareDocumentPosition(rap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
+  });
+
+  it('mostra o saldo a empenhar (SIAFI) e o livre no SUAP lado a lado', () => {
+    renderDashboardCurrentTab({
+      dadosPorOrigem: [
+        { origem: '231796', planejado: 1000, empenhado: 800, saldo: 200, saldoSuap: 20, percentual: 80 },
+        { origem: '230446', planejado: 0, empenhado: 100, saldo: -100, saldoSuap: null, percentual: 0 },
+      ],
+    });
+
+    const region = screen.getByRole('region', { name: 'Detalhamento por origem' });
+    const headers = Array.from(region.querySelectorAll('thead th')).map((th) => th.textContent?.trim());
+    expect(headers).toEqual(['Origem de Recurso', 'Planejado', 'Empenhado', 'A empenhar', 'Livre no SUAP', 'Execução']);
+    const [linhaSuap, linhaSemSuap] = Array.from(region.querySelectorAll('tbody tr')).map((row) =>
+      Array.from(row.querySelectorAll('td')).map((cell) => cell.textContent?.replace(/\u00a0/g, ' ').trim()),
+    );
+    expect(linhaSuap.slice(3, 5)).toEqual(['R$ 200,00', 'R$ 20,00']);
+    expect(linhaSemSuap.slice(3, 5)).toEqual(['-R$ 100,00', '—']);
+    expect(within(region).getByTestId('origem-saldo-nota')).toHaveTextContent(/Livre no SUAP/);
   });
 
   it('ordena do maior saldo para o menor e exibe linha de Total com a soma', () => {
@@ -291,7 +310,8 @@ describe('DashboardCurrentTab', () => {
     expect(footerCells[1]).toBe('R$ 2.300,00');
     expect(footerCells[2]).toBe('R$ 1.800,00');
     expect(footerCells[3]).toBe('R$ 500,00');
-    expect(footerCells[4]).toBe('78%');
+    expect(footerCells[4]).toBe('—');
+    expect(footerCells[5]).toBe('78%');
   });
 
   it('normaliza resíduo negativo de ponto flutuante no saldo como zero positivo verde', () => {
