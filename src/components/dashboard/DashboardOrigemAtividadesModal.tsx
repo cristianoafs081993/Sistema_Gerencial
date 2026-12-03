@@ -3,6 +3,7 @@ import {
   Eye,
   Layers,
   Wallet,
+  CircleDollarSign,
   FileText,
   Search,
   PiggyBank,
@@ -34,7 +35,7 @@ import { AtividadeDialog } from '@/components/modals/AtividadeDialog';
 import { EmpenhoDialog } from '@/components/modals/EmpenhoDialog';
 import { formatCurrency, normalizeCurrencyZero } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { getOrigemKey, resumirSaldoSuap } from '@/utils/origemSaldo';
+import { getOrigemKey, somarSaldoSuap } from '@/utils/origemSaldo';
 import { extractPlanoInternoCode, matchEmpenhosToAtividades } from '@/utils/atividadeEmpenhoMatching';
 import type { Atividade, Empenho } from '@/types';
 import { useQuery } from '@tanstack/react-query';
@@ -211,7 +212,7 @@ export function DashboardOrigemAtividadesModal({
       ...totais,
       saldo: normalizeCurrencyZero(totais.saldo),
       totalAtividades: enrichedAtividades.length,
-      fonteSuap: resumirSaldoSuap(atividadesDaOrigem) !== null,
+      fonteSuap: somarSaldoSuap(atividadesDaOrigem) !== null,
     };
   }, [enrichedAtividades, atividadesDaOrigem]);
 
@@ -264,8 +265,10 @@ export function DashboardOrigemAtividadesModal({
     setSelectedEmpenhoForDialog(empenho);
   };
 
-  const execucaoOrigem = metricasOrigem.planejado > 0 ? (metricasOrigem.empenhado / metricasOrigem.planejado) * 100 : 0;
-  const diferencaSiafi = normalizeCurrencyZero(metricasOrigem.empenhado - totalEmpenhadoOrigem);
+  // Mesmos números da linha na tabela "Detalhamento por origem" (ver origemSaldo.ts).
+  const aEmpenhar = normalizeCurrencyZero(metricasOrigem.planejado - totalEmpenhadoOrigem);
+  const execucaoOrigem = metricasOrigem.planejado > 0 ? (totalEmpenhadoOrigem / metricasOrigem.planejado) * 100 : 0;
+  const emRequisicao = metricasOrigem.fonteSuap ? normalizeCurrencyZero(aEmpenhar - metricasOrigem.saldo) : 0;
   const vazioMensagem = apenasComSaldo
     ? 'Nenhuma atividade com saldo remanescente nesta origem.'
     : 'Nenhuma atividade encontrada nesta origem com os filtros atuais.';
@@ -335,7 +338,7 @@ export function DashboardOrigemAtividadesModal({
               </div>
               <div className="shrink-0 text-right">
                 <p className={`text-sm font-bold tabular-nums ${saldoClassName(saldo)}`}>{formatCurrency(saldo)}</p>
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">saldo</p>
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">livre SUAP</p>
               </div>
             </div>
             <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -380,8 +383,8 @@ export function DashboardOrigemAtividadesModal({
           <TableHead className="h-10 px-5 text-[11px] font-semibold uppercase tracking-wider">Atividade</TableHead>
           <TableHead className="h-10 px-3 text-[11px] font-semibold uppercase tracking-wider">Classificação</TableHead>
           <TableHead className="h-10 px-3 text-right text-[11px] font-semibold uppercase tracking-wider">Planejado</TableHead>
-          <TableHead className="h-10 px-3 text-right text-[11px] font-semibold uppercase tracking-wider">Empenhado</TableHead>
-          <TableHead className="h-10 px-3 text-right text-[11px] font-semibold uppercase tracking-wider">Saldo</TableHead>
+          <TableHead className="h-10 px-3 text-right text-[11px] font-semibold uppercase tracking-wider" title="Planejado menos o saldo disponível no SUAP">Consumido (SUAP)</TableHead>
+          <TableHead className="h-10 px-3 text-right text-[11px] font-semibold uppercase tracking-wider">Livre (SUAP)</TableHead>
           <TableHead className="h-10 px-3 text-right text-[11px] font-semibold uppercase tracking-wider">Execução</TableHead>
           <TableHead className="h-10 w-12 px-3"><span className="sr-only">Ações</span></TableHead>
         </TableRow>
@@ -485,21 +488,30 @@ export function DashboardOrigemAtividadesModal({
                   </Badge>
                 </div>
                 <DialogDescription className="mt-1 hidden text-xs text-muted-foreground sm:block">
-                  Saldo disponível e execução de cada atividade planejada no SUAP.
+                  Quanto falta empenhar na origem e o que cada atividade ainda tem livre no SUAP.
                 </DialogDescription>
               </div>
             </div>
 
             {/* Resumo da origem: os mesmos números da linha na tabela "Detalhamento por origem". */}
             <div className="mt-4 rounded-xl border border-border-default/70 bg-muted/30 p-3 sm:p-4" data-testid="origem-resumo">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.3fr_1fr_1fr]">
-                <div className="col-span-2 sm:col-span-1">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div>
                   <div className="flex items-center gap-1.5 text-xs font-medium text-status-success">
                     <Wallet className="h-3.5 w-3.5" />
-                    <span>Saldo Disponível (SUAP)</span>
+                    <span>A empenhar (SIAFI)</span>
                   </div>
-                  <div className={`mt-0.5 text-xl font-bold tabular-nums sm:text-2xl ${saldoClassName(metricasOrigem.saldo)}`}>
-                    {formatCurrency(metricasOrigem.saldo)}
+                  <div className={`mt-0.5 text-lg font-bold tabular-nums sm:text-2xl ${saldoClassName(aEmpenhar)}`} data-testid="origem-a-empenhar">
+                    {formatCurrency(aEmpenhar)}
+                  </div>
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-primary">
+                    <CircleDollarSign className="h-3.5 w-3.5" />
+                    <span>Livre no SUAP</span>
+                  </div>
+                  <div className="mt-0.5 text-lg font-bold tabular-nums text-text-primary sm:text-2xl" data-testid="origem-livre-suap">
+                    {metricasOrigem.fonteSuap ? formatCurrency(metricasOrigem.saldo) : '—'}
                   </div>
                 </div>
                 <div>
@@ -512,15 +524,30 @@ export function DashboardOrigemAtividadesModal({
                 <div>
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <TrendingUp className="h-3.5 w-3.5" />
-                    <span>Empenhado (SUAP)</span>
+                    <span>Empenhado (SIAFI)</span>
                   </div>
-                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary sm:text-base">{formatCurrency(metricasOrigem.empenhado)}</div>
+                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary sm:text-base">{formatCurrency(totalEmpenhadoOrigem)}</div>
                 </div>
               </div>
               <div className="mt-3 flex items-center gap-2">
                 <Progress value={Math.min(execucaoOrigem, 100)} className="h-2 flex-1" />
-                <span className="text-xs font-semibold tabular-nums text-text-primary">{execucaoOrigem.toFixed(0)}% executado</span>
+                <span className="text-xs font-semibold tabular-nums text-text-primary">{execucaoOrigem.toFixed(0)}% empenhado</span>
               </div>
+              {metricasOrigem.fonteSuap && Math.abs(emRequisicao) >= 0.01 && (
+                <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground" data-testid="origem-em-requisicao">
+                  {emRequisicao > 0 ? (
+                    <>
+                      <strong className="text-text-primary">{formatCurrency(emRequisicao)}</strong> do valor a empenhar já está comprometido no SUAP
+                      (requisições ainda sem empenho), por isso o livre no SUAP é menor.
+                    </>
+                  ) : (
+                    <>
+                      O SIAFI tem <strong className="text-text-primary">{formatCurrency(Math.abs(emRequisicao))}</strong> a mais empenhado do que o SUAP
+                      desconta das atividades.
+                    </>
+                  )}
+                </p>
+              )}
               <div
                 className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border-default/60 pt-2.5 text-[11px] text-muted-foreground"
                 data-testid="origem-empenhos-resumo"
@@ -545,13 +572,6 @@ export function DashboardOrigemAtividadesModal({
                       {unmatchedEmpenhos.length === 1 ? 'empenho' : 'empenhos'} sem atividade identificada
                     </EmpenhosListaPopover>
                   </>
-                )}
-                {metricasOrigem.fonteSuap && Math.abs(diferencaSiafi) >= 0.01 && (
-                  <p className="w-full text-[11px] leading-relaxed" data-testid="origem-diferenca-siafi">
-                    O saldo segue o SUAP, que já desconta {formatCurrency(Math.abs(diferencaSiafi))}{' '}
-                    {diferencaSiafi > 0 ? 'a mais' : 'a menos'} do que o SIAFI registra como empenhado nesta origem
-                    {diferencaSiafi > 0 ? ' (por exemplo, requisições ainda não empenhadas)' : ''}.
-                  </p>
                 )}
               </div>
             </div>
@@ -593,10 +613,10 @@ export function DashboardOrigemAtividadesModal({
                 Planejado: <strong className="text-text-primary">{formatCurrency(totaisVisiveis.planejado)}</strong>
               </span>
               <span className="hidden sm:inline">
-                Empenhado: <strong className="text-text-primary">{formatCurrency(totaisVisiveis.empenhado)}</strong>
+                Consumido (SUAP): <strong className="text-text-primary">{formatCurrency(totaisVisiveis.empenhado)}</strong>
               </span>
               <span>
-                Saldo: <strong className={`font-bold ${saldoClassName(totaisVisiveis.saldo)}`}>{formatCurrency(totaisVisiveis.saldo)}</strong>
+                Livre (SUAP): <strong className={`font-bold ${saldoClassName(totaisVisiveis.saldo)}`}>{formatCurrency(totaisVisiveis.saldo)}</strong>
               </span>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)} className="h-8 shrink-0 px-4 text-xs">

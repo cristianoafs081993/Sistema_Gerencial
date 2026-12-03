@@ -124,10 +124,11 @@ describe('DashboardOrigemAtividadesModal', () => {
     expect(screen.getByText(/PTRES 231796/i)).toBeInTheDocument();
 
     // Cards de resumo
-    expect(screen.getByText('Saldo Disponível (SUAP)')).toBeInTheDocument();
+    expect(screen.getByText('A empenhar (SIAFI)')).toBeInTheDocument();
+    expect(screen.getByText('Livre no SUAP')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Filtrar atividades' })).toHaveTextContent(/Com saldo\s*1/);
-    // O saldo oficial do SUAP prevalece e o empenhado acompanha: 100.000 - 55.000 = 45.000.
-    expect(screen.getByText('Empenhado (SUAP)')).toBeInTheDocument();
+    // Na linha, o consumido acompanha o saldo oficial do SUAP: 100.000 - 55.000 = 45.000.
+    expect(screen.getByText('Consumido (SUAP)')).toBeInTheDocument();
     expect(screen.getAllByText(/R\$\s*55\.000,00/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/R\$\s*100\.000,00/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/R\$\s*45\.000,00/i).length).toBeGreaterThanOrEqual(1);
@@ -144,12 +145,13 @@ describe('DashboardOrigemAtividadesModal', () => {
       />,
     );
 
-    // O resumo traz a origem inteira (130.000 planejado, 75.000 consumido, 55.000 de saldo),
-    // os mesmos numeros da linha na tabela "Detalhamento por origem".
+    // O resumo traz a origem inteira, com os mesmos numeros da tabela "Detalhamento por origem":
+    // planejado 130.000, empenhado SIAFI 70.000, a empenhar 60.000 e livre no SUAP 55.000.
     const resumo = screen.getByTestId('origem-resumo');
     expect(resumo).toHaveTextContent(/R\$\s*130\.000,00/);
-    expect(resumo).toHaveTextContent(/R\$\s*75\.000,00/);
-    expect(resumo).toHaveTextContent(/R\$\s*55\.000,00/);
+    expect(resumo).toHaveTextContent(/R\$\s*70\.000,00/);
+    expect(screen.getByTestId('origem-a-empenhar')).toHaveTextContent(/R\$\s*60\.000,00/);
+    expect(screen.getByTestId('origem-livre-suap')).toHaveTextContent(/R\$\s*55\.000,00/);
 
     // Com o filtro padrao, o rodape mostra so a atividade com saldo.
     const rodape = screen.getByText('Atividades exibidas:').parentElement!.parentElement!;
@@ -160,7 +162,7 @@ describe('DashboardOrigemAtividadesModal', () => {
 
     expect(rodape).toHaveTextContent(/Atividades exibidas:\s*2/);
     expect(rodape).toHaveTextContent(/R\$\s*130\.000,00/);
-    expect(resumo).toHaveTextContent(/R\$\s*55\.000,00/);
+    expect(screen.getByTestId('origem-livre-suap')).toHaveTextContent(/R\$\s*55\.000,00/);
   });
 
   it('exibe exclusivamente as atividades com saldo > 0 por padrão', () => {
@@ -380,7 +382,7 @@ describe('DashboardOrigemAtividadesModal', () => {
     // O código do PI deve ser exibido de forma limpa
     expect(screen.getAllByText(/PI L2994P23AEN/i).length).toBeGreaterThanOrEqual(1);
   });
-  it('explica quando o consumo do SUAP difere do empenhado no SIAFI', () => {
+  it('mostra quanto do valor a empenhar ja esta em requisicao no SUAP', () => {
     render(
       <DashboardOrigemAtividadesModal
         open={true}
@@ -391,8 +393,8 @@ describe('DashboardOrigemAtividadesModal', () => {
       />,
     );
 
-    // SUAP consumiu 75.000 (130.000 - 55.000); o SIAFI registra 70.000 em empenhos da origem.
+    // A empenhar 60.000 (130.000 - 70.000 no SIAFI); livre no SUAP 55.000: 5.000 em requisicao.
     expect(screen.getByTestId('origem-empenhos-resumo')).toHaveTextContent(/SIAFI\):\s*R\$\s*70\.000,00/);
-    expect(screen.getByTestId('origem-diferenca-siafi')).toHaveTextContent(/desconta R\$\s*5\.000,00\s*a mais/);
+    expect(screen.getByTestId('origem-em-requisicao')).toHaveTextContent(/R\$\s*5\.000,00 do valor a empenhar já está comprometido no SUAP/);
   });
 });
