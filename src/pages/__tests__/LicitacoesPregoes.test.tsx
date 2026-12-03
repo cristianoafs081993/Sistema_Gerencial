@@ -245,6 +245,7 @@ describe('LicitacoesPregoes', () => {
 
     const sheet = await screen.findByRole('dialog');
     expect(within(sheet).getByText('Pregão 90003/2026')).toBeInTheDocument();
+    expect(within(sheet).queryByText(/Economia nos itens com vencedor/i)).not.toBeInTheDocument();
     expect(mockedService.getDetalhe).toHaveBeenCalledWith('10877412000168-1-000077/2026');
     expect(await within(sheet).findByText('ZONA OESTE COMERCIO LTDA')).toBeInTheDocument();
     expect(within(sheet).getByText('Ata 00002/2026')).toBeInTheDocument();

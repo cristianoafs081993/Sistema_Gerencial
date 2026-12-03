@@ -242,7 +242,6 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
 
   const links = pregao ? getLicitacaoLinks(pregao) : null;
   const itens = data?.itens ?? [];
-  const economia = calcularEconomia(itens);
   const comVencedor = itens.filter((item) => item.resultados.length > 0).length;
 
   return (
@@ -276,7 +275,7 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
               ) : null}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg border border-border p-3">
                 <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Estimado</div>
                 <div className="font-semibold tabular-nums">{formatMoeda(pregao.valorTotalEstimado)}</div>
@@ -284,12 +283,6 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
               <div className="rounded-lg border border-border p-3">
                 <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Homologado</div>
                 <div className="font-semibold tabular-nums">{pregao.valorTotalHomologado ? formatMoeda(pregao.valorTotalHomologado) : '-'}</div>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Economia nos itens com vencedor</div>
-                <div className="font-semibold tabular-nums text-success">
-                  {economia.estimado > 0 ? `${formatMoeda(economia.valor)} (${formatPercentual(economia.percentual)})` : '-'}
-                </div>
               </div>
             </div>
 
