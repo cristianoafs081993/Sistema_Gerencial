@@ -435,14 +435,14 @@ export function ContractSpendView({
 
       {onToggleFavorite ? (
         <Dialog open={favoritesDialogOpen} onOpenChange={setFavoritesDialogOpen}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
+          <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-lg flex-col overflow-hidden">
+            <DialogHeader className="min-w-0 pr-6">
               <DialogTitle>Favoritar contratos</DialogTitle>
               <DialogDescription>
                 Escolha quais contratos acompanhar na aba Favoritos. O gráfico destaca os 5 favoritos de maior gasto no período.
               </DialogDescription>
             </DialogHeader>
-            <div className="space-y-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <Input
@@ -472,7 +472,7 @@ export function ContractSpendView({
                   Favoritos ({favoriteIds.size})
                 </Button>
               </div>
-              <div className="max-h-[52vh] divide-y divide-border overflow-y-auto rounded-xl border border-border">
+              <div className="min-w-0 flex-1 divide-y divide-border overflow-y-auto overflow-x-hidden rounded-xl border border-border">
                 {dialogContracts.length === 0 ? (
                   <p className="px-4 py-8 text-center text-sm text-muted-foreground">Nenhum contrato encontrado.</p>
                 ) : (
@@ -489,7 +489,7 @@ export function ContractSpendView({
                         aria-label={isFav ? `Remover contrato ${contrato.numero} dos favoritos` : `Favoritar contrato ${contrato.numero}`}
                         disabled={isFavoritePending}
                         onClick={() => void onToggleFavorite(contrato)}
-                        className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/60 disabled:opacity-50"
+                        className="flex w-full min-w-0 items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/60 disabled:opacity-50"
                       >
                         <Star
                           className={cn(
@@ -498,7 +498,7 @@ export function ContractSpendView({
                           )}
                           aria-hidden
                         />
-                        <span className="min-w-0 flex-1">
+                        <span className="min-w-0 flex-1 overflow-hidden">
                           <span className="block truncate text-xs font-semibold text-foreground">{fornecedor}</span>
                           <span className="block truncate text-[11px] text-muted-foreground">
                             <span className="font-mono">{contrato.numero}</span>

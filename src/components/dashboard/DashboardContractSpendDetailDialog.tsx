@@ -176,8 +176,8 @@ export function DashboardContractSpendDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-2xl flex-col overflow-hidden">
+        <DialogHeader className="min-w-0 pr-6">
           <DialogTitle>
             {selectedMonthLabel ? `Faturas — ${selectedMonthLabel}` : `Faturas emitidas em ${year}`}
           </DialogTitle>
@@ -186,7 +186,7 @@ export function DashboardContractSpendDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
           {monthButtons.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Selecionar mês">
               <Button
@@ -256,7 +256,7 @@ export function DashboardContractSpendDetailDialog({
             </Button>
           </div>
 
-          <div className="max-h-[54vh] space-y-3 overflow-y-auto pr-1">
+          <div className="min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pr-1">
             {groupedContracts.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
                 Nenhuma fatura encontrada para os filtros selecionados.
@@ -265,19 +265,21 @@ export function DashboardContractSpendDetailDialog({
               groupedContracts.map((group) => {
                 const showObjeto = Boolean(group.objeto && group.objeto !== group.fornecedor);
                 return (
-                  <div key={group.contratoId} className="overflow-hidden rounded-xl border border-border">
-                    <div className="flex items-start justify-between gap-3 border-b border-border bg-muted/40 px-3.5 py-2.5">
-                      <div className="flex min-w-0 items-start gap-2.5">
+                  <div key={group.contratoId} className="min-w-0 overflow-hidden rounded-xl border border-border">
+                    <div className="flex min-w-0 items-start justify-between gap-3 border-b border-border bg-muted/40 px-3.5 py-2.5">
+                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
                         <span
                           className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm"
                           style={{ backgroundColor: group.color }}
                         />
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="truncate text-xs font-bold text-foreground">{group.fornecedor}</p>
-                          <p className="truncate text-[11px] text-muted-foreground">
-                            <span className="font-mono">{group.contratoNumero}</span>
-                            {showObjeto ? ` · ${group.objeto}` : ''}
-                          </p>
+                          <p className="font-mono text-[11px] text-muted-foreground">{group.contratoNumero}</p>
+                          {showObjeto ? (
+                            <p className="mt-0.5 line-clamp-2 break-words text-[11px] text-muted-foreground">
+                              {group.objeto}
+                            </p>
+                          ) : null}
                         </div>
                       </div>
                       <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-foreground">
@@ -301,7 +303,7 @@ export function DashboardContractSpendDetailDialog({
                           invoice.valorBruto != null && Math.abs(invoice.valorBruto - invoice.valor) >= 0.01;
 
                         return (
-                          <li key={invoice.id} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
+                          <li key={invoice.id} className="flex min-w-0 items-start justify-between gap-3 px-3.5 py-2.5">
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-xs font-semibold text-foreground">{invoice.faturaNome}</span>
@@ -333,7 +335,7 @@ export function DashboardContractSpendDetailDialog({
                               </div>
 
                               {notes.length > 0 ? (
-                                <p className="text-[11px] text-text-secondary">{notes.join(' · ')}</p>
+                                <p className="break-words text-[11px] text-text-secondary">{notes.join(' · ')}</p>
                               ) : null}
                             </div>
 

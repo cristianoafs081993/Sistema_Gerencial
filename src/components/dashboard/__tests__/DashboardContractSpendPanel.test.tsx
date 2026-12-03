@@ -113,10 +113,20 @@ describe('ContractSpendView', () => {
 
   it('abre modal para buscar, filtrar e favoritar qualquer contrato inclusive de Outros', () => {
     const onToggleFavorite = vi.fn();
+    const contratosComObjetoLongo = contratos.map((contrato, index) =>
+      index === 0
+        ? {
+            ...contrato,
+            objeto:
+              'O OBJETO DO PRESENTE INSTRUMENTO E A CONTRATACAO DE SERVICOS CONTINUOS DE MANUTENCAO PREDIAL PARA ATENDER AS NECESSIDADES DO CAMPUS',
+          }
+        : contrato,
+    ) as unknown as ContratoApiRow[];
+
     render(
       <MemoryRouter>
         <ContractSpendView
-          contratos={contratos}
+          contratos={contratosComObjetoLongo}
           faturas={faturas}
           favoriteIds={new Set(['c1'])}
           period={period}
@@ -128,6 +138,7 @@ describe('ContractSpendView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Favoritar contratos/ }));
     const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveClass('flex', 'flex-col', 'overflow-hidden');
     expect(within(dialog).getByText('Favoritar contratos')).toBeInTheDocument();
     expect(within(dialog).getByText('00007/2025')).toBeInTheDocument();
 
@@ -146,6 +157,16 @@ describe('ContractSpendView', () => {
   });
 
   it('detalha as faturas do mes e mostra nome da fatura, filtro por destaque/outros e busca', () => {
+    const contratosComObjetoLongo = contratos.map((contrato, index) =>
+      index === 0
+        ? {
+            ...contrato,
+            objeto:
+              'O OBJETO DO PRESENTE INSTRUMENTO E A CONTRATACAO DE SERVICOS CONTINUOS DE MANUTENCAO PREDIAL, COPA E COZINHA PARA ATENDER AS NECESSIDADES DO CAMPUS',
+          }
+        : contrato,
+    ) as unknown as ContratoApiRow[];
+
     const detailedFaturas = [
       ...contratos.slice(1, 6).map((contrato, index) => ({
         id: `base-${index + 2}`,
@@ -187,7 +208,7 @@ describe('ContractSpendView', () => {
     render(
       <MemoryRouter>
         <ContractSpendView
-          contratos={contratos}
+          contratos={contratosComObjetoLongo}
           faturas={detailedFaturas}
           favoriteIds={new Set()}
           period={period}
@@ -198,6 +219,7 @@ describe('ContractSpendView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Detalhar faturas/ }));
     const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveClass('flex', 'flex-col', 'overflow-hidden');
     expect(within(dialog).getByText('Faturas — Abril de 2026')).toBeInTheDocument();
     expect(within(dialog).getByText('Nota Fiscal 48161')).toBeInTheDocument();
     expect(within(dialog).getByText(/Proc\. 23057\.001122\/2026-10/)).toBeInTheDocument();
