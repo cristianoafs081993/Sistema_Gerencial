@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.115');
+    expect(manifest.version).toBe('1.9.116');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -73,7 +73,7 @@ describe('pacote da extensao Suape 1.9', () => {
     ]);
     expect(plan.matches).toEqual(['https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/']);
     expect(plan.js).toEqual(['extension-auth-client.js', 'plan-summary.js']);
-    expect(process.js).toEqual(['extension-auth-client.js', 'user-preferences.js', 'process-document.js']);
+    expect(process.js).toEqual(['extension-auth-client.js', 'user-preferences.js', 'invoice-dedupe.js', 'process-document.js']);
     expect(fs.readFileSync(extensionFixturePath('plan-summary.js'), 'utf8')).toContain('siages-plan-column-sort');
     expect(process.matches).not.toContain(plan.matches[0]);
     expect(comprasnet).toMatchObject({
@@ -352,7 +352,7 @@ describe('pacote da extensao Suape 1.9', () => {
       matches: ['<all_urls>'],
       exclude_matches: ['https://acesso.gov.br/*', 'https://*.acesso.gov.br/*'],
       css: ['process-paste-picker.css'],
-      js: ['process-paste-picker.js'],
+      js: ['invoice-dedupe.js', 'process-paste-picker.js'],
       run_at: 'document_idle',
       all_frames: true,
     });

@@ -113,7 +113,8 @@
     add('contrato', 'Contrato', p.contrato || full.contrato_numero, 'Pagamento');
 
     // Notas Fiscais
-    const invoices = (Array.isArray(full.notas_fiscais) ? full.notas_fiscais : [])
+    const dedupeInvoices = globalThis.SiagesInvoiceDedupe?.dedupeInvoices || ((list) => list);
+    const invoices = dedupeInvoices(Array.isArray(full.notas_fiscais) ? full.notas_fiscais : [])
       .filter((inv) => inv && typeof inv === 'object' && (isValidValue(inv.numero) || isValidValue(inv.data_emissao) || isValidValue(inv.valor)));
     const hasMultipleInvoices = invoices.length > 1;
     invoices.forEach((inv, i) => {

@@ -19,6 +19,16 @@ describe('SUAP process PDF AI extraction flow', () => {
     expect(prompt).toContain('"beneficiario" e o aluno que recebe, nunca o servidor/professor');
     expect(prompt).toContain('a matricula do aluno (numero de 10 a 15 digitos) nunca e CPF');
   });
+  // Processo 508723: a IA repetia a mesma NF e tratava o valor liquido apos retencoes como outra nota.
+  it('pede uma entrada por numero de nota e proibe o liquido como outra nota', () => {
+    const shared = readFileSync(path.resolve(process.cwd(), 'supabase/functions/_shared/process_pdf_shared.ts'), 'utf8');
+    const prompt = shared.slice(shared.indexOf('export const EXTRACTION_PROMPT'), shared.indexOf('export const INVOICE_VERIFICATION_PROMPT'));
+    expect(prompt).toContain('cada nota fiscal aparece UMA unica vez em "notas_fiscais"');
+    expect(prompt).toContain('o valor liquido a pagar apos retencoes');
+    expect(prompt).toContain('nao crie entrada sem numero');
+    expect(prompt).toContain('"val_nf" e a soma dos valores brutos');
+  });
+
   it('enqueues the async worker without treating a pending job as completed', () => {
     const serviceSource = readFileSync(
       path.resolve(process.cwd(), 'src/services/suapScraperService.ts'),

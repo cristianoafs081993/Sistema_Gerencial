@@ -1,9 +1,22 @@
 import type { SuapDadosCompletos, SuapNotaFiscal } from '@/types';
 
+import { dedupeInvoices } from '../../supabase/functions/_shared/invoice_utils';
+
 export function getNotasFiscais(dadosCompletos?: SuapDadosCompletos | null): SuapNotaFiscal[] {
-  return (dadosCompletos?.notas_fiscais || []).filter((nota) =>
+  const notas = (dadosCompletos?.notas_fiscais || []).filter((nota) =>
     Boolean(nota.numero?.trim() || nota.data_emissao?.trim() || nota.valor?.trim()),
   );
+  // Registros antigos podem ter a mesma nota repetida pela IA (bruto e liquido como notas diferentes).
+  const unicas = dedupeInvoices(notas.map((nota) => ({
+    numero: nota.numero ?? null,
+    data_emissao: nota.data_emissao ?? null,
+    valor: nota.valor ?? null,
+  })));
+  return unicas.map((nota) => ({
+    numero: nota.numero ?? undefined,
+    data_emissao: nota.data_emissao ?? undefined,
+    valor: nota.valor ?? undefined,
+  }));
 }
 
 export function formatNotasFiscaisField(
