@@ -104,6 +104,44 @@ export interface PncpSyncResult {
   instrumentos?: PncpInstrumentoCobranca[];
   errors: string[];
 }
+
+const ABORT_ERROR_PATTERN = /the signal has been aborted|operation was aborted|aborterror/i;
+
+const PNCP_RESOURCE_LABELS: Record<string, string> = {
+  documentos: 'Documentos',
+  instrumentos: 'Instrumentos de cobrança (NF-e)',
+};
+
+/** Normalizes raw PNCP sync error messages (including persisted legacy abort texts) into clear Portuguese. */
+export function formatPncpSyncError(rawError: string): string {
+  const trimmed = String(rawError ?? '').trim();
+  if (!trimmed) return 'Não foi possível consultar o PNCP no momento.';
+
+  const segments = trimmed
+    .split(/;\s*(?=(?:documentos|instrumentos):)/i)
+    .map((segment) => segment.trim())
+    .filter(Boolean);
+
+  const formatted = segments.map((segment) => {
+    const prefixMatch = segment.match(/^(documentos|instrumentos):\s*(.+)$/i);
+    if (!prefixMatch) {
+      return ABORT_ERROR_PATTERN.test(segment)
+        ? 'O PNCP demorou para responder e a consulta expirou.'
+        : segment;
+    }
+
+    const label = PNCP_RESOURCE_LABELS[prefixMatch[1].toLowerCase()] ?? prefixMatch[1];
+    const detail = prefixMatch[2].trim();
+    if (ABORT_ERROR_PATTERN.test(detail)) {
+      return `${label}: o PNCP demorou para responder e a consulta expirou.`;
+    }
+    return `${label}: ${detail}`;
+  });
+
+  const unique = Array.from(new Set(formatted));
+  return unique.length ? unique.join(' ') : 'Não foi possível consultar o PNCP no momento.';
+}
+
 export async function sincronizarContratoPncp(contratoApiId: string): Promise<PncpSyncResult> {
   const { data, error } = await supabase.functions.invoke('sync-contratos-pncp-documentos', {
     body: { contratoApiId, forceRefresh: true, source: 'manual' },

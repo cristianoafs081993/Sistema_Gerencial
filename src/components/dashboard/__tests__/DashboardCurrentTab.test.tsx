@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { DashboardCurrentTab } from '../DashboardCurrentTab';
@@ -332,5 +333,44 @@ describe('DashboardCurrentTab', () => {
 
     expect(detalhamento.compareDocumentPosition(foraDoPlano) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(foraDoPlano.compareDocumentPosition(rap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('permite navegar pelos cards do funil para os registros de cada etapa', () => {
+    render(
+      <MemoryRouter>
+        <DashboardCurrentTab
+          isLoading={false}
+          filteredData={{
+            atividades: mockAtividades,
+            empenhosCorrente: mockEmpenhosCorrente,
+            empenhosRap: [],
+            descentralizacoes: [],
+          }}
+          totalPlanejado={150000}
+          totalEmpenhado={110000}
+          totalDescentralizado={120000}
+          aDescentralizar={30000}
+          percentualExecutado={73.3}
+          totalLiquidado={55000}
+          totalPago={44000}
+          dadosPorOrigem={mockDadosPorOrigem}
+          dadosMensais={[]}
+          budgetTreemapData={[]}
+          activeBudgetDimension={null}
+          highlightedBudgetDimension={null}
+          hoveredBudgetDimension={null}
+          onHoverBudgetDimension={vi.fn()}
+          onSelectBudgetDimension={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('link', { name: 'Ir para Planejamento' })).toHaveAttribute('href', '/planejamento/campus');
+    expect(screen.getByRole('link', { name: 'Ir para Descentralizações' })).toHaveAttribute('href', '/descentralizacoes');
+    expect(screen.getByRole('link', { name: 'Ir para Empenhos' })).toHaveAttribute('href', '/empenhos');
+    expect(screen.getByRole('link', { name: 'Ir para Liquidações e Pagamentos' })).toHaveAttribute(
+      'href',
+      '/liquidacoes-pagamentos',
+    );
   });
 });

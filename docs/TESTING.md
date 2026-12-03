@@ -374,9 +374,13 @@ A leitura do planejamento tem regressão específica para Currais Novos: unidade
 
 ## Sincronização de contratos PNCP
 
-As regressões pncpSync, pncpContratos, pncpInstrumentosCobranca e
-ContratoApiDetailsSheet cobrem paginação, renovação, identidade, erro HTTP/banco,
-sucesso parcial, persistência no servidor e respostas atrasadas na UI.
+As regressões `pncpSync`, `pncpContratos`, `pncpInstrumentosCobranca`,
+`ContratoApiDetailsSheet` e `Contratos` cobrem paginação, renovação, identidade,
+erro HTTP/banco, timeout legível em português em `requestPncpJson` (preservando
+`AbortSignal` externo), normalização de erros legados via `formatPncpSyncError`,
+sucesso parcial, persistência no servidor, respostas atrasadas na UI, distinção
+explícita entre sincronização Comprasnet e consulta PNCP e o fluxo do botão
+**Tentar novamente no PNCP** no detalhe do contrato.
 Ver [cenários e validação remota](ops/PNCP_CONTRACT_SYNC.md).
 
 ## Escopo IFRN por campus

@@ -139,6 +139,7 @@ describe('ContractSpendView', () => {
     fireEvent.click(screen.getByRole('button', { name: /Favoritar contratos/ }));
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveClass('flex', 'flex-col', 'overflow-hidden');
+    expect(within(dialog).queryByRole('button', { name: 'Fechar' })).not.toBeInTheDocument();
     expect(within(dialog).getByText('Favoritar contratos')).toBeInTheDocument();
     expect(within(dialog).getByText('00007/2025')).toBeInTheDocument();
 
@@ -220,6 +221,7 @@ describe('ContractSpendView', () => {
     fireEvent.click(screen.getByRole('button', { name: /Detalhar faturas/ }));
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveClass('flex', 'flex-col', 'overflow-hidden');
+    expect(within(dialog).queryByRole('button', { name: 'Fechar' })).not.toBeInTheDocument();
     expect(within(dialog).getByText('Faturas — Abril de 2026')).toBeInTheDocument();
     expect(within(dialog).getByText('Nota Fiscal 48161')).toBeInTheDocument();
     expect(within(dialog).getByText(/Proc\. 23057\.001122\/2026-10/)).toBeInTheDocument();

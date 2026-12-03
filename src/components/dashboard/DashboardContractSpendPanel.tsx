@@ -10,7 +10,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -514,11 +513,6 @@ export function ContractSpendView({
                 )}
               </div>
             </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setFavoritesDialogOpen(false)}>
-                Fechar
-              </Button>
-            </DialogFooter>
           </DialogContent>
         </Dialog>
       ) : null}

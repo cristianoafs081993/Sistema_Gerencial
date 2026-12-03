@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { PiggyBank, Receipt, TrendingUp, Wallet } from 'lucide-react';
+import { Link, useInRouterContext } from 'react-router-dom';
+import { ChevronRight, PiggyBank, Receipt, TrendingUp, Wallet } from 'lucide-react';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { ResponsiveDataView } from '@/components/design-system/ResponsiveDataView';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -112,6 +114,8 @@ export function DashboardCurrentTab({
 }: DashboardCurrentTabProps) {
   const [selectedOrigem, setSelectedOrigem] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const inRouter = useInRouterContext();
+  const auth = useOptionalAuth();
 
   const handleRowClick = (origem: string) => {
     setSelectedOrigem(origem);
@@ -134,6 +138,8 @@ export function DashboardCurrentTab({
 
   const funnelCards: Array<{
     title: string;
+    to: string;
+    linkLabel: string;
     testId?: string;
     icon: typeof Wallet;
     iconClassName: string;
@@ -148,6 +154,8 @@ export function DashboardCurrentTab({
   }> = [
     {
       title: 'Planejado',
+      to: '/planejamento/campus',
+      linkLabel: 'Ir para Planejamento',
       icon: Wallet,
       iconClassName: 'text-primary',
       steps: [
@@ -163,6 +171,8 @@ export function DashboardCurrentTab({
     },
     {
       title: 'Descentralizado',
+      to: '/descentralizacoes',
+      linkLabel: 'Ir para Descentralizações',
       icon: Receipt,
       iconClassName: descentralizadoNegativo ? 'text-destructive' : 'text-brand-600',
       steps: [
@@ -178,6 +188,8 @@ export function DashboardCurrentTab({
     },
     {
       title: 'Empenhado',
+      to: '/empenhos',
+      linkLabel: 'Ir para Empenhos',
       icon: TrendingUp,
       iconClassName: 'text-brand-sky',
       steps: [
@@ -193,6 +205,8 @@ export function DashboardCurrentTab({
     },
     {
       title: 'Liquidado / Pago',
+      to: '/liquidacoes-pagamentos',
+      linkLabel: 'Ir para Liquidações e Pagamentos',
       testId: 'liquidado-pago-card',
       icon: PiggyBank,
       iconClassName: 'text-success',
@@ -220,54 +234,94 @@ export function DashboardCurrentTab({
       {/* Cards iniciais em forma de funil: toda barra mede a etapa contra o Planejado
           (mesma régua do antigo gráfico "Funil de execução", que saiu da tela). */}
       <ol aria-label="Funil de execução" className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
-        {funnelCards.map((card) => (
-          <li
-            key={card.title}
-            data-testid={card.testId}
-            className="rounded-xl border border-border bg-card p-4 shadow-xs transition-shadow duration-200 hover:shadow-md sm:p-5"
-          >
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-muted-foreground">{card.title}</span>
-              <card.icon className={`h-4 w-4 shrink-0 ${card.iconClassName}`} aria-hidden />
-            </div>
-            <div className={card.steps.length > 1 ? 'space-y-2.5' : 'space-y-3'}>
-              {card.steps.map((step) => (
-                <div key={step.label}>
-                  {card.steps.length > 1 ? (
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-xs text-muted-foreground">{step.label}</span>
-                      {isLoading ? (
-                        <span className="h-4 w-24 animate-pulse rounded bg-muted" />
-                      ) : (
-                        <span className={`text-base font-bold tracking-tight tabular-nums ${step.textClassName}`}>{formatCurrency(step.value)}</span>
-                      )}
-                    </div>
-                  ) : isLoading ? (
-                    <span className="block h-7 w-3/5 animate-pulse rounded bg-muted" />
-                  ) : (
-                    <p className={`text-xl font-bold leading-tight tracking-[-0.03em] tabular-nums sm:text-[26px] ${step.textClassName}`}>
-                      {formatCurrency(step.value)}
-                    </p>
-                  )}
-                  <div
-                    className={card.steps.length > 1 ? 'mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted' : 'mt-2 h-1.5 overflow-hidden rounded-full bg-muted'}
-                    role="progressbar"
-                    aria-label={`${step.label} sobre o planejado`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={Math.round(Math.min(step.ratio, 100))}
-                  >
-                    <div
-                      className={`h-full rounded-full transition-all duration-700 ease-spring ${step.barClassName}`}
-                      style={{ width: `${Math.min(step.ratio, 100)}%` }}
+        {funnelCards.map((card) => {
+          const canNavigate = auth ? auth.canAccessPath(card.to) : true;
+          const cardClassName = `block h-full rounded-xl border border-border bg-card p-4 shadow-xs transition-all duration-200 sm:p-5${
+            canNavigate
+              ? ' group hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
+              : ''
+          }`;
+          const cardBody = (
+            <>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-muted-foreground">{card.title}</span>
+                <div className="flex items-center gap-1">
+                  <card.icon className={`h-4 w-4 shrink-0 ${card.iconClassName}`} aria-hidden />
+                  {canNavigate ? (
+                    <ChevronRight
+                      className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-primary"
+                      aria-hidden
                     />
-                  </div>
-                  {!isLoading && step.ratioLabel ? <p className="mt-1 text-[11px] text-muted-foreground">{step.ratioLabel}</p> : null}
+                  ) : null}
                 </div>
-              ))}
-            </div>
-          </li>
-        ))}
+              </div>
+              <div className={card.steps.length > 1 ? 'space-y-2.5' : 'space-y-3'}>
+                {card.steps.map((step) => (
+                  <div key={step.label}>
+                    {card.steps.length > 1 ? (
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">{step.label}</span>
+                        {isLoading ? (
+                          <span className="h-4 w-24 animate-pulse rounded bg-muted" />
+                        ) : (
+                          <span className={`text-base font-bold tracking-tight tabular-nums ${step.textClassName}`}>
+                            {formatCurrency(step.value)}
+                          </span>
+                        )}
+                      </div>
+                    ) : isLoading ? (
+                      <span className="block h-7 w-3/5 animate-pulse rounded bg-muted" />
+                    ) : (
+                      <p
+                        className={`text-xl font-bold leading-tight tracking-[-0.03em] tabular-nums sm:text-[26px] ${step.textClassName}`}
+                      >
+                        {formatCurrency(step.value)}
+                      </p>
+                    )}
+                    <div
+                      className={
+                        card.steps.length > 1
+                          ? 'mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted'
+                          : 'mt-2 h-1.5 overflow-hidden rounded-full bg-muted'
+                      }
+                      role="progressbar"
+                      aria-label={`${step.label} sobre o planejado`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(Math.min(step.ratio, 100))}
+                    >
+                      <div
+                        className={`h-full rounded-full transition-all duration-700 ease-spring ${step.barClassName}`}
+                        style={{ width: `${Math.min(step.ratio, 100)}%` }}
+                      />
+                    </div>
+                    {!isLoading && step.ratioLabel ? (
+                      <p className="mt-1 text-[11px] text-muted-foreground">{step.ratioLabel}</p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </>
+          );
+
+          return (
+            <li key={card.title} data-testid={card.testId}>
+              {canNavigate ? (
+                inRouter ? (
+                  <Link to={card.to} aria-label={card.linkLabel} title={card.linkLabel} className={cardClassName}>
+                    {cardBody}
+                  </Link>
+                ) : (
+                  <a href={card.to} aria-label={card.linkLabel} title={card.linkLabel} className={cardClassName}>
+                    {cardBody}
+                  </a>
+                )
+              ) : (
+                <div className={cardClassName}>{cardBody}</div>
+              )}
+            </li>
+          );
+        })}
       </ol>
 
       {resumoPessoal && (resumoPessoal.quantidade > 0 || resumoPessoal.planejado > 0) ? (

@@ -415,7 +415,7 @@ describe('Contratos', () => {
 
     renderContratos();
 
-    expect(await screen.findByText(/Ultima sincronizacao:/i)).toHaveTextContent('sucesso');
+    expect(await screen.findByText(/Sincronização Comprasnet:/i)).toHaveTextContent('sucesso');
   });
 });
 

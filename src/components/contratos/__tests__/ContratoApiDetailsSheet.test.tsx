@@ -569,6 +569,52 @@ describe('ContratoApiDetailsSheet', () => {
     expect(screen.queryByText('PDF do contrato anterior')).not.toBeInTheDocument();
   });
 
+  it('traduz falha legada de abort no PNCP, diferencia do Comprasnet e permite tentar novamente', async () => {
+    const now = new Date().toISOString();
+    const onPncpSynced = vi.fn();
+    const sync = vi.mocked(pncpService.sincronizarContratoPncp).mockResolvedValueOnce({
+      ref: { cnpj: '10877412000168', ano: 2021, sequencial: '158', hasPncpRecord: true },
+      documentos: [],
+      instrumentos: [],
+      errors: [],
+    });
+
+    render(
+      <ContratoApiDetailsSheet
+        open
+        presentation="page"
+        onOpenChange={vi.fn()}
+        onPncpSynced={onPncpSynced}
+        contrato={{
+          ...contrato,
+          pncp_documentos_checked_at: now,
+          pncp_instrumentos_checked_at: now,
+          pncp_sync_error: 'The signal has been aborted',
+        }}
+        details={details}
+        lastSyncRun={lastSyncRun}
+      />,
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Consulta no PNCP (documentos e NF-e) incompleta.');
+    expect(alert).toHaveTextContent('O PNCP demorou para responder e a consulta expirou.');
+    expect(alert).toHaveTextContent('Os dados do Comprasnet e os arquivos já salvos foram preservados.');
+    expect(alert).not.toHaveTextContent('The signal has been aborted');
+    expect(screen.getByText(/Última sincronização Comprasnet:/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente no PNCP' }));
+
+    await waitFor(() => {
+      expect(sync).toHaveBeenCalledWith(contrato.id);
+      expect(onPncpSynced).toHaveBeenCalledWith(
+        contrato.id,
+        expect.objectContaining({ pncp_sync_error: null }),
+      );
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
 });
 
 

@@ -67,10 +67,12 @@ import type {
   ContratoApiSyncRun,
 } from '@/services/contratosApi';
 import {
+  formatPncpSyncError,
   sincronizarContratoPncp,
   buildPncpContratoWebUrl,
   type PncpDocumentoContrato,
   type PncpContratoRef,
+  type PncpSyncResult,
 } from '@/services/pncpContratos';
 import {
   type PncpInstrumentoCobranca,
@@ -83,6 +85,7 @@ interface ContratoApiDetailsSheetProps {
   onRetry?: () => void;
   execution?: { valorGlobal: number; empenhado: number; rows: { id: string; numero: string; valor: number; saldo: number; liquidado: number; fonte: string; tipo: string; local?: Empenho }[] };
   onOpenEmpenho?: (empenho: Empenho) => void;
+  onPncpSynced?: (contratoApiId: string, patch: Partial<ContratoApiRow>) => void;
   campusUasg?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -90,6 +93,32 @@ interface ContratoApiDetailsSheetProps {
   details: ContratoApiDetails | null;
   lastSyncRun: ContratoApiSyncRun | null;
   loading?: boolean;
+}
+
+function buildPncpSyncPatch(result: PncpSyncResult): Partial<ContratoApiRow> {
+  const now = new Date().toISOString();
+  const patch: Partial<ContratoApiRow> = {
+    pncp_sync_error: result.errors.length ? result.errors.join('; ') : null,
+  };
+  if (result.ref) {
+    patch.pncp_control_number = result.ref.numeroControlePNCP ?? null;
+    patch.pncp_ano = result.ref.ano;
+    patch.pncp_sequencial = Number(result.ref.sequencial) || null;
+    patch.pncp_has_record = true;
+  } else if (result.ref === null && result.errors.length === 0) {
+    patch.pncp_has_record = false;
+    patch.pncp_documentos_checked_at = now;
+    patch.pncp_instrumentos_checked_at = now;
+  }
+  if (result.documentos !== undefined) {
+    patch.pncp_documentos_checked_at = now;
+    patch.pncp_documentos_count = result.documentos.length;
+  }
+  if (result.instrumentos !== undefined) {
+    patch.pncp_instrumentos_checked_at = now;
+    patch.pncp_instrumentos_count = result.instrumentos.length;
+  }
+  return patch;
 }
 
 const normalizeStatus = (value: string | null | undefined) =>
@@ -515,7 +544,7 @@ export function ContratoApiDetailsSheet({
   lastSyncRun,
   loading = false,
   presentation = 'dialog',
-  error, onRetry, execution, onOpenEmpenho, campusUasg = DISPLAY_UNIDADE_CODIGO,
+  error, onRetry, execution, onOpenEmpenho, onPncpSynced, campusUasg = DISPLAY_UNIDADE_CODIGO,
 }: ContratoApiDetailsSheetProps) {
   const [detailTab, setDetailTab] = useState('resumo');
   const pageMode = presentation === 'page';
@@ -595,6 +624,8 @@ export function ContratoApiDetailsSheet({
   const [pncpError, setPncpError] = useState<string | null>(null);
 
   const pncpRequest = useRef(0);
+  const onPncpSyncedRef = useRef(onPncpSynced);
+  onPncpSyncedRef.current = onPncpSynced;
   const contratoId = contrato?.id;
   const cachedDocuments = details?.documentos;
   const comprasDocuments = details?.documentosCompras ?? [];
@@ -614,9 +645,12 @@ export function ContratoApiDetailsSheet({
       if (result.documentos !== undefined) setPncpDocs(result.documentos);
       if (result.instrumentos !== undefined) setPncpInstrumentos(result.instrumentos);
       if (result.errors.length) setPncpError(result.errors.join('; '));
+      onPncpSyncedRef.current?.(contratoId, buildPncpSyncPatch(result));
     } catch (error) {
       if (request === pncpRequest.current) {
-        setPncpError(error instanceof Error ? error.message : 'Não foi possível sincronizar com o PNCP.');
+        const message = error instanceof Error ? error.message : 'Não foi possível sincronizar com o PNCP.';
+        setPncpError(message);
+        onPncpSyncedRef.current?.(contratoId, { pncp_sync_error: message });
       }
     } finally {
       if (request === pncpRequest.current) {
@@ -695,12 +729,6 @@ export function ContratoApiDetailsSheet({
   }, [open, contrato, cachedDocuments, cachedInstruments, detailsLoaded, fetchPncpDocs]);
 
   const content = (<>
-        {pncpError ? (
-          <div role="alert" className="mx-6 my-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
-            <strong>Sincronização PNCP incompleta.</strong> {pncpError}
-            <p>Os dados já carregados foram preservados. Tente atualizar novamente.</p>
-          </div>
-        ) : null}
         <Header className={cn('border-b border-border px-6 py-4 bg-card shrink-0', pageMode && 'flex flex-wrap items-center gap-x-3 gap-y-1')}>
           <Title className={pageMode ? 'contents' : 'flex flex-wrap items-center gap-2'}>
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -740,7 +768,44 @@ export function ContratoApiDetailsSheet({
           ) : !details ? (
             <div className="py-16 text-center text-sm font-medium text-muted-foreground">Nenhum detalhe da API carregado.</div>
           ) : (
-            <Tabs value={detailTab} onValueChange={setDetailTab} className="space-y-5">
+            <>
+              {pncpError ? (
+                <div
+                  role="alert"
+                  className="flex flex-col gap-3 rounded-md border border-status-warning/40 bg-status-warning/10 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warning" aria-hidden="true" />
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="text-foreground">
+                        <strong>Consulta no PNCP (documentos e NF-e) incompleta.</strong>{' '}
+                        {formatPncpSyncError(pncpError)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Os dados do Comprasnet e os arquivos já salvos foram preservados.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 shrink-0 self-start gap-1.5 bg-background text-xs sm:self-center"
+                    onClick={() => void fetchPncpDocs(true)}
+                    disabled={isLoadingPncpDocs || isLoadingPncpInstrumentos}
+                  >
+                    <RefreshCw
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        (isLoadingPncpDocs || isLoadingPncpInstrumentos) && 'animate-spin',
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>Tentar novamente no PNCP</span>
+                  </Button>
+                </div>
+              ) : null}
+              <Tabs value={detailTab} onValueChange={setDetailTab} className="space-y-5">
             {tabbedMode && <TabsList aria-label="Detalhes do contrato" className="h-auto w-full flex-wrap justify-start gap-1">
               <TabsTrigger value="resumo">Resumo</TabsTrigger>
               <TabsTrigger value="empenhos">Empenhos{execution ? <TabCount value={execution.rows.length} /> : null}</TabsTrigger>
@@ -791,7 +856,7 @@ export function ContratoApiDetailsSheet({
               />
               <SummaryMetric fullValue={tabbedMode}
                 icon={<CalendarClock className="h-4 w-4" />}
-                label={tabbedMode ? 'Faturas pendentes' : 'Última sincronização'}
+                label={tabbedMode ? 'Faturas pendentes' : 'Sincronização Comprasnet'}
                 value={tabbedMode ? faturas.length - faturasExecutadas : lastSyncLabel}
               />
             </div>
@@ -827,7 +892,7 @@ export function ContratoApiDetailsSheet({
               </div>
             ) : null}
 
-            {tabbedMode && <p className="text-xs text-muted-foreground">Última sincronização: {lastSyncLabel}</p>}
+            {tabbedMode && <p className="text-xs text-muted-foreground">Última sincronização Comprasnet: {lastSyncLabel}</p>}
             </div>}
             <TabsContent value={detailTab} forceMount className="space-y-4">
             {tabbedMode && detailTab === 'empenhos' && execution && <DataTablePanel title="Empenhos vinculados ao campus">
@@ -1320,6 +1385,7 @@ export function ContratoApiDetailsSheet({
             </Accordion>
             </TabsContent>
             </Tabs>
+            </>
         )}
         </div>
     </>);

@@ -5,6 +5,7 @@ import {
   buildPncpContratoArquivosApiUrl,
   buscarDocumentosContratoPncp,
   clearPncpContratosCache,
+  formatPncpSyncError,
 } from '@/services/pncpContratos';
 import { IFRN_CNPJ } from '@/lib/licitacoesPncp';
 
@@ -235,6 +236,28 @@ describe('pncpContratos', () => {
       expect(result.documentos).toEqual([]);
       expect(result.hasPncpRecord).toBe(false);
       expect(result.error).toBeDefined();
+    });
+  });
+
+  describe('formatPncpSyncError', () => {
+    it('traduz mensagens cruas de sinal abortado para português legível', () => {
+      expect(formatPncpSyncError('The signal has been aborted')).toBe(
+        'O PNCP demorou para responder e a consulta expirou.',
+      );
+    });
+
+    it('separa falhas por recurso e preserva outros códigos HTTP', () => {
+      expect(
+        formatPncpSyncError('documentos: The signal has been aborted; instrumentos: PNCP respondeu com status 503'),
+      ).toBe(
+        'Documentos: o PNCP demorou para responder e a consulta expirou. Instrumentos de cobrança (NF-e): PNCP respondeu com status 503',
+      );
+    });
+
+    it('preserva ponto-e-vírgula interno quando a mensagem já está em português', () => {
+      expect(formatPncpSyncError('Tempo do lote PNCP esgotado; consulta pendente para nova tentativa.')).toBe(
+        'Tempo do lote PNCP esgotado; consulta pendente para nova tentativa.',
+      );
     });
   });
 });

@@ -24,13 +24,13 @@ são renovadas após 24 horas. A seleção considera documentos E instrumentos.
 `pncp_sync_attempted_at` acompanha tentativas sem confundir falha com conclusão.
 `pncp_sync_error` registra a última falha. `pncp_documentos_checked_at` e
 `pncp_instrumentos_checked_at` avançam independentemente, somente após leitura
-e persistência bem-sucedidas. HTTP 404/429/5xx, timeout, JSON inválido e erro de
+e persistência bem-sucedidas. HTTP 404/429/5xx, timeout (25 segundos por requisição em `requestPncpJson`, limitado ao orçamento do lote e convertido para mensagem em português), JSON inválido e erro de
 banco não são interpretados como ausência de publicação. O cache de descoberta
 é limitado à execução e recebe apenas resultados completos.
 
 Documentos previamente gravados não são apagados automaticamente; a contagem e
 a resposta refletem os registros persistidos. Uma falha em PDFs não impede a
-tentativa de consultar instrumentos. A interface mantém os dados anteriores,
+tentativa de consultar instrumentos. A interface (`ContratoApiDetailsSheet`) normaliza mensagens legadas de abort (`formatPncpSyncError`), exibe o aviso não destrutivo `Consulta no PNCP (documentos e NF-e) incompleta.` abaixo do cabeçalho do contrato preservando os dados do Comprasnet e os arquivos salvos, oferece o botão inline `Tentar novamente no PNCP`, atualiza o estado local da lista após nova tentativa (`onPncpSynced`) e mantém os dados anteriores,
 mostra a falha e ignora respostas atrasadas após mudança de contrato. As faturas
 do Comprasnet continuam sendo uma fonte separada; não são convertidas em NF-e
 SEFAZ nem usadas para afirmar publicação no PNCP.
@@ -65,8 +65,9 @@ SEFAZ nem usadas para afirmar publicação no PNCP.
 - Conferir os logs de `sync-contratos-pncp-documentos`, `pncp_sync_error` e as
   datas de checagem por contrato. HTTP 200 pode conter `status: partial_error` e
   erros por recurso; ler `resultados`.
-- O cabeçalho global de sincronização do Comprasnet é outro job; não comprova
-  execução desta rotina PNCP.
+- O cabeçalho global em `/contratos` (`Sincronização Comprasnet: ...`) e o resumo
+  do detalhe (`Última sincronização Comprasnet`) identificam explicitamente a rotina
+  do Comprasnet, que é independente desta sincronização PNCP.
 
 ## Pausa operacional do agendamento
 

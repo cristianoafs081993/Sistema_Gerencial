@@ -17,19 +17,34 @@ export function parseContractControl(value: unknown) {
 
 export async function requestPncpJson(url: string, signal?: AbortSignal, deadline = Infinity) {
   const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener('abort', abort, { once: true });
+  let timedOut = false;
+  const onExternalAbort = () => controller.abort();
+  signal?.addEventListener('abort', onExternalAbort, { once: true });
   if (signal?.aborted) controller.abort();
-  if (Date.now() >= deadline) throw new Error('Tempo do lote PNCP esgotado; consulta pendente para nova tentativa.');
-  const timer = setTimeout(abort, Math.min(15000, deadline - Date.now()));
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new Error('Tempo do lote PNCP esgotado; consulta pendente para nova tentativa.');
+  const timeoutMs = Math.min(25000, remaining);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   try {
     const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
     if (response.status === 204) return null;
     if (!response.ok) throw new Error(`PNCP respondeu com status ${response.status}`);
     return await response.json();
+  } catch (error) {
+    if (timedOut && !signal?.aborted) {
+      throw new Error(
+        Date.now() >= deadline
+          ? 'Tempo do lote PNCP esgotado; consulta pendente para nova tentativa.'
+          : 'Tempo limite excedido ao consultar o PNCP. Tente novamente.',
+      );
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
-    signal?.removeEventListener('abort', abort);
+    signal?.removeEventListener('abort', onExternalAbort);
   }
 }
 

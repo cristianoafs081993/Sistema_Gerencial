@@ -99,4 +99,39 @@ describe('PNCP synchronization regressions', () => {
     await expect(requestPncpJson('https://pncp.gov.br/test')).rejects.toThrow('503');
     vi.unstubAllGlobals();
   });
+
+  it('converte timeout interno do fetch em erro legível em português', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', vi.fn((_url, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('The signal has been aborted')), { once: true });
+        }),
+      ));
+      const assertion = expect(requestPncpJson('https://pncp.gov.br/test')).rejects.toThrow(
+        /Tempo limite excedido ao consultar o PNCP/i,
+      );
+      await vi.advanceTimersByTimeAsync(25000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('preserva o cancelamento quando o signal externo é abortado', async () => {
+    vi.stubGlobal('fetch', vi.fn((_url, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('External abort')), { once: true });
+      }),
+    ));
+    try {
+      const externalController = new AbortController();
+      const promise = requestPncpJson('https://pncp.gov.br/test', externalController.signal);
+      externalController.abort();
+      await expect(promise).rejects.toThrow('External abort');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

@@ -704,13 +704,24 @@ export default function Contratos() {
   };
 
   const lastSyncLabel = useMemo(() => {
-    if (!lastApiSyncRun) return 'Ultima sincronizacao: nao registrada';
+    if (!lastApiSyncRun) return 'Sincronização Comprasnet: não registrada';
     const rawDate = lastApiSyncRun.finished_at ?? lastApiSyncRun.started_at;
     const parsed = rawDate ? new Date(rawDate) : null;
     const dateLabel = parsed && !Number.isNaN(parsed.getTime()) ? format(parsed, 'dd/MM/yyyy HH:mm') : '-';
-    const statusLabel = lastApiSyncRun.status === 'success' ? 'sucesso' : lastApiSyncRun.status;
-    return `Ultima sincronizacao: ${dateLabel} (${statusLabel})`;
+    const statusMap: Record<string, string> = {
+      success: 'sucesso',
+      error: 'erro',
+      running: 'em andamento',
+    };
+    const statusLabel = statusMap[lastApiSyncRun.status] ?? lastApiSyncRun.status;
+    return `Sincronização Comprasnet: ${dateLabel} (${statusLabel})`;
   }, [lastApiSyncRun]);
+
+  const handlePncpSynced = useCallback((contratoApiId: string, patch: Partial<ContratoApiRow>) => {
+    setApiContratos((prev) =>
+      prev.map((item) => (item.id === contratoApiId ? { ...item, ...patch } : item)),
+    );
+  }, []);
 
   const handleClearAllFilters = () => {
     setSearchTerm('');
@@ -1188,7 +1199,7 @@ export default function Contratos() {
       </div>
       {isSuperAdmin ? <ContratosSyncDialog open={isSyncDialogOpen} onOpenChange={setIsSyncDialogOpen} onSyncComplete={handleSyncComplete} campusUasg={campusUasg} /> : null}
       <div hidden={!!inspectedEmpenho}>
-      <ContratoApiDetailsSheet presentation="page" campusUasg={campusUasg} error={detailsError} onRetry={() => selectedApiContrato && void openApiDetails(selectedApiContrato)} execution={selectedExecution} onOpenEmpenho={setInspectedEmpenho} open={isDetailsOpen} onOpenChange={open => { if (!open) detailRequest.current++; setIsDetailsOpen(open); }} contrato={selectedPageContrato} details={selectedApiDetails} lastSyncRun={lastApiSyncRun} loading={isDetailsLoading} />
+      <ContratoApiDetailsSheet presentation="page" campusUasg={campusUasg} error={detailsError} onRetry={() => selectedApiContrato && void openApiDetails(selectedApiContrato)} onPncpSynced={handlePncpSynced} execution={selectedExecution} onOpenEmpenho={setInspectedEmpenho} open={isDetailsOpen} onOpenChange={open => { if (!open) detailRequest.current++; setIsDetailsOpen(open); }} contrato={selectedPageContrato} details={selectedApiDetails} lastSyncRun={lastApiSyncRun} loading={isDetailsLoading} />
       </div>
       {inspectedEmpenho && <EmpenhoDialog presentation="page" backLabel="Voltar ao contrato" readOnly open={!!inspectedEmpenho} onOpenChange={open => { if (!open) setInspectedEmpenho(null); }} empenho={inspectedEmpenho} atividades={atividades} onSave={() => {}} />}
     </div>
