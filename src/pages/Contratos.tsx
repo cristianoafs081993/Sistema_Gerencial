@@ -2,7 +2,7 @@ import { formatContractDate, contractDaysRemaining, contractDeadlineLabel } from
 import { EmpenhoDialog } from '@/components/modals/EmpenhoDialog';
 import type { Empenho } from '@/types';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { Search, ArrowUpDown, ChevronUp, ChevronDown, RefreshCw, Eye, Star } from 'lucide-react';
+import { Search, ArrowUpDown, ChevronUp, ChevronDown, Eye, Star } from 'lucide-react';
 import { useData } from '@/contexts/DataContext';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -16,7 +16,6 @@ import { PageHeader } from '@/components/design-system/PageHeader';
 import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkeleton';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
 import { CampusDataUnavailable } from '@/components/CampusDataUnavailable';
-import { ContratosSyncDialog } from '@/components/modals/ContratosSyncDialog';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { ActiveFilterChips, type ActiveFilterItem } from '@/components/design-system/ActiveFilterChips';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
@@ -193,7 +192,6 @@ export default function Contratos() {
     key: 'data_inicio',
     direction: 'desc',
   });
-  const [isSyncDialogOpen, setIsSyncDialogOpen] = useState(false);
   const [isApiLoading, setIsApiLoading] = useState(true);
   const [apiContratos, setApiContratos] = useState<ContratoApiRow[]>([]);
   const [apiEmpenhos, setApiEmpenhos] = useState<ContratoApiEmpenhoRow[]>([]);
@@ -288,11 +286,6 @@ export default function Contratos() {
       cancelled = true;
     };
   }, [loadApiContracts]);
-
-  const handleSyncComplete = useCallback(() => {
-    refreshData();
-    void loadApiContracts();
-  }, [refreshData, loadApiContracts]);
 
   const normalizeString = useCallback(
     (str: string) =>
@@ -870,21 +863,9 @@ export default function Contratos() {
     <PageHeader compact />
     <div className="space-y-6 pb-10">
       <HeaderActions>
-        {lastSyncLabel || isSuperAdmin ? (
+        {lastSyncLabel ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {lastSyncLabel ? <span className="text-xs text-text-secondary">{lastSyncLabel}</span> : null}
-            {isSuperAdmin ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1.5 text-xs"
-                onClick={() => setIsSyncDialogOpen(true)}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Atualizar Comprasnet</span>
-              </Button>
-            ) : null}
+            <span className="text-xs text-text-secondary">{lastSyncLabel}</span>
           </div>
         ) : null}
       </HeaderActions>
@@ -1197,7 +1178,6 @@ export default function Contratos() {
       </DataTablePanel>
 
       </div>
-      {isSuperAdmin ? <ContratosSyncDialog open={isSyncDialogOpen} onOpenChange={setIsSyncDialogOpen} onSyncComplete={handleSyncComplete} campusUasg={campusUasg} /> : null}
       <div hidden={!!inspectedEmpenho}>
       <ContratoApiDetailsSheet presentation="page" campusUasg={campusUasg} error={detailsError} onRetry={() => selectedApiContrato && void openApiDetails(selectedApiContrato)} onPncpSynced={handlePncpSynced} execution={selectedExecution} onOpenEmpenho={setInspectedEmpenho} open={isDetailsOpen} onOpenChange={open => { if (!open) detailRequest.current++; setIsDetailsOpen(open); }} contrato={selectedPageContrato} details={selectedApiDetails} lastSyncRun={lastApiSyncRun} loading={isDetailsLoading} />
       </div>
