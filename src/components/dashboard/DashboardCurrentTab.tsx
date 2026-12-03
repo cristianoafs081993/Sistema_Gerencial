@@ -1,18 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { PiggyBank, Receipt, TrendingUp, Wallet } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  Rectangle,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { ChartPanel } from '@/components/design-system/ChartPanel';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ResponsiveDataView } from '@/components/design-system/ResponsiveDataView';
+import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatCurrency } from '@/lib/utils';
@@ -20,6 +9,7 @@ import type { Atividade, Descentralizacao, Empenho } from '@/types';
 import type { EmpenhosForaDoPlanoResumo, PessoalResumo } from '@/utils/empenhosForaDoPlano';
 import { GaugeChart } from './GaugeChart';
 import { DashboardOrigemAtividadesModal } from './DashboardOrigemAtividadesModal';
+import { DashboardOrigemMobileList, formatShortCurrency } from './DashboardOrigemMobileList';
 import { formatCompactCurrency } from './utils';
 
 type DashboardFilteredData = {
@@ -45,11 +35,6 @@ type MensalResumo = {
   empenhadoEstimado?: boolean;
 };
 
-type NaturezaResumo = {
-  name: string;
-  value: number;
-};
-
 type BudgetTreemapChild = {
   name: string;
   dimensionCode: string;
@@ -71,7 +56,6 @@ type BudgetTreemapNode = {
 };
 
 // Paleta de séries do design system Céu (azul-céu, ciano, azul profundo, âmbar, verde, cinza-azulado)
-const SERIES_COLORS = ['#1E88E5', '#00B7DC', '#1565C0', '#F2A93B', '#2E9E6A', '#7C8DA6', '#90CAF9', '#D64545'];
 
 type DashboardCurrentTabProps = {
   isLoading: boolean;
@@ -93,15 +77,14 @@ type DashboardCurrentTabProps = {
   dadosMensais: MensalResumo[];
   /** Painel "Gasto mensal por contrato", no lugar da antiga evolução da execução. */
   contractSpendPanel?: ReactNode;
+  /** Tabela "RAP por origem de recurso", logo abaixo do detalhamento por origem. */
+  rapOrigemPanel?: ReactNode;
   budgetTreemapData: BudgetTreemapNode[];
   activeBudgetDimension: string | null;
   highlightedBudgetDimension: string | null;
   hoveredBudgetDimension: string | null;
   onHoverBudgetDimension: (value: string | null) => void;
   onSelectBudgetDimension: (value?: string | null) => void;
-  dadosDescentralizacao: Array<Record<string, string | number>>;
-  uniqueOrigens: string[];
-  dadosPorNatureza: NaturezaResumo[];
   onSuccessAtividade?: () => void;
 };
 
@@ -118,15 +101,13 @@ export function DashboardCurrentTab({
   resumoPessoal,
   dadosPorOrigem,
   contractSpendPanel,
+  rapOrigemPanel,
   budgetTreemapData,
   activeBudgetDimension,
   highlightedBudgetDimension,
   hoveredBudgetDimension,
   onHoverBudgetDimension,
   onSelectBudgetDimension,
-  dadosDescentralizacao,
-  uniqueOrigens,
-  dadosPorNatureza,
   onSuccessAtividade,
 }: DashboardCurrentTabProps) {
   const [selectedOrigem, setSelectedOrigem] = useState<string | null>(null);
@@ -396,93 +377,26 @@ export function DashboardCurrentTab({
 
       {contractSpendPanel ? <div className="min-w-0">{contractSpendPanel}</div> : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <ChartPanel
-          title="Descentralizações"
-          description="Volume distribuído por dimensão"
-          loading={isLoading}
-          heightClassName="h-[350px]"
-        >
-          <div className="h-[350px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={dadosDescentralizacao} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal vertical={false} stroke="hsl(var(--border))" />
-                <XAxis type="number" tickFormatter={(value) => `R$${(value / 1000).toFixed(0)}k`} tick={{ fill: 'currentColor', fontSize: 12 }} className="text-muted-foreground" />
-                <YAxis dataKey="name" type="category" width={120} tick={{ fill: 'currentColor', fontSize: 11 }} className="text-muted-foreground" />
-                <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                <Legend
-                  verticalAlign="bottom"
-                  content={(props) => {
-                    const { payload } = props;
-                    if (!payload || !payload.length) return null;
-                    return (
-                      <div className="flex w-full flex-nowrap items-center justify-center gap-3 overflow-x-auto pt-2 text-xs select-none">
-                        {payload.map((entry: any, index: number) => (
-                          <span
-                            key={`legend-item-${entry.value || index}`}
-                            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap"
-                          >
-                            <span
-                              className="inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]"
-                              style={{ backgroundColor: entry.color }}
-                            />
-                            <span className="text-xs font-semibold" style={{ color: entry.color }}>
-                              {entry.value}
-                            </span>
-                          </span>
-                        ))}
-                      </div>
-                    );
-                  }}
-                />
-                {uniqueOrigens.map((origem, index) => (
-                  <Bar
-                    key={origem}
-                    dataKey={origem}
-                    stackId="a"
-                    fill={SERIES_COLORS[index % SERIES_COLORS.length]}
-                    barSize={24}
-                    shape={(props: any) => {
-                      const payload = props.payload;
-                      if (!payload || !props.width || props.width <= 0) {
-                        return <Rectangle {...props} radius={[0, 0, 0, 0]} />;
-                      }
-                      const activeKeys = uniqueOrigens.filter((key) => Math.abs(Number(payload[key] || 0)) > 0);
-                      const isLast = activeKeys[activeKeys.length - 1] === origem;
-                      return <Rectangle {...props} radius={isLast ? [0, 4, 4, 0] : [0, 0, 0, 0]} />;
-                    }}
-                  />
-                ))}
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </ChartPanel>
-
-        <ChartPanel
-          title="Top naturezas"
-          description="Valor empenhado por natureza de despesa"
-          loading={isLoading}
-          heightClassName="h-[350px]"
-        >
-          <div className="h-[350px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={dadosPorNatureza} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal vertical={false} stroke="hsl(var(--border))" />
-                <XAxis type="number" tickFormatter={(value) => `R$${(value / 1000).toFixed(0)}k`} tick={{ fill: 'currentColor', fontSize: 12 }} className="text-muted-foreground" />
-                <YAxis dataKey="name" type="category" width={80} tick={{ fill: 'currentColor', fontSize: 11 }} className="text-muted-foreground" />
-                <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                <Bar dataKey="value" fill={SERIES_COLORS[0]} name="Valor gasto" radius={[0, 4, 4, 0]} barSize={20} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </ChartPanel>
-      </div>
-
-      <Card className="card-system overflow-hidden">
-        <CardHeader className="border-b border-border px-6 py-4">
-          <CardTitle>Detalhamento por origem</CardTitle>
-        </CardHeader>
+      <Card className="card-system overflow-hidden" role="region" aria-label="Detalhamento por origem">
         <CardContent className="p-0">
+          <ResponsiveDataView
+            mobile={
+              <DashboardOrigemMobileList
+                ariaLabel="Detalhamento por origem"
+                caption="Empenhado de planejado · saldo"
+                actionLabel="ver atividades com saldo"
+                emptyMessage="Nenhuma origem de recurso correspondente aos filtros foi encontrada."
+                onSelect={handleRowClick}
+                items={dadosPorOrigem.map((item) => ({
+                  origem: item.origem,
+                  percentual: item.percentual,
+                  resumo: `${formatShortCurrency(item.empenhado)} de ${formatShortCurrency(item.planejado)}`,
+                  detalhe: `saldo ${formatShortCurrency(item.saldo)}`,
+                  detalheClassName: item.saldo >= 0 ? 'text-status-success' : 'text-status-error',
+                }))}
+              />
+            }
+            table={
           <div className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-muted">
@@ -544,8 +458,12 @@ export function DashboardCurrentTab({
               </TableBody>
             </Table>
           </div>
+            }
+          />
         </CardContent>
       </Card>
+
+      {rapOrigemPanel}
 
       <DashboardOrigemAtividadesModal
         open={isModalOpen}

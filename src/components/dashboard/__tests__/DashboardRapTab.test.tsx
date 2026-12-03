@@ -103,7 +103,8 @@ describe('DashboardRapTab', () => {
   it('renderiza os cartões de estatísticas e a tabela de resumo por origem', () => {
     renderDashboardRapTab();
 
-    expect(screen.getByText('RAP por origem de recurso')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'RAP por origem de recurso' })).toBeInTheDocument();
+    expect(screen.queryByText('RAP por origem de recurso')).not.toBeInTheDocument();
     expect(screen.getByText('231796')).toBeInTheDocument();
     expect(screen.getByText('231799')).toBeInTheDocument();
     expect(screen.queryByTestId('rap-origem-modal')).not.toBeInTheDocument();
@@ -143,5 +144,20 @@ describe('DashboardRapTab', () => {
 
     fireEvent.click(screen.getByText('Fechar Modal'));
     expect(screen.queryByTestId('rap-origem-modal')).not.toBeInTheDocument();
+  });
+
+  it('mostra o RAP por origem como lista compacta no celular', () => {
+    const larguraOriginal = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+    try {
+      renderDashboardRapTab();
+      const lista = screen.getByRole('list', { name: 'RAP por origem de recurso' });
+      expect(lista.querySelectorAll('li')).toHaveLength(2);
+      expect(screen.getByText('Liquidado no ano de inscrito/reinscrito · saldo')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Origem 231796/ }));
+      expect(screen.getByTestId('rap-origem-modal')).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: larguraOriginal });
+    }
   });
 });

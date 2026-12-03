@@ -12,6 +12,7 @@ import { DashboardCurrentTab } from '@/components/dashboard/DashboardCurrentTab'
 import { DashboardContractSpendPanel } from '@/components/dashboard/DashboardContractSpendPanel';
 import { DashboardFiltersSheet } from '@/components/dashboard/DashboardFiltersSheet';
 import { DashboardRapTab } from '@/components/dashboard/DashboardRapTab';
+import { DashboardRapOrigemPanel } from '@/components/dashboard/DashboardRapOrigemPanel';
 import { getReadableTextColor, mixHexColors } from '@/components/dashboard/utils';
 import {
   getRapBaseVigente,
@@ -1370,20 +1371,6 @@ export default function Dashboard() {
       .sort((a, b) => b.planejado - a.planejado);
   }, [filteredData]);
 
-  const dadosPorNatureza = useMemo(() => {
-    const map = new Map<string, number>();
-
-    filteredData.empenhosCorrente.forEach((empenho) => {
-      const natureza = empenho.naturezaDespesa.split(' - ')[0];
-      map.set(natureza, (map.get(natureza) || 0) + empenho.valor);
-    });
-
-    return Array.from(map.entries())
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 7);
-  }, [filteredData]);
-
   const empenhoNumerosCorrente = useMemo(
     () => Array.from(new Set(filteredData.empenhosCorrente.map((empenho) => normalizeEmpenhoNumero(empenho.numero)).filter(Boolean))).sort(),
     [filteredData.empenhosCorrente],
@@ -1777,45 +1764,6 @@ export default function Dashboard() {
     setHoveredBudgetDimension(null);
   };
 
-  const { dadosDescentralizacao, uniqueOrigens } = useMemo(() => {
-    const dimensionMap = new Map<string, Record<string, string | number>>();
-    const origemSet = new Set<string>();
-
-    const sourceRows =
-      filterPlanoInterno !== 'all'
-        ? filteredData.descentralizacoes.map((d) => ({
-            dimensao: d.dimensao || 'Sem Dimensao',
-            origemRecurso: d.origemRecurso || 'Sem Origem',
-            valor: d.valor,
-          }))
-        : resumoDescentralizacoes.filter((d) => filterOrigem === 'all' || d.origemRecurso === filterOrigem);
-
-    sourceRows.forEach((item) => {
-      const dimensao = item.dimensao || 'Sem Dimensao';
-      const origem = item.origemRecurso || 'Sem Origem';
-
-      origemSet.add(origem);
-
-      const dimensionItem = dimensionMap.get(dimensao) || { name: dimensao };
-      dimensionItem[origem] = ((dimensionItem[origem] as number) || 0) + item.valor;
-      dimensionMap.set(dimensao, dimensionItem);
-    });
-
-    return {
-      dadosDescentralizacao: Array.from(dimensionMap.values()).sort((left, right) => {
-        const totalLeft = Object.entries(left)
-          .filter(([key]) => key !== 'name')
-          .reduce((sum, [, value]) => sum + (value as number), 0);
-        const totalRight = Object.entries(right)
-          .filter(([key]) => key !== 'name')
-          .reduce((sum, [, value]) => sum + (value as number), 0);
-
-        return totalRight - totalLeft;
-      }),
-      uniqueOrigens: Array.from(origemSet).sort(),
-    };
-  }, [filterPlanoInterno, filteredData.descentralizacoes, resumoDescentralizacoes, filterOrigem]);
-
   const dadosRapPorOrigem = useMemo(() => {
     const map = new Map<string, { baseVigente: number; liquidadoNoAno: number; saldoAtual: number }>();
 
@@ -1958,15 +1906,21 @@ export default function Dashboard() {
             dadosPorOrigem={dadosPorOrigem}
             dadosMensais={dadosMensais}
             contractSpendPanel={<DashboardContractSpendPanel campusUasg={campusUasg} period={contractExpensePeriod} />}
+            rapOrigemPanel={
+              <DashboardRapOrigemPanel
+                dadosRapPorOrigem={dadosRapPorOrigem}
+                empenhosRap={filteredData.empenhosRap}
+                rapReferenceYear={rapReferenceYear}
+                atividades={atividades}
+                onSaveEmpenho={(updated) => updateEmpenho(updated.id, updated)}
+              />
+            }
             budgetTreemapData={budgetTreemapData}
             activeBudgetDimension={activeBudgetDimension}
             highlightedBudgetDimension={highlightedBudgetDimension}
             hoveredBudgetDimension={hoveredBudgetDimension}
             onHoverBudgetDimension={setHoveredBudgetDimension}
             onSelectBudgetDimension={handleBudgetDimensionSelect}
-            dadosDescentralizacao={dadosDescentralizacao}
-            uniqueOrigens={uniqueOrigens}
-            dadosPorNatureza={dadosPorNatureza}
             onSuccessAtividade={refreshData}
           />
         </TabsContent>

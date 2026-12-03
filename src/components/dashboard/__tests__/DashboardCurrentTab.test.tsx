@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { DashboardCurrentTab } from '../DashboardCurrentTab';
 import type { Atividade, Empenho } from '@/types';
@@ -124,9 +124,6 @@ function renderDashboardCurrentTab(props: Partial<React.ComponentProps<typeof Da
       hoveredBudgetDimension={null}
       onHoverBudgetDimension={vi.fn()}
       onSelectBudgetDimension={vi.fn()}
-      dadosDescentralizacao={[]}
-      uniqueOrigens={['231796', '261941']}
-      dadosPorNatureza={[]}
       {...props}
     />,
   );
@@ -140,7 +137,8 @@ describe('DashboardCurrentTab', () => {
   it('renderiza o card de Detalhamento por Origem com as linhas', () => {
     renderDashboardCurrentTab();
 
-    expect(screen.getByText('Detalhamento por origem')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Detalhamento por origem' })).toBeInTheDocument();
+    expect(screen.queryByText('Detalhamento por origem')).not.toBeInTheDocument();
     expect(screen.getByText('231796')).toBeInTheDocument();
     expect(screen.getByText('261941')).toBeInTheDocument();
     expect(screen.queryByTestId('origem-atividades-modal')).not.toBeInTheDocument();
@@ -197,25 +195,11 @@ describe('DashboardCurrentTab', () => {
     expect(within(card!).getByText('R$ 1.207.245,19')).toBeInTheDocument();
   });
 
-  it('renderiza a legenda de descentralizações em linha única com marcadores arredondados', () => {
-    renderDashboardCurrentTab({
-      dadosDescentralizacao: [
-        { name: 'AD - Administração', '231796': 100000 },
-        { name: 'AE - Atividades Estudantis', '231796': 50000, '261941': 50000 },
-      ],
-      uniqueOrigens: ['231796', '261941'],
-    });
+  it('não exibe os gráficos de Descentralizações e Top naturezas', () => {
+    renderDashboardCurrentTab();
 
-    const legend = screen.getByTestId('recharts-legend');
-    expect(legend).toBeInTheDocument();
-    expect(legend.querySelector('.flex-nowrap')).toBeInTheDocument();
-    expect(legend.querySelector('.rounded-\\[3px\\]')).toBeInTheDocument();
-    expect(within(legend).getByText('Origem-A')).toBeInTheDocument();
-    expect(within(legend).getByText('Origem-B')).toBeInTheDocument();
-
-    const rectangles = screen.getAllByTestId('recharts-rectangle');
-    expect(rectangles.length).toBeGreaterThan(0);
-    expect(rectangles.some((r) => r.getAttribute('data-radius') === '0,4,4,0')).toBe(true);
+    expect(screen.queryByText('Descentralizações')).not.toBeInTheDocument();
+    expect(screen.queryByText('Top naturezas')).not.toBeInTheDocument();
   });
 
   it('mostra os cards iniciais como funil, com Descentralizado entre Planejado e Empenhado', () => {
@@ -246,5 +230,32 @@ describe('DashboardCurrentTab', () => {
     expect(screen.queryByText('Evolução da execução')).not.toBeInTheDocument();
     expect(screen.getAllByRole('list', { name: 'Funil de execução' })).toHaveLength(1);
     expect(screen.getByText('painel de contratos')).toBeInTheDocument();
+  });
+
+  describe('no celular', () => {
+    const larguraOriginal = window.innerWidth;
+    beforeEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+    });
+    afterEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: larguraOriginal });
+    });
+
+    it('troca a tabela de 5 colunas por uma lista compacta e mantém o toque abrindo as atividades', () => {
+      renderDashboardCurrentTab({ rapOrigemPanel: <section aria-label="RAP por origem">RAP</section> });
+
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      const lista = screen.getByRole('list', { name: 'Detalhamento por origem' });
+      const linhas = within(lista).getAllByRole('listitem');
+      expect(linhas).toHaveLength(mockDadosPorOrigem.length);
+      expect(screen.getByText('Empenhado de planejado · saldo')).toBeInTheDocument();
+
+      fireEvent.click(within(linhas[0]).getByRole('button'));
+      expect(screen.getByTestId('origem-atividades-modal')).toBeInTheDocument();
+
+      // a tabela de RAP entra logo depois do detalhamento por origem
+      const rap = screen.getByRole('region', { name: 'RAP por origem' });
+      expect(lista.compareDocumentPosition(rap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
   });
 });
