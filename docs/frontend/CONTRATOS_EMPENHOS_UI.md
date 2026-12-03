@@ -86,6 +86,7 @@ informação que ajuda a decidir.
 - Aba Termos: linha do tempo (desde, vigência atual, prorrogações de prazo,
   aditivos/apostilamentos, prorrogável). Prorrogação de prazo = termo aditivo
   com qualificação 2 (VIGÊNCIA).
+- Faturas associadas aparecem só por documento (sem o seletor "Agrupar faturas por Fatura/Item"); os itens de cada fatura continuam ao expandi-la.
 - O detalhe do contrato não tem mais a trilha "Contratos › número" no topo; a volta à lista é a seta no lugar do ícone, ao lado do título (`RecordDetailsPage backInHeader`).
 - Aba "Documentos e ocorrências" passou a "Documentos" e recebeu também
   Gestão e fiscalização completa.

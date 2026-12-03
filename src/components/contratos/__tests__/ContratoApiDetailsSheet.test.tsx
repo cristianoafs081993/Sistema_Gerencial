@@ -378,20 +378,12 @@ describe('ContratoApiDetailsSheet', () => {
     expect(screen.queryByText('48199')).not.toBeInTheDocument();
     expect(screen.queryByText(/Qtd\. 1 \| Unit.rio R\$ 999,00/)).not.toBeInTheDocument();
 
-    const groupByItem = screen.getByRole('tab', { name: 'Item' });
-    const groupByFatura = screen.getByRole('tab', { name: 'Fatura' });
-    expect(groupByFatura).toHaveAttribute('data-state', 'active');
+    // Faturas aparecem só por documento: sem o seletor "Agrupar faturas por".
+    expect(screen.queryByRole('tablist', { name: 'Agrupar faturas por' })).not.toBeInTheDocument();
     expect(screen.queryByText('Itens vinculados')).not.toBeInTheDocument();
     screen.getAllByRole('button', { name: /Expandir fatura/i }).forEach((toggle) => fireEvent.click(toggle));
     expect(screen.getAllByText('Itens vinculados').length).toBeGreaterThan(0);
     expect(screen.getByText(/Sem item vinculado na API/i)).toBeInTheDocument();
-
-    // Alterna para aba de agrupamento por Item
-    fireEvent.mouseDown(groupByItem, { button: 0, ctrlKey: false });
-    expect(groupByItem).toHaveAttribute('data-state', 'active');
-    expect(screen.getByText('Qtd. 1 | Unitário R$ 12.368,06')).toBeInTheDocument();
-    expect(screen.getByText('Qtd. 1 | Unitário R$ 1.000,00')).toBeInTheDocument();
-    expect(screen.getByText('Sem item vinculado')).toBeInTheDocument();
   }, 15000);
 
   it('exibe documentos oficiais do PNCP e permite abrir o PDF', async () => {

@@ -346,7 +346,7 @@ function AccordionSectionTitle({
 }: {
   icon: JSX.Element;
   title: string;
-  description: string;
+  description?: string;
   count: string;
 }) {
   return (
@@ -356,7 +356,7 @@ function AccordionSectionTitle({
       </span>
       <span className="min-w-0">
         <span className="block text-sm font-bold text-foreground">{title}</span>
-        <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{description}</span>
+        {description ? <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{description}</span> : null}
       </span>
       <Badge variant="secondary" className="ml-auto mr-3 shrink-0 rounded-md">
         {count}
@@ -1113,73 +1113,11 @@ export function ContratoApiDetailsSheet({
                   <AccordionSectionTitle
                     icon={<ReceiptText className="h-4 w-4" />}
                     title="Faturas associadas"
-                    description="Consulte as faturas organizadas por item ou por documento."
                     count={`${faturas.length} faturas`}
                   />
                 </AccordionTrigger>
                 <AccordionContent className="pb-4 pt-0">
-                  <Tabs defaultValue="fatura">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <p className="text-xs font-semibold text-muted-foreground">Agrupar faturas por</p>
-                      <TabsList aria-label="Agrupar faturas por">
-                        <TabsTrigger value="fatura">Fatura</TabsTrigger>
-                        <TabsTrigger value="item">Item</TabsTrigger>
-                      </TabsList>
-                    </div>
-
-
-
-                    <TabsContent value="item" className="space-y-4">
-                      {itemSummaries
-                        .filter(({ links }) => links.length > 0)
-                        .map(({ item, links }) => (
-                          <div key={item.id} className="space-y-2 rounded-md border border-border/70 bg-muted/20 p-3">
-                            <p className="text-xs font-bold uppercase text-muted-foreground">{getItemDescription(item)}</p>
-                            {links.map((link) => {
-                              const fatura = faturaById.get(link.contrato_api_fatura_id);
-                              if (!fatura) return null;
-                              return (
-                                <FaturaLine
-                                  key={link.id}
-                                  fatura={fatura}
-                                  faturaItem={link}
-                                  empenhos={empenhosByFatura.get(fatura.id) ?? []}
-                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
-                                />
-                              );
-                            })}
-                          </div>
-                        ))}
-
-                      {hasUnlinkedFaturas ? (
-                        <div className="space-y-2 rounded-md border border-border/70 bg-muted/20 p-3">
-                          <p className="text-xs font-bold uppercase text-muted-foreground">Sem item vinculado</p>
-                          {unknownItemLinks.map((link) => {
-                            const fatura = faturaById.get(link.contrato_api_fatura_id);
-                            if (!fatura) return null;
-                            return (
-                              <FaturaLine
-                                key={link.id}
-                                fatura={fatura}
-                                faturaItem={link}
-                                empenhos={empenhosByFatura.get(fatura.id) ?? []}
-                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
-                              />
-                            );
-                          })}
-                          {faturasSemItem.map((fatura) => (
-                            <FaturaLine
-                              key={fatura.id}
-                              fatura={fatura}
-                              empenhos={empenhosByFatura.get(fatura.id) ?? []}
-                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
-                            />
-                          ))}
-                        </div>
-                      ) : null}
-                    </TabsContent>
-
-                    <TabsContent value="fatura" className="space-y-3">
+                  <div className="space-y-3">
                       {ordenarFaturasPendentesPrimeiro(faturas).map((fatura) => {
                         const links = itensByFatura.get(fatura.id) ?? [];
                         return (
@@ -1216,14 +1154,13 @@ export function ContratoApiDetailsSheet({
                             </FaturaLine>
                         );
                       })}
-                    </TabsContent>
+                  </div>
 
                     {faturas.length === 0 ? (
                       <div className="mt-4 rounded-md border border-dashed border-border/70 py-8 text-center text-sm text-muted-foreground">
                         Nenhuma fatura sincronizada.
                       </div>
                     ) : null}
-                  </Tabs>
                 </AccordionContent>
               </AccordionItem>
 
