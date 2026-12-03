@@ -989,8 +989,6 @@ export default function Contratos() {
         <ActiveFilterChips
           filters={activeFilterList}
           onClearAll={activeFilterList.length > 0 ? handleClearAllFilters : undefined}
-          filteredCount={filteredContratos.length}
-          totalCount={visibleContratos.length}
         />
       </FilterPanel>
 

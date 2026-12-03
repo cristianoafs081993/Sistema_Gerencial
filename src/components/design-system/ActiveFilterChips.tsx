@@ -46,10 +46,10 @@ export function ActiveFilterChips({
         {filters.map((filter) => (
           <span
             key={filter.id}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/60 border border-border/80 text-foreground font-medium transition-all hover:bg-muted group shadow-2xs"
+            className="inline-flex min-w-0 max-w-full items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/60 border border-border/80 text-foreground font-medium transition-all hover:bg-muted group shadow-2xs"
           >
-            <span className="text-muted-foreground font-normal">{filter.label}:</span>
-            <strong className="font-semibold text-foreground">{filter.value}</strong>
+            <span className="sr-only sm:not-sr-only text-muted-foreground font-normal">{filter.label}:</span>
+            <strong className="truncate font-semibold text-foreground">{filter.value}</strong>
             <button
               type="button"
               onClick={filter.onRemove}
@@ -68,7 +68,7 @@ export function ActiveFilterChips({
             variant="ghost"
             size="sm"
             onClick={onClearAll}
-            className="h-7 px-2 text-[11px] font-semibold text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg gap-1 transition-colors cursor-pointer sm:ml-1"
+            className="h-7 shrink-0 px-2 text-[11px] font-semibold text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg gap-1 transition-colors cursor-pointer sm:ml-1"
           >
             <RotateCcw className="h-3 w-3" />
             Limpar filtros
