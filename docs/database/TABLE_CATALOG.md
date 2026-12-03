@@ -942,7 +942,10 @@ Finalidade:
 
 - liga cada nota de empenho a uma licitacao (UASG da compra + numero/ano + modalidade e, quando houver, o item da compra) sem o Portal da Transparencia
 - `origem = exato`: NE registrada no Contratos.gov como instrumento do tipo Empenho (`contratos_api.raw_data->>'tipo' = 'Empenho'`), com `raw_data.unidade_compra`, `raw_data.licitacao_numero`, `raw_data.modalidade` (Pregao = 05, Dispensa = 06) e `contratos_api_itens.numero_item_compra`
+<<<<<<< HEAD
 - `origem = exato` tambem para NEs registradas dentro de contratos (e outros instrumentos) do Contratos.gov (`contratos_api_empenhos`), com a licitacao do contrato e `contrato_numero` preenchido (migration `20261203230000_vinculo_ne_contratos.sql`)
+=======
+>>>>>>> 62384109d59a1568d42506a21c7182e656555b35
 - `origem = provavel`: NE do SIAFI (`empenhos.descricao`) que cita pregao/SRP/ARP com numero/ano e UASG (e o item, quando citado); so entra quando a NE nao tem vinculo exato
 - chave com a NE do SIAFI: `empenhos.numero = empenho` e `campus_uasg` = UG emitente (ou UG de origem do instrumento)
 
