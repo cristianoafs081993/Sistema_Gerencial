@@ -382,7 +382,7 @@ describe('DashboardOrigemAtividadesModal', () => {
     // O código do PI deve ser exibido de forma limpa
     expect(screen.getAllByText(/PI L2994P23AEN/i).length).toBeGreaterThanOrEqual(1);
   });
-  it('mostra quanto do valor a empenhar ja esta em requisicao no SUAP', () => {
+  it('mostra as requisicoes em andamento (a empenhar menos livre no SUAP) em um card proprio', () => {
     render(
       <DashboardOrigemAtividadesModal
         open={true}
@@ -395,6 +395,6 @@ describe('DashboardOrigemAtividadesModal', () => {
 
     // A empenhar 60.000 (130.000 - 70.000 no SIAFI); livre no SUAP 55.000: 5.000 em requisicao.
     expect(screen.getByTestId('origem-empenhos-resumo')).toHaveTextContent(/SIAFI\):\s*R\$\s*70\.000,00/);
-    expect(screen.getByTestId('origem-em-requisicao')).toHaveTextContent(/R\$\s*5\.000,00 do valor a empenhar já está comprometido no SUAP/);
+    expect(screen.getByTestId('origem-em-requisicao')).toHaveTextContent(/Requisições em andamento\s*R\$\s*5\.000,00/);
   });
 });

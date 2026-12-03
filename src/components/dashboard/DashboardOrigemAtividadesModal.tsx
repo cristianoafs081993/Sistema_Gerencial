@@ -4,6 +4,7 @@ import {
   Layers,
   Wallet,
   CircleDollarSign,
+  Hourglass,
   FileText,
   Search,
   PiggyBank,
@@ -495,14 +496,27 @@ export function DashboardOrigemAtividadesModal({
 
             {/* Resumo da origem: os mesmos números da linha na tabela "Detalhamento por origem". */}
             <div className="mt-4 rounded-xl border border-border-default/70 bg-muted/30 p-3 sm:p-4" data-testid="origem-resumo">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <div className="col-span-2 sm:col-span-1">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-status-success">
                     <Wallet className="h-3.5 w-3.5" />
                     <span>A empenhar (SIAFI)</span>
                   </div>
                   <div className={`mt-0.5 text-lg font-bold tabular-nums sm:text-2xl ${saldoClassName(aEmpenhar)}`} data-testid="origem-a-empenhar">
                     {formatCurrency(aEmpenhar)}
+                  </div>
+                </div>
+                <div
+                  className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-2.5 py-1.5 -my-1.5 -mx-1"
+                  data-testid="origem-em-requisicao"
+                  title="Planejado já comprometido em requisições do SUAP (ex.: aguardando emissão do CDO) que ainda não viraram empenho no SIAFI"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                    <Hourglass className="h-3.5 w-3.5" />
+                    <span>Requisições em andamento</span>
+                  </div>
+                  <div className="mt-0.5 text-lg font-bold tabular-nums text-text-primary sm:text-2xl">
+                    {metricasOrigem.fonteSuap ? formatCurrency(emRequisicao) : '—'}
                   </div>
                 </div>
                 <div>
@@ -533,21 +547,11 @@ export function DashboardOrigemAtividadesModal({
                 <Progress value={Math.min(execucaoOrigem, 100)} className="h-2 flex-1" />
                 <span className="text-xs font-semibold tabular-nums text-text-primary">{execucaoOrigem.toFixed(0)}% empenhado</span>
               </div>
-              {metricasOrigem.fonteSuap && Math.abs(emRequisicao) >= 0.01 && (
-                <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground" data-testid="origem-em-requisicao">
-                  {emRequisicao > 0 ? (
-                    <>
-                      <strong className="text-text-primary">{formatCurrency(emRequisicao)}</strong> do valor a empenhar já está comprometido no SUAP
-                      (requisições ainda sem empenho), por isso o livre no SUAP é menor.
-                    </>
-                  ) : (
-                    <>
-                      O SIAFI tem <strong className="text-text-primary">{formatCurrency(Math.abs(emRequisicao))}</strong> a mais empenhado do que o SUAP
-                      desconta das atividades.
-                    </>
-                  )}
+              {metricasOrigem.fonteSuap ? (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  A empenhar = requisições em andamento no SUAP + livre no SUAP.
                 </p>
-              )}
+              ) : null}
               <div
                 className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border-default/60 pt-2.5 text-[11px] text-muted-foreground"
                 data-testid="origem-empenhos-resumo"
