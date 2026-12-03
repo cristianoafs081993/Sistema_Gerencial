@@ -199,13 +199,14 @@ describe('LicitacoesPregoes', () => {
     expect(within(sheet).getByText(/Origem do vínculo: NE registrada no Contratos.gov/)).toBeInTheDocument();
   });
 
-  it('abre no campus do usuario com agenda e hora da ultima sincronizacao', async () => {
+  it('abre no campus do usuario com a lista e hora da ultima sincronizacao, sem bloco de agenda separado', async () => {
     renderPage();
 
     expect(await screen.findByText('Aquisição de botijões de gás')).toBeInTheDocument();
     expect(mockedService.listPregoes).toHaveBeenCalledWith(expect.objectContaining({ unidadeCodigo: '158366', fase: 'todas' }));
-    expect(mockedService.listAgenda).toHaveBeenCalledWith('158366', 15);
-    expect(await screen.findByText('Serviço de manutenção predial')).toBeInTheDocument();
+    expect(mockedService.listAgenda).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Agenda: sessões nos próximos 15 dias/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Serviço de manutenção predial')).not.toBeInTheDocument();
     expect(screen.getByText('Homologado')).toBeInTheDocument();
     expect(await screen.findByText(/Dados atualizados há 20 min/)).toBeInTheDocument();
   });
@@ -236,7 +237,6 @@ describe('LicitacoesPregoes', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Todo o IFRN' }));
 
     await waitFor(() => expect(mockedService.listPregoes).toHaveBeenLastCalledWith(expect.objectContaining({ unidadeCodigo: null })));
-    await waitFor(() => expect(mockedService.listAgenda).toHaveBeenLastCalledWith(null, 15));
   });
 
   it('mostra o resultado por item e o que saiu do pregao', async () => {

@@ -365,40 +365,6 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
   );
 }
 
-function AgendaPanel({ unidade, onSelect }: { unidade: string | null; onSelect: (row: LicitacaoPncpRow) => void }) {
-  const { data = [], isLoading } = useQuery({
-    queryKey: ['pregoes-agenda', unidade],
-    queryFn: () => licitacoesPncpService.listAgenda(unidade, 15),
-    staleTime: 60_000,
-  });
-
-  return (
-    <DataTablePanel title="Agenda: sessões nos próximos 15 dias" description="Data e hora da sessão pública (fim do prazo de propostas), no horário de Brasília.">
-      {isLoading ? (
-        <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando agenda...</div>
-      ) : data.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-muted-foreground">Nenhuma sessão de pregão marcada para os próximos 15 dias.</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {data.map((row) => (
-            <li key={row.numeroControlePncp}>
-              <button type="button" className="flex w-full flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-muted/40" onClick={() => onSelect(row)}>
-                <span className="min-w-[140px] text-sm font-semibold capitalize tabular-nums text-text-primary">{formatSessaoPregao(row.dataEncerramentoProposta)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-1 text-sm text-text-primary">{row.objetoCompra ?? '-'}</span>
-                  <span className="text-xs text-muted-foreground">
-                    Pregão {numeroPregao(row)} · {campusNome(row.uasgCodigo) ?? row.uasgNome ?? row.uasgCodigo} · {formatMoeda(row.valorTotalEstimado)} estimado
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </DataTablePanel>
-  );
-}
-
 export default function LicitacoesPregoes() {
   const { userCampus } = useAuth();
   const [campus, setCampus] = useState<string>(userCampus?.codigo ?? TODO_IFRN);
@@ -461,10 +427,6 @@ export default function LicitacoesPregoes() {
           isLoading={syncStatusQuery.isLoading}
         />
       </HeaderActions>
-
-      <div id="pregoes-agenda">
-        <AgendaPanel unidade={unidade} onSelect={setSelected} />
-      </div>
 
       <FilterPanel title="Encontrar pregão">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">
