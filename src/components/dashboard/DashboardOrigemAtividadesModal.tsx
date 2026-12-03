@@ -497,6 +497,20 @@ export function DashboardOrigemAtividadesModal({
             {/* Resumo da origem: os mesmos números da linha na tabela "Detalhamento por origem". */}
             <div className="mt-4 rounded-xl border border-border-default/70 bg-muted/30 p-3 sm:p-4" data-testid="origem-resumo">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <PiggyBank className="h-3.5 w-3.5" />
+                    <span>Planejado</span>
+                  </div>
+                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary sm:text-base">{formatCurrency(metricasOrigem.planejado)}</div>
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <TrendingUp className="h-3.5 w-3.5" />
+                    <span>Empenhado (SIAFI)</span>
+                  </div>
+                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary sm:text-base">{formatCurrency(totalEmpenhadoOrigem)}</div>
+                </div>
                 <div className="col-span-2 sm:col-span-1">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-status-success">
                     <Wallet className="h-3.5 w-3.5" />
@@ -528,20 +542,6 @@ export function DashboardOrigemAtividadesModal({
                     {metricasOrigem.fonteSuap ? formatCurrency(metricasOrigem.saldo) : '—'}
                   </div>
                 </div>
-                <div>
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <PiggyBank className="h-3.5 w-3.5" />
-                    <span>Planejado</span>
-                  </div>
-                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary sm:text-base">{formatCurrency(metricasOrigem.planejado)}</div>
-                </div>
-                <div>
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <TrendingUp className="h-3.5 w-3.5" />
-                    <span>Empenhado (SIAFI)</span>
-                  </div>
-                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary sm:text-base">{formatCurrency(totalEmpenhadoOrigem)}</div>
-                </div>
               </div>
               <div className="mt-3 flex items-center gap-2">
                 <Progress value={Math.min(execucaoOrigem, 100)} className="h-2 flex-1" />
@@ -549,7 +549,7 @@ export function DashboardOrigemAtividadesModal({
               </div>
               {metricasOrigem.fonteSuap ? (
                 <p className="mt-2 text-[11px] text-muted-foreground">
-                  A empenhar = requisições em andamento no SUAP + livre no SUAP.
+                  Planejado − empenhado = a empenhar, que se divide em requisições em andamento no SUAP e livre no SUAP.
                 </p>
               ) : null}
               <div
