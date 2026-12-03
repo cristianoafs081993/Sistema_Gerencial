@@ -259,6 +259,8 @@ Observacao:
 - quando houver `dados_item_faturado`, o drawer deve exibir tambem `quantidade_faturado` e `valor_unitario_faturado` na linha da fatura
 - quantidades recebidas com ponto ou virgula como separador decimal sao normalizadas sem remover a fracao; `contratos_api_itens.quantidade` e `contratos_api_fatura_itens.quantidade_faturado` aceitam `numeric(20,5)` para que valores elevados nao interrompam a sincronizacao da UG
 - a tela de contratos usa a lista sincronizada de `contratos_api` filtrada por `situacao_derivada`; dados locais de `contratos` e `contratos_empenhos` servem apenas como complemento para favoritos, CNPJ e saldos locais quando houver match por numero normalizado
+- `getContratosApi` e a busca por número/id também trazem `modalidade`, `licitacao_numero` e `unidade_compra` (de `contratos_api.raw_data`). O detalhe do contrato usa esses campos em `licitacoesPncpService.findLicitacaoDeOrigem(uasg, numero)`, que procura em `licitacoes_pncp` por `uasg_codigo`, `ano_compra`, `numero_compra` (com e sem zeros à esquerda) e `modalidade_nome` de pregão, para ligar o contrato ao pregão de origem (`/licitacoes-pregoes?pncp=<numero_controle_pncp>`)
+- o mês de referência de uma fatura vem de `contratos_api_faturas.raw_data.dados_referencia` (`anoref`, `mesref`, `valorref`); `mes_referencia`/`ano_referencia` costumam vir vazios do Comprasnet
 
 Documentos PNCP e instrumentos de cobrança são consultados e persistidos no servidor
 por `sync-contratos-pncp-documentos`, com paginação completa e resultados independentes

@@ -365,18 +365,26 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
 
 export default function LicitacoesPregoes() {
   const { userCampus } = useAuth();
-  const [campus, setCampus] = useState<string>(userCampus?.codigo ?? TODO_IFRN);
+  const [campus, setCampus] = useState<string>(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('pncp')
+      ? TODO_IFRN
+      : userCampus?.codigo ?? TODO_IFRN,
+  );
   const [fase, setFase] = useState<PregaoFaseFiltro>('todas');
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
+  // Vindo do detalhe do contrato: ?pncp=<número de controle> abre direto o pregão de origem.
+  const [pncpAlvo, setPncpAlvo] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('pncp'),
+  );
+  const [searchInput, setSearchInput] = useState(() => pncpAlvo ?? '');
+  const [search, setSearch] = useState(() => pncpAlvo ?? '');
   const [apenasSrp, setApenasSrp] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [selected, setSelected] = useState<LicitacaoPncpRow | null>(null);
 
   useEffect(() => {
-    if (userCampus?.codigo) setCampus(userCampus.codigo);
-  }, [userCampus?.codigo]);
+    if (userCampus?.codigo && !pncpAlvo) setCampus(userCampus.codigo);
+  }, [userCampus?.codigo, pncpAlvo]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -406,6 +414,13 @@ export default function LicitacoesPregoes() {
   const ultimoSucesso = syncStatusQuery.data?.ultimoSucesso ?? null;
   const ultimaExecucao = syncStatusQuery.data?.ultimaExecucao ?? null;
   const result = listQuery.data ?? { rows: [], count: 0 };
+
+  useEffect(() => {
+    if (!pncpAlvo || !listQuery.data) return;
+    const alvo = listQuery.data.rows.find((row) => row.numeroControlePncp === pncpAlvo);
+    if (alvo) setSelected(alvo);
+    setPncpAlvo(null);
+  }, [listQuery.data, pncpAlvo]);
   const totalPages = Math.max(1, Math.ceil(result.count / pageSize));
 
   const aplicarFase = (proxima: PregaoFaseFiltro) => {

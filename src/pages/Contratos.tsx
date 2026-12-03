@@ -19,7 +19,7 @@ import { CampusDataUnavailable } from '@/components/CampusDataUnavailable';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { ActiveFilterChips, type ActiveFilterItem } from '@/components/design-system/ActiveFilterChips';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
-import { MobileCardList, MobileDataCard } from '@/components/design-system/ResponsiveDataView';
+import { MobileCardList, MobileDataCard, MobileSortControl, type MobileSortOption } from '@/components/design-system/ResponsiveDataView';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { getAuthUserMatricula, permissionMatchesAuthUser } from '@/lib/terceirizadoIdentity';
@@ -36,6 +36,18 @@ import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
 import type { TerceirizadoPermission } from '@/types';
 
 const REITORIA_UG = '158155';
+const ANO_ATUAL = new Date().getFullYear();
+
+const MOBILE_SORT_OPTIONS: MobileSortOption[] = [
+  { value: 'data_inicio', label: 'Início da vigência' },
+  { value: 'data_termino', label: 'Fim da vigência' },
+  { value: 'saldo', label: 'Saldo a liquidar' },
+  { value: 'numero', label: 'Número' },
+];
+
+// Fim da vigência começa pelo mais próximo; saldo e início, pelo maior/mais recente.
+const defaultSortDirection = (key: string): 'asc' | 'desc' =>
+  key === 'data_termino' || key === 'numero' ? 'asc' : 'desc';
 const normalizeEmpenhoRef = (value: string) =>
   (value || '')
     .toString()
@@ -144,6 +156,12 @@ const getApiRapSaldoAtual = (empenho: ContratoApiEmpenhoRow) => {
   return Math.max(0, getApiRapBase(empenho) - getApiRapLiquidadoPago(empenho));
 };
 
+// Pago no ano: no exercício é o valor pago da NE; no RAP, o que foi pago do RAP neste ano.
+const getApiPagoNoAno = (empenho: ContratoApiEmpenhoRow) =>
+  isApiRapEmpenho(empenho)
+    ? getApiEmpenhoNumber(empenho, 'rp_pago', 'rppago') ?? 0
+    : getApiEmpenhoNumber(empenho, 'valor_pago', 'valorpago') ?? 0;
+
 const getSaldoEmpenhoApi = (empenho: ContratoApiEmpenhoRow) => {
   if (isApiRapEmpenho(empenho)) return getApiRapSaldoAtual(empenho);
   return getApiEmpenhoNumber(empenho, 'valor_a_liquidar', 'valoraliquidar') ?? 0;
@@ -175,6 +193,8 @@ export default function Contratos() {
   const [terceirizadoPermissions, setTerceirizadoPermissions] = useState<TerceirizadoPermission[]>([]);
   const [isPermissionsLoading, setIsPermissionsLoading] = useState(false);
   const [inspectedEmpenho, setInspectedEmpenho] = useState<Empenho | null>(null);
+  // Empenho aberto direto da lista (sem passar pelo detalhe do contrato).
+  const [inspectedFromList, setInspectedFromList] = useState(false);
   const detailRequest = useRef(0);
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -586,6 +606,14 @@ export default function Contratos() {
     [rapReferenceYear],
   );
 
+  const getPagoEmpenhoLocal = useCallback(
+    (empenho: (typeof empenhos)[number]) =>
+      empenho.tipo === 'rap'
+        ? getRapLiquidadoNoAno(empenho)
+        : Math.max(0, empenho.valorPagoOficial ?? empenho.valorPago ?? 0),
+    [],
+  );
+
   const getLocalEmpenhoForApi = useCallback(
     (empenhoApi: ContratoApiEmpenhoRow) => {
       for (const key of buildEmpenhoRefKeys(empenhoApi.numero)) {
@@ -603,6 +631,14 @@ export default function Contratos() {
       return local ? getSaldoEmpenhoLocal(local) : getSaldoEmpenhoApi(empenhoApi);
     },
     [getLocalEmpenhoForApi, getSaldoEmpenhoLocal],
+  );
+
+  const getPagoEmpenhoApiPreferLocal = useCallback(
+    (empenhoApi: ContratoApiEmpenhoRow) => {
+      const local = getLocalEmpenhoForApi(empenhoApi);
+      return local ? getPagoEmpenhoLocal(local) : getApiPagoNoAno(empenhoApi);
+    },
+    [getLocalEmpenhoForApi, getPagoEmpenhoLocal],
   );
 
   const getEmpenhosDoContrato = useCallback(
@@ -685,11 +721,14 @@ export default function Contratos() {
     let direction: 'asc' | 'desc' = 'asc';
     if (sortConfig && sortConfig.key === key) {
       direction = sortConfig.direction === 'asc' ? 'desc' : 'asc';
-    } else if (key === 'data_inicio' || key === 'data_termino') {
-      direction = 'desc';
+    } else {
+      direction = defaultSortDirection(key);
     }
     setSortConfig({ key, direction });
   };
+
+  const ariaSort = (key: string) =>
+    sortConfig?.key === key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined;
 
   const SortIcon = ({ columnKey }: { columnKey: string }) => {
     if (!sortConfig || sortConfig.key !== columnKey) return <ArrowUpDown className="ml-2 h-3 w-3 opacity-50" />;
@@ -730,7 +769,7 @@ export default function Contratos() {
     valorGlobal: getValorTotalContrato(selectedDisplay ?? {}, selectedApiContrato ?? undefined, selectedApiContrato ? apiHistoricosByContratoApiId.get(selectedApiContrato.id) ?? [] : []),
     empenhado: getValorEmpenhadoContrato(selectedDisplay?.localId, selectedApiContrato ?? undefined) || selectedApiEmpenhos.reduce((sum, e) => sum + (Number(e.valor_empenhado) || 0), 0),
     rows: [
-      ...selectedLocalEmpenhos.map(e => ({ id: e.id, numero: e.numero, valor: e.tipo === 'rap' ? getRapBaseVigente(e, rapReferenceYear) : e.valor, saldo: getSaldoEmpenhoLocal(e), liquidado: e.tipo === 'rap' ? getRapLiquidadoNoAno(e) : e.valorLiquidado || 0, fonte: 'SIAFI local', tipo: e.tipo === 'rap' ? 'RAP' : 'Exercício', local: e })),
+      ...selectedLocalEmpenhos.map(e => ({ id: e.id, numero: e.numero, valor: e.tipo === 'rap' ? getRapBaseVigente(e, rapReferenceYear) : e.valor, saldo: getSaldoEmpenhoLocal(e), liquidado: e.tipo === 'rap' ? getRapLiquidadoNoAno(e) : e.valorLiquidado || 0, pago: getPagoEmpenhoLocal(e), fonte: 'SIAFI local', tipo: e.tipo === 'rap' ? 'RAP' : 'Exercício', local: e })),
       ...selectedApiEmpenhos.map(e => {
         const local = getLocalEmpenhoForApi(e);
         const rap = local ? local.tipo === 'rap' : isApiRapEmpenho(e);
@@ -738,7 +777,7 @@ export default function Contratos() {
           id: e.id, numero: e.numero,
           valor: rap ? (local ? getRapBaseVigente(local, rapReferenceYear) : getApiRapBase(e)) : Number(e.valor_empenhado) || 0,
           liquidado: rap ? (local ? getRapLiquidadoNoAno(local) : getApiRapLiquidadoPago(e)) : local?.valorLiquidado ?? (Number(e.valor_liquidado) || 0),
-          saldo: getSaldoEmpenhoApiPreferLocal(e), tipo: rap ? 'RAP' : 'Exercício', local,
+          saldo: getSaldoEmpenhoApiPreferLocal(e), pago: getPagoEmpenhoApiPreferLocal(e), tipo: rap ? 'RAP' : 'Exercício', local,
           fonte: local ? 'SIAFI local + vínculo API Comprasnet' : 'API Comprasnet',
         };
       }),
@@ -815,6 +854,13 @@ export default function Contratos() {
     const totalALiquidar =
       empenhosVinculados.reduce((sum, e) => sum + getSaldoEmpenhoLocal(e), 0) +
       empenhosApiSomente.reduce((sum, e) => sum + getSaldoEmpenhoApiPreferLocal(e), 0);
+    const totalPagoAno =
+      empenhosVinculados.reduce((sum, e) => sum + getPagoEmpenhoLocal(e), 0) +
+      empenhosApiSomente.reduce((sum, e) => sum + getPagoEmpenhoApiPreferLocal(e), 0);
+    const diasParaFim = contractDaysRemaining(c.data_termino);
+    const vigente = diasParaFim !== null && diasParaFim >= 0 && (!apiContrato || apiContrato.situacao_derivada !== false);
+    const semEmpenhoNoAno =
+      vigente && !empenhoBadgeItems.some((item) => getEmpenhoSortParts(item.numero).year === ANO_ATUAL);
     const favoriteEntity = c.localId
       ? { type: 'contrato' as const, id: c.localId }
       : apiContrato
@@ -838,6 +884,8 @@ export default function Contratos() {
       valorTotalContrato,
       totalEmpenhado,
       totalALiquidar,
+      totalPagoAno,
+      semEmpenhoNoAno,
       favoriteEntity,
       contratoFavorite,
       contractFaturas,
@@ -845,6 +893,53 @@ export default function Contratos() {
       hasOpenInvoice,
     };
   };
+
+  const rowsWithModel = filteredContratos.map((c) => ({ c, model: getContratoRowModel(c) }));
+  if (sortConfig?.key === 'saldo') {
+    const factor = sortConfig.direction === 'asc' ? 1 : -1;
+    rowsWithModel.sort((a, b) => factor * (a.model.totalALiquidar - b.model.totalALiquidar));
+  }
+
+  type EmpenhoChipItem = ReturnType<typeof getContratoRowModel>['empenhoBadgeItems'][number];
+  const resolveLocalEmpenho = (item: EmpenhoChipItem) =>
+    item.type === 'local' ? item.empenho : getLocalEmpenhoForApi(item.empenho);
+  const openEmpenhoFromList = (empenho: Empenho) => {
+    setInspectedFromList(true);
+    setInspectedEmpenho(empenho);
+  };
+  const MAX_CHIPS = 4;
+  // Mais recentes primeiro: as NEs do ano aparecem antes.
+  const renderEmpenhoChips = (items: EmpenhoChipItem[], contratoNumero: string) => (
+    <div className="flex flex-wrap items-center gap-1" aria-label={`Empenhos do contrato ${contratoNumero}`}>
+      {[...items].reverse().slice(0, MAX_CHIPS).map((item) => {
+        const local = resolveLocalEmpenho(item);
+        const isAtual = getEmpenhoSortParts(item.numero).year === ANO_ATUAL;
+        const chipClass = cn(
+          'inline-flex h-6 items-center rounded-md border px-1.5 font-data text-[11px]',
+          isAtual ? 'border-action-primary/30 bg-action-primary/5 text-action-primary' : 'border-border bg-muted/40 text-muted-foreground',
+        );
+        return local ? (
+          <button
+            key={`${item.type}-${item.numero}`}
+            type="button"
+            className={cn(chipClass, 'hover:underline')}
+            aria-label={`Abrir empenho ${item.numero}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              openEmpenhoFromList(local);
+            }}
+          >
+            {item.numero}
+          </button>
+        ) : (
+          <span key={`${item.type}-${item.numero}`} className={chipClass}>{item.numero}</span>
+        );
+      })}
+      {items.length > MAX_CHIPS ? (
+        <span className="text-[11px] text-muted-foreground">+{items.length - MAX_CHIPS}</span>
+      ) : null}
+    </div>
+  );
 
   if (isLoading || isApiLoading || isPermissionsLoading) {
     return (
@@ -866,7 +961,7 @@ export default function Contratos() {
         ) : null}
       </HeaderActions>
 
-      <div hidden={isDetailsOpen} className="space-y-6">
+      <div hidden={isDetailsOpen || !!inspectedEmpenho} className="space-y-6">
       {/* Standard Filter Card */}
       <FilterPanel className="shadow-sm">
         <div className="flex flex-col gap-4">
@@ -903,10 +998,9 @@ export default function Contratos() {
 
       <DataTablePanel
         title="Contratos"
-        description="Valor global do instrumento; execução e saldos dos empenhos vinculados ao campus. Os saldos incluem RAP."
         className="mt-6"
         mobile={
-          filteredContratos.length === 0 ? (
+          rowsWithModel.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
               {visibleContratos.length === 0 && contratos.length === 0 && apiContratos.length === 0 ? (
                 <CampusDataUnavailable campusUasg={campusUasg} moduleName="Contratos" />
@@ -915,112 +1009,136 @@ export default function Contratos() {
               )}
             </div>
           ) : (
-            <MobileCardList>
-              {filteredContratos.map((c) => {
-                const {
-                  apiContrato,
-                  hasReitoriaOrigin,
-                  empenhoBadgeItems,
-                  valorTotalContrato,
-                  totalEmpenhado,
-                  totalALiquidar,
-                  favoriteEntity,
-                  contratoFavorite,
-                  openFaturas,
-                  hasOpenInvoice,
-                } = getContratoRowModel(c);
-                return (
-                  <MobileDataCard
-                    key={c.id}
-                    className={hasOpenInvoice ? 'border-l-4 border-l-warning' : undefined}
-                    onClick={() => void openContractDetails(c)}
-                    ariaLabel={`Ver detalhes do contrato ${c.numero}`}
-                    eyebrow={`${safeFormatDate(c.data_inicio)} a ${safeFormatDate(c.data_termino)}`}
-                    badges={
-                      <>
-                        <Badge variant={vigenciaVariant(c.data_termino, apiContrato)} className="h-5 whitespace-nowrap px-1.5 text-[10px]">
-                          {contractDeadlineLabel(c.data_termino)}
-                        </Badge>
-                        {hasOpenInvoice ? (
-                          <Badge variant="outline" className="h-5 whitespace-nowrap border-status-warning/40 bg-status-warning/10 px-1.5 text-[10px] text-status-warning">
-                            {openFaturas.length} {openFaturas.length === 1 ? 'fatura pendente' : 'faturas pendentes'}
+            <div className="space-y-3">
+              <MobileSortControl
+                options={MOBILE_SORT_OPTIONS}
+                value={sortConfig?.key}
+                direction={sortConfig?.direction ?? 'desc'}
+                onValueChange={(key) => setSortConfig({ key, direction: defaultSortDirection(key) })}
+                onDirectionChange={(direction) => setSortConfig((current) => (current ? { ...current, direction } : current))}
+              />
+              <MobileCardList>
+                {rowsWithModel.map(({ c, model }) => {
+                  const {
+                    apiContrato,
+                    hasReitoriaOrigin,
+                    empenhoBadgeItems,
+                    valorTotalContrato,
+                    totalALiquidar,
+                    totalPagoAno,
+                    semEmpenhoNoAno,
+                    favoriteEntity,
+                    contratoFavorite,
+                    openFaturas,
+                    hasOpenInvoice,
+                  } = model;
+                  return (
+                    <MobileDataCard
+                      key={c.id}
+                      className={hasOpenInvoice ? 'border-l-4 border-l-warning' : undefined}
+                      onClick={() => void openContractDetails(c)}
+                      ariaLabel={`Ver detalhes do contrato ${c.numero}`}
+                      badges={
+                        <>
+                          <Badge variant={vigenciaVariant(c.data_termino, apiContrato)} className="h-5 whitespace-nowrap px-1.5 text-[10px]">
+                            {contractDeadlineLabel(c.data_termino)}
                           </Badge>
-                        ) : null}
-                        {hasReitoriaOrigin ? (
-                          <Badge variant="secondary" className="h-5 rounded-md px-1.5 text-[10px]">Origem Reitoria</Badge>
-                        ) : null}
-                      </>
-                    }
-                    actions={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={contratoFavorite ? `Remover contrato ${c.numero} dos favoritos` : `Favoritar contrato ${c.numero}`}
-                        className={cn('h-9 w-9', contratoFavorite ? 'text-warning' : 'text-muted-foreground')}
-                        disabled={isFavoritePending || !favoriteEntity}
-                        onClick={() => {
-                          if (favoriteEntity) void toggleFavorite(favoriteEntity.type, favoriteEntity.id);
-                        }}
-                      >
-                        <Star className={cn('h-4 w-4', contratoFavorite ? 'fill-current' : '')} />
-                      </Button>
-                    }
-                    title={<span className="font-data text-primary">{c.numero}</span>}
-                    subtitle={c.contratada}
-                    valueLabel="Valor global"
-                    value={formatCurrency(valorTotalContrato)}
-                    valueClassName="text-action-primary"
-                    description={apiContrato?.objeto || 'Objeto não informado'}
-                    fields={[
-                      {
-                        label: `Empenhado (${empenhoBadgeItems.length})`,
-                        value: formatCurrency(totalEmpenhado),
-                      },
-                      {
-                        label: 'A liquidar',
-                        value: (
-                          <span className={cn('font-semibold', totalALiquidar > 0 ? 'text-status-warning' : 'text-status-success')}>
-                            {formatCurrency(totalALiquidar)}
-                          </span>
-                        ),
-                      },
-                    ]}
-                  />
-                );
-              })}
-            </MobileCardList>
+                          {hasOpenInvoice ? (
+                            <Badge variant="outline" className="h-5 whitespace-nowrap border-status-warning/40 bg-status-warning/10 px-1.5 text-[10px] text-status-warning">
+                              {openFaturas.length} {openFaturas.length === 1 ? 'fatura pendente' : 'faturas pendentes'}
+                            </Badge>
+                          ) : null}
+                          {semEmpenhoNoAno ? (
+                            <Badge variant="outline" className="h-5 whitespace-nowrap border-status-error/40 bg-status-error/10 px-1.5 text-[10px] text-status-error">
+                              Sem empenho em {ANO_ATUAL}
+                            </Badge>
+                          ) : null}
+                          {hasReitoriaOrigin ? (
+                            <Badge variant="secondary" className="h-5 rounded-md px-1.5 text-[10px]">Origem Reitoria</Badge>
+                          ) : null}
+                        </>
+                      }
+                      actions={
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={contratoFavorite ? `Remover contrato ${c.numero} dos favoritos` : `Favoritar contrato ${c.numero}`}
+                          className={cn('h-9 w-9', contratoFavorite ? 'text-warning' : 'text-muted-foreground')}
+                          disabled={isFavoritePending || !favoriteEntity}
+                          onClick={() => {
+                            if (favoriteEntity) void toggleFavorite(favoriteEntity.type, favoriteEntity.id);
+                          }}
+                        >
+                          <Star className={cn('h-4 w-4', contratoFavorite ? 'fill-current' : '')} />
+                        </Button>
+                      }
+                      title={<span className="font-data text-primary">{c.numero}</span>}
+                      subtitle={c.contratada}
+                      valueLabel="Valor global"
+                      value={formatCurrency(valorTotalContrato)}
+                      valueClassName="text-action-primary"
+                      description={apiContrato?.objeto || 'Objeto não informado'}
+                      fields={[
+                        { label: `Pago em ${ANO_ATUAL}`, value: formatCurrency(totalPagoAno) },
+                        {
+                          label: 'Saldo a liquidar',
+                          value: (
+                            <span className={cn('font-semibold', totalALiquidar > 0 ? 'text-status-warning' : 'text-muted-foreground')}>
+                              {formatCurrency(totalALiquidar)}
+                            </span>
+                          ),
+                        },
+                      ]}
+                      footer={
+                        empenhoBadgeItems.length > 0 ? (
+                          <div onClick={(event) => event.stopPropagation()}>
+                            {renderEmpenhoChips(empenhoBadgeItems, c.numero)}
+                          </div>
+                        ) : undefined
+                      }
+                    />
+                  );
+                })}
+              </MobileCardList>
+            </div>
           )
         }
       >
         <Table>
           <TableHeader className="bg-surface-subtle/70">
             <TableRow className="hover:bg-transparent border-b border-border-default/50">
-              <TableHead className="h-11 cursor-pointer px-6 transition-colors hover:bg-surface-subtle" onClick={() => handleSort('numero')}>
+              <TableHead className="h-11 cursor-pointer px-6 transition-colors hover:bg-surface-subtle" aria-sort={ariaSort('numero')} onClick={() => handleSort('numero')}>
                 <div className="flex items-center">
                   Contrato
                   <SortIcon columnKey="numero" />
                 </div>
               </TableHead>
               <TableHead className="h-11 px-4">Contratada</TableHead>
-              <TableHead className="h-11 cursor-pointer px-4 text-right transition-colors hover:bg-surface-subtle" onClick={() => handleSort('data_inicio')}>
+              <TableHead className="h-11 cursor-pointer px-4 text-right transition-colors hover:bg-surface-subtle" aria-sort={ariaSort('data_termino')} onClick={() => handleSort('data_termino')}>
                 <div className="flex items-center justify-end">
                   Vigência
-                  <SortIcon columnKey="data_inicio" />
+                  <SortIcon columnKey="data_termino" />
                 </div>
               </TableHead>
               <TableHead className="h-11 px-4 text-right">Valor global</TableHead>
-              <TableHead className="h-11 px-6">Empenhado campus</TableHead>
-              <TableHead className="h-11 px-4 text-right">A liquidar campus</TableHead>
+              <TableHead className="h-11 px-4">Empenhos do campus</TableHead>
+              <TableHead className="h-11 px-4 text-right">Pago em {ANO_ATUAL}</TableHead>
+              <TableHead className="h-11 cursor-pointer px-4 text-right transition-colors hover:bg-surface-subtle" aria-sort={ariaSort('saldo')} onClick={() => handleSort('saldo')}>
+                <div className="flex items-center justify-end">
+                  Saldo a liquidar
+                  <SortIcon columnKey="saldo" />
+                </div>
+              </TableHead>
               <TableHead className="h-11 w-12 px-4 text-center">
                 <span className="sr-only">Ações</span>
               </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredContratos.length === 0 ? (
+            {rowsWithModel.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="h-32 text-center text-muted-foreground italic">
+                <TableCell colSpan={8} className="h-32 text-center text-muted-foreground italic">
                   {visibleContratos.length === 0 && contratos.length === 0 && apiContratos.length === 0 ? (
                     <CampusDataUnavailable campusUasg={campusUasg} moduleName="Contratos" />
                   ) : (
@@ -1029,24 +1147,21 @@ export default function Contratos() {
                 </TableCell>
               </TableRow>
             ) : (
-              filteredContratos.map((c) => {
+              rowsWithModel.map(({ c, model }) => {
                 const {
                   apiContrato,
                   hasReitoriaOrigin,
-                  empenhosVinculados,
-                  empenhosApiSomente,
                   empenhoBadgeItems,
-                  historicoApi,
                   valorTotalContrato,
                   totalEmpenhado,
                   totalALiquidar,
+                  totalPagoAno,
+                  semEmpenhoNoAno,
                   favoriteEntity,
                   contratoFavorite,
-                  contractFaturas,
                   openFaturas,
                   hasOpenInvoice,
-                } = getContratoRowModel(c);
-
+                } = model;
                 return (
                   <TableRow
                     key={c.id}
@@ -1058,7 +1173,7 @@ export default function Contratos() {
                     )}
                   >
                     <TableCell className="py-3 px-6">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
@@ -1107,13 +1222,18 @@ export default function Contratos() {
                             </TooltipContent>
                           </Tooltip>
                         ) : null}
+                        {semEmpenhoNoAno ? (
+                          <Badge variant="outline" className="whitespace-nowrap border-status-error/40 bg-status-error/10 text-xs text-status-error">
+                            Sem empenho em {ANO_ATUAL}
+                          </Badge>
+                        ) : null}
+                        {hasReitoriaOrigin ? (
+                          <Badge variant="secondary" className="rounded-md text-[10px]" title="Contrato com unidade de origem 158155 (Reitoria).">
+                            Origem Reitoria
+                          </Badge>
+                        ) : null}
                       </div>
                       <p className="mt-2 max-w-sm line-clamp-2 text-xs text-muted-foreground" title={apiContrato?.objeto || ''}>{apiContrato?.objeto || 'Objeto não informado'}</p>
-                      {hasReitoriaOrigin ? (
-                        <Badge variant="secondary" className="ml-2 rounded-md text-[10px]" title="Contrato com unidade de origem 158155. O contrato global pode ser da Reitoria; leia a execução pelos empenhos/faturas da UG 158366.">
-                          Origem Reitoria
-                        </Badge>
-                      ) : null}
                     </TableCell>
                     <TableCell className="py-3 px-4">
                       <div className="flex flex-col gap-1">
@@ -1122,29 +1242,31 @@ export default function Contratos() {
                       </div>
                     </TableCell>
                     <TableCell className="py-3 px-4 text-right">
-                      <div className="flex flex-col text-xs space-y-0.5">
-                        <span className="text-text-secondary">Início: {safeFormatDate(c.data_inicio)}</span>
-                        <span className="font-medium text-text-secondary">Fim: {safeFormatDate(c.data_termino)}</span>
-                        <span className="mt-1 flex justify-end">
-                          <Badge variant={vigenciaVariant(c.data_termino, apiContrato)} className="whitespace-nowrap">
-                            {contractDeadlineLabel(c.data_termino)}
-                          </Badge>
-                        </span>
+                      <div className="flex flex-col items-end gap-1 text-xs">
+                        <span className="whitespace-nowrap text-text-secondary">{safeFormatDate(c.data_inicio)} a {safeFormatDate(c.data_termino)}</span>
+                        <Badge variant={vigenciaVariant(c.data_termino, apiContrato)} className="whitespace-nowrap">
+                          {contractDeadlineLabel(c.data_termino)}
+                        </Badge>
                       </div>
                     </TableCell>
                     <TableCell className="py-3 px-4 text-right">
-                      <div className="flex flex-col items-end gap-1.5">
-                        <span className="text-sm font-semibold text-action-primary">{formatCurrency(valorTotalContrato)}</span>
-                      </div>
+                      <span className="whitespace-nowrap text-sm font-semibold text-action-primary">{formatCurrency(valorTotalContrato)}</span>
                     </TableCell>
-                    <TableCell className="py-3 px-6 text-right whitespace-nowrap">
-                      <p className="font-data text-sm font-semibold">{formatCurrency(totalEmpenhado)}</p>
-                      <button type="button" className="mt-1 text-xs text-primary hover:underline" onClick={() => void openContractDetails(c)}>{empenhoBadgeItems.length} empenho(s)</button>
+                    <TableCell className="py-3 px-4">
+                      {empenhoBadgeItems.length > 0 ? (
+                        <div className="max-w-[16rem] space-y-1">
+                          {renderEmpenhoChips(empenhoBadgeItems, c.numero)}
+                          <p className="text-xs text-muted-foreground">Empenhado {formatCurrency(totalEmpenhado)}</p>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Nenhum empenho</span>
+                      )}
                     </TableCell>
                     <TableCell className="py-3 px-4 text-right">
-                      <div className="flex flex-col">
-                        <span className={cn('font-semibold text-sm', totalALiquidar > 0 ? 'text-status-warning' : 'text-status-success')}>{formatCurrency(totalALiquidar)}</span>
-                      </div>
+                      <span className="whitespace-nowrap font-data text-sm font-semibold">{formatCurrency(totalPagoAno)}</span>
+                    </TableCell>
+                    <TableCell className="py-3 px-4 text-right">
+                      <span className={cn('whitespace-nowrap font-semibold text-sm', totalALiquidar > 0 ? 'text-status-warning' : 'text-muted-foreground')}>{formatCurrency(totalALiquidar)}</span>
                     </TableCell>
                     <TableCell className="py-3 px-4 text-center">
                       <Tooltip>
@@ -1175,9 +1297,9 @@ export default function Contratos() {
 
       </div>
       <div hidden={!!inspectedEmpenho}>
-      <ContratoApiDetailsSheet presentation="page" campusUasg={campusUasg} error={detailsError} onRetry={() => selectedApiContrato && void openApiDetails(selectedApiContrato)} onPncpSynced={handlePncpSynced} execution={selectedExecution} onOpenEmpenho={setInspectedEmpenho} open={isDetailsOpen} onOpenChange={open => { if (!open) detailRequest.current++; setIsDetailsOpen(open); }} contrato={selectedPageContrato} details={selectedApiDetails} lastSyncRun={lastApiSyncRun} loading={isDetailsLoading} />
+      <ContratoApiDetailsSheet presentation="page" campusUasg={campusUasg} error={detailsError} onRetry={() => selectedApiContrato && void openApiDetails(selectedApiContrato)} onPncpSynced={handlePncpSynced} execution={selectedExecution} onOpenEmpenho={(empenho) => { setInspectedFromList(false); setInspectedEmpenho(empenho); }} open={isDetailsOpen} onOpenChange={open => { if (!open) detailRequest.current++; setIsDetailsOpen(open); }} contrato={selectedPageContrato} details={selectedApiDetails} lastSyncRun={lastApiSyncRun} loading={isDetailsLoading} />
       </div>
-      {inspectedEmpenho && <EmpenhoDialog presentation="page" backLabel="Voltar ao contrato" readOnly open={!!inspectedEmpenho} onOpenChange={open => { if (!open) setInspectedEmpenho(null); }} empenho={inspectedEmpenho} atividades={atividades} onSave={() => {}} />}
+      {inspectedEmpenho && <EmpenhoDialog presentation="page" backLabel={inspectedFromList ? 'Voltar aos contratos' : 'Voltar ao contrato'} readOnly open={!!inspectedEmpenho} onOpenChange={open => { if (!open) { setInspectedEmpenho(null); setInspectedFromList(false); } }} empenho={inspectedEmpenho} atividades={atividades} onSave={() => {}} />}
     </div>
     </>
   );

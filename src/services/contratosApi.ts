@@ -124,6 +124,9 @@ export interface ContratoApiRow {
   updated_at: string;
   categoria?: string | null;
   prorrogavel?: string | null;
+  modalidade?: string | null;
+  licitacao_numero?: string | null;
+  unidade_compra?: string | null;
   pncp_sequencial?: number | null;
   pncp_ano?: number | null;
   pncp_control_number?: string | null;
@@ -923,7 +926,7 @@ export const contratosApiService = {
     const today = new Date().toISOString().slice(0, 10);
     let query = client
       .from('contratos_api')
-      .select('id, api_contrato_id, numero, fornecedor_nome, fornecedor_documento, unidade_codigo, unidade_nome, unidade_origem_codigo, unidade_origem_nome, objeto, processo, vigencia_inicio, vigencia_fim, vigencia_inicio_derivada, vigencia_fim_derivada, valor_global, valor_acumulado, situacao, situacao_derivada, situacao_derivada_motivo, campus_scope_reason, updated_at, categoria, prorrogavel:raw_data->>prorrogavel, pncp_sequencial, pncp_ano, pncp_control_number, pncp_has_record, pncp_documentos_checked_at, pncp_documentos_count, pncp_instrumentos_checked_at, pncp_instrumentos_count, pncp_sync_error')
+      .select('id, api_contrato_id, numero, fornecedor_nome, fornecedor_documento, unidade_codigo, unidade_nome, unidade_origem_codigo, unidade_origem_nome, objeto, processo, vigencia_inicio, vigencia_fim, vigencia_inicio_derivada, vigencia_fim_derivada, valor_global, valor_acumulado, situacao, situacao_derivada, situacao_derivada_motivo, campus_scope_reason, updated_at, categoria, prorrogavel:raw_data->>prorrogavel, modalidade:raw_data->>modalidade, licitacao_numero:raw_data->>licitacao_numero, unidade_compra:raw_data->>unidade_compra, pncp_sequencial, pncp_ano, pncp_control_number, pncp_has_record, pncp_documentos_checked_at, pncp_documentos_count, pncp_instrumentos_checked_at, pncp_instrumentos_count, pncp_sync_error')
       .order('numero', { ascending: true });
 
     const { data: scopeRows, error: scopeError } = await client
@@ -962,7 +965,7 @@ export const contratosApiService = {
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean)) {
       const { data } = await supabase
         .from('contratos_api')
-        .select('id, api_contrato_id, numero, fornecedor_nome, fornecedor_documento, unidade_codigo, unidade_nome, unidade_origem_codigo, unidade_origem_nome, objeto, processo, vigencia_inicio, vigencia_fim, vigencia_inicio_derivada, vigencia_fim_derivada, valor_global, valor_acumulado, situacao, situacao_derivada, situacao_derivada_motivo, campus_scope_reason, updated_at, categoria, prorrogavel:raw_data->>prorrogavel')
+        .select('id, api_contrato_id, numero, fornecedor_nome, fornecedor_documento, unidade_codigo, unidade_nome, unidade_origem_codigo, unidade_origem_nome, objeto, processo, vigencia_inicio, vigencia_fim, vigencia_inicio_derivada, vigencia_fim_derivada, valor_global, valor_acumulado, situacao, situacao_derivada, situacao_derivada_motivo, campus_scope_reason, updated_at, categoria, prorrogavel:raw_data->>prorrogavel, modalidade:raw_data->>modalidade, licitacao_numero:raw_data->>licitacao_numero, unidade_compra:raw_data->>unidade_compra')
         .eq('id', clean)
         .maybeSingle();
       if (data && await isContratoApiVisibleForCampus(String(data.id), campusUasg)) return data as ContratoApiRow;
@@ -972,7 +975,7 @@ export const contratosApiService = {
     const normalized = normalizeContratoNumero(clean);
     const { data: byNumero } = await supabase
       .from('contratos_api')
-      .select('id, api_contrato_id, numero, fornecedor_nome, fornecedor_documento, unidade_codigo, unidade_nome, unidade_origem_codigo, unidade_origem_nome, objeto, processo, vigencia_inicio, vigencia_fim, vigencia_inicio_derivada, vigencia_fim_derivada, valor_global, valor_acumulado, situacao, situacao_derivada, situacao_derivada_motivo, campus_scope_reason, updated_at, categoria, prorrogavel:raw_data->>prorrogavel')
+      .select('id, api_contrato_id, numero, fornecedor_nome, fornecedor_documento, unidade_codigo, unidade_nome, unidade_origem_codigo, unidade_origem_nome, objeto, processo, vigencia_inicio, vigencia_fim, vigencia_inicio_derivada, vigencia_fim_derivada, valor_global, valor_acumulado, situacao, situacao_derivada, situacao_derivada_motivo, campus_scope_reason, updated_at, categoria, prorrogavel:raw_data->>prorrogavel, modalidade:raw_data->>modalidade, licitacao_numero:raw_data->>licitacao_numero, unidade_compra:raw_data->>unidade_compra')
       .or(`numero.eq.${normalized},numero.eq.${clean},numero.ilike.%${clean}%`)
       .limit(1)
       .maybeSingle();
