@@ -31,11 +31,22 @@ export type ContractSpendContrato = {
 };
 
 export type ContractSpendFatura = {
+  id?: string;
+  api_fatura_id?: number;
   contrato_api_id: string;
+  numero_instrumento_cobranca?: string | null;
+  mes_referencia?: string | null;
+  ano_referencia?: string | null;
   data_emissao?: string | null;
+  data_vencimento?: string | null;
+  data_pagamento?: string | null;
   situacao?: string | null;
+  processo?: string | null;
+  justificativa?: string | null;
+  informacao_complementar?: string | null;
   valor_liquido?: number | string | null;
   valor_bruto?: number | string | null;
+  raw_data?: Record<string, unknown> | null;
 };
 
 export type ContractSpendSeries = {
@@ -56,17 +67,79 @@ export type ContractSpendMonth = {
   [dataKey: string]: string | number;
 };
 
+export type ContractSpendInvoiceDetail = {
+  id: string;
+  contratoId: string;
+  contratoNumero: string;
+  fornecedor: string;
+  shortName: string;
+  objeto: string | null;
+  monthKey: string;
+  monthLabel: string;
+  faturaNome: string;
+  numeroFatura: string | null;
+  tipoFatura: string | null;
+  referencia: string | null;
+  dataEmissao: string | null;
+  dataVencimento: string | null;
+  dataPagamento: string | null;
+  situacao: string | null;
+  processo: string | null;
+  empenhos: string[];
+  informacaoComplementar: string | null;
+  justificativa: string | null;
+  valor: number;
+  valorBruto: number | null;
+};
+
 export type ContractSpendChart = {
   months: ContractSpendMonth[];
   series: ContractSpendSeries[];
   others: { count: number; total: number };
   total: number;
+  /** Gasto total por contrato no período (inclui os agrupados em Outros). */
+  spendByContractId: Record<string, number>;
+  /** Faturas detalhadas por mês (`YYYY-MM`), ordenadas do maior para o menor valor. */
+  invoicesByMonth: Record<string, ContractSpendInvoiceDetail[]>;
   /** Contratos com gasto no período (base de "Ver todos"). */
   contractsWithSpend: number;
   /** Quantos contratos atendem ao critério (pode passar de 5). */
   criterionMatches: number;
   /** Contratos de gasto pontual que ficaram fora de "5 maiores" e foram para Outros. */
   excludedOneOff: number;
+};
+
+const readRawString = (raw: Record<string, unknown> | null | undefined, ...keys: string[]) => {
+  if (!raw || typeof raw !== 'object') return null;
+  for (const key of keys) {
+    const value = raw[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return null;
+};
+
+const extractInvoiceEmpenhos = (raw?: Record<string, unknown> | null) => {
+  const list = raw?.dados_empenho;
+  if (!Array.isArray(list)) return [];
+  const numbers = new Set<string>();
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const numero = (item as Record<string, unknown>).numero_empenho;
+    if (typeof numero === 'string' && numero.trim()) numbers.add(numero.trim());
+  }
+  return Array.from(numbers);
+};
+
+export const getContractSpendInvoiceName = (
+  fatura: Pick<ContractSpendFatura, 'api_fatura_id' | 'numero_instrumento_cobranca' | 'raw_data'>,
+) => {
+  const tipo = readRawString(fatura.raw_data, 'tipolistafatura', 'tipo_lista_fatura', 'tipo_documento', 'tipo');
+  const numero = fatura.numero_instrumento_cobranca?.trim() || readRawString(fatura.raw_data, 'numero');
+  if (tipo && numero) return `${tipo} ${numero}`;
+  if (numero) return `Fatura ${numero}`;
+  if (tipo) return tipo;
+  if (fatura.api_fatura_id != null) return `Fatura #${fatura.api_fatura_id}`;
+  return 'Fatura sem número';
 };
 
 /** Mínimo de meses com fatura para um contrato contar como recorrente em "5 maiores". */
@@ -159,9 +232,12 @@ export function buildContractSpendChart(
 
   const totals = new Map<string, number>();
   const byMonth = new Map<string, Map<string, number>>();
+  const invoicesByMonthMap = new Map<string, ContractSpendInvoiceDetail[]>();
 
-  for (const fatura of faturas) {
-    if (!contratosById.has(fatura.contrato_api_id)) continue;
+  for (let index = 0; index < faturas.length; index += 1) {
+    const fatura = faturas[index];
+    const contrato = contratosById.get(fatura.contrato_api_id);
+    if (!contrato) continue;
     const day = String(fatura.data_emissao ?? '').slice(0, 10);
     if (!day || day < periodStart || day > periodEnd) continue;
     const date = parseDate(day);
@@ -173,6 +249,44 @@ export function buildContractSpendChart(
     monthTotals.set(fatura.contrato_api_id, (monthTotals.get(fatura.contrato_api_id) ?? 0) + value);
     byMonth.set(key, monthTotals);
     totals.set(fatura.contrato_api_id, (totals.get(fatura.contrato_api_id) ?? 0) + value);
+
+    const fornecedor = contrato.fornecedor_nome?.trim() || contrato.objeto?.trim() || 'Fornecedor não informado';
+    const rawMonthLabel = format(date, "MMMM 'de' yyyy", { locale: ptBR });
+    const monthLabel = rawMonthLabel.charAt(0).toUpperCase() + rawMonthLabel.slice(1);
+    const tipoFatura = readRawString(fatura.raw_data, 'tipolistafatura', 'tipo_lista_fatura', 'tipo_documento', 'tipo');
+    const numeroFatura = fatura.numero_instrumento_cobranca?.trim() || readRawString(fatura.raw_data, 'numero');
+    const referencia =
+      fatura.mes_referencia && fatura.ano_referencia
+        ? `${String(fatura.mes_referencia).padStart(2, '0')}/${fatura.ano_referencia}`
+        : null;
+    const valorBrutoNum = toNumber(fatura.valor_bruto);
+
+    const monthList = invoicesByMonthMap.get(key) ?? [];
+    monthList.push({
+      id: fatura.id || String(fatura.api_fatura_id ?? `${fatura.contrato_api_id}-${key}-${index}`),
+      contratoId: fatura.contrato_api_id,
+      contratoNumero: contrato.numero,
+      fornecedor,
+      shortName: getContractShortName(contrato.fornecedor_nome || contrato.objeto, contrato.numero),
+      objeto: contrato.objeto?.trim() || null,
+      monthKey: key,
+      monthLabel,
+      faturaNome: getContractSpendInvoiceName(fatura),
+      numeroFatura: numeroFatura || null,
+      tipoFatura: tipoFatura || null,
+      referencia,
+      dataEmissao: fatura.data_emissao ?? null,
+      dataVencimento: fatura.data_vencimento ?? null,
+      dataPagamento: fatura.data_pagamento ?? null,
+      situacao: fatura.situacao?.trim() || null,
+      processo: fatura.processo?.trim() || null,
+      empenhos: extractInvoiceEmpenhos(fatura.raw_data),
+      informacaoComplementar: fatura.informacao_complementar?.trim() || null,
+      justificativa: fatura.justificativa?.trim() || null,
+      valor: value,
+      valorBruto: valorBrutoNum > 0 ? valorBrutoNum : null,
+    });
+    invoicesByMonthMap.set(key, monthList);
   }
 
   const ranked = Array.from(totals.entries())
@@ -274,11 +388,23 @@ export function buildContractSpendChart(
   const total = Array.from(totals.values()).reduce((sum, value) => sum + value, 0);
   const othersTotal = total - series.reduce((sum, serie) => sum + serie.total, 0);
 
+  const invoicesByMonth: Record<string, ContractSpendInvoiceDetail[]> = {};
+  for (const [key, list] of invoicesByMonthMap.entries()) {
+    invoicesByMonth[key] = [...list].sort(
+      (a, b) =>
+        b.valor - a.valor ||
+        (b.dataEmissao ?? '').localeCompare(a.dataEmissao ?? '') ||
+        a.faturaNome.localeCompare(b.faturaNome),
+    );
+  }
+
   return {
     months,
     series,
     others: { count: ranked.length - series.length, total: Math.max(0, othersTotal) },
     total,
+    spendByContractId: Object.fromEntries(totals),
+    invoicesByMonth,
     contractsWithSpend: ranked.length,
     criterionMatches: matches.length,
     excludedOneOff,

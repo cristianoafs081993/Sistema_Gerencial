@@ -154,6 +154,9 @@ describe('DashboardRapTab', () => {
       const lista = screen.getByRole('list', { name: 'RAP por origem de recurso' });
       expect(lista.querySelectorAll('li')).toHaveLength(2);
       expect(screen.getByText('Liquidado no ano de inscrito/reinscrito · saldo')).toBeInTheDocument();
+      const totalMobile = screen.getByTestId('origem-mobile-total');
+      expect(totalMobile).toHaveTextContent('Total');
+      expect(totalMobile).toHaveTextContent('60%');
       fireEvent.click(screen.getByRole('button', { name: /Origem 231796/ }));
       expect(screen.getByTestId('rap-origem-modal')).toBeInTheDocument();
     } finally {
@@ -161,10 +164,46 @@ describe('DashboardRapTab', () => {
     }
   });
 
+  it('ordena do maior saldo para o menor e exibe linha de Total com a soma', () => {
+    renderDashboardRapTab({
+      dadosRapPorOrigem: [
+        { origem: '231799', baseVigente: 1000, liquidadoNoAno: 1100, saldoAtual: -100, percentual: 110 },
+        { origem: '231798', baseVigente: 200, liquidadoNoAno: 0, saldoAtual: 200, percentual: 0 },
+        { origem: '231796', baseVigente: 500, liquidadoNoAno: 300, saldoAtual: 200, percentual: 60 },
+        { origem: '231802', baseVigente: 400, liquidadoNoAno: 400, saldoAtual: 0, percentual: 100 },
+      ],
+    });
+
+    const table = screen.getByRole('region', { name: 'RAP por origem de recurso' }).querySelector('table')!;
+    const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
+    expect(bodyRows.map((row) => row.querySelectorAll('td')[0].textContent?.trim())).toEqual([
+      expect.stringContaining('231796'),
+      expect.stringContaining('231798'),
+      expect.stringContaining('231802'),
+      expect.stringContaining('231799'),
+    ]);
+
+    const footerCells = Array.from(table.querySelectorAll('tfoot td')).map((cell) =>
+      cell.textContent?.replace(/\u00a0/g, ' ').trim(),
+    );
+    expect(footerCells[0]).toBe('Total');
+    expect(footerCells[1]).toBe('R$ 2.100,00');
+    expect(footerCells[2]).toBe('R$ 1.800,00');
+    expect(footerCells[3]).toBe('R$ 300,00');
+    expect(footerCells[4]).toBe('86%');
+  });
+
   it('segue o padrão visual da tabela de detalhamento por origem', () => {
     renderDashboardRapTab({
       dadosRapPorOrigem: [
         ...mockDadosRapPorOrigem,
+        {
+          origem: '231797',
+          baseVigente: 1000,
+          liquidadoNoAno: 1000,
+          saldoAtual: -0.0000001,
+          percentual: 100,
+        },
         {
           origem: '231798',
           baseVigente: 1000,
@@ -179,8 +218,10 @@ describe('DashboardRapTab', () => {
     expect(table?.querySelector('thead')).toHaveClass('bg-muted');
 
     const rowPositivo = screen.getByText('231796').closest('tr');
+    const rowResiduo = screen.getByText('231797').closest('tr');
     const rowNegativo = screen.getByText('231798').closest('tr');
     expect(rowPositivo).toBeInTheDocument();
+    expect(rowResiduo).toBeInTheDocument();
     expect(rowNegativo).toBeInTheDocument();
     expect(rowPositivo).toHaveClass('row-hover', 'focus-visible:bg-accent');
 
@@ -188,6 +229,10 @@ describe('DashboardRapTab', () => {
     expect(cellsPositivo[1]).toHaveClass('font-mono');
     expect(cellsPositivo[2]).toHaveClass('font-mono');
     expect(cellsPositivo[3]).toHaveClass('font-mono', 'font-semibold', 'text-status-success');
+
+    const cellsResiduo = rowResiduo!.querySelectorAll('td');
+    expect(cellsResiduo[3].textContent?.replace(/\u00a0/g, ' ')).toBe('R$ 0,00');
+    expect(cellsResiduo[3]).toHaveClass('font-mono', 'font-semibold', 'text-status-success');
 
     const cellsNegativo = rowNegativo!.querySelectorAll('td');
     expect(cellsNegativo[3]).toHaveClass('font-mono', 'font-semibold', 'text-status-error');

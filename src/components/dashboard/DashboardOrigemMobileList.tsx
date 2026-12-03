@@ -25,6 +25,7 @@ export function DashboardOrigemMobileList({
   ariaLabel,
   actionLabel,
   caption,
+  summary,
 }: {
   items: DashboardOrigemMobileItem[];
   emptyMessage: string;
@@ -34,6 +35,8 @@ export function DashboardOrigemMobileList({
   actionLabel: string;
   /** Legenda curta do que cada linha mostra, ex.: "Empenhado de planejado · saldo". */
   caption?: string;
+  /** Linha de soma exibida após a lista sem interferir na contagem de origens. */
+  summary?: DashboardOrigemMobileItem;
 }) {
   if (items.length === 0) {
     return <p className="px-4 py-8 text-center text-sm italic text-muted-foreground">{emptyMessage}</p>;
@@ -74,6 +77,26 @@ export function DashboardOrigemMobileList({
         </li>
       ))}
     </ul>
+    {summary ? (
+      <div className="border-t border-border bg-muted/60 px-4 py-3" data-testid="origem-mobile-total">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm font-bold text-foreground">{summary.origem}</span>
+          <span className="text-xs font-bold tabular-nums text-foreground">{Math.round(summary.percentual)}%</span>
+        </div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+          <div
+            className="h-full rounded-full bg-primary"
+            style={{ width: `${Math.max(0, Math.min(summary.percentual, 100))}%` }}
+          />
+        </div>
+        <div className="mt-1.5 flex items-baseline justify-between gap-2 text-xs">
+          <span className="min-w-0 truncate font-medium tabular-nums text-text-secondary">{summary.resumo}</span>
+          {summary.detalhe ? (
+            <span className={cn('shrink-0 font-bold tabular-nums', summary.detalheClassName)}>{summary.detalhe}</span>
+          ) : null}
+        </div>
+      </div>
+    ) : null}
     </div>
   );
 }
@@ -87,4 +110,5 @@ const shortCurrency = new Intl.NumberFormat('pt-BR', {
 });
 
 /** "R$ 2,3 mi", "R$ 559,3 mil": cabe duas cifras na mesma linha do celular. */
-export const formatShortCurrency = (value: number) => shortCurrency.format(value).replace(/\u00a0/g, ' ');
+export const formatShortCurrency = (value: number) =>
+  shortCurrency.format(Number.isFinite(value) && Math.abs(value) < 0.005 ? 0 : value).replace(/\u00a0/g, ' ');

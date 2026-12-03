@@ -5,6 +5,7 @@ import {
   buildContractSpendChart,
   getContractShortName,
   getContractSpendDataKey,
+  getContractSpendInvoiceName,
 } from '@/utils/contractSpendChart';
 
 const period = { startDate: '2026-01-01', endDate: '2026-12-31' };
@@ -35,6 +36,7 @@ describe('buildContractSpendChart', () => {
     expect(chart.series.map((serie) => serie.contratoId)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
     expect(chart.series.map((serie) => serie.color)).toEqual(CONTRACT_SPEND_COLORS);
     expect(chart.others).toEqual({ count: 2, total: 2000 + 200 + 1000 + 100 });
+    expect(chart.spendByContractId).toMatchObject({ c1: 7700, c6: 2200, c7: 1100 });
     expect(chart.total).toBe(28000 + 2800);
   });
 
@@ -169,5 +171,72 @@ describe('getContractShortName', () => {
     expect(getContractShortName('J & J COMERCIO DE ALIMENTOS LTDA')).toBe('J & J COMERCIO');
     expect(getContractShortName('JAVE YIRE SERVICOS LTDA.')).toBe('JAVE YIRE SERVICOS');
     expect(getContractShortName('', '00001/2026')).toBe('00001/2026');
+  });
+});
+
+describe('getContractSpendInvoiceName e invoicesByMonth', () => {
+  it('monta o nome da fatura a partir de tipo/numero ou fallback seguro', () => {
+    expect(
+      getContractSpendInvoiceName({
+        numero_instrumento_cobranca: '48161',
+        raw_data: { tipolistafatura: 'Nota Fiscal' },
+      }),
+    ).toBe('Nota Fiscal 48161');
+    expect(getContractSpendInvoiceName({ numero_instrumento_cobranca: '9910' })).toBe('Fatura 9910');
+    expect(getContractSpendInvoiceName({ api_fatura_id: 555 })).toBe('Fatura #555');
+    expect(getContractSpendInvoiceName({})).toBe('Fatura sem número');
+  });
+
+  it('agrupa faturas detalhadas por mes ordenadas por valor mantendo processo, empenho e observacao', () => {
+    const chart = buildContractSpendChart(
+      contratos.slice(0, 2),
+      [
+        {
+          id: 'fat-2',
+          contrato_api_id: 'c2',
+          numero_instrumento_cobranca: '102',
+          data_emissao: '2026-04-05',
+          situacao: 'Pendente',
+          valor_liquido: 500,
+          processo: '23057.000222/2026-01',
+        },
+        {
+          id: 'fat-1',
+          contrato_api_id: 'c1',
+          numero_instrumento_cobranca: '101',
+          mes_referencia: '03',
+          ano_referencia: '2026',
+          data_emissao: '2026-04-12',
+          data_pagamento: '2026-04-18',
+          situacao: 'Pago',
+          valor_liquido: 2000,
+          valor_bruto: 2200,
+          informacao_complementar: 'Serviço mensal de vigilância',
+          raw_data: {
+            tipolistafatura: 'Nota Fiscal',
+            dados_empenho: [{ numero_empenho: '2026NE000010' }],
+          },
+        },
+      ],
+      { criterion: 'maiores', period, today },
+    );
+
+    const abril = chart.invoicesByMonth['2026-04'];
+    expect(abril).toHaveLength(2);
+    expect(abril[0]).toMatchObject({
+      id: 'fat-1',
+      faturaNome: 'Nota Fiscal 101',
+      referencia: '03/2026',
+      empenhos: ['2026NE000010'],
+      informacaoComplementar: 'Serviço mensal de vigilância',
+      valor: 2000,
+      valorBruto: 2200,
+    });
+    expect(abril[1]).toMatchObject({
+      id: 'fat-2',
+      faturaNome: 'Fatura 102',
+      processo: '23057.000222/2026-01',
+      valor: 500,
+    });
   });
 });

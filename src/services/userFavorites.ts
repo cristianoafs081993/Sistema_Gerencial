@@ -158,6 +158,7 @@ export function useUserFavorites() {
   return {
     favorites,
     favoriteIdsByType,
+    canManageFavorites: Boolean(userId),
     isLoading: favoritesQuery.isLoading,
     isPending: toggleMutation.isPending,
     isFavorite: (entityType: FavoriteEntityType, entityId: string) =>

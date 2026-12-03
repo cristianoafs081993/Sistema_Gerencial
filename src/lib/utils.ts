@@ -58,11 +58,18 @@ export function calculateDocumentoValorPago(doc: DocumentoDespesa): number {
     return 0;
 }
 
+/** Normaliza resíduos sub-centavo de ponto flutuante (e `-0`) para `0` antes de exibir ou colorir saldos. */
+export const normalizeCurrencyZero = (value: number): number => {
+  if (!Number.isFinite(value)) return value;
+  return Math.abs(value) < 0.005 ? 0 : Math.round(value * 100) / 100;
+};
+
 export const formatCurrency = (value: number) => {
+  const normalized = Number.isFinite(value) && Math.abs(value) < 0.005 ? 0 : value;
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
-  }).format(value);
+  }).format(normalized);
 };
 
 export const parseCurrency = (value: string | number): number => {

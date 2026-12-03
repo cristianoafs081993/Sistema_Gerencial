@@ -3,8 +3,8 @@ import { PiggyBank, Receipt, TrendingUp, Wallet } from 'lucide-react';
 import { ResponsiveDataView } from '@/components/design-system/ResponsiveDataView';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatCurrency } from '@/lib/utils';
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { formatCurrency, normalizeCurrencyZero } from '@/lib/utils';
 import type { Atividade, Descentralizacao, Empenho } from '@/types';
 import type { EmpenhosForaDoPlanoResumo, PessoalResumo } from '@/utils/empenhosForaDoPlano';
 import { GaugeChart } from './GaugeChart';
@@ -122,6 +122,15 @@ export function DashboardCurrentTab({
 
   const formatPercent = (value: number) => `${value.toFixed(1).replace('.', ',')}%`;
   const descentralizadoNegativo = aDescentralizar < 0;
+
+  const sortedDadosPorOrigem = [...dadosPorOrigem].sort((a, b) => {
+    const saldoDiff = normalizeCurrencyZero(b.saldo) - normalizeCurrencyZero(a.saldo);
+    return saldoDiff !== 0 ? saldoDiff : b.planejado - a.planejado || a.origem.localeCompare(b.origem);
+  });
+  const totalOrigemPlanejado = sortedDadosPorOrigem.reduce((sum, item) => sum + item.planejado, 0);
+  const totalOrigemEmpenhado = sortedDadosPorOrigem.reduce((sum, item) => sum + item.empenhado, 0);
+  const totalOrigemSaldo = normalizeCurrencyZero(sortedDadosPorOrigem.reduce((sum, item) => sum + item.saldo, 0));
+  const totalOrigemPercentual = totalOrigemPlanejado > 0 ? (totalOrigemEmpenhado / totalOrigemPlanejado) * 100 : 0;
 
   const funnelCards = [
     {
@@ -303,6 +312,152 @@ export function DashboardCurrentTab({
         </section>
       ) : null}
 
+      <section aria-label="Velocímetros de execução" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {[
+          { title: 'Empenhado / Descentralizado', value: totalEmpenhado, label: 'Empenhado' },
+          { title: 'Liquidado / Descentralizado', value: totalLiquidado, label: 'Liquidado' },
+        ].map((gauge) => (
+          <div
+            key={gauge.title}
+            className="flex min-h-[226px] items-stretch justify-center rounded-xl border border-border bg-card p-5 shadow-xs transition-shadow duration-200 hover:shadow-md"
+          >
+            <div className="flex w-full max-w-[420px] flex-col items-center justify-between">
+              <p className="mb-1 text-center text-xs font-semibold text-muted-foreground">{gauge.title}</p>
+              <GaugeChart
+                value={gauge.value}
+                total={totalDescentralizado}
+                label={gauge.label}
+                sublabel="sobre Descentralizado"
+                isLoading={isLoading}
+              />
+            </div>
+          </div>
+        ))}
+      </section>
+
+      {contractSpendPanel ? <div className="min-w-0">{contractSpendPanel}</div> : null}
+
+      <Card className="card-system overflow-hidden" role="region" aria-label="Detalhamento por origem">
+        <CardContent className="p-0">
+          <ResponsiveDataView
+            mobile={
+              <DashboardOrigemMobileList
+                ariaLabel="Detalhamento por origem"
+                caption="Empenhado de planejado · saldo"
+                actionLabel="ver atividades com saldo"
+                emptyMessage="Nenhuma origem de recurso correspondente aos filtros foi encontrada."
+                onSelect={handleRowClick}
+                items={sortedDadosPorOrigem.map((item) => {
+                  const saldo = normalizeCurrencyZero(item.saldo);
+                  return {
+                    origem: item.origem,
+                    percentual: item.percentual,
+                    resumo: `${formatShortCurrency(item.empenhado)} de ${formatShortCurrency(item.planejado)}`,
+                    detalhe: `saldo ${formatShortCurrency(saldo)}`,
+                    detalheClassName: saldo >= 0 ? 'text-status-success' : 'text-status-error',
+                  };
+                })}
+                summary={
+                  sortedDadosPorOrigem.length > 0
+                    ? {
+                        origem: 'Total',
+                        percentual: totalOrigemPercentual,
+                        resumo: `${formatShortCurrency(totalOrigemEmpenhado)} de ${formatShortCurrency(totalOrigemPlanejado)}`,
+                        detalhe: `saldo ${formatShortCurrency(totalOrigemSaldo)}`,
+                        detalheClassName: totalOrigemSaldo >= 0 ? 'text-status-success' : 'text-status-error',
+                      }
+                    : undefined
+                }
+              />
+            }
+            table={
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader className="bg-muted">
+                <TableRow className="border-b border-border-default/50 hover:bg-transparent">
+                  <TableHead className="h-11 px-6 text-xs font-semibold uppercase tracking-wider">Origem de Recurso</TableHead>
+                  <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider">Planejado</TableHead>
+                  <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider">Empenhado</TableHead>
+                  <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider">Saldo</TableHead>
+                  <TableHead className="h-11 px-6 text-right text-xs font-semibold uppercase tracking-wider">Execução</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sortedDadosPorOrigem.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="h-32 text-center italic text-muted-foreground">
+                      Nenhuma origem de recurso correspondente aos filtros foi encontrada.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  sortedDadosPorOrigem.map((item, index) => {
+                    const saldo = normalizeCurrencyZero(item.saldo);
+                    return (
+                    <TableRow
+                      key={index}
+                      className="border-b transition-colors last:border-0 row-hover cursor-pointer group focus-visible:outline-none focus-visible:bg-accent"
+                      onClick={() => handleRowClick(item.origem)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleRowClick(item.origem);
+                        }
+                      }}
+                      title={`Clique para ver as atividades com saldo da origem ${item.origem}`}
+                    >
+                      <TableCell className="px-6 py-4 text-sm font-medium">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-text-primary group-hover:text-primary transition-colors">
+                            {item.origem}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 font-normal">
+                            (ver atividades)
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-4 py-4 text-right font-mono text-sm">{formatCurrency(item.planejado)}</TableCell>
+                      <TableCell className="px-4 py-4 text-right font-mono text-sm">{formatCurrency(item.empenhado)}</TableCell>
+                      <TableCell className={`px-4 py-4 text-right font-mono text-sm font-semibold ${saldo >= 0 ? 'text-status-success' : 'text-status-error'}`}>
+                        {formatCurrency(saldo)}
+                      </TableCell>
+                      <TableCell className="px-6 py-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <Progress value={Math.min(item.percentual, 100)} className="h-2 w-16" />
+                          <span className="w-12 text-right text-sm text-muted-foreground">{item.percentual.toFixed(0)}%</span>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+              {sortedDadosPorOrigem.length > 0 ? (
+                <TableFooter className="border-t border-border bg-muted/60">
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell className="px-6 py-3.5 text-sm font-bold text-text-primary">Total</TableCell>
+                    <TableCell className="px-4 py-3.5 text-right font-mono text-sm font-bold">{formatCurrency(totalOrigemPlanejado)}</TableCell>
+                    <TableCell className="px-4 py-3.5 text-right font-mono text-sm font-bold">{formatCurrency(totalOrigemEmpenhado)}</TableCell>
+                    <TableCell className={`px-4 py-3.5 text-right font-mono text-sm font-bold ${totalOrigemSaldo >= 0 ? 'text-status-success' : 'text-status-error'}`}>
+                      {formatCurrency(totalOrigemSaldo)}
+                    </TableCell>
+                    <TableCell className="px-6 py-3.5 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <Progress value={Math.min(totalOrigemPercentual, 100)} className="h-2 w-16" />
+                        <span className="w-12 text-right text-sm font-semibold text-foreground">{totalOrigemPercentual.toFixed(0)}%</span>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                </TableFooter>
+              ) : null}
+            </Table>
+          </div>
+            }
+          />
+        </CardContent>
+      </Card>
+
       {resumoForaDoPlano && resumoForaDoPlano.quantidade > 0 ? (
         <section
           aria-label="Empenhado fora do plano"
@@ -351,117 +506,6 @@ export function DashboardCurrentTab({
           </Table>
         </section>
       ) : null}
-
-      <section aria-label="Velocímetros de execução" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {[
-          { title: 'Empenhado / Descentralizado', value: totalEmpenhado, label: 'Empenhado' },
-          { title: 'Liquidado / Descentralizado', value: totalLiquidado, label: 'Liquidado' },
-        ].map((gauge) => (
-          <div
-            key={gauge.title}
-            className="flex min-h-[226px] items-stretch justify-center rounded-xl border border-border bg-card p-5 shadow-xs transition-shadow duration-200 hover:shadow-md"
-          >
-            <div className="flex w-full max-w-[420px] flex-col items-center justify-between">
-              <p className="mb-1 text-center text-xs font-semibold text-muted-foreground">{gauge.title}</p>
-              <GaugeChart
-                value={gauge.value}
-                total={totalDescentralizado}
-                label={gauge.label}
-                sublabel="sobre Descentralizado"
-                isLoading={isLoading}
-              />
-            </div>
-          </div>
-        ))}
-      </section>
-
-      {contractSpendPanel ? <div className="min-w-0">{contractSpendPanel}</div> : null}
-
-      <Card className="card-system overflow-hidden" role="region" aria-label="Detalhamento por origem">
-        <CardContent className="p-0">
-          <ResponsiveDataView
-            mobile={
-              <DashboardOrigemMobileList
-                ariaLabel="Detalhamento por origem"
-                caption="Empenhado de planejado · saldo"
-                actionLabel="ver atividades com saldo"
-                emptyMessage="Nenhuma origem de recurso correspondente aos filtros foi encontrada."
-                onSelect={handleRowClick}
-                items={dadosPorOrigem.map((item) => ({
-                  origem: item.origem,
-                  percentual: item.percentual,
-                  resumo: `${formatShortCurrency(item.empenhado)} de ${formatShortCurrency(item.planejado)}`,
-                  detalhe: `saldo ${formatShortCurrency(item.saldo)}`,
-                  detalheClassName: item.saldo >= 0 ? 'text-status-success' : 'text-status-error',
-                }))}
-              />
-            }
-            table={
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader className="bg-muted">
-                <TableRow className="border-b border-border-default/50 hover:bg-transparent">
-                  <TableHead className="h-11 px-6 text-xs font-semibold uppercase tracking-wider">Origem de Recurso</TableHead>
-                  <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider">Planejado</TableHead>
-                  <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider">Empenhado</TableHead>
-                  <TableHead className="h-11 px-4 text-right text-xs font-semibold uppercase tracking-wider">Saldo</TableHead>
-                  <TableHead className="h-11 px-6 text-right text-xs font-semibold uppercase tracking-wider">Execução</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {dadosPorOrigem.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="h-32 text-center italic text-muted-foreground">
-                      Nenhuma origem de recurso correspondente aos filtros foi encontrada.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  dadosPorOrigem.map((item, index) => (
-                    <TableRow
-                      key={index}
-                      className="border-b transition-colors last:border-0 row-hover cursor-pointer group focus-visible:outline-none focus-visible:bg-accent"
-                      onClick={() => handleRowClick(item.origem)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleRowClick(item.origem);
-                        }
-                      }}
-                      title={`Clique para ver as atividades com saldo da origem ${item.origem}`}
-                    >
-                      <TableCell className="px-6 py-4 text-sm font-medium">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-text-primary group-hover:text-primary transition-colors">
-                            {item.origem}
-                          </span>
-                          <span className="text-[11px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 font-normal">
-                            (ver atividades)
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-4 py-4 text-right font-mono text-sm">{formatCurrency(item.planejado)}</TableCell>
-                      <TableCell className="px-4 py-4 text-right font-mono text-sm">{formatCurrency(item.empenhado)}</TableCell>
-                      <TableCell className={`px-4 py-4 text-right font-mono text-sm font-semibold ${item.saldo >= 0 ? 'text-status-success' : 'text-status-error'}`}>
-                        {formatCurrency(item.saldo)}
-                      </TableCell>
-                      <TableCell className="px-6 py-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Progress value={Math.min(item.percentual, 100)} className="h-2 w-16" />
-                          <span className="w-12 text-right text-sm text-muted-foreground">{item.percentual.toFixed(0)}%</span>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-            }
-          />
-        </CardContent>
-      </Card>
 
       {rapOrigemPanel}
 

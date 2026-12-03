@@ -78,4 +78,147 @@ describe('ContractSpendView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Favoritos' }));
     expect(screen.getByText(/Marque a estrela na tela de Contratos/)).toBeInTheDocument();
   });
+
+  it('permite favoritar e desfavoritar pela estrela da legenda sem destacar a linha', () => {
+    const onToggleFavorite = vi.fn();
+    render(
+      <MemoryRouter>
+        <ContractSpendView
+          contratos={contratos}
+          faturas={faturas}
+          favoriteIds={new Set(['c2'])}
+          period={period}
+          today={today}
+          onToggleFavorite={onToggleFavorite}
+        />
+      </MemoryRouter>,
+    );
+
+    const favoritarButton = screen.getByRole('button', { name: 'Favoritar contrato 00001/2025' });
+    const desfavoritarButton = screen.getByRole('button', { name: 'Remover contrato 00002/2025 dos favoritos' });
+    expect(favoritarButton).toHaveAttribute('aria-pressed', 'false');
+    expect(desfavoritarButton).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(favoritarButton);
+    expect(onToggleFavorite).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1', numero: '00001/2025' }));
+
+    const highlightButton = screen.getByRole('button', { name: /EMPRESA NUMERO1/ });
+    expect(highlightButton).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Favoritos' }));
+    const legendStarInFavoritos = screen.getByRole('button', { name: 'Remover contrato 00002/2025 dos favoritos' });
+    fireEvent.click(legendStarInFavoritos);
+    expect(onToggleFavorite).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c2', numero: '00002/2025' }));
+  });
+
+  it('abre modal para buscar, filtrar e favoritar qualquer contrato inclusive de Outros', () => {
+    const onToggleFavorite = vi.fn();
+    render(
+      <MemoryRouter>
+        <ContractSpendView
+          contratos={contratos}
+          faturas={faturas}
+          favoriteIds={new Set(['c1'])}
+          period={period}
+          today={today}
+          onToggleFavorite={onToggleFavorite}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Favoritar contratos/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Favoritar contratos')).toBeInTheDocument();
+    expect(within(dialog).getByText('00007/2025')).toBeInTheDocument();
+
+    const searchInput = within(dialog).getByPlaceholderText('Buscar por fornecedor, número ou objeto...');
+    fireEvent.change(searchInput, { target: { value: 'NUMERO7' } });
+    expect(within(dialog).getByText('00007/2025')).toBeInTheDocument();
+    expect(within(dialog).queryByText('00001/2025')).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Favoritar contrato 00007/2025' }));
+    expect(onToggleFavorite).toHaveBeenCalledWith(expect.objectContaining({ id: 'c7', numero: '00007/2025' }));
+
+    fireEvent.change(searchInput, { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Favoritos/ }));
+    expect(within(dialog).getByText('00001/2025')).toBeInTheDocument();
+    expect(within(dialog).queryByText('00007/2025')).not.toBeInTheDocument();
+  });
+
+  it('detalha as faturas do mes e mostra nome da fatura, filtro por destaque/outros e busca', () => {
+    const detailedFaturas = [
+      ...contratos.slice(1, 6).map((contrato, index) => ({
+        id: `base-${index + 2}`,
+        contrato_api_id: contrato.id,
+        numero_instrumento_cobranca: `300${index + 2}`,
+        situacao: 'Pago',
+        valor_liquido: (6 - index) * 1000,
+        data_emissao: '2026-02-10',
+      })),
+      {
+        id: 'f1',
+        contrato_api_id: 'c1',
+        numero_instrumento_cobranca: '48161',
+        mes_referencia: '04',
+        ano_referencia: '2026',
+        situacao: 'Pago',
+        valor_liquido: 7000,
+        valor_bruto: 7500,
+        data_emissao: '2026-04-10',
+        data_pagamento: '2026-04-20',
+        processo: '23057.001122/2026-10',
+        informacao_complementar: 'Parcela mensal limpeza',
+        raw_data: {
+          tipolistafatura: 'Nota Fiscal',
+          dados_empenho: [{ numero_empenho: '2026NE000050' }],
+        },
+      },
+      {
+        id: 'f2',
+        contrato_api_id: 'c7',
+        numero_instrumento_cobranca: '9910',
+        situacao: 'Pendente',
+        valor_liquido: 500,
+        data_emissao: '2026-02-10',
+        processo: '23057.009999/2026-01',
+      },
+    ] as unknown as ContratoApiFaturaRow[];
+
+    render(
+      <MemoryRouter>
+        <ContractSpendView
+          contratos={contratos}
+          faturas={detailedFaturas}
+          favoriteIds={new Set()}
+          period={period}
+          today={new Date('2026-04-25T12:00:00')}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Detalhar faturas/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Faturas — Abril de 2026')).toBeInTheDocument();
+    expect(within(dialog).getByText('Nota Fiscal 48161')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Proc\. 23057\.001122\/2026-10/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/NE 2026NE000050/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Parcela mensal limpeza')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Bruto/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Todos/ }));
+    expect(within(dialog).getByText('Nota Fiscal 48161')).toBeInTheDocument();
+    expect(within(dialog).getByText('Fatura 9910')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Outros/ }));
+    expect(within(dialog).getByText('Fatura 9910')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Nota Fiscal 48161')).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Todas/ }));
+    fireEvent.change(
+      within(dialog).getByPlaceholderText('Buscar por fatura, fornecedor, contrato, processo ou observação...'),
+      { target: { value: '48161' } },
+    );
+    expect(within(dialog).getByText('Nota Fiscal 48161')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Fatura 9910')).not.toBeInTheDocument();
+  });
 });

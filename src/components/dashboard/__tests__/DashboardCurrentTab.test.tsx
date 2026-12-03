@@ -250,6 +250,11 @@ describe('DashboardCurrentTab', () => {
       expect(linhas).toHaveLength(mockDadosPorOrigem.length);
       expect(screen.getByText('Empenhado de planejado · saldo')).toBeInTheDocument();
 
+      expect(lista).toBeInTheDocument();
+      const totalMobile = screen.getByTestId('origem-mobile-total');
+      expect(totalMobile).toHaveTextContent('Total');
+      expect(totalMobile).toHaveTextContent('73%');
+
       fireEvent.click(within(linhas[0]).getByRole('button'));
       expect(screen.getByTestId('origem-atividades-modal')).toBeInTheDocument();
 
@@ -257,5 +262,75 @@ describe('DashboardCurrentTab', () => {
       const rap = screen.getByRole('region', { name: 'RAP por origem' });
       expect(lista.compareDocumentPosition(rap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
+  });
+
+  it('ordena do maior saldo para o menor e exibe linha de Total com a soma', () => {
+    renderDashboardCurrentTab({
+      dadosPorOrigem: [
+        { origem: '231802', planejado: 500, empenhado: 500, saldo: 0, percentual: 100 },
+        { origem: '230446', planejado: 0, empenhado: 100, saldo: -100, percentual: 0 },
+        { origem: '261941', planejado: 800, empenhado: 500, saldo: 300, percentual: 62.5 },
+        { origem: '231796', planejado: 1000, empenhado: 700, saldo: 300, percentual: 70 },
+      ],
+    });
+
+    const table = screen.getByRole('region', { name: 'Detalhamento por origem' }).querySelector('table')!;
+    const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
+    expect(bodyRows.map((row) => row.querySelectorAll('td')[0].textContent?.trim())).toEqual([
+      expect.stringContaining('231796'),
+      expect.stringContaining('261941'),
+      expect.stringContaining('231802'),
+      expect.stringContaining('230446'),
+    ]);
+
+    const footerCells = Array.from(table.querySelectorAll('tfoot td')).map((cell) =>
+      cell.textContent?.replace(/\u00a0/g, ' ').trim(),
+    );
+    expect(footerCells[0]).toBe('Total');
+    expect(footerCells[1]).toBe('R$ 2.300,00');
+    expect(footerCells[2]).toBe('R$ 1.800,00');
+    expect(footerCells[3]).toBe('R$ 500,00');
+    expect(footerCells[4]).toBe('78%');
+  });
+
+  it('normaliza resíduo negativo de ponto flutuante no saldo como zero positivo verde', () => {
+    renderDashboardCurrentTab({
+      dadosPorOrigem: [
+        { origem: '171166', planejado: 25773.63, empenhado: 25773.63, saldo: -3.6379788e-12, percentual: 100 },
+        { origem: '260296', planejado: 25600, empenhado: 25600, saldo: 0, percentual: 100 },
+        { origem: '230446', planejado: 0, empenhado: 10, saldo: -10, percentual: 0 },
+      ],
+    });
+
+    const saldoResiduo = screen.getByText('171166').closest('tr')?.querySelectorAll('td')[3];
+    const saldoZero = screen.getByText('260296').closest('tr')?.querySelectorAll('td')[3];
+    const saldoNegativo = screen.getByText('230446').closest('tr')?.querySelectorAll('td')[3];
+
+    expect(saldoResiduo?.textContent?.replace(/\u00a0/g, ' ')).toBe('R$ 0,00');
+    expect(saldoZero?.textContent?.replace(/\u00a0/g, ' ')).toBe('R$ 0,00');
+    expect(saldoResiduo).toHaveClass('text-status-success');
+    expect(saldoZero).toHaveClass('text-status-success');
+
+    expect(saldoNegativo?.textContent?.replace(/\u00a0/g, ' ')).toBe('-R$ 10,00');
+    expect(saldoNegativo).toHaveClass('text-status-error');
+  });
+
+  it('exibe a seção Fora do plano logo acima da tabela de RAP por origem', () => {
+    renderDashboardCurrentTab({
+      resumoForaDoPlano: {
+        quantidade: 1,
+        empenhado: 1000,
+        pago: 500,
+        porOrigem: [{ origem: '260397', descricao: 'TED teste', quantidade: 1, empenhado: 1000, pago: 500 }],
+      },
+      rapOrigemPanel: <section aria-label="RAP por origem">RAP</section>,
+    });
+
+    const detalhamento = screen.getByRole('region', { name: 'Detalhamento por origem' });
+    const foraDoPlano = screen.getByTestId('empenhado-fora-do-plano');
+    const rap = screen.getByRole('region', { name: 'RAP por origem' });
+
+    expect(detalhamento.compareDocumentPosition(foraDoPlano) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(foraDoPlano.compareDocumentPosition(rap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

@@ -34,6 +34,7 @@ import { DEFAULT_SUAP_PLAN_UNIT, getSuapPlanUnitsForCampus } from '@/lib/suapPla
 import { useData } from '@/contexts/DataContext';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
+import { normalizeCurrencyZero } from '@/lib/utils';
 import { extractDimensionCode, getDimensionLabel } from '@/utils/dimensionFilters';
 import { matchesPlanoInternoFilter } from '@/utils/planoInternoFilters';
 import {
@@ -1318,7 +1319,7 @@ export default function Dashboard() {
 
   const totalPlanejado = atividadesParaSoma.reduce((total, atividade) => total + atividade.valorTotal, 0);
   const totalEmpenhado = empenhosCorrenteParaSoma.reduce((total, empenho) => total + empenho.valor, 0);
-  const aDescentralizar = totalPlanejado - totalDescentralizado;
+  const aDescentralizar = normalizeCurrencyZero(totalPlanejado - totalDescentralizado);
   const percentualExecutado = totalPlanejado > 0 ? (totalEmpenhado / totalPlanejado) * 100 : 0;
   const totalPago = empenhosCorrenteParaSoma.reduce(
     (total, empenho) => total + (empenho.valorPagoOficial ?? empenho.valorPago ?? 0),
@@ -1364,11 +1365,11 @@ export default function Dashboard() {
         origem,
         planejado: values.planejado,
         empenhado: values.empenhado,
-        saldo: values.planejado - values.empenhado,
+        saldo: normalizeCurrencyZero(values.planejado - values.empenhado),
         percentual: values.planejado > 0 ? (values.empenhado / values.planejado) * 100 : 0,
       }))
       .filter((item) => item.planejado > 0 || item.empenhado > 0)
-      .sort((a, b) => b.planejado - a.planejado);
+      .sort((a, b) => b.saldo - a.saldo || b.planejado - a.planejado || a.origem.localeCompare(b.origem));
   }, [filteredData]);
 
   const empenhoNumerosCorrente = useMemo(
@@ -1783,11 +1784,11 @@ export default function Dashboard() {
         origem,
         baseVigente: values.baseVigente,
         liquidadoNoAno: values.liquidadoNoAno,
-        saldoAtual: values.saldoAtual,
+        saldoAtual: normalizeCurrencyZero(values.saldoAtual),
         percentual: values.baseVigente > 0 ? (values.liquidadoNoAno / values.baseVigente) * 100 : 0,
       }))
       .filter((item) => item.baseVigente > 0)
-      .sort((a, b) => b.saldoAtual - a.saldoAtual);
+      .sort((a, b) => b.saldoAtual - a.saldoAtual || b.baseVigente - a.baseVigente || a.origem.localeCompare(b.origem));
   }, [filteredData, rapReferenceYear]);
 
   const clearFilters = () => {
