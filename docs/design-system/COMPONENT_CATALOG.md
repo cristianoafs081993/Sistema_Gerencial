@@ -36,7 +36,7 @@ Area padronizada de filtros. Deve ser usada antes de tabelas e consultas operaci
 
 Arquivo: `src/components/design-system/ActiveFilterChips.tsx`
 
-Barra institucional de chips e tags para filtros ativos (Eixo 04). Exibe badges individuais com remoção (`X`), botão "Limpar filtros" e contador comparativo de registros filtrados (`totalCount` / `filteredCount`).
+Barra institucional de chips e tags para filtros ativos (Eixo 04). Exibe badges individuais com remoção (`X`), botão "Limpar filtros" e contador comparativo de registros filtrados (`totalCount` / `filteredCount`). O contador é opcional; a tela de Contratos não o usa. No celular (< 640px) o chip mostra só o valor do filtro (o rótulo fica disponível para leitores de tela) e encolhe com reticências, para o botão "Limpar filtros" ficar na mesma linha.
 
 ### `DataTablePanel`
 
@@ -119,7 +119,7 @@ Area padronizada de filtros. Deve ser usada antes de tabelas e consultas operaci
 
 Arquivo: `src/components/design-system/ActiveFilterChips.tsx`
 
-Barra institucional de chips e tags para filtros ativos (Eixo 04). Exibe badges individuais com remoção (`X`), botão "Limpar filtros" e contador comparativo de registros filtrados (`totalCount` / `filteredCount`).
+Barra institucional de chips e tags para filtros ativos (Eixo 04). Exibe badges individuais com remoção (`X`), botão "Limpar filtros" e contador comparativo de registros filtrados (`totalCount` / `filteredCount`). O contador é opcional; a tela de Contratos não o usa. No celular (< 640px) o chip mostra só o valor do filtro (o rótulo fica disponível para leitores de tela) e encolhe com reticências, para o botão "Limpar filtros" ficar na mesma linha.
 
 ### `DataTablePanel`
 
