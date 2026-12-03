@@ -415,7 +415,7 @@ describe('Contratos', () => {
 
     renderContratos();
 
-    expect(await screen.findByText(/Sincronização Comprasnet:/i)).toHaveTextContent('sucesso');
+    expect(await screen.findByText(/^Atualizado em \d{2}\/05\/2026 \d{2}:\d{2}$/)).toBeInTheDocument();
   });
 });
 

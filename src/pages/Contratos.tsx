@@ -697,17 +697,13 @@ export default function Contratos() {
   };
 
   const lastSyncLabel = useMemo(() => {
-    if (!lastApiSyncRun) return 'Sincronização Comprasnet: não registrada';
+    if (!lastApiSyncRun) return 'Ainda não atualizado';
     const rawDate = lastApiSyncRun.finished_at ?? lastApiSyncRun.started_at;
     const parsed = rawDate ? new Date(rawDate) : null;
     const dateLabel = parsed && !Number.isNaN(parsed.getTime()) ? format(parsed, 'dd/MM/yyyy HH:mm') : '-';
-    const statusMap: Record<string, string> = {
-      success: 'sucesso',
-      error: 'erro',
-      running: 'em andamento',
-    };
-    const statusLabel = statusMap[lastApiSyncRun.status] ?? lastApiSyncRun.status;
-    return `Sincronização Comprasnet: ${dateLabel} (${statusLabel})`;
+    if (lastApiSyncRun.status === 'running') return 'Atualizando…';
+    if (lastApiSyncRun.status === 'error') return `Falha na atualização em ${dateLabel}`;
+    return `Atualizado em ${dateLabel}`;
   }, [lastApiSyncRun]);
 
   const handlePncpSynced = useCallback((contratoApiId: string, patch: Partial<ContratoApiRow>) => {
