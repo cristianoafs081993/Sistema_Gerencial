@@ -196,7 +196,7 @@ describe('LicitacoesPregoes', () => {
     expect(within(sheet).getByText('A empenhar')).toBeInTheDocument();
     expect(within(sheet).getByText('R$ 20.000,00')).toBeInTheDocument();
     expect(within(sheet).getByText('provável')).toBeInTheDocument();
-    expect(within(sheet).getByText(/Origem do vínculo: NE registrada no Contratos.gov/)).toBeInTheDocument();
+    expect(within(sheet).queryByText(/Origem do vínculo/)).not.toBeInTheDocument();
   });
 
   it('abre no campus do usuario com a lista e hora da ultima sincronizacao, sem bloco de agenda separado', async () => {

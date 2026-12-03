@@ -174,7 +174,7 @@ describe('AtasRegistroPrecos', () => {
     expect(mockedService.listEmpenhosDaAta).toHaveBeenCalledWith('158366-00002/2026');
     expect(within(secao).getByText('R$ 1.248,00')).toBeInTheDocument();
     expect(within(secao).getAllByText('provável')).toHaveLength(1);
-    expect(within(secao).getByText(/texto da NE no SIAFI/)).toBeInTheDocument();
+    expect(within(secao).queryByText(/Origem do vínculo/)).not.toBeInTheDocument();
   });
 
   it('busca carona em outros orgaos sob demanda', async () => {

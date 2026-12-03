@@ -221,11 +221,6 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
               </Table>
             </div>
           )}
-          <p className="text-[11px] text-muted-foreground">
-            Origem do vínculo: NE registrada no Contratos.gov com a UASG, o número e a modalidade da licitação.
-            {data.empenhos.some((empenho) => empenho.origem === 'provavel') ? ' As marcadas como provável foram achadas pelo texto da NE no SIAFI.' : ''}
-            {' '}Liquidado e pago vêm da base SIAFI do sistema quando o empenho está nela.
-          </p>
         </>
       ) : null}
     </section>
