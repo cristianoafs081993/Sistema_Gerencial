@@ -167,7 +167,6 @@ function EmpenhosDaAta({ ataKey, campus }: { ataKey: string; campus: string }) {
     queryFn: () => atasRegistroPrecosService.listEmpenhosDaAta(ataKey),
     staleTime: 60_000,
   });
-  const temProvavel = empenhos.some((empenho) => empenho.origem === 'provavel');
 
   return (
     <section className="space-y-2" aria-label="Empenhos desta ata">
@@ -223,11 +222,6 @@ function EmpenhosDaAta({ ataKey, campus }: { ataKey: string; campus: string }) {
           </Table>
         </div>
       )}
-      <p className="text-[11px] text-muted-foreground">
-        Origem do vínculo: NE registrada no Contratos.gov, sozinha (com a licitação e o item da compra) ou dentro do contrato.
-        {temProvavel ? ' As marcadas como provável foram achadas pelo texto da NE no SIAFI (pregão, UASG e item citados), sem registro no Contratos.gov.' : ''}
-        {' '}Liquidado e pago vêm da base SIAFI do sistema.
-      </p>
     </section>
   );
 }

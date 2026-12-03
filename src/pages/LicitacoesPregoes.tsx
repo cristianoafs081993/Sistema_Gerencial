@@ -4,17 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
-  CalendarClock,
   ExternalLink,
-  Gavel,
   Loader2,
-  PiggyBank,
   Search,
-  Timer,
 } from 'lucide-react';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
-import { StatCard } from '@/components/StatCard';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
@@ -229,11 +224,6 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
               </Table>
             </div>
           )}
-          <p className="text-[11px] text-muted-foreground">
-            Origem do vínculo: NE registrada no Contratos.gov (sozinha ou dentro do contrato) com a UASG, o número e a modalidade da licitação.
-            {data.empenhos.some((empenho) => empenho.origem === 'provavel') ? ' As marcadas como provável foram achadas pelo texto da NE no SIAFI.' : ''}
-            {' '}Liquidado e pago vêm da base SIAFI do sistema quando o empenho está nela.
-          </p>
         </>
       ) : null}
     </section>
@@ -250,7 +240,6 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
 
   const links = pregao ? getLicitacaoLinks(pregao) : null;
   const itens = data?.itens ?? [];
-  const economia = calcularEconomia(itens);
   const comVencedor = itens.filter((item) => item.resultados.length > 0).length;
 
   return (
@@ -284,7 +273,7 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
               ) : null}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg border border-border p-3">
                 <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Estimado</div>
                 <div className="font-semibold tabular-nums">{formatMoeda(pregao.valorTotalEstimado)}</div>
@@ -292,12 +281,6 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
               <div className="rounded-lg border border-border p-3">
                 <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Homologado</div>
                 <div className="font-semibold tabular-nums">{pregao.valorTotalHomologado ? formatMoeda(pregao.valorTotalHomologado) : '-'}</div>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Economia nos itens com vencedor</div>
-                <div className="font-semibold tabular-nums text-success">
-                  {economia.estimado > 0 ? `${formatMoeda(economia.valor)} (${formatPercentual(economia.percentual)})` : '-'}
-                </div>
               </div>
             </div>
 
@@ -380,40 +363,6 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
   );
 }
 
-function AgendaPanel({ unidade, onSelect }: { unidade: string | null; onSelect: (row: LicitacaoPncpRow) => void }) {
-  const { data = [], isLoading } = useQuery({
-    queryKey: ['pregoes-agenda', unidade],
-    queryFn: () => licitacoesPncpService.listAgenda(unidade, 15),
-    staleTime: 60_000,
-  });
-
-  return (
-    <DataTablePanel title="Agenda: sessões nos próximos 15 dias" description="Data e hora da sessão pública (fim do prazo de propostas), no horário de Brasília.">
-      {isLoading ? (
-        <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando agenda...</div>
-      ) : data.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-muted-foreground">Nenhuma sessão de pregão marcada para os próximos 15 dias.</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {data.map((row) => (
-            <li key={row.numeroControlePncp}>
-              <button type="button" className="flex w-full flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-muted/40" onClick={() => onSelect(row)}>
-                <span className="min-w-[140px] text-sm font-semibold capitalize tabular-nums text-text-primary">{formatSessaoPregao(row.dataEncerramentoProposta)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-1 text-sm text-text-primary">{row.objetoCompra ?? '-'}</span>
-                  <span className="text-xs text-muted-foreground">
-                    Pregão {numeroPregao(row)} · {campusNome(row.uasgCodigo) ?? row.uasgNome ?? row.uasgCodigo} · {formatMoeda(row.valorTotalEstimado)} estimado
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </DataTablePanel>
-  );
-}
-
 export default function LicitacoesPregoes() {
   const { userCampus } = useAuth();
   const [campus, setCampus] = useState<string>(userCampus?.codigo ?? TODO_IFRN);
@@ -448,19 +397,12 @@ export default function LicitacoesPregoes() {
     staleTime: 30_000,
   });
 
-  const indicadoresQuery = useQuery({
-    queryKey: ['pregoes-indicadores', unidade],
-    queryFn: () => licitacoesPncpService.getIndicadores(unidade),
-    staleTime: 60_000,
-  });
-
   const syncStatusQuery = useQuery({
     queryKey: ['pregoes-sync-status'],
     queryFn: () => licitacoesPncpService.getSyncStatus(),
     staleTime: 60_000,
   });
 
-  const indicadores = indicadoresQuery.data;
   const ultimoSucesso = syncStatusQuery.data?.ultimoSucesso ?? null;
   const ultimaExecucao = syncStatusQuery.data?.ultimaExecucao ?? null;
   const result = listQuery.data ?? { rows: [], count: 0 };
@@ -483,32 +425,6 @@ export default function LicitacoesPregoes() {
           isLoading={syncStatusQuery.isLoading}
         />
       </HeaderActions>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <button type="button" className="text-left" onClick={() => document.getElementById('pregoes-agenda')?.scrollIntoView?.({ behavior: 'smooth' })} aria-label="Ver agenda de sessões">
-          <StatCard title="Sessões em 15 dias" value={indicadores?.sessoesProximos15Dias ?? 0} subtitle={`pregões de ${campusLabel} com sessão marcada`} icon={CalendarClock} stitchColor="vibrant-blue" isLoading={indicadoresQuery.isLoading} />
-        </button>
-        <button type="button" className="text-left" onClick={() => aplicarFase('propostas')} aria-label="Ver pregões recebendo propostas">
-          <StatCard title="Recebendo propostas" value={indicadores?.recebendoPropostas ?? 0} subtitle="ainda dá para divulgar a fornecedores" icon={Timer} stitchColor="emerald-green" isLoading={indicadoresQuery.isLoading} />
-        </button>
-        <button type="button" className="text-left" onClick={() => aplicarFase('julgamento')} aria-label="Ver pregões em julgamento">
-          <StatCard title="Em julgamento" value={indicadores?.emJulgamento ?? 0} subtitle="sessão feita, falta homologar" icon={Gavel} stitchColor="amber" isLoading={indicadoresQuery.isLoading} />
-        </button>
-        <button type="button" className="text-left" onClick={() => aplicarFase('homologado')} aria-label="Ver pregões homologados">
-          <StatCard
-            title="Economia em 12 meses"
-            value={formatMoeda(indicadores?.economia12Meses ?? 0)}
-            subtitle={`${indicadores?.homologados12Meses ?? 0} homologado(s) · ${formatPercentual(indicadores?.percentualEconomia12Meses)} abaixo do estimado`}
-            icon={PiggyBank}
-            stitchColor="red-500"
-            isLoading={indicadoresQuery.isLoading}
-          />
-        </button>
-      </div>
-
-      <div id="pregoes-agenda">
-        <AgendaPanel unidade={unidade} onSelect={setSelected} />
-      </div>
 
       <FilterPanel title="Encontrar pregão">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">

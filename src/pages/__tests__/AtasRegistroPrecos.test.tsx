@@ -175,7 +175,7 @@ describe('AtasRegistroPrecos', () => {
     expect(within(secao).getByText('R$ 1.248,00')).toBeInTheDocument();
     expect(within(secao).getAllByText('provável')).toHaveLength(1);
     expect(within(secao).getByText(/Contrato 00222\/2026/)).toBeInTheDocument();
-    expect(within(secao).getByText(/texto da NE no SIAFI/)).toBeInTheDocument();
+    expect(within(secao).queryByText(/Origem do vínculo/)).not.toBeInTheDocument();
   });
 
   it('busca carona em outros orgaos sob demanda', async () => {

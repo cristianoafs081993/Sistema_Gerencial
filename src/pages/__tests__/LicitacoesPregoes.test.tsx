@@ -197,18 +197,17 @@ describe('LicitacoesPregoes', () => {
     expect(within(sheet).getByText('A empenhar')).toBeInTheDocument();
     expect(within(sheet).getByText('R$ 20.000,00')).toBeInTheDocument();
     expect(within(sheet).getByText(/Contrato 00222\/2026/)).toBeInTheDocument();
-    expect(within(sheet).getByText(/Origem do vínculo: NE registrada no Contratos.gov/)).toBeInTheDocument();
+    expect(within(sheet).queryByText(/Origem do vínculo/)).not.toBeInTheDocument();
   });
 
-  it('abre no campus do usuario com indicadores, agenda e hora da ultima sincronizacao', async () => {
+  it('abre no campus do usuario com a lista e hora da ultima sincronizacao, sem bloco de agenda separado', async () => {
     renderPage();
 
     expect(await screen.findByText('Aquisição de botijões de gás')).toBeInTheDocument();
     expect(mockedService.listPregoes).toHaveBeenCalledWith(expect.objectContaining({ unidadeCodigo: '158366', fase: 'todas' }));
-    expect(mockedService.getIndicadores).toHaveBeenCalledWith('158366');
-    expect(mockedService.listAgenda).toHaveBeenCalledWith('158366', 15);
-    expect(await screen.findByText('Serviço de manutenção predial')).toBeInTheDocument();
-    expect(await screen.findByText('R$ 12.500,00')).toBeInTheDocument();
+    expect(mockedService.listAgenda).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Agenda: sessões nos próximos 15 dias/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Serviço de manutenção predial')).not.toBeInTheDocument();
     expect(screen.getByText('Homologado')).toBeInTheDocument();
     expect(await screen.findByText(/Dados atualizados há 20 min/)).toBeInTheDocument();
   });
@@ -221,13 +220,14 @@ describe('LicitacoesPregoes', () => {
     expect(screen.queryByRole('button', { name: /Sincronizar/i })).not.toBeInTheDocument();
   });
 
-  it('usa os indicadores como atalho para a fase', async () => {
+  it('nao mostra os cards de indicadores no topo', async () => {
     renderPage();
     await screen.findByText('Aquisição de botijões de gás');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ver pregões em julgamento' }));
-
-    await waitFor(() => expect(mockedService.listPregoes).toHaveBeenLastCalledWith(expect.objectContaining({ fase: 'julgamento', page: 1 })));
+    expect(screen.queryByText('Sessões em 15 dias')).not.toBeInTheDocument();
+    expect(screen.queryByText('Economia em 12 meses')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver pregões em julgamento' })).not.toBeInTheDocument();
+    expect(mockedService.getIndicadores).not.toHaveBeenCalled();
   });
 
   it('permite ver todo o IFRN', async () => {
@@ -238,7 +238,6 @@ describe('LicitacoesPregoes', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Todo o IFRN' }));
 
     await waitFor(() => expect(mockedService.listPregoes).toHaveBeenLastCalledWith(expect.objectContaining({ unidadeCodigo: null })));
-    expect(mockedService.getIndicadores).toHaveBeenLastCalledWith(null);
   });
 
   it('mostra o resultado por item e o que saiu do pregao', async () => {
@@ -247,6 +246,7 @@ describe('LicitacoesPregoes', () => {
 
     const sheet = await screen.findByRole('dialog');
     expect(within(sheet).getByText('Pregão 90003/2026')).toBeInTheDocument();
+    expect(within(sheet).queryByText(/Economia nos itens com vencedor/i)).not.toBeInTheDocument();
     expect(mockedService.getDetalhe).toHaveBeenCalledWith('10877412000168-1-000077/2026');
     expect(await within(sheet).findByText('ZONA OESTE COMERCIO LTDA')).toBeInTheDocument();
     expect(within(sheet).getByText('Ata 00002/2026')).toBeInTheDocument();
