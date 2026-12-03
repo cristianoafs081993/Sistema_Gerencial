@@ -956,7 +956,6 @@ export function ContratoApiDetailsSheet({
                   <AccordionSectionTitle
                     icon={<History className="h-4 w-4" />}
                     title="Histórico do contrato"
-                    description="Assinatura, aditivos, apostilamentos e demais termos conforme a API."
                     count={`${historico.length} registros`}
                   />
                 </AccordionTrigger>
