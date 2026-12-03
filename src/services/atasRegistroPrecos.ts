@@ -460,7 +460,8 @@ export const atasRegistroPrecosService = {
     if (params.escopo === 'campus') {
       const unidade = normalizeAtaUasg(params.unidadeCodigo);
       if (!unidade) return { rows: [] as AtaItemSaldoRow[], count: 0 };
-      query = query.eq('unidade_codigo', unidade);
+      // Itens em que o campus nao registrou quantidade (ex.: gerenciador que so registrou para outros campi) nao entram no saldo do campus.
+      query = query.eq('unidade_codigo', unidade).gt('quantidade_registrada', 0);
     } else {
       // Uma linha por item: a da unidade gerenciadora, ou a linha sem unidade quando o saldo ainda nao foi sincronizado.
       const uasgs = (params.ifrnUasgs?.length ? params.ifrnUasgs : DEFAULT_PNCP_UASGS);
