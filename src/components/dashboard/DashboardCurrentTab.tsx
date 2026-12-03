@@ -11,6 +11,7 @@ import type { Atividade, Descentralizacao, Empenho } from '@/types';
 import type { EmpenhosForaDoPlanoResumo, PessoalResumo } from '@/utils/empenhosForaDoPlano';
 import { GaugeChart } from './GaugeChart';
 import { DashboardOrigemAtividadesModal } from './DashboardOrigemAtividadesModal';
+import type { OrigemResumo as OrigemResumoCompleto } from '@/utils/origemSaldo';
 import { DashboardOrigemMobileList, formatShortCurrency } from './DashboardOrigemMobileList';
 import { formatCompactCurrency } from './utils';
 
@@ -21,13 +22,8 @@ type DashboardFilteredData = {
   descentralizacoes: Descentralizacao[];
 };
 
-type OrigemResumo = {
-  origem: string;
-  planejado: number;
-  empenhado: number;
-  saldo: number;
-  percentual: number;
-};
+type OrigemResumo = Pick<OrigemResumoCompleto, 'origem' | 'planejado' | 'empenhado' | 'saldo' | 'percentual'> &
+  Partial<Pick<OrigemResumoCompleto, 'empenhadoSiafi' | 'fonte'>>;
 
 type MensalResumo = {
   name: string;
@@ -134,6 +130,7 @@ export function DashboardCurrentTab({
   const totalOrigemPlanejado = sortedDadosPorOrigem.reduce((sum, item) => sum + item.planejado, 0);
   const totalOrigemEmpenhado = sortedDadosPorOrigem.reduce((sum, item) => sum + item.empenhado, 0);
   const totalOrigemSaldo = normalizeCurrencyZero(sortedDadosPorOrigem.reduce((sum, item) => sum + item.saldo, 0));
+  const hasSaldoSuap = sortedDadosPorOrigem.some((item) => item.fonte === 'suap');
   const totalOrigemPercentual = totalOrigemPlanejado > 0 ? (totalOrigemEmpenhado / totalOrigemPlanejado) * 100 : 0;
 
   const funnelCards: Array<{
@@ -483,7 +480,14 @@ export function DashboardCurrentTab({
                         </div>
                       </TableCell>
                       <TableCell className="px-4 py-4 text-right font-mono text-sm">{formatCurrency(item.planejado)}</TableCell>
-                      <TableCell className="px-4 py-4 text-right font-mono text-sm">{formatCurrency(item.empenhado)}</TableCell>
+                      <TableCell className="px-4 py-4 text-right font-mono text-sm">
+                        <div>{formatCurrency(item.empenhado)}</div>
+                        {item.fonte === 'suap' && item.empenhadoSiafi != null && Math.abs(item.empenhadoSiafi - item.empenhado) >= 0.01 ? (
+                          <div className="mt-0.5 font-sans text-[11px] text-muted-foreground" title="Soma dos empenhos do exercício no SIAFI para esta origem">
+                            SIAFI {formatCurrency(item.empenhadoSiafi)}
+                          </div>
+                        ) : null}
+                      </TableCell>
                       <TableCell className={`px-4 py-4 text-right font-mono text-sm font-semibold ${saldo >= 0 ? 'text-status-success' : 'text-status-error'}`}>
                         {formatCurrency(saldo)}
                       </TableCell>
@@ -517,6 +521,11 @@ export function DashboardCurrentTab({
                 </TableFooter>
               ) : null}
             </Table>
+            {hasSaldoSuap ? (
+              <p className="border-t border-border px-6 py-2.5 text-[11px] text-muted-foreground" data-testid="origem-saldo-nota">
+                Saldo e empenhado seguem o Plano de Ação do SUAP (saldo disponível das atividades), o mesmo valor do detalhamento ao clicar na origem. Quando difere, o total empenhado no SIAFI aparece logo abaixo.
+              </p>
+            ) : null}
           </div>
             }
           />

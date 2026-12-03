@@ -1,3 +1,4 @@
+import { buildDadosPorOrigem } from '@/utils/origemSaldo';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { format, isWithinInterval, parseISO, startOfDay, endOfDay, addMonths } from 'date-fns';
@@ -1345,32 +1346,11 @@ export default function Dashboard() {
     0,
   );
 
-  const dadosPorOrigem = useMemo(() => {
-    const map = new Map<string, { planejado: number; empenhado: number }>();
-
-    filteredData.atividades.forEach((atividade) => {
-      const item = map.get(atividade.origemRecurso) || { planejado: 0, empenhado: 0 };
-      item.planejado += atividade.valorTotal;
-      map.set(atividade.origemRecurso, item);
-    });
-
-    filteredData.empenhosCorrente.forEach((empenho) => {
-      const item = map.get(empenho.origemRecurso) || { planejado: 0, empenhado: 0 };
-      item.empenhado += empenho.valor;
-      map.set(empenho.origemRecurso, item);
-    });
-
-    return Array.from(map.entries())
-      .map(([origem, values]) => ({
-        origem,
-        planejado: values.planejado,
-        empenhado: values.empenhado,
-        saldo: normalizeCurrencyZero(values.planejado - values.empenhado),
-        percentual: values.planejado > 0 ? (values.empenhado / values.planejado) * 100 : 0,
-      }))
-      .filter((item) => item.planejado > 0 || item.empenhado > 0)
-      .sort((a, b) => b.saldo - a.saldo || b.planejado - a.planejado || a.origem.localeCompare(b.origem));
-  }, [filteredData]);
+  // Mesmo cálculo do modal de atividades da origem: saldo oficial do SUAP quando existe (ver origemSaldo.ts).
+  const dadosPorOrigem = useMemo(
+    () => buildDadosPorOrigem(filteredData.atividades, filteredData.empenhosCorrente),
+    [filteredData],
+  );
 
   const empenhoNumerosCorrente = useMemo(
     () => Array.from(new Set(filteredData.empenhosCorrente.map((empenho) => normalizeEmpenhoNumero(empenho.numero)).filter(Boolean))).sort(),

@@ -265,6 +265,21 @@ describe('DashboardCurrentTab', () => {
     });
   });
 
+  it('mostra o empenhado SIAFI como conferencia quando o saldo vem do SUAP', () => {
+    renderDashboardCurrentTab({
+      dadosPorOrigem: [
+        { origem: '231796', planejado: 1000, empenhado: 990, empenhadoSiafi: 800, saldo: 10, percentual: 99, fonte: 'suap' },
+        { origem: '230446', planejado: 0, empenhado: 100, empenhadoSiafi: 100, saldo: -100, percentual: 0, fonte: 'siafi' },
+      ],
+    });
+
+    const region = screen.getByRole('region', { name: 'Detalhamento por origem' });
+    const [linhaSuap, linhaSiafi] = Array.from(region.querySelectorAll('tbody tr'));
+    expect(linhaSuap.textContent?.replace(/\u00a0/g, ' ')).toContain('SIAFI R$ 800,00');
+    expect(linhaSiafi.textContent).not.toContain('SIAFI');
+    expect(within(region).getByTestId('origem-saldo-nota')).toHaveTextContent(/Plano de Ação do SUAP/);
+  });
+
   it('ordena do maior saldo para o menor e exibe linha de Total com a soma', () => {
     renderDashboardCurrentTab({
       dadosPorOrigem: [
