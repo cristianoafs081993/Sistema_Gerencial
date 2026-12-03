@@ -586,6 +586,13 @@ Os PTRES planejados exclusivamente pela DIGPE (unidade SUAP `6`, UG `158155`) e 
 - Os dados vão a `record_usage_batch` a cada minuto e ao esconder/fechar a aba. `signOut()` do `AuthContext` audita o logout e encerra a sessão de uso antes do `supabase.auth.signOut()`.
 - Leitura: `src/pages/UsoSistema.tsx` via `get_usage_report` (`src/services/usageReportService.ts`), com exportação XLSX. Detalhes em [USAGE_OBSERVABILITY](../ops/USAGE_OBSERVABILITY.md).
 
+## Sugestões de melhoria
+
+- Botão "Sugerir melhoria" no rodapé do menu lateral (`src/components/Layout.tsx`) abre `SugerirMelhoriaDialog` (`src/components/sugestoes/`). A tela de origem vem de `getScreenForPath`; autor e campus são definidos no banco.
+- Envio, listagem e status em `src/services/sugestoesMelhoria.ts` (tabela `sugestoes_melhoria`, bucket `sugestoes-capturas`).
+- `/sugestoes` (`src/pages/Sugestoes.tsx`): o usuário vê as próprias sugestões, status e resposta. Também acessível pelo menu do usuário.
+- `/sugestoes/recebidas` (`src/pages/SugestoesRecebidas.tsx`, tela `sugestoes-recebidas`, só superadmin): filtra por status, muda status e responde.
+
 ## Listagens no celular
 
 - Empenhos, Descentralizações e as demais telas de tabela leem os mesmos dados do `DataContext`/serviços no celular e no desktop. Abaixo de 768px (`useIsMobile`) a apresentação troca a tabela por cards (`MobileDataCard`); filtros, ordenação, paginação e totais usam o mesmo estado da tabela, sem consulta extra. Padrão em [PAGE_PATTERNS](../design-system/PAGE_PATTERNS.md).
