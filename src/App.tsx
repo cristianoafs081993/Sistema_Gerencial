@@ -62,6 +62,8 @@ const RefeitorioInsumos = lazy(() => import('./pages/RefeitorioInsumos'));
 const ControleOrgaos = lazy(() => import('./pages/ControleOrgaos'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
 const UsoSistema = lazy(() => import('./pages/UsoSistema'));
+const Sugestoes = lazy(() => import('./pages/Sugestoes'));
+const SugestoesRecebidas = lazy(() => import('./pages/SugestoesRecebidas'));
 const PublicFeedback = lazy(() => import('./pages/PublicFeedback'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -214,6 +216,8 @@ const App = () => {
                   <Route path="/controle-orgaos" element={<ControleOrgaos />} />
                   <Route path="/audit-log" element={<AuditLog />} />
                   <Route path="/uso-sistema" element={<UsoSistema />} />
+                  <Route path="/sugestoes" element={<Sugestoes />} />
+                  <Route path="/sugestoes/recebidas" element={<SugestoesRecebidas />} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
               </Route>

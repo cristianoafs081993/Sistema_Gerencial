@@ -8,6 +8,11 @@
 - `usage_error_events`: erros de tela e falhas de chamada (`kind`, `screen_id`, `message` até 500, `detail` até 2 KB). 90 dias; até 60 por usuário/hora.
 - RLS: SELECT só `is_superadmin_jwt()`; sem escrita direta. Escrita por `record_usage_batch(jsonb)`; relatório por `get_usage_report(date, date)`; retenção por `maintain_usage_observability()` (cron diário). `user_id` sem FK para preservar o histórico. Migration `20261130120000`. Detalhes: [USAGE_OBSERVABILITY](../ops/USAGE_OBSERVABILITY.md).
 
+## Sugestões de melhoria
+
+- `sugestoes_melhoria`: ideias, problemas e dúvidas enviados pelo botão "Sugerir melhoria" do menu lateral (`tipo` ideia/problema/duvida, `descricao`, `pagina_path`, `pagina_nome`, `captura_path`, `user_agent`, `status` recebida/em_analise/feita, `status_updated_at`, `resposta`). `user_id`, `user_email`, `org_id` e `campus_uasg` são preenchidos pelo trigger `sugestoes_melhoria_before_write`, que também força `status = 'recebida'` no envio e impede o superadmin de alterar o conteúdo do autor. `user_id` sem FK para preservar o histórico.
+- RLS: INSERT do próprio usuário; SELECT do autor ou `is_superadmin_jwt()`; UPDATE/DELETE só superadmin. Capturas no bucket privado `sugestoes-capturas` (5 MB, JPG/PNG/WEBP, pasta = `auth.uid()`). Migration `20261203120000`. Teste em banco: `scripts/test-sugestoes-melhoria-db.mjs`.
+
 ## Referências históricas de retenção
 
 - `naturezas_rendimento_reinf`: 47 códigos R-4020, descrição e código de receita da tabela DCF/UFMG de janeiro/2024. O código de natureza é chave primária para futuro vínculo; naturezas com a mesma receita continuam distintas.

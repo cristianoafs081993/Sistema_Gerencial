@@ -7,6 +7,8 @@ import {
   ChevronRight,
   FolderSync,
   KeyRound,
+  Lightbulb,
+  ListChecks,
   ImageOff,
   Image as ImageIcon,
   Landmark,
@@ -49,6 +51,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { SuapSyncPanel } from '@/components/suap/SuapSyncPanel';
 import { CommandPalette } from '@/components/CommandPalette';
+import { SugerirMelhoriaDialog } from '@/components/sugestoes/SugerirMelhoriaDialog';
 import { NotificationCenter } from '@/components/notifications/NotificationCenter';
 import { LogoIcon } from './Logo';
 import { AutoPageHeader, usePageHeaderRegistry } from '@/components/design-system/PageHeader';
@@ -88,6 +91,7 @@ export function Layout({ children }: LayoutProps) {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isPasswordDialogOpen, setIsPasswordDialogOpen] = useState(false);
   const [isSuapSettingsDialogOpen, setIsSuapSettingsDialogOpen] = useState(false);
+  const [isSugestaoDialogOpen, setIsSugestaoDialogOpen] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordConfirmation, setNewPasswordConfirmation] = useState('');
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
@@ -458,6 +462,38 @@ export function Layout({ children }: LayoutProps) {
             'shrink-0 border-t border-sidebar-border bg-sidebar flex transition-all duration-200',
             isSidebarCollapsed ? 'p-2 flex-col items-center gap-2' : 'p-3 flex-col gap-2'
           )}>
+            {session ? (
+              isSidebarCollapsed ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-10 w-10 rounded-[9px] text-primary hover:bg-muted"
+                      onClick={() => setIsSugestaoDialogOpen(true)}
+                      aria-label="Sugerir melhoria"
+                    >
+                      <Lightbulb className="h-5 w-5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Sugerir melhoria</TooltipContent>
+                </Tooltip>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 w-full justify-start gap-2.5 rounded-[9px] border-primary/30 bg-primary/5 text-sm font-semibold text-foreground hover:bg-primary/10"
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    setIsSugestaoDialogOpen(true);
+                  }}
+                >
+                  <Lightbulb className="h-4 w-4 shrink-0 text-primary" />
+                  Sugerir melhoria
+                </Button>
+              )
+            ) : null}
             <div className="flex items-center justify-between w-full">
               {!isSidebarCollapsed ? (
                 <div className="flex items-center justify-between flex-1 text-[11px] text-muted-foreground pr-2">
@@ -685,6 +721,12 @@ export function Layout({ children }: LayoutProps) {
                         {myPhoto.fotoVisivel ? 'Ocultar minha foto' : 'Mostrar minha foto'}
                       </DropdownMenuItem>
                     ) : null}
+                    <DropdownMenuItem asChild className="gap-2">
+                      <Link to="/sugestoes">
+                        <ListChecks className="h-4 w-4 text-primary" />
+                        Minhas sugestões
+                      </Link>
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setIsPasswordDialogOpen(true)} className="gap-2">
                       <KeyRound className="h-4 w-4" />
                       Alterar senha
@@ -731,6 +773,8 @@ export function Layout({ children }: LayoutProps) {
             </div>
           </main>
         </div>
+
+        <SugerirMelhoriaDialog open={isSugestaoDialogOpen} onOpenChange={setIsSugestaoDialogOpen} />
 
         {/* Global Command Palette Dialog */}
         <CommandPalette

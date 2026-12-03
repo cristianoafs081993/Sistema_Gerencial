@@ -16,6 +16,7 @@ import {
   GitBranch,
   GraduationCap,
   LayoutDashboard,
+  Lightbulb,
   MessageSquare,
   Receipt,
   SearchCheck,
@@ -145,6 +146,15 @@ export const appScreens: AppScreen[] = [
     path: '/uso-sistema',
     icon: Activity,
     sortOrder: 16,
+    isAdminOnly: true,
+  },
+  {
+    id: 'sugestoes-recebidas',
+    groupId: 'administracao',
+    name: 'Sugestões recebidas',
+    path: '/sugestoes/recebidas',
+    icon: Lightbulb,
+    sortOrder: 17,
     isAdminOnly: true,
   },
   {
