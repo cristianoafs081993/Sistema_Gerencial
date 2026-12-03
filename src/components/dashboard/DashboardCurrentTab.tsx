@@ -12,6 +12,7 @@ import {
   YAxis,
 } from 'recharts';
 import { ChartPanel } from '@/components/design-system/ChartPanel';
+import { ResponsiveDataView } from '@/components/design-system/ResponsiveDataView';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -20,6 +21,7 @@ import type { Atividade, Descentralizacao, Empenho } from '@/types';
 import type { EmpenhosForaDoPlanoResumo, PessoalResumo } from '@/utils/empenhosForaDoPlano';
 import { GaugeChart } from './GaugeChart';
 import { DashboardOrigemAtividadesModal } from './DashboardOrigemAtividadesModal';
+import { DashboardOrigemMobileList, formatShortCurrency } from './DashboardOrigemMobileList';
 import { formatCompactCurrency } from './utils';
 
 type DashboardFilteredData = {
@@ -93,6 +95,8 @@ type DashboardCurrentTabProps = {
   dadosMensais: MensalResumo[];
   /** Painel "Gasto mensal por contrato", no lugar da antiga evolução da execução. */
   contractSpendPanel?: ReactNode;
+  /** Tabela "RAP por origem de recurso", logo abaixo do detalhamento por origem. */
+  rapOrigemPanel?: ReactNode;
   budgetTreemapData: BudgetTreemapNode[];
   activeBudgetDimension: string | null;
   highlightedBudgetDimension: string | null;
@@ -118,6 +122,7 @@ export function DashboardCurrentTab({
   resumoPessoal,
   dadosPorOrigem,
   contractSpendPanel,
+  rapOrigemPanel,
   budgetTreemapData,
   activeBudgetDimension,
   highlightedBudgetDimension,
@@ -479,10 +484,28 @@ export function DashboardCurrentTab({
       </div>
 
       <Card className="card-system overflow-hidden">
-        <CardHeader className="border-b border-border px-6 py-4">
+        <CardHeader className="border-b border-border px-4 py-4 sm:px-6">
           <CardTitle>Detalhamento por origem</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
+          <ResponsiveDataView
+            mobile={
+              <DashboardOrigemMobileList
+                ariaLabel="Detalhamento por origem"
+                caption="Empenhado de planejado · saldo"
+                actionLabel="ver atividades com saldo"
+                emptyMessage="Nenhuma origem de recurso correspondente aos filtros foi encontrada."
+                onSelect={handleRowClick}
+                items={dadosPorOrigem.map((item) => ({
+                  origem: item.origem,
+                  percentual: item.percentual,
+                  resumo: `${formatShortCurrency(item.empenhado)} de ${formatShortCurrency(item.planejado)}`,
+                  detalhe: `saldo ${formatShortCurrency(item.saldo)}`,
+                  detalheClassName: item.saldo >= 0 ? 'text-status-success' : 'text-status-error',
+                }))}
+              />
+            }
+            table={
           <div className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-muted">
@@ -544,8 +567,12 @@ export function DashboardCurrentTab({
               </TableBody>
             </Table>
           </div>
+            }
+          />
         </CardContent>
       </Card>
+
+      {rapOrigemPanel}
 
       <DashboardOrigemAtividadesModal
         open={isModalOpen}

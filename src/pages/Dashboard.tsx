@@ -12,6 +12,7 @@ import { DashboardCurrentTab } from '@/components/dashboard/DashboardCurrentTab'
 import { DashboardContractSpendPanel } from '@/components/dashboard/DashboardContractSpendPanel';
 import { DashboardFiltersSheet } from '@/components/dashboard/DashboardFiltersSheet';
 import { DashboardRapTab } from '@/components/dashboard/DashboardRapTab';
+import { DashboardRapOrigemPanel } from '@/components/dashboard/DashboardRapOrigemPanel';
 import { getReadableTextColor, mixHexColors } from '@/components/dashboard/utils';
 import {
   getRapBaseVigente,
@@ -1958,6 +1959,15 @@ export default function Dashboard() {
             dadosPorOrigem={dadosPorOrigem}
             dadosMensais={dadosMensais}
             contractSpendPanel={<DashboardContractSpendPanel campusUasg={campusUasg} period={contractExpensePeriod} />}
+            rapOrigemPanel={
+              <DashboardRapOrigemPanel
+                dadosRapPorOrigem={dadosRapPorOrigem}
+                empenhosRap={filteredData.empenhosRap}
+                rapReferenceYear={rapReferenceYear}
+                atividades={atividades}
+                onSaveEmpenho={(updated) => updateEmpenho(updated.id, updated)}
+              />
+            }
             budgetTreemapData={budgetTreemapData}
             activeBudgetDimension={activeBudgetDimension}
             highlightedBudgetDimension={highlightedBudgetDimension}

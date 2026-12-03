@@ -78,7 +78,7 @@ Estrutura:
 2. Uma única linha com 4 cards em forma de funil (`<ol aria-label="Funil de execução">`): Planejado → Descentralizado → Empenhado → Liquidado/Pago, mesmas etapas do app mobile. Toda barra usa o Planejado como régua e a legenda embaixo traz a razão entre etapas ("93,0% do planejado · 100,0% do descentralizado"). Cada número aparece uma só vez na tela; não há mais um gráfico de funil separado;
 3. Velocímetros (`GaugeChart`) de Empenhado/Descentralizado e Liquidado/Descentralizado;
 4. `DashboardContractSpendPanel` ("Gasto mensal por contrato", largura total): uma linha por contrato com os 5 em destaque e o restante em "Outros" (só na legenda, com link para `/contratos`), seletor `SegmentedControl` 5 maiores (só contratos recorrentes) / Favoritos / Pendentes, legenda em lista embaixo (nome curto + número) e toque na legenda para destacar uma linha. Cores categóricas em ordem fixa (`#257de0`, `#f47230`, `#00b894`, `#f2a600`, `#ee7fac`); a cor segue o contrato ao trocar de critério. Substituiu o antigo gráfico "Evolução da execução";
-5. Gráficos de apoio e tabela de detalhamento.
+5. Gráficos de apoio e tabela "Detalhamento por origem", seguida de "RAP por origem de recurso" (`DashboardRapOrigemPanel`, o mesmo painel da aba RAP). No celular (`ResponsiveDataView`, abaixo de 768px) as duas tabelas viram listas compactas (`DashboardOrigemMobileList`): uma linha por origem com percentual, barra fina, valores curtos ("R$ 2,3 mi de R$ 3,4 mi") e saldo; o toque abre o mesmo modal de detalhes.
 
 Séries seguem a ordem azul-céu `#1E88E5`, ciano `#00B7DC`, azul profundo `#1565C0`, âmbar `#F2A93B` e verde `#2E9E6A`. Evite gradientes em texto, brilhos decorativos e cartões que repetem o mesmo valor.
 

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { DashboardCurrentTab } from '../DashboardCurrentTab';
 import type { Atividade, Empenho } from '@/types';
@@ -246,5 +246,32 @@ describe('DashboardCurrentTab', () => {
     expect(screen.queryByText('Evolução da execução')).not.toBeInTheDocument();
     expect(screen.getAllByRole('list', { name: 'Funil de execução' })).toHaveLength(1);
     expect(screen.getByText('painel de contratos')).toBeInTheDocument();
+  });
+
+  describe('no celular', () => {
+    const larguraOriginal = window.innerWidth;
+    beforeEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+    });
+    afterEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: larguraOriginal });
+    });
+
+    it('troca a tabela de 5 colunas por uma lista compacta e mantém o toque abrindo as atividades', () => {
+      renderDashboardCurrentTab({ rapOrigemPanel: <section aria-label="RAP por origem">RAP</section> });
+
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      const lista = screen.getByRole('list', { name: 'Detalhamento por origem' });
+      const linhas = within(lista).getAllByRole('listitem');
+      expect(linhas).toHaveLength(mockDadosPorOrigem.length);
+      expect(screen.getByText('Empenhado de planejado · saldo')).toBeInTheDocument();
+
+      fireEvent.click(within(linhas[0]).getByRole('button'));
+      expect(screen.getByTestId('origem-atividades-modal')).toBeInTheDocument();
+
+      // a tabela de RAP entra logo depois do detalhamento por origem
+      const rap = screen.getByRole('region', { name: 'RAP por origem' });
+      expect(lista.compareDocumentPosition(rap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
   });
 });
