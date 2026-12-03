@@ -125,8 +125,9 @@ describe('AtasRegistroPrecos', () => {
       situacao: 'todos',
       incluirVencidas: false,
     }));
-    expect(mockedService.getIndicadores).toHaveBeenCalledWith('158366');
-    expect(await screen.findByText('12')).toBeInTheDocument();
+    expect(mockedService.getIndicadores).not.toHaveBeenCalled();
+    expect(screen.queryByText('Atas vigentes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Itens com saldo')).not.toBeInTheDocument();
     expect(screen.getByText('Vence em 20 dias')).toBeInTheDocument();
     expect(screen.getByText('38% usado')).toBeInTheDocument();
     expect(screen.getByText(/R\$ 1\.872,00 empenhado · R\$ 3\.120,00 a empenhar/)).toBeInTheDocument();
@@ -144,20 +145,6 @@ describe('AtasRegistroPrecos', () => {
     expect(screen.getByText(/gerencia a ata, mas não registrou quantidade/)).toBeInTheDocument();
     expect(screen.queryByText(/0 de 0/)).not.toBeInTheDocument();
   });
-
-  it('usa os indicadores como atalho de filtro', async () => {
-    renderPage();
-    await screen.findByText('BOTIJÃO PARA GÁS 13 KG');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Ver itens com saldo baixo' }));
-
-    await waitFor(() => expect(mockedService.listItensSaldo).toHaveBeenLastCalledWith(expect.objectContaining({
-      situacao: 'saldo-baixo',
-      page: 1,
-    })));
-  });
-
-
 
   it('abre o detalhe da ata com o saldo por unidade', async () => {
     renderPage();
