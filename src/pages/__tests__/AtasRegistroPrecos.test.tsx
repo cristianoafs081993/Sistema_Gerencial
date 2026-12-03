@@ -128,8 +128,21 @@ describe('AtasRegistroPrecos', () => {
     expect(mockedService.getIndicadores).toHaveBeenCalledWith('158366');
     expect(await screen.findByText('12')).toBeInTheDocument();
     expect(screen.getByText('Vence em 20 dias')).toBeInTheDocument();
-    expect(screen.getByText('63%')).toBeInTheDocument();
+    expect(screen.getByText('38% usado')).toBeInTheDocument();
+    expect(screen.getByText(/R\$ 1\.872,00 empenhado · R\$ 3\.120,00 a empenhar/)).toBeInTheDocument();
     expect(await screen.findByText(/Dados atualizados há 2 horas/)).toBeInTheDocument();
+  });
+
+  it('explica quando o campus nao registrou quantidade no item', async () => {
+    mockedService.listItensSaldo.mockResolvedValue({
+      rows: [{ ...itemCampus, quantidadeRegistrada: 0, saldoEmpenho: 0, percentualSaldo: 0, valorSaldo: 0 }],
+      count: 1,
+    });
+    renderPage();
+
+    expect(await screen.findByText('Sem quantidade para o campus')).toBeInTheDocument();
+    expect(screen.getByText(/gerencia a ata, mas não registrou quantidade/)).toBeInTheDocument();
+    expect(screen.queryByText(/0 de 0/)).not.toBeInTheDocument();
   });
 
   it('usa os indicadores como atalho de filtro', async () => {

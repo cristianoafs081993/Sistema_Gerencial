@@ -479,7 +479,8 @@ export const atasRegistroPrecosService = {
         query = query.gt('saldo_empenho', 0).lt('percentual_saldo', 0.2);
         break;
       case 'sem-saldo':
-        query = query.lte('saldo_empenho', 0);
+        // So o que o campus registrou e ja consumiu; linhas com quantidade registrada 0 nao sao "sem saldo".
+        query = query.lte('saldo_empenho', 0).gt('quantidade_registrada', 0);
         break;
       case 'vencendo-90':
         query = query.gte('dias_para_vencer', 0).lte('dias_para_vencer', 90);

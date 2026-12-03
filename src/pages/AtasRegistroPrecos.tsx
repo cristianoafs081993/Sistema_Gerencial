@@ -111,22 +111,36 @@ function SaldoCell({ row }: { row: AtaItemSaldoRow }) {
   if (tone === 'unknown') {
     return <span className="text-xs text-muted-foreground">Aguardando sincronização</span>;
   }
-  const percent = Math.max(0, Math.min(100, Math.round((row.percentualSaldo ?? 0) * 100)));
+  if (!row.quantidadeRegistrada) {
+    return (
+      <div className="min-w-[150px] space-y-0.5 text-xs text-muted-foreground">
+        <div className="font-medium">Sem quantidade para o campus</div>
+        <div className="text-[11px]">
+          {row.tipoUnidade === 'GERENCIADORA'
+            ? 'O campus gerencia a ata, mas não registrou quantidade neste item.'
+            : 'O campus não registrou quantidade neste item.'}
+        </div>
+      </div>
+    );
+  }
+  const registrado = row.quantidadeRegistrada;
+  const saldo = Math.max(0, Math.min(row.saldoEmpenho ?? 0, registrado));
+  const usado = Math.round(((registrado - saldo) / registrado) * 100);
   const bar = tone === 'empty' ? 'bg-muted-foreground/40' : tone === 'low' ? 'bg-warning' : 'bg-primary';
   return (
     <div className="min-w-[150px] space-y-1">
       <div className="flex items-baseline justify-between gap-2">
         <span className={cn('font-semibold tabular-nums', tone === 'empty' ? 'text-muted-foreground' : 'text-text-primary')}>
-          {formatQuantidade(row.saldoEmpenho)}
-          <span className="font-normal text-muted-foreground"> de {formatQuantidade(row.quantidadeRegistrada)}</span>
+          Saldo {formatQuantidade(saldo)}
+          <span className="font-normal text-muted-foreground"> de {formatQuantidade(registrado)}</span>
         </span>
-        <span className="text-[11px] tabular-nums text-muted-foreground">{percent}%</span>
+        <span className="text-[11px] tabular-nums text-muted-foreground">{usado}% usado</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Saldo restante" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-        <div className={cn('h-full rounded-full', bar)} style={{ width: `${percent}%` }} />
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Quantidade já empenhada" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usado}>
+        <div className={cn('h-full rounded-full', bar)} style={{ width: `${usado}%` }} />
       </div>
       <div className="text-[11px] tabular-nums text-muted-foreground">
-        {formatMoeda(row.valorSaldo)} a empenhar · {formatMoeda(valorEmpenhadoDe(row))} empenhado
+        {formatMoeda(valorEmpenhadoDe(row))} empenhado · {formatMoeda(row.valorSaldo)} a empenhar
       </div>
     </div>
   );
