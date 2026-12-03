@@ -45,7 +45,6 @@ import { getSuapPlanUnitForCampus } from '@/lib/suapPlanUnits';
 import { suapRdService, type RdLink } from '@/services/suapRdService';
 import { SuapRdCaptureNotice } from '@/components/suap/SuapRdCaptureNotice';
 
-const NAO_ASSOCIADOS_KEY = '__nao_associados__';
 
 const saldoClassName = (saldo: number) =>
   saldo > 0 ? 'text-status-success' : saldo < 0 ? 'text-status-error' : 'text-muted-foreground';
@@ -151,21 +150,15 @@ export function DashboardOrigemAtividadesModal({
     return empenhos.filter((e) => getOrigemKey(e.origemRecurso) === origem && e.status !== 'cancelado');
   }, [empenhos, origem]);
 
-  // Resolve before filtering by origin so classification differences cannot reassign official links.
-  const { empenhosPorAtividadeMap, unmatchedEmpenhos } = useMemo(() => {
-    if (!origem) return { empenhosPorAtividadeMap: new Map(), unmatchedEmpenhos: [] as Empenho[] };
-    const resolved = matchEmpenhosToAtividades(atividades, empenhos, rdQuery.data ?? []);
-    return { empenhosPorAtividadeMap: resolved.empenhosPorAtividadeMap,
-      unmatchedEmpenhos: resolved.unmatchedEmpenhos.filter(e => empenhosDaOrigem.some(item => item.id === e.id)) };
-  }, [atividades, empenhos, rdQuery.data, empenhosDaOrigem, origem]);
+  // Resolve with all empenhos so classification differences cannot reassign official links.
+  const empenhosPorAtividadeMap = useMemo(() => {
+    if (!origem) return new Map();
+    return matchEmpenhosToAtividades(atividades, empenhos, rdQuery.data ?? []).empenhosPorAtividadeMap;
+  }, [atividades, empenhos, rdQuery.data, origem]);
 
   const totalEmpenhadoOrigem = useMemo(
     () => empenhosDaOrigem.reduce((total, empenho) => total + (empenho.valor || 0), 0),
     [empenhosDaOrigem],
-  );
-  const totalNaoAssociado = useMemo(
-    () => unmatchedEmpenhos.reduce((total, empenho) => total + (empenho.valor || 0), 0),
-    [unmatchedEmpenhos],
   );
 
   // Enriquece as atividades com execução e com o saldo oficial do Plano 8 do SUAP.
@@ -268,7 +261,6 @@ export function DashboardOrigemAtividadesModal({
 
   // Mesmos números da linha na tabela "Detalhamento por origem" (ver origemSaldo.ts).
   const aEmpenhar = normalizeCurrencyZero(metricasOrigem.planejado - totalEmpenhadoOrigem);
-  const execucaoOrigem = metricasOrigem.planejado > 0 ? (totalEmpenhadoOrigem / metricasOrigem.planejado) * 100 : 0;
   const emRequisicao = metricasOrigem.fonteSuap ? normalizeCurrencyZero(aEmpenhar - metricasOrigem.saldo) : 0;
   const vazioMensagem = apenasComSaldo
     ? 'Nenhuma atividade com saldo remanescente nesta origem.'
@@ -488,9 +480,7 @@ export function DashboardOrigemAtividadesModal({
                     PTRES {origem || 'Sem origem'}
                   </Badge>
                 </div>
-                <DialogDescription className="mt-1 hidden text-xs text-muted-foreground sm:block">
-                  Quanto falta empenhar na origem e o que cada atividade ainda tem livre no SUAP.
-                </DialogDescription>
+                <DialogDescription className="sr-only">Saldos da origem e atividades planejadas no SUAP</DialogDescription>
               </div>
             </div>
 
@@ -509,7 +499,7 @@ export function DashboardOrigemAtividadesModal({
                     <TrendingUp className="h-3.5 w-3.5" />
                     <span>Empenhado (SIAFI)</span>
                   </div>
-                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary sm:text-base">{formatCurrency(totalEmpenhadoOrigem)}</div>
+                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary sm:text-base" data-testid="origem-empenhado-siafi">{formatCurrency(totalEmpenhadoOrigem)}</div>
                 </div>
                 <div className="col-span-2 sm:col-span-1">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-status-success">
@@ -542,41 +532,6 @@ export function DashboardOrigemAtividadesModal({
                     {metricasOrigem.fonteSuap ? formatCurrency(metricasOrigem.saldo) : '—'}
                   </div>
                 </div>
-              </div>
-              <div className="mt-3 flex items-center gap-2">
-                <Progress value={Math.min(execucaoOrigem, 100)} className="h-2 flex-1" />
-                <span className="text-xs font-semibold tabular-nums text-text-primary">{execucaoOrigem.toFixed(0)}% empenhado</span>
-              </div>
-              {metricasOrigem.fonteSuap ? (
-                <p className="mt-2 text-[11px] text-muted-foreground">
-                  Planejado − empenhado = a empenhar, que se divide em requisições em andamento no SUAP e livre no SUAP.
-                </p>
-              ) : null}
-              <div
-                className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border-default/60 pt-2.5 text-[11px] text-muted-foreground"
-                data-testid="origem-empenhos-resumo"
-              >
-                <span>
-                  Empenhado na origem (SIAFI):{' '}
-                  <strong className="text-text-primary">{formatCurrency(totalEmpenhadoOrigem)}</strong> em {empenhosDaOrigem.length}{' '}
-                  {empenhosDaOrigem.length === 1 ? 'empenho' : 'empenhos'}
-                </span>
-                {unmatchedEmpenhos.length > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <EmpenhosListaPopover
-                      titulo="Empenhos sem atividade identificada"
-                      empenhos={unmatchedEmpenhos}
-                      open={empenhosPopoverAtividadeId === NAO_ASSOCIADOS_KEY}
-                      onOpenChange={(isOpen) => setEmpenhosPopoverAtividadeId(isOpen ? NAO_ASSOCIADOS_KEY : null)}
-                      onSelect={handleOpenEmpenhoDetails}
-                      triggerClassName="text-[11px]"
-                    >
-                      {formatCurrency(totalNaoAssociado)} em {unmatchedEmpenhos.length}{' '}
-                      {unmatchedEmpenhos.length === 1 ? 'empenho' : 'empenhos'} sem atividade identificada
-                    </EmpenhosListaPopover>
-                  </>
-                )}
               </div>
             </div>
 
