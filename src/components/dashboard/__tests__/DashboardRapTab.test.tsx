@@ -103,7 +103,8 @@ describe('DashboardRapTab', () => {
   it('renderiza os cartões de estatísticas e a tabela de resumo por origem', () => {
     renderDashboardRapTab();
 
-    expect(screen.getByText('RAP por origem de recurso')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'RAP por origem de recurso' })).toBeInTheDocument();
+    expect(screen.queryByText('RAP por origem de recurso')).not.toBeInTheDocument();
     expect(screen.getByText('231796')).toBeInTheDocument();
     expect(screen.getByText('231799')).toBeInTheDocument();
     expect(screen.queryByTestId('rap-origem-modal')).not.toBeInTheDocument();

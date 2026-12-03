@@ -140,7 +140,8 @@ describe('DashboardCurrentTab', () => {
   it('renderiza o card de Detalhamento por Origem com as linhas', () => {
     renderDashboardCurrentTab();
 
-    expect(screen.getByText('Detalhamento por origem')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Detalhamento por origem' })).toBeInTheDocument();
+    expect(screen.queryByText('Detalhamento por origem')).not.toBeInTheDocument();
     expect(screen.getByText('231796')).toBeInTheDocument();
     expect(screen.getByText('261941')).toBeInTheDocument();
     expect(screen.queryByTestId('origem-atividades-modal')).not.toBeInTheDocument();

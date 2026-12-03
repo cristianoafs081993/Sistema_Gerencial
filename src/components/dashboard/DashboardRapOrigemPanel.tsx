@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ResponsiveDataView } from '@/components/design-system/ResponsiveDataView';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatCurrency } from '@/lib/utils';
@@ -46,13 +46,7 @@ export function DashboardRapOrigemPanel({
 
   return (
     <>
-      <Card className="card-system overflow-hidden">
-        <CardHeader className="border-b border-border-default/50 px-4 py-4 sm:px-6">
-          <CardTitle className="text-lg sm:text-xl font-bold text-text-primary">RAP por origem de recurso</CardTitle>
-          <CardDescription>
-            Liquidado no exercício e saldo remanescente (clique na linha para ver os empenhos com saldo)
-          </CardDescription>
-        </CardHeader>
+      <Card className="card-system overflow-hidden" role="region" aria-label="RAP por origem de recurso">
         <CardContent className="p-0">
           <ResponsiveDataView
             mobile={
