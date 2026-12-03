@@ -72,6 +72,28 @@ describe('ContractSpendView', () => {
     expect(screen.getByRole('link', { name: /Ver todos/ })).toHaveAttribute('href', '/contratos?visao=favorites');
   });
 
+  it('no celular deixa Detalhar faturas e Favoritar contratos lado a lado, com rotulos curtos', () => {
+    render(
+      <MemoryRouter>
+        <ContractSpendView
+          contratos={contratos}
+          faturas={faturas}
+          favoriteIds={new Set(['c1'])}
+          period={period}
+          today={today}
+          onToggleFavorite={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    const detalhar = screen.getByRole('button', { name: 'Detalhar faturas' });
+    const favoritar = screen.getByRole('button', { name: /Favoritar contratos/ });
+    expect(detalhar.parentElement).toBe(favoritar.parentElement);
+    expect(detalhar.parentElement).toHaveClass('grid', 'grid-cols-2');
+    expect(within(detalhar).getByText('Faturas')).toHaveClass('sm:hidden');
+    expect(within(favoritar).getByText('Favoritar')).toHaveClass('sm:hidden');
+  });
+
   it('orienta o usuario quando nao ha favoritos', () => {
     renderView();
 

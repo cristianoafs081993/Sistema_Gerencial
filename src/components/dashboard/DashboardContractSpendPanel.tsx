@@ -263,27 +263,31 @@ export function ContractSpendView({
               onChange={changeCriterion}
               className="flex w-full [&>button]:flex-1 [&>button]:justify-center sm:inline-flex sm:w-auto"
             />
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
+                aria-label="Detalhar faturas"
                 onClick={() => openDetailForMonth(defaultDetailMonth)}
-                className="h-8 gap-1.5 text-xs font-semibold"
+                className="h-8 min-w-0 gap-1.5 text-xs font-semibold"
               >
-                <FileText className="h-3.5 w-3.5 text-primary" aria-hidden />
-                <span>Detalhar faturas</span>
+                <FileText className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+                <span className="sm:hidden">Faturas</span>
+                <span className="hidden sm:inline">Detalhar faturas</span>
               </Button>
               {onToggleFavorite ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  aria-label={favoriteIds.size > 0 ? `Favoritar contratos (${favoriteIds.size} favoritos)` : 'Favoritar contratos'}
                   onClick={openFavoritesDialog}
-                  className="h-8 gap-1.5 text-xs font-semibold"
+                  className="h-8 min-w-0 gap-1.5 text-xs font-semibold"
                 >
-                  <Star className={cn('h-3.5 w-3.5 text-warning', favoriteIds.size > 0 && 'fill-current')} aria-hidden />
-                  <span>Favoritar contratos</span>
+                  <Star className={cn('h-3.5 w-3.5 shrink-0 text-warning', favoriteIds.size > 0 && 'fill-current')} aria-hidden />
+                  <span className="sm:hidden">Favoritar</span>
+                  <span className="hidden sm:inline">Favoritar contratos</span>
                   {favoriteIds.size > 0 ? (
                     <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-foreground">
                       {favoriteIds.size}
