@@ -132,7 +132,20 @@ export function DashboardCurrentTab({
   const totalOrigemSaldo = normalizeCurrencyZero(sortedDadosPorOrigem.reduce((sum, item) => sum + item.saldo, 0));
   const totalOrigemPercentual = totalOrigemPlanejado > 0 ? (totalOrigemEmpenhado / totalOrigemPlanejado) * 100 : 0;
 
-  const funnelCards = [
+  const funnelCards: Array<{
+    title: string;
+    testId?: string;
+    icon: typeof Wallet;
+    iconClassName: string;
+    steps: Array<{
+      label: string;
+      value: number;
+      ratio: number;
+      ratioLabel?: string;
+      barClassName: string;
+      textClassName: string;
+    }>;
+  }> = [
     {
       title: 'Planejado',
       icon: Wallet,
@@ -188,7 +201,6 @@ export function DashboardCurrentTab({
           label: 'Liquidado',
           value: totalLiquidado,
           ratio: percent(totalLiquidado, totalPlanejado),
-          ratioLabel: `${formatPercent(percent(totalLiquidado, totalEmpenhado))} do empenhado`,
           barClassName: 'bg-brand-cyan',
           textClassName: 'text-brand-aqua',
         },
@@ -196,7 +208,6 @@ export function DashboardCurrentTab({
           label: 'Pago',
           value: totalPago,
           ratio: percent(totalPago, totalPlanejado),
-          ratioLabel: `${formatPercent(percent(totalPago, totalLiquidado))} do liquidado`,
           barClassName: 'bg-brand-green',
           textClassName: 'text-brand-green',
         },
@@ -219,7 +230,7 @@ export function DashboardCurrentTab({
               <span className="text-xs font-semibold text-muted-foreground">{card.title}</span>
               <card.icon className={`h-4 w-4 shrink-0 ${card.iconClassName}`} aria-hidden />
             </div>
-            <div className="space-y-3">
+            <div className={card.steps.length > 1 ? 'space-y-2.5' : 'space-y-3'}>
               {card.steps.map((step) => (
                 <div key={step.label}>
                   {card.steps.length > 1 ? (
@@ -239,7 +250,7 @@ export function DashboardCurrentTab({
                     </p>
                   )}
                   <div
-                    className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
+                    className={card.steps.length > 1 ? 'mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted' : 'mt-2 h-1.5 overflow-hidden rounded-full bg-muted'}
                     role="progressbar"
                     aria-label={`${step.label} sobre o planejado`}
                     aria-valuemin={0}
@@ -251,7 +262,7 @@ export function DashboardCurrentTab({
                       style={{ width: `${Math.min(step.ratio, 100)}%` }}
                     />
                   </div>
-                  {!isLoading ? <p className="mt-1 text-[11px] text-muted-foreground">{step.ratioLabel}</p> : null}
+                  {!isLoading && step.ratioLabel ? <p className="mt-1 text-[11px] text-muted-foreground">{step.ratioLabel}</p> : null}
                 </div>
               ))}
             </div>
