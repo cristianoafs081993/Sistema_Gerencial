@@ -252,4 +252,17 @@ describe('LicitacoesPregoes', () => {
     expect(within(sheet).getByText('Ata 00002/2026')).toBeInTheDocument();
     expect(within(sheet).getByRole('link', { name: 'Ver saldo' })).toHaveAttribute('href', '/atas-registro-precos?ata=158366-00002%2F2026');
   });
+
+  it('abre direto o pregão de origem quando vem do contrato (?pncp=)', async () => {
+    window.history.pushState({}, '', '/licitacoes-pregoes?pncp=10877412000168-1-000077/2026');
+    try {
+      renderPage();
+      await waitFor(() => expect(mockedService.listPregoes).toHaveBeenCalledWith(
+        expect.objectContaining({ search: '10877412000168-1-000077/2026', unidadeCodigo: null }),
+      ));
+      await waitFor(() => expect(mockedService.getDetalhe).toHaveBeenCalled());
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
 });

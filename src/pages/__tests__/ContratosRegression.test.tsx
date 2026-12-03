@@ -461,15 +461,20 @@ describe('Contratos regressions', () => {
 
     expect((await screen.findAllByText('R$ 1.528.056,00')).length).toBeGreaterThan(0);
     expect(screen.queryByText('R$ 250.000,00')).not.toBeInTheDocument();
-    expect((await screen.findAllByText('R$ 67.514,04')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/R\$ 67\.514,04/)).length).toBeGreaterThan(0);
     expect(screen.queryByText('4.4%')).not.toBeInTheDocument();
-    expect(screen.getByText('A liquidar campus')).toBeInTheDocument();
-    expect(screen.queryByText('2023NE000050')).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /Saldo a liquidar/ })).toBeInTheDocument();
+    // A lista mostra as NEs do contrato como atalhos, as mais recentes primeiro.
+    expect(screen.getByLabelText('Empenhos do contrato 62/2018').firstElementChild).toHaveTextContent('2026NE000027');
     fireEvent.click(screen.getByRole('button', { name: /Ver detalhes do contrato/i }));
     fireEvent.mouseDown(await screen.findByRole('tab', { name: /^Empenhos/ }), { button: 0, ctrlKey: false });
-    const table = await screen.findByRole('table', { name: 'Empenhos vinculados ao campus' });
+    const table = await screen.findByRole('table', { name: 'Empenhos do campus' });
+    fireEvent.click(screen.getByRole('button', { name: /Mostrar \d+ empenhos? de RAP zerados?/ }));
+    // Exercício primeiro, depois restos a pagar; cada grupo em ordem de NE, com linha de total no fim.
     expect(within(table).getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0].textContent)).toEqual([
-      '2023NE000050', '2023NE000777', '158366264352024NE000118', '2024NE000319', '2024NE000999', '2026NE000027',
+      'Exercício', '2026NE000027',
+      'Restos a pagar', '2023NE000050', '2023NE000777', '158366264352024NE000118', '2024NE000319', '2024NE000999',
+      'Total',
     ]);
     expect(within(table).queryByText('2026NE999999')).not.toBeInTheDocument();
     expect(within(table).getByText('R$ 40,00')).toBeInTheDocument();
@@ -480,21 +485,23 @@ describe('Contratos regressions', () => {
     renderContratos();
     fireEvent.click(await screen.findByRole('button', { name: /Ver detalhes do contrato/i }));
     fireEvent.mouseDown(await screen.findByRole('tab', { name: /^Empenhos/ }), { button: 0, ctrlKey: false });
-    const row = (await screen.findByText('158366264352024NE000118')).closest('tr')!;
-    expect(within(row).getByText('SIAFI local + vínculo API Comprasnet')).toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: 'Empenhos do campus' });
+    const row = within(table).getByText('158366264352024NE000118').closest('tr')!;
     expect(within(row).getAllByRole('cell').slice(-1)[0]).toHaveTextContent('R$ 0,00');
-    expect(within(row).getAllByRole('cell')[2]).toHaveTextContent('R$ 7.330,25');
+    expect(within(row).getAllByRole('cell')[1]).toHaveTextContent('R$ 7.330,25');
   });
 
   it('mostra RAP antigo da API com saldo e liquidado de restos em vez de saldo de exercicio', async () => {
     renderContratos();
     fireEvent.click(await screen.findByRole('button', { name: /Ver detalhes do contrato/i }));
     fireEvent.mouseDown(await screen.findByRole('tab', { name: /^Empenhos/ }), { button: 0, ctrlKey: false });
-    const row = (await screen.findByText('2023NE000050')).closest('tr')!;
+    const table = await screen.findByRole('table', { name: 'Empenhos do campus' });
+    const row = within(table).getByText('2023NE000050').closest('tr')!;
+    const rows = within(table).getAllByRole('row');
+    expect(rows.indexOf(row as HTMLTableRowElement)).toBeGreaterThan(rows.findIndex((r) => r.textContent === 'Restos a pagar'));
     const cells = within(row).getAllByRole('cell');
-    expect(cells[1]).toHaveTextContent('RAP');
+    expect(cells[1]).toHaveTextContent('R$ 21.360,64');
     expect(cells[2]).toHaveTextContent('R$ 21.360,64');
-    expect(cells[3]).toHaveTextContent('R$ 21.360,64');
     expect(cells[4]).toHaveTextContent('R$ 0,00');
   });
 
@@ -502,7 +509,9 @@ describe('Contratos regressions', () => {
     renderContratos();
     fireEvent.click(await screen.findByRole('button', { name: /Ver detalhes do contrato/i }));
     fireEvent.mouseDown(await screen.findByRole('tab', { name: /^Empenhos/ }), { button: 0, ctrlKey: false });
-    const row = (await screen.findByText('2024NE000999')).closest('tr')!;
+    const table = await screen.findByRole('table', { name: 'Empenhos do campus' });
+    fireEvent.click(screen.getByRole('button', { name: /Mostrar \d+ empenhos? de RAP zerados?/ }));
+    const row = within(table).getByText('2024NE000999').closest('tr')!;
     expect(within(row).getAllByRole('cell').slice(-1)[0]).toHaveTextContent('R$ 0,00');
     expect(within(row).queryByText('R$ 999,00')).not.toBeInTheDocument();
     expect(screen.getAllByText('R$ 24.269,00').length).toBeGreaterThan(0);
@@ -514,6 +523,7 @@ describe('Contratos regressions', () => {
     await waitFor(() => expect(mockedContratosApiService.getContratoApiDetails).toHaveBeenCalledWith('contrato-api-1', '158366'));
     expect(await screen.findByRole('heading', { name: /Contrato 00062\/2018/ })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Itens/i }));
     expect(screen.getAllByText('PRESTACAO DE SERVICOS DE APOIO ADMINISTRATIVO').length).toBeGreaterThan(0);
     fireEvent.mouseDown(screen.getByRole('tab', { name: /^Termos/ }), { button: 0, ctrlKey: false });
     expect(screen.getByRole('button', { name: /Histórico do contrato/i })).toBeVisible();
@@ -543,10 +553,13 @@ describe('Contratos regressions', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Ver detalhes do contrato/i }));
     const tabs = await screen.findAllByRole('tab');
     expect(tabs.map((tab) => tab.textContent?.replace(/\d+$/, ''))).toEqual([
-      'Resumo', 'Empenhos', 'Faturas', 'Termos', 'Documentos e ocorrências',
+      'Resumo', 'Empenhos', 'Faturas', 'Termos', 'Documentos',
     ]);
-    expect(screen.getByRole('progressbar', { name: 'Percentual do valor global empenhado' })).toBeInTheDocument();
-    expect(screen.queryByRole('table', { name: 'Empenhos vinculados ao campus' })).not.toBeInTheDocument();
+    // Resumo sem cards: uma barra de execução (pago, liquidado a pagar, saldo a liquidar).
+    const execucao = screen.getByRole('region', { name: 'Execução no campus' });
+    expect(within(execucao).getByRole('img', { name: /Pago .*Liquidado a pagar .*Saldo a liquidar/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Última sincronização Comprasnet/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Empenhos do campus' })).not.toBeInTheDocument();
   });
 
   it('preserva busca e favoritos ao retornar do detalhe', async () => {
@@ -568,7 +581,7 @@ describe('Contratos regressions', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar');
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
     fireEvent.mouseDown(await screen.findByRole('tab', { name: /^Empenhos/ }), { button: 0, ctrlKey: false });
-    expect(await screen.findByRole('table', { name: 'Empenhos vinculados ao campus' })).toBeVisible();
+    expect(await screen.findByRole('table', { name: 'Empenhos do campus' })).toBeVisible();
   });
 
   it('busca pelo objeto do contrato e aplica os novos filtros operacionais', async () => {

@@ -601,7 +601,8 @@ describe('ContratoApiDetailsSheet', () => {
     expect(alert).toHaveTextContent('O PNCP demorou para responder e a consulta expirou.');
     expect(alert).toHaveTextContent('Os dados do Comprasnet e os arquivos já salvos foram preservados.');
     expect(alert).not.toHaveTextContent('The signal has been aborted');
-    expect(screen.getByText(/Última sincronização Comprasnet:/i)).toBeInTheDocument();
+    // A data da sincronização Comprasnet fica só no topo da lista de contratos.
+    expect(screen.queryByText(/Última sincronização Comprasnet:/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente no PNCP' }));
 

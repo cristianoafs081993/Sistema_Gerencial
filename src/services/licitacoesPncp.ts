@@ -728,6 +728,27 @@ export const licitacoesPncpService = {
     };
   },
 
+  /**
+   * Localiza a licitação de origem de um contrato (UASG da compra + "00007/2016").
+   * Devolve null quando a compra não está sincronizada do PNCP.
+   */
+  async findLicitacaoDeOrigem(uasgCompra: string | null | undefined, licitacaoNumero: string | null | undefined) {
+    const uasg = normalizeUasgCodigo(uasgCompra ?? undefined);
+    const match = String(licitacaoNumero ?? '').trim().match(/^0*(\d+)\/(\d{4})$/);
+    if (!uasg || !match) return null;
+    const { data, error } = await supabase
+      .from('licitacoes_pncp')
+      .select('numero_controle_pncp, numero_compra, ano_compra, srp, modalidade_nome')
+      .eq('uasg_codigo', uasg)
+      .eq('ano_compra', Number(match[2]))
+      .in('numero_compra', [match[1], match[1].padStart(5, '0')])
+      .ilike('modalidade_nome', 'Preg%')
+      .limit(1);
+    if (error) throw error;
+    const row = data?.[0] as { numero_controle_pncp: string; srp: boolean | null; modalidade_nome: string | null } | undefined;
+    return row ? { numeroControlePncp: row.numero_controle_pncp, srp: Boolean(row.srp), modalidadeNome: row.modalidade_nome } : null;
+  },
+
   async listPregoes(params: PregoesListParams): Promise<LicitacoesPncpListResult> {
     const page = Math.max(1, params.page ?? 1);
     const pageSize = Math.min(Math.max(10, params.pageSize ?? 25), 5000);

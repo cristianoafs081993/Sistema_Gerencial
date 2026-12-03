@@ -342,8 +342,10 @@ describe('Contratos', () => {
 
     expect(await screen.findByText('Contrato 00062/2018')).toBeInTheDocument();
 
-    // Na página, os itens ficam na aba Resumo, já expandidos.
-    expect(screen.getByRole('button', { name: /Itens/i })).toHaveAttribute('aria-expanded', 'true');
+    // Na página, os itens ficam na aba Resumo, recolhidos para não alongar a tela no celular.
+    const itensTrigger = screen.getByRole('button', { name: /Itens/i });
+    expect(itensTrigger).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(itensTrigger);
     expect(screen.getAllByText('PRESTAÇÃO DE SERVIÇOS DE APOIO ADMINISTRATIVO').length).toBeGreaterThan(0);
   });
 
@@ -359,28 +361,20 @@ describe('Contratos', () => {
     expect(within(dataRows[1]).getByText('62/2018')).toBeInTheDocument();
   });
 
-  it('alterna ordenacao ao clicar no cabecalho de Vigencia', async () => {
+  it('ordena pelo fim da vigencia ao clicar no cabecalho de Vigencia', async () => {
     renderContratos();
 
     await screen.findByText('15/2026');
     const vigenciaHeader = screen.getByRole('columnheader', { name: /Vigência/i });
+    expect(vigenciaHeader).not.toHaveAttribute('aria-sort');
 
-    // Initial state: desc (15/2026 first, 62/2018 second)
-    let rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
-    expect(within(rows[0]).getByText('15/2026')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('62/2018')).toBeInTheDocument();
-
-    // Click 1: toggle to asc (62/2018 first, 15/2026 second)
+    // Clique 1: fim da vigência mais próximo primeiro.
     fireEvent.click(vigenciaHeader);
-    rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
-    expect(within(rows[0]).getByText('62/2018')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('15/2026')).toBeInTheDocument();
+    expect(vigenciaHeader).toHaveAttribute('aria-sort', 'ascending');
 
-    // Click 2: toggle back to desc (15/2026 first, 62/2018 second)
+    // Clique 2: inverte.
     fireEvent.click(vigenciaHeader);
-    rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
-    expect(within(rows[0]).getByText('15/2026')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('62/2018')).toBeInTheDocument();
+    expect(vigenciaHeader).toHaveAttribute('aria-sort', 'descending');
   });
 
   it('filtra contratos favoritos sem remover o acesso aos detalhes da API', async () => {

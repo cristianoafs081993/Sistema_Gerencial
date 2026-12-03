@@ -78,12 +78,23 @@ import {
   type PncpInstrumentoCobranca,
 } from '@/services/pncpInstrumentosCobranca';
 import { ContratoNfeRastreabilidade } from '@/components/contratos/ContratoNfeRastreabilidade';
+import {
+  ContratoAlertas,
+  ContratoCronogramaAno,
+  ContratoEmpenhosLista,
+  ContratoExecucaoResumo,
+  ContratoGestaoResumo,
+  ContratoTermosResumo,
+  SeloDiasParada,
+  ordenarFaturasPendentesPrimeiro,
+  type ContratoExecucao,
+} from '@/components/contratos/ContratoResumoGestor';
 
 interface ContratoApiDetailsSheetProps {
   presentation?: 'dialog' | 'page';
   error?: string | null;
   onRetry?: () => void;
-  execution?: { valorGlobal: number; empenhado: number; rows: { id: string; numero: string; valor: number; saldo: number; liquidado: number; fonte: string; tipo: string; local?: Empenho }[] };
+  execution?: ContratoExecucao;
   onOpenEmpenho?: (empenho: Empenho) => void;
   onPncpSynced?: (contratoApiId: string, patch: Partial<ContratoApiRow>) => void;
   campusUasg?: string;
@@ -362,6 +373,8 @@ function FaturaField({ label, children }: { label: string; children: ReactNode }
   );
 }
 
+const normalizarChave = (value: string | null | undefined) => String(value ?? '').replace(/\D/g, '');
+
 const rawText = (raw: Record<string, unknown> | null | undefined, key: string) => {
   const value = String(raw?.[key] ?? '').trim();
   return value || null;
@@ -372,11 +385,13 @@ function FaturaLine({
   faturaItem,
   empenhos,
   children,
+  nfe,
 }: {
   fatura: ContratoApiFaturaRow;
   faturaItem?: ContratoApiFaturaItemRow;
   empenhos: ContratoApiFaturaEmpenhoRow[];
   children?: ReactNode;
+  nfe?: PncpInstrumentoCobranca;
 }) {
   const [expanded, setExpanded] = useState(false);
   const chaveValidacao = validarChaveNfe(fatura.chave_nfe, {
@@ -414,6 +429,7 @@ function FaturaLine({
             <Badge variant="outline" className={cn('h-5 rounded-full text-[10px] font-bold', executada ? 'border-status-success/30 bg-status-success/10 text-status-success' : 'border-status-warning/40 bg-status-warning/10 text-status-warning')}>
               {fatura.situacao || 'Sem situação'}
             </Badge>
+            <SeloDiasParada fatura={fatura} />
             {chaveValidacao && chaveValidacao.estado !== 'nao-nfe' ? (
               <Badge variant="outline" className={cn('h-5 rounded-full text-[10px] font-bold', chaveValidacao.estado === 'valida' ? 'border-status-success/30 bg-status-success/10 text-status-success' : 'border-status-warning/40 bg-status-warning/10 text-status-warning')}>
                 {chaveValidacao.estado === 'valida' ? 'NF-e válida' : 'NF-e com pendência'}
@@ -463,6 +479,16 @@ function FaturaLine({
           </div>
           <p className="mt-0.5 select-all break-all font-mono text-xs text-foreground">{chave}</p>
           {chaveValidacao?.motivo && chaveValidacao.estado !== 'nao-nfe' ? <p className="mt-1 text-[11px] text-status-warning">{chaveValidacao.motivo}</p> : null}
+        </div>
+      ) : null}
+      {nfe?.notaFiscal ? (
+        <div className="mt-3 rounded-md border border-border/60 px-3 py-2 text-xs">
+          <p className="text-[11px] font-semibold uppercase text-muted-foreground">NF-e no PNCP</p>
+          <p className="mt-0.5 text-foreground">
+            {nfe.notaFiscal.valorNotaFiscal ? <span className="font-data">{formatCurrency(Number(nfe.notaFiscal.valorNotaFiscal))}</span> : null}
+            {nfe.notaFiscal.tipoEventoMaisRecente ? <> · {nfe.notaFiscal.tipoEventoMaisRecente}</> : null}
+            {nfe.notaFiscal.dataTipoEventoMaisRecente ? <> em {formatDate(nfe.notaFiscal.dataTipoEventoMaisRecente)}</> : null}
+          </p>
         </div>
       ) : null}
       {children ? <div className="mt-3 border-t border-border/60 pt-3">{children}</div> : null}
@@ -728,6 +754,17 @@ export function ContratoApiDetailsSheet({
     return () => { ++pncpRequest.current; };
   }, [open, contrato, cachedDocuments, cachedInstruments, detailsLoaded, fetchPncpDocs]);
 
+  // NF-e do PNCP casadas com as faturas pela chave; as que sobram aparecem no bloco próprio.
+  const nfeByChave = new Map<string, PncpInstrumentoCobranca>();
+  for (const inst of pncpInstrumentos) {
+    const chave = normalizarChave(inst.chaveNFe || inst.notaFiscal?.chaveNotaFiscal);
+    if (chave) nfeByChave.set(chave, inst);
+  }
+  const chavesDasFaturas = new Set(faturas.map((f) => normalizarChave(f.chave_nfe)).filter(Boolean));
+  const nfeSemFatura = tabbedMode
+    ? pncpInstrumentos.filter((inst) => !chavesDasFaturas.has(normalizarChave(inst.chaveNFe || inst.notaFiscal?.chaveNotaFiscal)))
+    : pncpInstrumentos;
+
   const content = (<>
         <Header className={cn('border-b border-border px-6 py-4 bg-card shrink-0', pageMode && 'flex flex-wrap items-center gap-x-3 gap-y-1')}>
           <Title className={pageMode ? 'contents' : 'flex flex-wrap items-center gap-2'}>
@@ -738,7 +775,8 @@ export function ContratoApiDetailsSheet({
             {tabbedMode ? (
               <Badge variant="outline" className={cn('rounded-full text-xs font-bold', vigenciaBadge.className)}>{vigenciaBadge.label}</Badge>
             ) : null}
-            {hasReitoriaOrigin ? <Badge variant="secondary" className="rounded-md">Origem Reitoria</Badge> : null}
+            {hasReitoriaOrigin ? <Badge variant="secondary" className="rounded-md" title={`Contrato com origem na Reitoria. Valores globais podem representar o contrato central; as faturas mostradas são da UG ${campusUasg}.`}>Origem Reitoria</Badge> : null}
+            {tabbedMode && hasUnlinkedFaturas ? <Badge variant="outline" className="rounded-md text-muted-foreground" title="Há faturas sem item vinculado na API. Elas não entram na execução por item.">Faturas sem item</Badge> : null}
             {pncpRef ? (
               <a
                 href={buildPncpContratoWebUrl(pncpRef)}
@@ -811,7 +849,7 @@ export function ContratoApiDetailsSheet({
               <TabsTrigger value="empenhos">Empenhos{execution ? <TabCount value={execution.rows.length} /> : null}</TabsTrigger>
               <TabsTrigger value="faturas">Faturas<TabCount value={faturas.length} /></TabsTrigger>
               <TabsTrigger value="termos">Termos<TabCount value={historico.length} /></TabsTrigger>
-              <TabsTrigger value="documentos">Documentos e ocorrências</TabsTrigger>
+              <TabsTrigger value="documentos">Documentos</TabsTrigger>
             </TabsList>}
             {(!tabbedMode || detailTab === 'resumo') && <div className="space-y-5">
               <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
@@ -836,7 +874,21 @@ export function ContratoApiDetailsSheet({
               </div>
             </div>
 
-            <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${tabbedMode ? '2xl:grid-cols-4' : 'xl:grid-cols-4'}`}>
+            {tabbedMode ? (
+              <>
+                <ContratoAlertas contrato={contrato} execution={execution} recursos={recursos} faturas={faturas} />
+                {execution ? (
+                  <ContratoExecucaoResumo
+                    execution={execution}
+                    faturasPendentes={faturas.length - faturasExecutadas}
+                    onVerFaturas={() => setDetailTab('faturas')}
+                  />
+                ) : null}
+                <ContratoGestaoResumo contrato={contrato} recursos={recursos} />
+              </>
+            ) : (
+            <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <SummaryMetric fullValue={tabbedMode}
                 icon={<CircleDollarSign className="h-4 w-4" />}
                 label={tabbedMode ? 'Valor global do contrato' : valorTotalLabel}
@@ -875,34 +927,14 @@ export function ContratoApiDetailsSheet({
               </div>
             ) : null}
 
-            {tabbedMode && execution ? (
-              <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-sm font-bold text-foreground">Execução financeira (campus)</p>
-                  <p className="text-xs text-muted-foreground">{executionPercent}% do valor global empenhado</p>
-                </div>
-                <div role="progressbar" aria-label="Percentual do valor global empenhado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={executionPercent} className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-action-primary" style={{ width: `${executionPercent}%` }} />
-                </div>
-                <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-                  <CalendarClock className="h-4 w-4 text-action-primary" />
-                  <span className="font-semibold text-foreground">{contractDeadlineLabel(contrato?.vigencia_fim)}</span>
-                  <span>Vigência {formatContractDate(contrato?.vigencia_inicio)} a {formatContractDate(contrato?.vigencia_fim)}</span>
-                </p>
-              </div>
-            ) : null}
-
-            {tabbedMode && <p className="text-xs text-muted-foreground">Última sincronização Comprasnet: {lastSyncLabel}</p>}
+            </>
+            )}
             </div>}
             <TabsContent value={detailTab} forceMount className="space-y-4">
-            {tabbedMode && detailTab === 'empenhos' && execution && <DataTablePanel title="Empenhos vinculados ao campus">
-              <Table aria-label="Empenhos vinculados ao campus"><TableHeader><TableRow><TableHead>Empenho</TableHead><TableHead>Tipo</TableHead><TableHead className="text-right">Empenhado / base RAP</TableHead><TableHead className="text-right">Liquidado / liquidado-pago RAP</TableHead><TableHead className="text-right">A liquidar / saldo RAP</TableHead></TableRow></TableHeader>
-              <TableBody>{execution.rows.length ? execution.rows.map(row => <TableRow key={row.id}>
-                <TableCell>{row.local && onOpenEmpenho ? <button type="button" className="font-data text-primary hover:underline" onClick={() => onOpenEmpenho(row.local!)}>{row.numero}</button> : <span className="font-data">{row.numero}</span>}</TableCell>
-                <TableCell><p>{row.tipo}</p><p className="mt-1 text-xs text-muted-foreground">{row.fonte}</p></TableCell><TableCell className="font-data text-right whitespace-nowrap">{formatCurrency(row.valor)}</TableCell><TableCell className="font-data text-right whitespace-nowrap">{formatCurrency(row.liquidado)}</TableCell><TableCell className="font-data text-right whitespace-nowrap">{formatCurrency(row.saldo)}</TableCell>
-              </TableRow>) : <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">Nenhum empenho vinculado ao campus.</TableCell></TableRow>}</TableBody></Table>
-            </DataTablePanel>}
-            <Accordion defaultValue={tabbedMode ? ['historico', 'itens', 'faturas', 'gestao-contratual', 'documentos', 'nfe-rastreabilidade'] : undefined} key={contrato?.id ?? 'sem-contrato'} type="multiple" className="space-y-3">
+            {tabbedMode && detailTab === 'empenhos' && execution && <ContratoEmpenhosLista execution={execution} onOpenEmpenho={onOpenEmpenho} />}
+            {tabbedMode && detailTab === 'termos' && <ContratoTermosResumo contrato={contrato} historico={historico} />}
+            {tabbedMode && detailTab === 'faturas' && <ContratoCronogramaAno recursos={recursos} faturas={faturas} />}
+            <Accordion defaultValue={tabbedMode ? ['historico', 'faturas', 'gestao-contratual', 'documentos'] : undefined} key={contrato?.id ?? 'sem-contrato'} type="multiple" className="space-y-3">
               <AccordionItem hidden={tabbedMode && detailTab !== 'termos'} value="historico" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
                 <AccordionTrigger className="gap-3 py-4 hover:no-underline">
                   <AccordionSectionTitle
@@ -963,7 +995,7 @@ export function ContratoApiDetailsSheet({
                 </AccordionContent>
               </AccordionItem>
 
-              <AccordionItem hidden={tabbedMode && detailTab !== 'resumo'} value="gestao-fiscalizacao" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
+              <AccordionItem hidden={tabbedMode && detailTab !== 'documentos'} value="gestao-fiscalizacao" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
                 <AccordionTrigger className="gap-3 py-4 hover:no-underline">
                   <AccordionSectionTitle
                     icon={<CalendarClock className="h-4 w-4" />}
@@ -1096,6 +1128,7 @@ export function ContratoApiDetailsSheet({
                                   fatura={fatura}
                                   faturaItem={link}
                                   empenhos={empenhosByFatura.get(fatura.id) ?? []}
+                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
                                 />
                               );
                             })}
@@ -1114,6 +1147,7 @@ export function ContratoApiDetailsSheet({
                                 fatura={fatura}
                                 faturaItem={link}
                                 empenhos={empenhosByFatura.get(fatura.id) ?? []}
+                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
                               />
                             );
                           })}
@@ -1122,6 +1156,7 @@ export function ContratoApiDetailsSheet({
                               key={fatura.id}
                               fatura={fatura}
                               empenhos={empenhosByFatura.get(fatura.id) ?? []}
+                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
                             />
                           ))}
                         </div>
@@ -1129,13 +1164,14 @@ export function ContratoApiDetailsSheet({
                     </TabsContent>
 
                     <TabsContent value="fatura" className="space-y-3">
-                      {faturas.map((fatura) => {
+                      {ordenarFaturasPendentesPrimeiro(faturas).map((fatura) => {
                         const links = itensByFatura.get(fatura.id) ?? [];
                         return (
                             <FaturaLine
                               key={fatura.id}
                               fatura={fatura}
                               empenhos={empenhosByFatura.get(fatura.id) ?? []}
+                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
                             >
                             {links.length > 0 ? (
                               <div className="space-y-2">
@@ -1355,16 +1391,16 @@ export function ContratoApiDetailsSheet({
                 </AccordionContent>
               </AccordionItem>
 
-              <AccordionItem hidden={tabbedMode && detailTab !== 'faturas'} value="nfe-rastreabilidade" className="border border-border/80 rounded-xl px-4 py-1 bg-card shadow-xs">
+              <AccordionItem hidden={tabbedMode && (detailTab !== 'faturas' || (nfeSemFatura.length === 0 && !isLoadingPncpInstrumentos))} value="nfe-rastreabilidade" className="border border-border/80 rounded-xl px-4 py-1 bg-card shadow-xs">
                 <AccordionTrigger className="hover:no-underline py-3">
                   <div className="flex items-center gap-2 text-left">
                     <Receipt className="h-4 w-4 text-action-primary shrink-0" />
                     <span className="font-semibold text-sm text-foreground">
-                      Notas Fiscais e Instrumentos de Cobrança (NF-e)
+                      {tabbedMode ? 'NF-e sem fatura no Comprasnet' : 'Notas Fiscais e Instrumentos de Cobrança (NF-e)'}
                     </span>
-                    {pncpInstrumentos.length > 0 ? (
+                    {nfeSemFatura.length > 0 ? (
                       <Badge variant="secondary" className="text-xs font-semibold">
-                        {pncpInstrumentos.length} {pncpInstrumentos.length === 1 ? 'NF-e identificada' : 'NF-e\'s identificadas'}
+                        {nfeSemFatura.length} {nfeSemFatura.length === 1 ? 'NF-e identificada' : 'NF-e\'s identificadas'}
                       </Badge>
                     ) : (
                       <Badge variant="outline" className="text-[10px] text-muted-foreground border-dashed">
@@ -1375,7 +1411,7 @@ export function ContratoApiDetailsSheet({
                 </AccordionTrigger>
                 <AccordionContent className="pt-2 pb-4">
                   <ContratoNfeRastreabilidade
-                    instrumentos={pncpInstrumentos}
+                    instrumentos={nfeSemFatura}
                     faturasApi={faturas}
                     isLoading={isLoadingPncpInstrumentos}
                     onRefresh={() => fetchPncpDocs(true)}
