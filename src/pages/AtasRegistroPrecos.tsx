@@ -4,20 +4,15 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
-  CalendarClock,
   Download,
   ExternalLink,
-  FileText,
   Loader2,
-  PackageCheck,
   Search,
-  Wallet,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
-import { StatCard } from '@/components/StatCard';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
@@ -509,31 +504,16 @@ export default function AtasRegistroPrecos() {
     staleTime: 30_000,
   });
 
-  const indicadoresQuery = useQuery({
-    queryKey: ['atas-indicadores', campus],
-    queryFn: () => atasRegistroPrecosService.getIndicadores(campus),
-    staleTime: 60_000,
-  });
-
   const syncStatusQuery = useQuery({
     queryKey: ['atas-sync-status'],
     queryFn: () => atasRegistroPrecosService.getSyncStatus(),
     staleTime: 60_000,
   });
 
-  const indicadores = indicadoresQuery.data;
   const ultimaExecucao = syncStatusQuery.data?.ultimaExecucao ?? null;
   const ultimoSucesso = syncStatusQuery.data?.ultimoSucesso ?? null;
 
   const resetPage = () => setPage(1);
-
-  const aplicarAtalho = (proximaVisao: Visao, proximaSituacao: AtaItemSaldoSituacao) => {
-    setVisao(proximaVisao);
-    setEscopo('campus');
-    setSituacao(proximaSituacao);
-    resetPage();
-  };
-
 
   const handleExport = async () => {
     setIsExporting(true);
@@ -570,21 +550,6 @@ export default function AtasRegistroPrecos() {
           isLoading={syncStatusQuery.isLoading}
         />
       </HeaderActions>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <button type="button" className="text-left" onClick={() => { setVisao('atas'); resetPage(); }} aria-label="Ver atas vigentes do campus">
-          <StatCard title="Atas vigentes" value={indicadores?.atasVigentes ?? 0} subtitle={`em que ${campusLabel} tem saldo registrado`} icon={FileText} stitchColor="vibrant-blue" isLoading={indicadoresQuery.isLoading} />
-        </button>
-        <button type="button" className="text-left" onClick={() => aplicarAtalho('itens', 'com-saldo')} aria-label="Ver itens com saldo">
-          <StatCard title="Itens com saldo" value={indicadores?.itensComSaldo ?? 0} subtitle={`${formatMoeda(indicadores?.valorSaldo ?? 0)} a empenhar · ${formatMoeda(indicadores?.valorEmpenhado ?? 0)} já empenhado`} icon={Wallet} stitchColor="emerald-green" isLoading={indicadoresQuery.isLoading} />
-        </button>
-        <button type="button" className="text-left" onClick={() => aplicarAtalho('itens', 'saldo-baixo')} aria-label="Ver itens com saldo baixo">
-          <StatCard title="Saldo baixo" value={indicadores?.itensSaldoBaixo ?? 0} subtitle="itens com menos de 20% do registrado" icon={PackageCheck} stitchColor="amber" isLoading={indicadoresQuery.isLoading} />
-        </button>
-        <button type="button" className="text-left" onClick={() => aplicarAtalho('itens', 'vencendo-90')} aria-label="Ver itens de atas vencendo em 90 dias">
-          <StatCard title="Vencendo em 90 dias" value={indicadores?.atasVencendo90 ?? 0} subtitle="atas para planejar a renovação" icon={CalendarClock} stitchColor="red-500" isLoading={indicadoresQuery.isLoading} />
-        </button>
-      </div>
 
       <FilterPanel
         title="Encontrar item"
