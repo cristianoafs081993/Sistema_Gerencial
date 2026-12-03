@@ -32,9 +32,26 @@ update public.process_extraction_jobs
    set next_retry_at = now()
  where status = 'retryable' and next_retry_at is null;
 
--- Calls the worker for due retries. The worker accepts the Vault secret
--- 'process_pdf_retry_secret' (same value as the PROCESS_PDF_RETRY_SECRET
--- function secret) in the x-retry-secret header.
+-- Shared secret between the dispatcher and the worker, kept only in Vault.
+do $$
+begin
+  if not exists (select 1 from vault.secrets where name = 'process_pdf_retry_secret') then
+    perform vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'process_pdf_retry_secret',
+      'x-retry-secret do pg_cron process-pdf-retry-dispatch para o process-pdf-worker');
+  end if;
+end $$;
+
+create or replace function public.verify_process_pdf_retry_secret(p_secret text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(p_secret, '') <> '' and exists (
+    select 1 from vault.decrypted_secrets
+     where name = 'process_pdf_retry_secret' and decrypted_secret = p_secret);
+$$;
+revoke all on function public.verify_process_pdf_retry_secret(text) from public, anon, authenticated;
+grant execute on function public.verify_process_pdf_retry_secret(text) to service_role;
+
+-- Calls the worker for due retries, authenticated by the Vault secret above
+-- in the x-retry-secret header.
 create or replace function public.dispatch_due_process_extraction_jobs(p_limit integer default 3)
 returns integer language plpgsql security definer set search_path = public as $$
 declare

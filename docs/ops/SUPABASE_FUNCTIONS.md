@@ -170,7 +170,7 @@ Dependencias:
 - `GEMINI_API_KEY`
 - opcional `GEMINI_MODEL`, com default `gemini-2.5-flash-lite`
 - opcional `PROCESS_PDF_WORKER_SECRET`; quando ausente, usa `SUPABASE_SERVICE_ROLE_KEY`
-- `PROCESS_PDF_RETRY_SECRET`, com o mesmo valor do segredo `process_pdf_retry_secret` no Vault, usado pelo dispatcher de novas tentativas
+- o dispatcher de novas tentativas usa o segredo `process_pdf_retry_secret` do Vault (criado pela migração) e o worker o confere pela RPC `verify_process_pdf_retry_secret`; `PROCESS_PDF_RETRY_SECRET` é opcional
 - opcional `PROCESS_PDF_MAX_RATE_LIMIT_RETRIES` (padrão 16)
 - opcional `OPENROUTER_API_KEY` e `OPENROUTER_MODEL` como segundo provedor de reparo de JSON
 

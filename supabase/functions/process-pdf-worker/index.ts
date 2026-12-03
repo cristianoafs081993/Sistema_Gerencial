@@ -537,7 +537,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    assertInternalWorkerRequest(req);
+    await assertInternalWorkerRequest(req);
     const body = await req.json();
     const jobId = cleanString(body?.job_id);
     if (!jobId) return jsonResponse({ error: "job_id required" }, 400);

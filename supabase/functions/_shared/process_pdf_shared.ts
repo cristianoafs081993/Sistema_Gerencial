@@ -772,15 +772,18 @@ export async function authenticateUserFromToken(token: string) {
   return userData.user;
 }
 
-export function assertInternalWorkerRequest(req: Request) {
+export async function assertInternalWorkerRequest(req: Request) {
   const workerSecret = req.headers.get("x-worker-secret");
+  if (workerSecret && workerSecret === PROCESS_PDF_WORKER_SECRET) return;
+
+  // The pg_cron retry dispatcher sends the Vault secret 'process_pdf_retry_secret'.
   const retrySecret = req.headers.get("x-retry-secret");
-  const validWorker = Boolean(workerSecret) && workerSecret === PROCESS_PDF_WORKER_SECRET;
-  // The pg_cron retry dispatcher authenticates with a secret it can read from Vault.
-  const validRetry = Boolean(retrySecret) && Boolean(PROCESS_PDF_RETRY_SECRET) && retrySecret === PROCESS_PDF_RETRY_SECRET;
-  if (!validWorker && !validRetry) {
-    throw new Error("Unauthorized worker request.");
+  if (retrySecret) {
+    if (PROCESS_PDF_RETRY_SECRET && retrySecret === PROCESS_PDF_RETRY_SECRET) return;
+    const { data, error } = await supabase.rpc("verify_process_pdf_retry_secret", { p_secret: retrySecret });
+    if (!error && data === true) return;
   }
+  throw new Error("Unauthorized worker request.");
 }
 
 export async function fetchProcessRecord(tenantId: string, suapId: string) {
