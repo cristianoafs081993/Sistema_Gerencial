@@ -1,6 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
-import { mergeInvoiceLists, normalizeInvoiceList, type InvoiceRecord } from "./invoice_utils.ts";
+import { dedupeInvoices, mergeInvoiceLists, normalizeInvoiceList, reconcileGrossValue, type InvoiceRecord } from "./invoice_utils.ts";
 
 export const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
 export const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
@@ -64,7 +64,7 @@ export const EXTRACTION_PROMPT = `Analise o PDF deste processo do SUAP e extraia
   "num_processo": "23035.000000.2026-00",
   "beneficiario": "Nome da empresa ou pessoa beneficiaria",
   "cpf_cnpj": "CPF ou CNPJ (formato com pontuacao)",
-  "val_nf": "Valor total (formato: 17.635,47)",
+  "val_nf": "Valor bruto total das notas fiscais, antes das retencoes (formato: 17.635,47)",
   "contrato_numero": "Numero do contrato ou null",
   "assunto": "Descricao breve",
   "dados_bancarios": { "banco": "", "agencia": "", "conta": "" },
@@ -76,6 +76,10 @@ Regras adicionais:
 - percorra todas as paginas do PDF e todos os documentos de cobranca anexados ao processo;
 - em "notas_fiscais", retorne uma entrada para cada nota fiscal ou DANFE distinta encontrada, sem limitar a resposta a primeira nota e sem substituir varias notas por um unico numero;
 - preserve o numero, a data de emissao e o valor de cada nota individualmente; retorne [] somente quando nenhuma nota fiscal estiver presente;
+- cada nota fiscal aparece UMA unica vez em "notas_fiscais", identificada pelo numero; a mesma nota citada na propria NF, no DANFE, no atesto, no despacho, no demonstrativo de retencoes ou no pedido de pagamento continua sendo a mesma nota e nao gera nova entrada;
+- o "valor" de cada nota e o valor bruto/total da nota (valor total da NF ou dos servicos); o valor liquido a pagar apos retencoes (ISS, INSS, IR, CSLL, COFINS, PIS/PASEP) nunca e outra nota nem o valor da nota;
+- nao crie entrada sem numero apenas para registrar um valor que ja pertence a uma nota listada; numero de RPS, codigo de verificacao, chave de acesso, numero de empenho ou de contrato nao sao numero de nota;
+- "val_nf" e a soma dos valores brutos das notas deste pagamento, nunca o valor liquido apos retencoes;
 - examine notas fiscais, demonstrativos e despachos do processo procurando valores de ISS, INSS, IR, CSLL, COFINS e PIS/PASEP efetivamente informados; extraia somente valores monetarios identificados, sem trocar aliquota percentual por valor em reais;
 - retencoes_tributarias e apenas um resumo global: se o valor de um tributo divergir entre documentos ou nao puder ser associado com seguranca a este pagamento, retorne null para esse tributo; nunca some parcelas ambiguas ou use valores historicos do fornecedor;
 - optante_simples_nacional deve ser true ou false apenas quando a condicao estiver explicitamente comprovada nos documentos; se nao houver prova, retorne null, nunca presuma false;
@@ -85,7 +89,7 @@ Regras adicionais:
 Retorne APENAS o JSON, sem markdown, sem comentarios e sem HTML.`;
 
 export const INVOICE_VERIFICATION_PROMPT = `Analise novamente todas as paginas e documentos deste PDF do processo do SUAP, com foco exclusivo na identificacao de notas fiscais e DANFE.
-Retorne o mesmo JSON estruturado do extrator principal, mas confira especialmente "notas_fiscais": inclua uma entrada distinta para cada nota fiscal/DANFE encontrada, mantendo numero, data_emissao e valor de cada uma. Nunca retorne somente a primeira nota quando houver outras no PDF. Retorne [] apenas se nenhuma nota estiver presente.
+Retorne o mesmo JSON estruturado do extrator principal, mas confira especialmente "notas_fiscais": inclua uma entrada distinta para cada nota fiscal/DANFE encontrada, mantendo numero, data_emissao e valor de cada uma. Uma mesma nota (mesmo numero) citada em varios documentos do processo e uma unica entrada, com o valor bruto da nota; o valor liquido apos retencoes nunca vira outra nota. Nunca retorne somente a primeira nota quando houver outras no PDF. Retorne [] apenas se nenhuma nota estiver presente.
 Retorne APENAS o JSON, sem markdown, sem comentarios e sem HTML.
 
 ${EXTRACTION_PROMPT}`;
@@ -315,12 +319,13 @@ export function normalizePayload(raw: unknown, processoNumeroAtual: string | nul
       };
     }).filter((item) => item.numero || item.data_emissao || item.valor)
     : [];
+  const notasUnicas = dedupeInvoices(notas);
 
   return {
     num_processo: cleanString(source.num_processo) ?? processoNumeroAtual,
     beneficiario: cleanString(source.beneficiario),
     cpf_cnpj: cleanString(source.cpf_cnpj),
-    val_nf: cleanString(source.val_nf),
+    val_nf: reconcileGrossValue(cleanString(source.val_nf), notas),
     contrato_numero: cleanString(source.contrato_numero),
     assunto: cleanString(source.assunto),
     dados_bancarios: dadosBancariosSource
@@ -330,7 +335,7 @@ export function normalizePayload(raw: unknown, processoNumeroAtual: string | nul
           conta: cleanString(dadosBancariosSource.conta),
         }
       : null,
-    notas_fiscais: notas,
+    notas_fiscais: notasUnicas,
     retencoes_tributarias: retencoesSource
       ? {
           optante_simples_nacional: normalizeBoolean(retencoesSource.optante_simples_nacional),
@@ -710,6 +715,9 @@ export function buildUpdatePayload(processo: ProcessRecord, extracted: Extractio
   const contratoNumero = pickTextField("contrato_numero", extracted.contrato_numero, processo.contrato ?? existingDados.contrato_numero);
   const assunto = pickTextField("assunto", extracted.assunto, processo.assunto ?? existingDados.assunto);
   const existingNotas = normalizeInvoiceList(existingDados.notas_fiscais);
+  const allNotas = [...existingNotas, ...extracted.notas_fiscais];
+  const notasFiscais = mergeNotas(existingNotas, extracted.notas_fiscais);
+  const valNfReconciliado = reconcileGrossValue(valNf, allNotas);
 
   return {
     status,
@@ -719,11 +727,11 @@ export function buildUpdatePayload(processo: ProcessRecord, extracted: Extractio
       processo_numero: processoNumero,
       beneficiario,
       cpf_cnpj: cpfCnpj,
-      val_nf: valNf,
+      val_nf: valNfReconciliado,
       contrato_numero: contratoNumero,
       assunto,
       dados_bancarios: extracted.dados_bancarios ?? existingDados.dados_bancarios ?? null,
-      notas_fiscais: mergeNotas(existingNotas, extracted.notas_fiscais),
+      notas_fiscais: notasFiscais,
       retencoes_tributarias: extracted.retencoes_tributarias ?? existingDados.retencoes_tributarias ?? null,
       empenhos: extracted.empenhos.length ? extracted.empenhos : existingDados.empenhos ?? [],
     },

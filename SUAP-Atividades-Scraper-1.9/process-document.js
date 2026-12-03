@@ -1006,8 +1006,9 @@
     // O número do processo é copiado no título da própria página do SUAP (installProcessTitleCopyButton).
     if (process) {
       const full = process.dadosCompletos || {}; const bank = full.dados_bancarios || {}; const taxes = full.retencoes_tributarias || {};
+      const dedupeInvoices = globalThis.SiagesInvoiceDedupe?.dedupeInvoices || ((list) => list);
       const invoices = Array.isArray(full.notas_fiscais)
-        ? full.notas_fiscais
+        ? dedupeInvoices(full.notas_fiscais)
           .filter((invoice) => invoice && typeof invoice === 'object')
           .map((invoice) => ({
             numero: cleanText(invoice.numero),
