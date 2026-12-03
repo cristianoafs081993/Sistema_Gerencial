@@ -1943,4 +1943,225 @@ describe('paleta global da extensao Suape', () => {
     fireEvent.click(document.getElementById('siafi-confirmar')!);
     await waitFor(() => expect(deducaoOpen).toHaveBeenLastCalledWith('DDF055'));
   });
+
+  it('suporta formulários secundários antes do upload, submit programático (pagehide), fallback launching, upload padrão/Alt+Clique e alertas não impeditivos no SUAP (1.9.114)', async () => {
+    window.sessionStorage.clear();
+    let assignedUrl = '';
+    const mockLocation = {
+      protocol: 'https:',
+      hostname: 'suap.ifrn.edu.br',
+      origin: 'https://suap.ifrn.edu.br',
+      pathname: '/processo_eletronico/processo/498930/',
+      search: '',
+      hash: '',
+      get href() { return assignedUrl || `${this.origin}${this.pathname}${this.search}${this.hash}`; },
+      set href(value: string) { assignedUrl = String(value); },
+    };
+    Object.defineProperty(window, 'location', { configurable: true, value: mockLocation });
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => [], headers: { get: () => null } })));
+    vi.stubGlobal('chrome', {
+      runtime: { sendMessage: vi.fn(), lastError: undefined },
+      storage: {
+        sync: {
+          get: vi.fn(async () => ({
+            'siages-user-preferences': {
+              uploadShortcuts: [
+                { shortcut: 'up', title: 'Upload de liquidação', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação', nextAction: 'forward:encdg' },
+              ],
+            },
+          })),
+        },
+        local: { get: vi.fn(async () => ({})), set: vi.fn() },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+
+    const reloadPalette = () => {
+      (window as unknown as { __suapeSolrecfin?: { destroy: () => void } }).__suapeSolrecfin?.destroy();
+      delete (window as unknown as Record<string, unknown>).__suapeCommandPaletteLoaded;
+      window.eval(contentScript);
+    };
+
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // 1. "upload 498930" (command:upload) e Alt+Clique no badge herdam nextAction do primeiro atalho ("up") e gravam stage="launching".
+    const input = openPalette();
+    fireEvent.input(input, { target: { value: 'upload 498930' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(assignedUrl).toContain('#siagesUpload=');
+    expect(assignedUrl).toContain('&siagesFlow=');
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!)).toMatchObject({
+      stage: 'launching',
+      next: 'forward:encdg',
+      processId: '498930',
+      targetPath: '/processo_eletronico/documento_upload/498930',
+    });
+
+    // Alt+Clique em badge de processo também anexa siagesFlow e grava stage="launching".
+    assignedUrl = '';
+    window.sessionStorage.clear();
+    document.body.innerHTML = '<div id="box"><a href="/processo_eletronico/processo/498930/">Processo</a></div>';
+    (window as unknown as { __suapeInitProcessBoxIdBadges: () => void }).__suapeInitProcessBoxIdBadges();
+    const badge = document.querySelector('.suape-process-id-badge')!;
+    fireEvent.click(badge, { altKey: true });
+    expect(assignedUrl).toContain('&siagesFlow=');
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!)).toMatchObject({
+      stage: 'launching',
+      next: 'forward:encdg',
+      processId: '498930',
+    });
+
+    // 2. Na página documento_upload sem hash (recuperada via stage="launching"), ignora <form> de logout antes do conteúdo e aceita <form> de upload;
+    // submit programático sem evento "submit" (clicando input[type="submit"] + pagehide) promove para submitted.
+    document.body.innerHTML = `
+      <form id="logout-form" method="post" action="/accounts/logout/"><button type="submit">Sair</button></form>
+      <div id="content">
+        <form id="real-upload-form" method="post" action="">
+          <input type="file" name="arquivo" />
+          <a id="prog-save" class="btn success" href="#save">Salvar</a>
+        </form>
+        <a id="voltar-link" href="/processo_eletronico/processo/498930/">Voltar</a>
+      </div>
+    `;
+    mockLocation.pathname = '/processo_eletronico/documento_upload/498930/';
+    mockLocation.hash = '';
+    reloadPalette();
+    await waitFor(() => expect(document.getElementById('siages-flow-chain-banner')).not.toBeNull());
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!).stage).toBe('armed');
+
+    // Submit do form de logout não marca submitted.
+    fireEvent.submit(document.getElementById('logout-form')!);
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!).stage).toBe('armed');
+
+    // Clicar Salvar (controle programático sem evento "submit") e depois clicar Voltar limpa o pending submit.
+    fireEvent.click(document.getElementById('prog-save')!);
+    fireEvent.click(document.getElementById('voltar-link')!);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!).stage).toBe('armed');
+
+    // Clicar Salvar sem navegar para fora + pagehide (submit programático form.submit()) promove para submitted!
+    fireEvent.click(document.getElementById('prog-save')!);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!).stage).toBe('submitted');
+
+    // 3. No retorno à página do processo com .alert-danger informacional e .errorlist oculto, encdg AINDA dispara!
+    document.body.innerHTML = `
+      <div class="alert alert-danger">Prazo próximo do vencimento</div>
+      <ul class="errorlist" hidden><li>Erro oculto</li></ul>
+      <div style="display:none"><div class="errornote">Oculto</div></div>
+    `;
+    mockLocation.pathname = '/processo_eletronico/processo/498930/';
+    assignedUrl = '';
+    reloadPalette();
+    await waitFor(() => expect(assignedUrl).toContain('/processo_eletronico/processo/encaminhar/498930/#siagesEncaminhar='));
+    expect(window.sessionStorage.getItem('siagesFlowChainV1')).toBeNull();
+  });
+
+  it('continua o fluxo encadeado ao passar do Passo 1 para o Passo 2 (Assinar Documento) na mesma URL de upload no SUAP (1.9.115)', async () => {
+    window.sessionStorage.clear();
+    let assignedUrl = '';
+    const mockLocation = {
+      protocol: 'https:',
+      hostname: 'suap.ifrn.edu.br',
+      origin: 'https://suap.ifrn.edu.br',
+      pathname: '/processo_eletronico/documento_upload/498930/',
+      search: '',
+      hash: '',
+      get href() { return assignedUrl || `${this.origin}${this.pathname}${this.search}${this.hash}`; },
+      set href(value: string) { assignedUrl = String(value); },
+    };
+    Object.defineProperty(window, 'location', { configurable: true, value: mockLocation });
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => [], headers: { get: () => null } })));
+    vi.stubGlobal('chrome', {
+      runtime: { sendMessage: vi.fn(), lastError: undefined },
+      storage: {
+        sync: {
+          get: vi.fn(async () => ({
+            'siages-user-preferences': {
+              uploadShortcuts: [
+                { shortcut: 'up', title: 'Upload de liquidação', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação', nextAction: 'forward:encdg' },
+              ],
+            },
+          })),
+        },
+        local: { get: vi.fn(async () => ({})), set: vi.fn() },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+
+    const reloadPalette = () => {
+      (window as unknown as { __suapeSolrecfin?: { destroy: () => void } }).__suapeSolrecfin?.destroy();
+      delete (window as unknown as Record<string, unknown>).__suapeCommandPaletteLoaded;
+      window.eval(contentScript);
+    };
+
+    window.eval(preferencesScript);
+
+    // Passo 1 de 2 na rota /processo_eletronico/documento_upload/498930/
+    document.body.innerHTML = `
+      <div id="content">
+        <p>Passos 1 de 2</p>
+        <form id="upload-wizard-step1" method="post" action="">
+          <input type="hidden" name="upload-current_step" value="0" />
+          <input type="file" name="arquivo" />
+          <button type="submit">Avançar</button>
+        </form>
+      </div>
+    `;
+    mockLocation.hash = `#siagesFlow=${encodeURIComponent(JSON.stringify({ v: 1, next: 'forward:encdg', processId: '498930', steps: 1 }))}`;
+    reloadPalette();
+    await waitFor(() => expect(document.getElementById('siages-flow-chain-banner')).not.toBeNull());
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!)).toMatchObject({ stage: 'armed', stepKey: 'wizard:0' });
+
+    fireEvent.submit(document.getElementById('upload-wizard-step1')!);
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!)).toMatchObject({ stage: 'submitted', submittedStepKey: 'wizard:0' });
+
+    // SUAP recarrega a MESMA URL /processo_eletronico/documento_upload/498930/ agora em "Passos 2 de 2" (Assinar Documento).
+    document.body.innerHTML = `
+      <div id="content">
+        <div class="alert alert-warning">Somente serão carregados arquivos com extensão: application/pdf.</div>
+        <p>Passos 2 de 2</p>
+        <form id="upload-wizard-step2" method="post" action="">
+          <input type="hidden" name="upload-current_step" value="1" />
+          <select name="papel"><option value="1">SERVIDOR</option></select>
+          <input type="password" name="senha" />
+          <button type="submit" class="btn success">Assinar Documento</button>
+          <button type="submit" name="wizard_goto_step" value="0">Primeiro passo</button>
+        </form>
+      </div>
+    `;
+    mockLocation.hash = '';
+    reloadPalette();
+    await waitFor(() => expect(document.getElementById('siages-flow-chain-banner')).not.toBeNull());
+    expect(document.getElementById('suape-process-sync-notice')).toBeNull();
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!)).toMatchObject({ stage: 'armed', stepKey: 'wizard:1' });
+
+    // Senha errada no Passo 2 (mesma URL, mesmo stepKey e .errorlist visível) deve cancelar o fluxo com segurança.
+    fireEvent.submit(document.getElementById('upload-wizard-step2')!);
+    document.body.insertAdjacentHTML('afterbegin', '<ul class="errorlist"><li>Senha incorreta</li></ul>');
+    reloadPalette();
+    await waitFor(() => expect(window.sessionStorage.getItem('siagesFlowChainV1')).toBeNull());
+    expect(document.getElementById('suape-process-sync-notice')).toHaveTextContent('cancelada');
+    expect(assignedUrl).toBe('');
+
+    // Reexecutando o Passo 2 com assinatura válida -> SUAP volta à página inicial do processo e encdg dispara!
+    document.querySelector('.errorlist')?.remove();
+    window.sessionStorage.setItem('siagesFlowChainV1', JSON.stringify({
+      v: 1, next: 'forward:encdg', processId: '498930', steps: 1, stage: 'armed',
+      armedPath: '/processo_eletronico/documento_upload/498930/', stepKey: 'wizard:1', createdAt: Date.now(),
+    }));
+    reloadPalette();
+    await waitFor(() => expect(document.getElementById('siages-flow-chain-banner')).not.toBeNull());
+    fireEvent.submit(document.getElementById('upload-wizard-step2')!);
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!)).toMatchObject({ stage: 'submitted', submittedStepKey: 'wizard:1' });
+
+    document.body.innerHTML = '<h2>Processo 23035.002988/2026-97</h2>';
+    mockLocation.pathname = '/processo_eletronico/processo/498930/';
+    reloadPalette();
+    await waitFor(() => expect(assignedUrl).toContain('/processo_eletronico/processo/encaminhar/498930/#siagesEncaminhar='));
+    expect(window.sessionStorage.getItem('siagesFlowChainV1')).toBeNull();
+  });
 });

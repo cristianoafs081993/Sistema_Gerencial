@@ -1125,6 +1125,10 @@
   let pendingSiafiChain = null;
   let siafiConfirmPollTimer = null;
 
+  function normalizeSuapPathname(pathname) {
+    return String(pathname || '/').replace(/\/+$/, '') || '/';
+  }
+
   function parseFlowToken(raw) {
     if (!raw) return null;
     try {
@@ -1133,15 +1137,21 @@
       const next = userPreferencesApi?.normalizeNextAction?.(parsed.next)
         || (typeof parsed.next === 'string' && parsed.next.includes(':') ? parsed.next : '');
       if (!next) return null;
+      const stage = parsed.stage === 'submitted'
+        ? 'submitted'
+        : (parsed.stage === 'launching' ? 'launching' : 'armed');
       return {
         v: 1,
         next,
         ...(parsed.processId ? { processId: String(parsed.processId) } : {}),
         steps: Math.max(0, Number(parsed.steps || 0)),
         ...(parsed.expectEditor ? { expectEditor: true } : {}),
-        stage: parsed.stage === 'submitted' ? 'submitted' : 'armed',
+        stage,
         ...(parsed.armedPath ? { armedPath: String(parsed.armedPath) } : {}),
+        ...(parsed.targetPath ? { targetPath: String(parsed.targetPath) } : {}),
         ...(parsed.submittedPath ? { submittedPath: String(parsed.submittedPath) } : {}),
+        ...(parsed.stepKey ? { stepKey: String(parsed.stepKey) } : {}),
+        ...(parsed.submittedStepKey ? { submittedStepKey: String(parsed.submittedStepKey) } : {}),
         ts: Number(parsed.ts || Date.now()),
         createdAt: Number(parsed.createdAt || Date.now()),
       };
@@ -1299,7 +1309,14 @@
 
   function buildFlowToken(sourceRef, { processId = '', steps = 0 } = {}) {
     if (!userPreferencesApi || !sourceRef) return null;
-    const nextRef = userPreferencesApi.getNextAction(userPreferences, sourceRef);
+    let nextRef = userPreferencesApi.getNextAction(userPreferences, sourceRef);
+    if (!nextRef && sourceRef === 'command:upload') {
+      const defaultUploadShortcut = userPreferences?.uploadShortcuts?.[0]?.shortcut;
+      if (defaultUploadShortcut) {
+        const candidate = userPreferencesApi.getNextAction(userPreferences, { kind: 'upload', id: defaultUploadShortcut });
+        if (candidate && candidate !== 'command:upload') nextRef = candidate;
+      }
+    }
     if (!nextRef) return null;
     if (steps >= MAX_FLOW_CHAIN_STEPS) return null;
     const info = userPreferencesApi.describeActionRef(nextRef, userPreferences);
@@ -1320,17 +1337,64 @@
     };
   }
 
-  function findTargetSuapForm() {
-    const specific = document.getElementById('tramite_formencaminharparasetor')
-      || document.querySelector('form[action*="encaminhar"], form[action*="documento_upload"], form[action*="solicitar_ciencia"], form[action*="clonar_documento"], form[action*="editar_documento"], form[action*="editar_texto"]');
-    if (specific) return specific;
-    const candidates = Array.from(document.querySelectorAll('#content form, main form, form'))
-      .filter((form) => !form.closest('header, nav, [role="search"], #changelist-search'));
-    return candidates.find((form) => String(form.method || '').toLowerCase() === 'post') || candidates[0] || null;
+  function stageSuapFlowLaunch(url, token, openNewTab = false) {
+    if (!IS_SUAP_PAGE || openNewTab || !token || !url) return;
+    try {
+      const parsed = new URL(url, SUAP_APP_URL);
+      writeFlowState({
+        ...token,
+        stage: 'launching',
+        targetPath: normalizeSuapPathname(parsed.pathname),
+        ts: Date.now(),
+      });
+    } catch (_) {}
   }
 
-  function hasSuapFormError() {
-    return Boolean(document.querySelector('.errorlist, .errornote, .alert-danger, .alert-error, .messagelist .error'));
+  function isIgnoredSuapForm(form) {
+    if (!form || String(form.tagName || '').toUpperCase() !== 'FORM') return true;
+    if (form.closest('#suape-cp-overlay, #siages-flow-chain-banner, [id^="siages-"], header, nav, aside, [role="search"], #changelist-search, .sidebar, #menu')) {
+      return true;
+    }
+    const rawAction = String(form.getAttribute?.('action') || form.action || '');
+    const rawId = String(form.id || '');
+    if (/\/(?:accounts\/logout|logout|sair|busca|search)\b/i.test(rawAction) || /(?:logout|search|busca)/i.test(rawId)) {
+      return true;
+    }
+    const method = String(form.getAttribute?.('method') || form.method || 'get').toLowerCase();
+    if (
+      method === 'get'
+      && !/\/(?:documento_upload|encaminhar|encaminhar_sem_despacho|solicitar_ciencia|clonar_documento|editar_documento|editar_texto)/.test(rawAction)
+      && (Boolean(form.querySelector('input[type="search"], input[name="q"]')) || /(?:search|busca|filtro)/i.test(`${rawAction} ${rawId}`))
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function isVisibleErrorElement(el) {
+    if (!el) return false;
+    if (el.closest('[hidden], #suape-cp-overlay, #suape-process-toolkit, [id^="siages-"], .modal:not(.show):not(.in)')) {
+      return false;
+    }
+    let cur = el;
+    while (cur && cur.nodeType === 1) {
+      const inlineDisplay = String(cur.style?.display || '').toLowerCase();
+      const inlineVis = String(cur.style?.visibility || '').toLowerCase();
+      if (inlineDisplay === 'none' || inlineVis === 'hidden' || cur.hasAttribute?.('hidden')) return false;
+      cur = cur.parentElement;
+    }
+    try {
+      const style = window.getComputedStyle?.(el);
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+    } catch (_) {}
+    return true;
+  }
+
+  function hasSuapFormError(isSamePath = false) {
+    const selector = isSamePath
+      ? '.errorlist, .errornote, .messagelist .error, p.msg.error, div.msg.error, .alert-error, .alert-danger'
+      : '.errorlist, .errornote, .messagelist .error, p.msg.error, div.msg.error, .alert-error';
+    return Array.from(document.querySelectorAll(selector)).some(isVisibleErrorElement);
   }
 
   function hasPendingCloneEditor() {
@@ -1346,6 +1410,30 @@
     return /\/documento_eletronico\/(?:editar_documento|editar_texto[^/]*)\/\d+\/?/.test(String(pathname || ''));
   }
 
+  function getSuapWizardStepKey() {
+    const stepInput = document.querySelector('input[name$="-current_step"], input[name="current_step"]');
+    const stepVal = String(stepInput?.value ?? '').trim();
+    if (stepVal) return `wizard:${stepVal}`;
+
+    const scopeText = String((document.querySelector('#content, main') || document.body)?.textContent || '');
+    const stepMatch = scopeText.match(/\bpassos?\s+(\d+)\s+de\s+(\d+)\b/i);
+    if (stepMatch) return `step:${stepMatch[1]}/${stepMatch[2]}`;
+
+    if (/\/processo_eletronico\/documento_upload\/\d+\/?/.test(String(window.location?.pathname || ''))) {
+      const hasPassword = Boolean(document.querySelector('input[type="password"]'));
+      const hasFile = Boolean(document.querySelector('input[type="file"]'));
+      if (hasPassword && !hasFile) return 'upload:sign';
+      if (hasFile) return 'upload:file';
+    }
+    return '';
+  }
+
+  function isWizardStepTransition(stored, currentStepKey) {
+    if (!currentStepKey) return false;
+    if (stored?.submittedStepKey && stored.submittedStepKey !== currentStepKey) return true;
+    return !stored?.submittedStepKey && (currentStepKey === 'upload:sign' || /^step:[2-9]\d*\/\d+$/.test(currentStepKey));
+  }
+
   function armCurrentSuapForm(flowState) {
     if (!flowState?.next) return false;
     if (activeSuapFlowSubmitCleanup) {
@@ -1353,39 +1441,79 @@
       activeSuapFlowSubmitCleanup = null;
     }
     const armedPath = String(window.location?.pathname || '/');
+    const stepKey = String(getSuapWizardStepKey() || flowState.stepKey || '');
     const state = {
       ...flowState,
       stage: 'armed',
       armedPath,
+      ...(stepKey ? { stepKey } : {}),
       ts: Date.now(),
     };
     activeSuapFlow = state;
     writeFlowState(state);
     showFlowBanner(`Fluxo automático: após concluir esta etapa, abrirá ${describeFlowTarget(state.next)}.`);
 
-    const onSubmit = () => {
+    let pendingSubmitAt = 0;
+    const markSubmitted = () => {
       if (!activeSuapFlow) return;
+      pendingSubmitAt = Date.now();
+      const submittedStepKey = String(getSuapWizardStepKey() || activeSuapFlow.stepKey || '');
       writeFlowState({
         ...activeSuapFlow,
         stage: 'submitted',
         submittedPath: String(window.location?.pathname || armedPath),
+        ...(submittedStepKey ? { submittedStepKey } : {}),
         ts: Date.now(),
       });
     };
 
-    const form = findTargetSuapForm();
-    if (form) {
-      form.addEventListener('submit', onSubmit);
-      activeSuapFlowSubmitCleanup = () => form.removeEventListener('submit', onSubmit);
-    } else {
-      const docHandler = (event) => {
-        if (event.target?.tagName === 'FORM' && !event.target.closest('header, nav, [role="search"], #changelist-search')) {
-          onSubmit();
+    const onDocSubmit = (event) => {
+      if (event.defaultPrevented) return;
+      const form = event.target?.closest?.('form') || event.target;
+      if (isIgnoredSuapForm(form)) return;
+      markSubmitted();
+    };
+
+    const onDocClick = (event) => {
+      const el = event.target?.closest?.('a, button, input[type="submit"], input[type="button"], input[type="reset"]');
+      if (!el || el.closest(`#${FLOW_BANNER_ID}, #suape-cp-overlay, [id^="siages-"]`)) return;
+      const label = `${el.value || ''} ${el.textContent || ''} ${el.title || ''}`.trim().toLowerCase();
+      if (/(cancelar|voltar|fechar|limpar|buscar|pesquisar|sair|logout)/.test(label)) {
+        pendingSubmitAt = 0;
+        return;
+      }
+      const isSubmitControl = el.matches('input[type="submit"], button[type="submit"], button:not([type]), a.btn.success, input.success, button.success');
+      const form = el.form || el.closest('form');
+      if (isSubmitControl && form && !isIgnoredSuapForm(form)) {
+        if (typeof form.checkValidity === 'function' && !form.checkValidity()) {
+          pendingSubmitAt = 0;
+          return;
         }
-      };
-      document.addEventListener('submit', docHandler, true);
-      activeSuapFlowSubmitCleanup = () => document.removeEventListener('submit', docHandler, true);
-    }
+        pendingSubmitAt = Date.now();
+        return;
+      }
+      if (el.matches('a[href]') && !isSubmitControl) {
+        pendingSubmitAt = 0;
+      }
+    };
+
+    const onUnload = () => {
+      if (!activeSuapFlow || !pendingSubmitAt || Date.now() - pendingSubmitAt > FLOW_TTL_MS) return;
+      const current = readFlowState();
+      if (current?.stage === 'submitted') return;
+      markSubmitted();
+    };
+
+    document.addEventListener('submit', onDocSubmit, true);
+    document.addEventListener('click', onDocClick, true);
+    window.addEventListener('pagehide', onUnload);
+    window.addEventListener('beforeunload', onUnload);
+    activeSuapFlowSubmitCleanup = () => {
+      document.removeEventListener('submit', onDocSubmit, true);
+      document.removeEventListener('click', onDocClick, true);
+      window.removeEventListener('pagehide', onUnload);
+      window.removeEventListener('beforeunload', onUnload);
+    };
     return true;
   }
 
@@ -1461,7 +1589,10 @@
       }
       let url = buildDocumentCloneUrl(docItem);
       const nextToken = buildFlowToken(info.ref, { processId: pid, steps });
-      if (nextToken) url = appendFlowToUrl(url, nextToken);
+      if (nextToken) {
+        url = appendFlowToUrl(url, nextToken);
+        stageSuapFlowLaunch(url, nextToken, false);
+      }
       navigateFlowUrl(url, false);
       return true;
     }
@@ -1497,7 +1628,10 @@
     if (!url) return false;
     if (url.startsWith('/')) url = `${SUAP_APP_URL}${url}`;
     const nextToken = buildFlowToken(info.ref, { processId: pid, steps });
-    if (nextToken) url = appendFlowToUrl(url, nextToken);
+    if (nextToken) {
+      url = appendFlowToUrl(url, nextToken);
+      stageSuapFlowLaunch(url, nextToken, false);
+    }
     navigateFlowUrl(url, false);
     return true;
   }
@@ -1534,6 +1668,7 @@
   async function initSuapFlowChain() {
     if (!IS_SUAP_PAGE || commandPaletteDisposed) return;
     await userPreferencesReady;
+    const pathname = normalizeSuapPathname(window.location?.pathname);
     const hashToken = consumeFlowHash();
     if (hashToken) {
       armCurrentSuapForm(hashToken);
@@ -1548,10 +1683,9 @@
 
     const stored = readFlowState();
     if (!stored) return;
-    const pathname = String(window.location?.pathname || '/');
 
-    if (stored.stage === 'armed') {
-      if (stored.armedPath && stored.armedPath === pathname) {
+    if (stored.stage === 'launching') {
+      if (!stored.targetPath || normalizeSuapPathname(stored.targetPath) === pathname) {
         armCurrentSuapForm(stored);
       } else {
         clearFlowState();
@@ -1560,7 +1694,30 @@
       return;
     }
 
-    if (hasSuapFormError() || (stored.submittedPath && stored.submittedPath === pathname)) {
+    if (stored.stage === 'armed') {
+      if (stored.armedPath && normalizeSuapPathname(stored.armedPath) === pathname) {
+        armCurrentSuapForm(stored);
+      } else {
+        clearFlowState();
+        hideFlowBanner();
+      }
+      return;
+    }
+
+    const isSamePath = Boolean(stored.submittedPath && normalizeSuapPathname(stored.submittedPath) === pathname);
+    if (hasSuapFormError(isSamePath)) {
+      clearFlowState();
+      hideFlowBanner();
+      showProcessSyncNotice('SIAGES: próxima ação automática cancelada após erro ou permanência no formulário.');
+      return;
+    }
+    if (isSamePath) {
+      const currentStepKey = getSuapWizardStepKey();
+      if (isWizardStepTransition(stored, currentStepKey)) {
+        const { submittedPath: _sp, submittedStepKey: _ssk, ...restFlow } = stored;
+        armCurrentSuapForm({ ...restFlow, stepKey: currentStepKey });
+        return;
+      }
       clearFlowState();
       hideFlowBanner();
       showProcessSyncNotice('SIAGES: próxima ação automática cancelada após erro ou permanência no formulário.');
@@ -4858,13 +5015,17 @@
       if (url.startsWith('/')) {
         url = `${SUAP_APP_URL}${url}`;
       }
+      const openNewTab = Boolean(e && (e.ctrlKey || e.metaKey));
       if (result.type === 'process_action') {
         const pid = String(result.processId || result.data?.processId || result.data?.url?.match(/\/(\d+)\/?(?:#|$)/)?.[1] || getCurrentProcessId() || '');
         const token = buildFlowToken(resolveSourceRefForResult(result), { processId: pid, steps: flowSteps });
-        if (token) url = appendFlowToUrl(url, token);
+        if (token) {
+          url = appendFlowToUrl(url, token);
+          stageSuapFlowLaunch(url, token, openNewTab);
+        }
       }
       closePalette();
-      navigateFlowUrl(url, Boolean(e && (e.ctrlKey || e.metaKey)));
+      navigateFlowUrl(url, openNewTab);
       return;
     }
     if (result.type === 'empenho') {
@@ -4890,11 +5051,12 @@
       openContratoDetail(result.data);
     } else if (result.type === 'action' && result.data.externalUrl) {
       // Atalho de documento: no SUAP abre na mesma aba; fora dele, em nova aba.
+      const openNewTab = Boolean(!IS_SUAP_PAGE || (e && (e.ctrlKey || e.metaKey)));
       const token = buildFlowToken(resolveSourceRefForResult(result), { processId: getCurrentProcessId() || '', steps: flowSteps });
       const targetUrl = token ? appendFlowToUrl(result.data.externalUrl, token) : result.data.externalUrl;
+      if (token) stageSuapFlowLaunch(targetUrl, token, openNewTab);
       closePalette();
-      if (IS_SUAP_PAGE && !(e && (e.ctrlKey || e.metaKey))) navigateFlowUrl(targetUrl, false);
-      else navigateFlowUrl(targetUrl, true);
+      navigateFlowUrl(targetUrl, openNewTab);
     } else if (result.type === 'screen' || result.type === 'action') {
       const url = `${SIAGES_APP_URL}${result.data.path}`;
       window.open(url, '_blank');
@@ -5683,11 +5845,14 @@
           if (e.altKey) {
             const uploadData = buildUploadAutomationData(processId);
             persistUploadAutomation(uploadData.payload);
-            const targetUrl = uploadData.url;
+            let targetUrl = uploadData.url;
+            const flowToken = buildFlowToken('command:upload', { processId });
+            if (flowToken) targetUrl = appendFlowToUrl(targetUrl, flowToken);
             if (e.ctrlKey || e.metaKey) {
               const fullUrl = targetUrl.startsWith('/') ? `${SUAP_APP_URL}${targetUrl}` : targetUrl;
               window.open(fullUrl, '_blank');
             } else {
+              stageSuapFlowLaunch(targetUrl, flowToken, false);
               window.location.href = targetUrl;
             }
             return;
