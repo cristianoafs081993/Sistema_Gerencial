@@ -98,6 +98,7 @@ export default function ImrCompetenciaDetalhePage() {
 
   const [previewDoc, setPreviewDoc] = useState<ImrCompetenciaDocumento | null>(null);
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [suapDialogOpen, setSuapDialogOpen] = useState(false);
 
   const [rejectTarget, setRejectTarget] = useState<ImrCompetenciaDocumento | null>(null);
   const [rejectNote, setRejectNote] = useState('');
@@ -221,6 +222,7 @@ export default function ImrCompetenciaDetalhePage() {
       toast.success(
         `Fila de ${batch.document_ids.length} documento(s) pronta${convertNote}. A extensão SIAGES abrirá o upload no SUAP.`,
       );
+      setSuapDialogOpen(false);
       await loadData();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Erro ao iniciar anexação no SUAP.');
@@ -343,163 +345,14 @@ export default function ImrCompetenciaDetalhePage() {
             </Button>
             <Button
               type="button"
-              onClick={() => void handleStartSuapUpload()}
-              disabled={!canStartSuapUpload || startingUpload}
+              onClick={() => setSuapDialogOpen(true)}
             >
-              {startingUpload ? (
-                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-              ) : (
-                <UploadCloud className="mr-1.5 h-4 w-4" />
-              )}
+              <UploadCloud className="mr-1.5 h-4 w-4" />
               Anexar no SUAP ({queueIds.length})
             </Button>
           </div>
         </CardContent>
       </Card>
-
-      {/* Resumo e Processo SUAP */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <SectionPanel
-          title="Conferência e Progresso"
-          className="lg:col-span-1"
-          actions={<Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>}
-        >
-          <div className="space-y-3 text-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Obrigatórios com check OK</span>
-              <span className="font-mono font-bold">
-                {summary.obrigatoriosAprovados}/{summary.obrigatorios}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Total de arquivos recebidos</span>
-              <span className="font-mono font-semibold">
-                {summary.enviados}/{summary.total}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Anexados no SUAP</span>
-              <span className="font-mono font-semibold">
-                {summary.anexadosSuap}/{summary.anexaveisSuap}
-              </span>
-            </div>
-            {competencia.submission_protocol && (
-              <div className="rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-xs text-success">
-                Protocolo do fornecedor: <strong className="font-mono">{competencia.submission_protocol}</strong> ({formatDateTimeBr(competencia.submitted_at)})
-              </div>
-            )}
-            {!summary.allRequiredApproved && (
-              <div className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                <span>
-                  O botão <strong>Anexar no SUAP</strong> só é liberado após todos os documentos obrigatórios receberem Check (OK) ou Não se aplica.
-                </span>
-              </div>
-            )}
-          </div>
-        </SectionPanel>
-
-        <SectionPanel
-          title="Destino no SUAP (como no atalho up)"
-          description="Vincule o processo eletrônico do SUAP onde os documentos aprovados serão anexados em sequência."
-          className="lg:col-span-2"
-        >
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
-              <div className="space-y-1.5 sm:col-span-5">
-                <Label htmlFor="imr-suap-nup">Número do Processo (NUP)</Label>
-                <Input
-                  id="imr-suap-nup"
-                  value={suapNumero}
-                  onChange={(e) => setSuapNumero(e.target.value)}
-                  placeholder="23035.000123.2026-00"
-                  className="font-mono"
-                />
-              </div>
-              <div className="space-y-1.5 sm:col-span-3">
-                <Label htmlFor="imr-suap-id">ID interno SUAP</Label>
-                <Input
-                  id="imr-suap-id"
-                  value={suapId}
-                  onChange={(e) => setSuapId(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Ex.: 498930"
-                  className="font-mono"
-                />
-              </div>
-              <div className="flex items-center gap-2 sm:col-span-4">
-                <Popover open={processPickerOpen} onOpenChange={setProcessPickerOpen}>
-                  <PopoverTrigger asChild>
-                    <Button type="button" variant="outline" className="w-full sm:w-auto">
-                      <Search className="mr-1.5 h-4 w-4" />
-                      Buscar sincronizados
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[340px] p-0" align="end">
-                    <Command>
-                      <CommandInput placeholder="Buscar por NUP, ID, assunto ou contrato..." />
-                      <CommandList>
-                        <CommandEmpty>Nenhum processo encontrado.</CommandEmpty>
-                        <CommandGroup>
-                          {processCandidates.map((proc) => (
-                            <CommandItem
-                              key={proc.id}
-                              value={`${proc.num_processo || ''} ${proc.suap_id} ${proc.assunto || ''} ${proc.beneficiario || ''}`}
-                              onSelect={() => {
-                                setSuapId(proc.suap_id);
-                                setSuapNumero(proc.num_processo || '');
-                                setProcessPickerOpen(false);
-                              }}
-                            >
-                              <div className="space-y-0.5 text-xs">
-                                <div className="font-mono font-bold">
-                                  {proc.num_processo || `Processo #${proc.suap_id}`} (ID {proc.suap_id})
-                                </div>
-                                <div className="line-clamp-1 text-muted-foreground">
-                                  {proc.assunto || proc.beneficiario || 'Sem assunto'}
-                                </div>
-                              </div>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-
-                <Button type="button" variant="secondary" onClick={handleSaveSuapProcess} disabled={savingProcess}>
-                  {savingProcess && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                  Salvar
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-              <label className="flex items-center gap-2.5 text-xs font-medium text-foreground cursor-pointer">
-                <Switch
-                  checked={autoAdvanceStep1}
-                  onCheckedChange={setAutoAdvanceStep1}
-                  aria-label="Avançar automaticamente para assinatura no Passo 1 do SUAP"
-                />
-                Avançar automaticamente do Passo 1 (preenchimento) para o Passo 2 (Assinar Documento — você digita apenas a senha)
-              </label>
-
-              {latestBatch && (
-                <div className="flex items-center gap-2 text-xs">
-                  <Badge variant={latestBatch.status === 'completed' ? 'success' : 'info'}>
-                    Lote SUAP: {latestBatch.status === 'completed' ? 'Concluído' : `${summary.anexadosSuap}/${summary.anexaveisSuap} anexados`}
-                  </Badge>
-                  {latestBatch.status !== 'completed' && queueIds.length > 0 && (
-                    <Button type="button" size="sm" variant="outline" onClick={() => void handleStartSuapUpload()}>
-                      <RefreshCw className="mr-1 h-3.5 w-3.5" />
-                      Retomar pendentes
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </SectionPanel>
-      </div>
 
       {/* Checklist linha a linha */}
       <DataTablePanel
@@ -967,6 +820,140 @@ export default function ImrCompetenciaDetalhePage() {
               <Button type="submit">Adicionar</Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Destino no SUAP */}
+      <Dialog open={suapDialogOpen} onOpenChange={setSuapDialogOpen}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Destino no SUAP (como no atalho up)</DialogTitle>
+            <DialogDescription>
+              Vincule o processo eletrônico do SUAP onde os documentos aprovados serão anexados em sequência.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {!summary.allRequiredApproved && (
+              <div className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-foreground flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                <span>
+                  O envio ao SUAP só é liberado após todos os documentos obrigatórios receberem Check (OK) ou Não se aplica ({summary.obrigatoriosAprovados}/{summary.obrigatorios} concluídos).
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+              <div className="space-y-1.5 sm:col-span-5">
+                <Label htmlFor="imr-suap-nup">Número do Processo (NUP)</Label>
+                <Input
+                  id="imr-suap-nup"
+                  value={suapNumero}
+                  onChange={(e) => setSuapNumero(e.target.value)}
+                  placeholder="23035.000123.2026-00"
+                  className="font-mono"
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-3">
+                <Label htmlFor="imr-suap-id">ID interno SUAP</Label>
+                <Input
+                  id="imr-suap-id"
+                  value={suapId}
+                  onChange={(e) => setSuapId(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Ex.: 498930"
+                  className="font-mono"
+                />
+              </div>
+              <div className="flex items-center gap-2 sm:col-span-4">
+                <Popover open={processPickerOpen} onOpenChange={setProcessPickerOpen}>
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="outline" className="w-full sm:w-auto">
+                      <Search className="mr-1.5 h-4 w-4" />
+                      Buscar sincronizados
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[340px] p-0" align="end">
+                    <Command>
+                      <CommandInput placeholder="Buscar por NUP, ID, assunto ou contrato..." />
+                      <CommandList>
+                        <CommandEmpty>Nenhum processo encontrado.</CommandEmpty>
+                        <CommandGroup>
+                          {processCandidates.map((proc) => (
+                            <CommandItem
+                              key={proc.id}
+                              value={`${proc.num_processo || ''} ${proc.suap_id} ${proc.assunto || ''} ${proc.beneficiario || ''}`}
+                              onSelect={() => {
+                                setSuapId(proc.suap_id);
+                                setSuapNumero(proc.num_processo || '');
+                                setProcessPickerOpen(false);
+                              }}
+                            >
+                              <div className="space-y-0.5 text-xs">
+                                <div className="font-mono font-bold">
+                                  {proc.num_processo || `Processo #${proc.suap_id}`} (ID {proc.suap_id})
+                                </div>
+                                <div className="line-clamp-1 text-muted-foreground">
+                                  {proc.assunto || proc.beneficiario || 'Sem assunto'}
+                                </div>
+                              </div>
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+
+                <Button type="button" variant="secondary" onClick={handleSaveSuapProcess} disabled={savingProcess}>
+                  {savingProcess && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                  Salvar
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+              <label className="flex items-center gap-2.5 text-xs font-medium text-foreground cursor-pointer">
+                <Switch
+                  checked={autoAdvanceStep1}
+                  onCheckedChange={setAutoAdvanceStep1}
+                  aria-label="Avançar automaticamente para assinatura no Passo 1 do SUAP"
+                />
+                Avançar automaticamente do Passo 1 (preenchimento) para o Passo 2 (Assinar Documento — você digita apenas a senha)
+              </label>
+
+              {latestBatch && (
+                <div className="flex items-center gap-2 text-xs">
+                  <Badge variant={latestBatch.status === 'completed' ? 'success' : 'info'}>
+                    Lote SUAP: {latestBatch.status === 'completed' ? 'Concluído' : `${summary.anexadosSuap}/${summary.anexaveisSuap} anexados`}
+                  </Badge>
+                  {latestBatch.status !== 'completed' && queueIds.length > 0 && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => void handleStartSuapUpload()}>
+                      <RefreshCw className="mr-1 h-3.5 w-3.5" />
+                      Retomar pendentes
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setSuapDialogOpen(false)}>
+              Fechar
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleStartSuapUpload()}
+              disabled={!canStartSuapUpload || startingUpload}
+            >
+              {startingUpload ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <UploadCloud className="mr-1.5 h-4 w-4" />
+              )}
+              Iniciar anexação no SUAP ({queueIds.length})
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
