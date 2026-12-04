@@ -4,7 +4,14 @@ import { Loader2, AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { env } from '@/lib/env';
-import { getSuapRedirectUri, isExtensionSuapLoginState, isValidSuapLoginState } from '@/lib/suapAuth';
+import {
+  consumeImrFornecedorSuapState,
+  getSuapRedirectUri,
+  isExtensionSuapLoginState,
+  isImrFornecedorSuapLoginState,
+  isValidSuapLoginState,
+} from '@/lib/suapAuth';
+import { imrPortalFornecedorService } from '@/services/imrPortalFornecedorService';
 import { supabase } from '@/lib/supabase';
 
 export default function SuapCallback() {
@@ -17,15 +24,16 @@ export default function SuapCallback() {
   useEffect(() => {
     const code = searchParams.get('code');
     const state = searchParams.get('state');
+    const isImrFornecedorLogin = isImrFornecedorSuapLoginState(state);
     const isAppLogin = state === 'app' || (state && state.startsWith('app'));
-    const isPublicFeedbackCallback = !!(code && state && !isAppLogin);
+    const isPublicFeedbackCallback = !!(code && state && !isAppLogin && !isImrFornecedorLogin);
 
     // Login iniciado pela extensão: ela lê o código desta aba e a fecha. O site não troca o código.
     if (isExtensionSuapLoginState(state)) return;
 
     // 1. If session is already active (e.g. after Supabase hash verify redirects here), redirect to next path
-    // But ONLY if we are not actively processing a public feedback login callback.
-    if (session && !code && !isPublicFeedbackCallback) {
+    // But ONLY if we are not actively processing a public feedback or IMR supplier login callback.
+    if (session && !code && !isPublicFeedbackCallback && !isImrFornecedorLogin) {
       const nextPath = localStorage.getItem('suap_login_next') || '/';
       localStorage.removeItem('suap_login_next');
       navigate(nextPath, { replace: true });
@@ -50,8 +58,29 @@ export default function SuapCallback() {
 
     const handleCallback = async () => {
       const isAppLogin = state === 'app' || (state && state.startsWith('app'));
+      const isImrFornecedorLogin = isImrFornecedorSuapLoginState(state);
 
       try {
+        if (isImrFornecedorLogin) {
+          const { valid, returnToken } = consumeImrFornecedorSuapState(state);
+          if (!valid) {
+            throw new Error('A solicitação de acesso do fornecedor não confere com a iniciada neste navegador. Tente entrar novamente.');
+          }
+          const redirectUri = getSuapRedirectUri();
+          const result = await imrPortalFornecedorService.suapLogin({
+            code,
+            redirectUri,
+            clientId: env.suapClientId,
+          });
+          toast.success(`Bem-vindo(a), ${result.supplier.nome}!`);
+          if (returnToken) {
+            navigate(`/portal-fornecedor/imr/${returnToken}`, { replace: true });
+          } else {
+            navigate('/portal-fornecedor', { replace: true });
+          }
+          return;
+        }
+
         if (isAppLogin && !isValidSuapLoginState(state)) {
           throw new Error('A solicitação de login não confere com a iniciada neste navegador. Tente entrar novamente.');
         }
@@ -169,7 +198,7 @@ export default function SuapCallback() {
           <h2 className="text-xl font-black text-slate-800">Falha na Autenticação</h2>
           <p className="text-sm text-slate-500">{error}</p>
           <button
-            onClick={() => navigate('/auth')}
+            onClick={() => navigate(isImrFornecedorSuapLoginState(searchParams.get('state')) ? '/portal-fornecedor' : '/auth')}
             className="mt-4 text-xs font-semibold text-emerald-600 hover:underline"
           >
             Voltar ao login

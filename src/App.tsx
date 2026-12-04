@@ -22,6 +22,10 @@ const Descentralizacoes = lazy(() => import('./pages/Descentralizacoes'));
 const CreditoDisponivel = lazy(() => import('./pages/CreditoDisponivel'));
 const Empenhos = lazy(() => import('./pages/Empenhos'));
 const Contratos = lazy(() => import('./pages/Contratos'));
+const ImrDocumentacao = lazy(() => import('./pages/ImrDocumentacao'));
+const ImrCompetenciaDetalhe = lazy(() => import('./pages/ImrCompetenciaDetalhe'));
+const PortalFornecedorImr = lazy(() => import('./pages/PortalFornecedorImr'));
+const PortalFornecedorSuap = lazy(() => import('./pages/PortalFornecedorSuap'));
 const RequisicaoCompra = lazy(() => import('./pages/RequisicaoCompra'));
 const CadastroTerceirizados = lazy(() => import('./pages/CadastroTerceirizados'));
 const CadastroFornecedores = lazy(() => import('./pages/CadastroFornecedores'));
@@ -147,6 +151,9 @@ const App = () => {
                 <Route path="/sistema-em-manutencao" element={<Maintenance />} />
                 <Route path="/auth" element={<AuthPage />} />
               <Route path="/feedback-ambiente/:codigo" element={<PublicFeedback />} />
+              <Route path="/portal-fornecedor" element={<PortalFornecedorSuap />} />
+              <Route path="/portal-fornecedor/imr/competencia/:competenciaId" element={<PortalFornecedorImr />} />
+              <Route path="/portal-fornecedor/imr/:token" element={<PortalFornecedorImr />} />
               <Route path="/suap-callback" element={<SuapCallback />} />
               <Route element={<SuapExtensionFrameShell />}>
                 <Route path="/suap-extensao/processo-info" element={<SuapExtensionProcessInfo />} />
@@ -174,6 +181,8 @@ const App = () => {
                   <Route path="/credito-disponivel" element={<CreditoDisponivel />} />
                   <Route path="/empenhos" element={<Empenhos />} />
                   <Route path="/contratos" element={<Contratos />} />
+                  <Route path="/imr-documentacao" element={<ImrDocumentacao />} />
+                  <Route path="/imr-documentacao/:competenciaId" element={<ImrCompetenciaDetalhe />} />
                   <Route path="/requisicao-compra" element={<RequisicaoCompra />} />
                   <Route path="/refeitorio" element={<Navigate replace to="/requisicao-compra" />} />
                   <Route path="/refeitorio/requisicoes" element={<Navigate replace to="/requisicao-compra" />} />

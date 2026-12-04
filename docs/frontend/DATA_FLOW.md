@@ -596,3 +596,12 @@ Os PTRES planejados exclusivamente pela DIGPE (unidade SUAP `6`, UG `158155`) e 
 ## Listagens no celular
 
 - Empenhos, Descentralizações e as demais telas de tabela leem os mesmos dados do `DataContext`/serviços no celular e no desktop. Abaixo de 768px (`useIsMobile`) a apresentação troca a tabela por cards (`MobileDataCard`); filtros, ordenação, paginação e totais usam o mesmo estado da tabela, sem consulta extra. Padrão em [PAGE_PATTERNS](../design-system/PAGE_PATTERNS.md).
+
+## Documentação Mensal IMR
+
+- Rotas protegidas (`appScreens.ts`, tela `imr-documentacao` no grupo `contratos`):
+  - `/imr-documentacao` (`ImrDocumentacao.tsx`): gestão de competências mensais e contratos habilitados via `imrDocumentacaoService`; permite configurar checklist padrão com presets (DEMO, Serviços Continuados, Em Branco), abrir o mês em lote para contratos ativos, copiar/regenerar/revogar link revogável e enviar notificação por e-mail (`ImrLinkFornecedorDialog` → `imr-notificar-fornecedor`). Atalho direto também disponível no cabeçalho de `ContratoApiDetailsSheet` (`/imr-documentacao?contratoApiId=<id>`).
+  - `/imr-documentacao/:competenciaId` (`ImrCompetenciaDetalhe.tsx`): conferência linha a linha com prévia de PDF e planilhas (`ImrDocumentoPreviewSheet` + `spreadsheetToPdf.ts`), check **OK** / **Pedir ajuste** / **N/A**, edição de metadados SUAP (`Tipo de Conferência`, `Tipo`, `Assunto`) e conversão automática de planilhas configuradas como `converter_pdf` antes de criar o lote em `imr_suap_upload_batches` e disparar `siages:imr-start-suap-upload` para a extensão `1.9.117`.
+- Rotas públicas controladas do fornecedor:
+  - `/portal-fornecedor` (`PortalFornecedorSuap.tsx`) e `/portal-fornecedor/imr/competencia/:competenciaId`: login OAuth SUAP (`state = imr-fornecedor:*` tratado em `SuapCallback.tsx` sem alterar a sessão interna do SIAGES), lista contratos e competências liberadas pelo CPF ou matrícula SUAP cadastrados em `imr_contratos.fornecedor_cpfs_autorizados` e permite envio direto via `supplierSession`.
+  - `/portal-fornecedor/imr/:token` (`PortalFornecedorImr.tsx`): consulta `fornecedor-imr-portal` via `imrPortalFornecedorService`, aceita login SUAP autorizado ou confirmação de CNPJ + remetente, envia arquivos direto ao bucket privado `imr-fornecedor-docs` por `uploadToSignedUrl` + `confirm_upload` e emite protocolo `IMR-AAAAMM-XXXXXX`.

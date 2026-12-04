@@ -829,3 +829,22 @@ O parser aceita, sem linhas de empenho, somente RDs canceladas em que o detalhe 
 Desde a 1.9.57, `forceFull` booleano opcional no início dispensa a última aplicação completa do mesmo usuário/órgão/campus/unidade. Respostas incluem `syncMode`, `reusedDetails`, `refreshedDetails`, `reusedActivities` e `canceledReuseMaxAgeDays`. Concluídas são reaproveitadas sem expiração; pendentes são relidas. `processed` soma detalhes reaproveitados e relidos. Prévia pronta ou coleta incremental em andamento exige aplicação/descarte antes de mudar para coleta completa (409); retomadas preservam o modo.
 
 O coletor aceita transições de pendentes durante o detalhe e reconfere mudanças posteriores antes de liberar a prévia, com limite de três rodadas e preservação dos cursores legados. `suapRdService.captureStatus` lê somente metadados das execuções via Supabase autenticado/RLS, com filtros de órgão/campus/unidade; informa coleta/aplicação nas telas sem acionar o endpoint nem carregar snapshots.
+
+## 15. Documentação Mensal IMR (Portal do Fornecedor e Notificações)
+
+### Edge Function `fornecedor-imr-portal`
+
+- Endpoint: `POST /functions/v1/fornecedor-imr-portal` (`verify_jwt = false`; acesso por login OAuth SUAP autorizado por CPF/matrícula em `imr_contratos.fornecedor_cpfs_autorizados` com `supplierSession` HMAC de 8h, ou por token revogável de 256 bits via SHA-256 + `portalSession` HMAC de 8h após confirmação do CNPJ).
+- Ações: `suap_login`, `list_my_competencias`, `get_portal`, `verify_access`, `create_upload_url`, `confirm_upload` (validação de assinatura mágica via `Range` no Storage), `get_download_url` e `finalize_submission` (gera protocolo `IMR-AAAAMM-XXXXXX`).
+- Chamador: `src/services/imrPortalFornecedorService.ts` (`/portal-fornecedor`, `/portal-fornecedor/imr/competencia/:competenciaId`, `/portal-fornecedor/imr/:token` e `/suap-callback` para `state = imr-fornecedor:*`).
+
+### Edge Function `imr-notificar-fornecedor`
+
+- Endpoint: `POST /functions/v1/imr-notificar-fornecedor` (`verify_jwt = false`; valida JWT do fiscal via `auth.getUser` e confirma acesso RLS à competência).
+- Uso: dispara e-mail transacional via Resend (`RESEND_API_KEY`, `EMAIL_FROM`) com convite de entrega ou lista de pendências rejeitadas e grava evento `notificacao_email` em `imr_documento_eventos`.
+- Chamador: `src/services/imrDocumentacaoService.ts` (`ImrLinkFornecedorDialog`).
+
+### Storage `imr-fornecedor-docs` e Fila SUAP (extensão `1.9.117`)
+
+- Bucket privado `imr-fornecedor-docs` (40 MB; PDF, XLSX, XLS, CSV, ODS), sem policies `anon`; arquivos originais e PDFs convertidos de planilhas ficam retidos para auditoria.
+- A página `/imr-documentacao/:competenciaId` cria o lote em `imr_suap_upload_batches` e dispara `siages:imr-start-suap-upload` (ouvido por `siages-portal-sync.js`). A extensão (`imr-upload-bridge.js`, `background.js`, `upload-document.js`, `command-palette.js`) faz claim condicional (`opened_at IS NULL`), baixa os arquivos via `/storage/v1/object/authenticated/imr-fornecedor-docs/...`, preenche `Tipo de Conferência`, `Tipo`, `Assunto` e `Arquivo` (via `DataTransfer`) em `documento_upload/<suapId>/`, oferece barra de fila (`#siages-imr-queue-bar`) com Pular/Pausar/Cancelar e, na Etapa 2 (`Assinar Documento`), foca a senha sem jamais lê-la ou preenchê-la.

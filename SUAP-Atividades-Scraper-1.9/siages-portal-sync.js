@@ -40,4 +40,18 @@
       syncMappingsToExtension();
     }
   });
+
+  // Escuta disparo da fila de anexacao IMR a partir da tela do fiscal no SIAGES
+  window.addEventListener('siages:imr-start-suap-upload', (event) => {
+    try {
+      const batchId = event?.detail?.batchId;
+      if (!batchId || !globalThis.chrome?.runtime?.sendMessage) return;
+      globalThis.chrome.runtime.sendMessage(
+        { source: 'siages-imr-portal', type: 'start-imr-batch', batchId },
+        () => {
+          void globalThis.chrome?.runtime?.lastError;
+        },
+      );
+    } catch (_) {}
+  });
 })();

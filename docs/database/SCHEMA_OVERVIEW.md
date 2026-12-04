@@ -245,3 +245,13 @@ O mesmo JSONB persiste hash versão 2, IDs mutáveis, fila de reconferência de 
 A migration `20261007120000_apply_partial_suap_rd_snapshots.sql` cria `suap_rd_partial_apply_backups`, restrita ao `service_role`, para guardar a versão anterior de cada RD publicada durante a coleta. A função aplica snapshots validados incrementalmente; a função de aplicação completa reconcilia a unidade ao final e limpa esses backups. A RPC `revert_suap_rd_partial_snapshots` restaura os valores anteriores ou remove RDs que ainda não existiam.
 
 A migration `20261007130000_add_rd_registration_date_to_movements.sql` acrescenta `data_cadastro` à view `suap_rd_movimentacoes`, obtida da coluna original `Data do cadastro` do inventário SUAP e propagada no payload da RD. Esse campo não usa `captured_at`.
+
+## Documentação Mensal IMR (04/12/2026)
+
+A migration `20261204120000_create_imr_documentacao.sql` cria o módulo de entrega mensal de documentos pelos fornecedores para emissão do IMR, conferência pelo fiscal e anexação automática em fila no processo SUAP:
+
+- Tabelas: `imr_contratos`, `imr_contrato_itens_padrao`, `imr_competencias`, `imr_competencia_documentos`, `imr_documento_eventos` (append-only) e `imr_suap_upload_batches` (escopo por `requested_by = auth.uid()`).
+- Storage privado `imr-fornecedor-docs` (limite 40 MB; MIME types PDF, XLSX, XLS, CSV e ODS), sem policies `anon`: fornecedores operam exclusivamente via Signed URLs emitidas pela Edge Function `fornecedor-imr-portal`.
+- Função `can_manage_imr_documentacao()` libera acesso autenticado por órgão/campus para superadmin, grupos `diretores`/`fiscais-de-contratos`/`fiscal-contratos`/`teste` ou permissão explícita na tela `imr-documentacao`.
+- Registra a tela `imr-documentacao` (`/imr-documentacao`, grupo `contratos`) em `app_screens`, `org_module_permissions` e `user_group_screen_permissions`.
+- A migration `20261204130000_add_imr_fornecedor_cpf_suap.sql` adiciona `imr_contratos.fornecedor_cpfs_autorizados` (`TEXT[]` + índice GIN) para autorizar login do fornecedor pelo SUAP via CPF ou matrícula SUAP cadastrados pelo fiscal.

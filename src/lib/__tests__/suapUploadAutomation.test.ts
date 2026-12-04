@@ -11,6 +11,11 @@ interface UploadAutomationTestWindow extends Window {
     loadPendingUploadAutomation: () => any;
     clearPendingUploadAutomation: () => void;
     stripUploadAutomationHash: () => void;
+    saveActiveImrUpload: (state: Record<string, unknown>) => Record<string, unknown> | null;
+    loadActiveImrUpload: () => Record<string, unknown> | null;
+    clearActiveImrUpload: () => void;
+    renderImrQueueBar: (state: Record<string, unknown>, options?: Record<string, unknown>) => HTMLElement | null;
+    handleImrStep2: (state?: Record<string, unknown>) => boolean;
     findTipoConferenciaField: (root?: ParentNode) => HTMLSelectElement | null;
     findTipoDocumentoField: (root?: ParentNode) => HTMLSelectElement | null;
     findAssuntoField: (root?: ParentNode) => HTMLInputElement | null;
@@ -514,5 +519,138 @@ describe('upload-document.js (captura SIAFI do printup)', () => {
       delete document.documentElement.dataset.siagesPrintupSuapId;
       window.history.replaceState({}, '', originalUrl);
     }
+  });
+});
+
+describe('upload-document.js (fila automática de documentos IMR)', () => {
+  const batchId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const docId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const pdf = '%PDF-1.4\n%IMR-DOC\n';
+  const imrPayload = {
+    source: 'siages',
+    version: 1,
+    action: 'suap_upload_document',
+    suapId: '498930',
+    processNumber: '23035.002988.2026-97',
+    imrBatchId: batchId,
+    imrDocumentId: docId,
+    imrIndex: 1,
+    imrTotal: 3,
+    imrAutoAdvanceStep1: false,
+    tipoConferencia: 'Cópia Simples',
+    tipoDocumento: 'Nota Fiscal',
+    assunto: 'Nota Fiscal - 12/2026',
+  };
+
+  let messages: Array<Record<string, unknown>>;
+  let selected: File[];
+
+  beforeEach(() => {
+    document.body.innerHTML = mockUploadHtml;
+    sessionStorage.clear();
+    localStorage.clear();
+    messages = [];
+    selected = [];
+    vi.stubGlobal('chrome', {
+      runtime: {
+        lastError: undefined,
+        sendMessage: (message: Record<string, unknown>, reply: (value: unknown) => void) => {
+          messages.push(message);
+          if (message.type === 'imr-download-doc') {
+            queueMicrotask(() => reply({
+              ok: true,
+              file: {
+                id: docId,
+                fileName: 'nota-fiscal-12-2026.pdf',
+                mimeType: 'application/pdf',
+                fileBase64: btoa(pdf),
+              },
+            }));
+            return;
+          }
+          queueMicrotask(() => reply({ ok: true }));
+        },
+      },
+    });
+    vi.stubGlobal('DataTransfer', class {
+      files: File[] = [];
+      items = { add: (file: File) => { this.files.push(file); } };
+    });
+    Object.defineProperty(document.getElementById('id_arquivo')!, 'files', {
+      configurable: true,
+      get: () => selected,
+      set: (value: File[]) => { selected = [...value]; },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('faz parse dos metadados IMR, anexa o arquivo via DataTransfer e renderiza a barra da fila', async () => {
+    const automation = loadScript();
+    const parsed = automation.parseUploadPayloadFromHash(`#siagesUpload=${encodeURIComponent(JSON.stringify(imrPayload))}`);
+    expect(parsed).toMatchObject({
+      imrBatchId: batchId,
+      imrDocumentId: docId,
+      imrIndex: 1,
+      imrTotal: 3,
+      imrAutoAdvanceStep1: false,
+    });
+
+    await expect(automation.runUploadAutomation(parsed)).resolves.toBe(true);
+
+    expect(messages).toContainEqual(expect.objectContaining({
+      source: 'siages-upload',
+      type: 'imr-download-doc',
+      batchId,
+      docId,
+    }));
+    expect(selected).toHaveLength(1);
+    expect(selected[0].name).toBe('nota-fiscal-12-2026.pdf');
+    expect(document.getElementById('siages-suap-upload-file-prompt')).toBeNull();
+
+    const bar = document.getElementById('siages-imr-queue-bar');
+    expect(bar).not.toBeNull();
+    expect(bar?.textContent).toContain('Fila IMR — Documento 1 de 3');
+    expect(bar?.textContent).toContain('Nota Fiscal - 12/2026');
+    expect(automation.loadActiveImrUpload()).toMatchObject({
+      batchId,
+      docId,
+      stage: 'step1_ready',
+    });
+  });
+
+  it('na Etapa 2 (Assinar Documento), foca o campo de senha sem jamais preenchê-lo e marca submitted ao enviar', () => {
+    const automation = loadScript();
+    document.body.innerHTML = `
+      <form id="assinar-form" method="post">
+        <label for="id_senha">Senha:</label>
+        <input type="password" id="id_senha" name="senha" value="" />
+        <input type="submit" value="Assinar" />
+      </form>
+    `;
+    automation.saveActiveImrUpload({
+      batchId,
+      docId,
+      suapId: '',
+      index: 2,
+      total: 3,
+      assunto: 'Planilha de Medição - 12/2026',
+      autoAdvanceStep1: true,
+      stage: 'step1_submitted',
+    });
+
+    const handled = automation.handleImrStep2();
+    expect(handled).toBe(true);
+
+    const passwordInput = document.getElementById('id_senha') as HTMLInputElement;
+    expect(passwordInput.value).toBe('');
+    expect(document.activeElement).toBe(passwordInput);
+    expect(document.getElementById('siages-imr-queue-bar')?.textContent).toContain('Etapa 2: Assinar');
+
+    document.getElementById('assinar-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(automation.loadActiveImrUpload()?.stage).toBe('submitted');
   });
 });

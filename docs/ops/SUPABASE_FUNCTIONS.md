@@ -1008,3 +1008,26 @@ Correção adicional de 07/10: RDs canceladas com dotação provisória identifi
 Aplicação incremental de 07/10: migration `20261007120000` cria backup reversível por RD; a função publica snapshots após cada página e reconcilia a unidade automaticamente ao concluir. Se a paginação do SUAP mudar com novas RDs no topo, `suap_rd_sync.ts` reinicia o inventário até três vezes e reaproveita snapshots já capturados. `sync-suap-rds` foi republicada; extensão 1.9.59 reconhece aplicação final automática como sucesso.
 
 Correção de 06/10: `_shared/suap_rd_sync.ts` aceita conclusão de pendentes durante a captura e mantém fila persistida de reconferência de detalhes, limitada a três rodadas com inventário final completo. Hash versão 2 separa situação dos demais campos; execuções legadas retomam sem exigir hashes inexistentes. A function foi republicada; o contrato de aplicação atômica e as proteções de identidade/campus/concluídas permanecem. Não exige migration ou atualização da extensão 1.9.57.
+
+## `fornecedor-imr-portal`
+
+Local: `supabase/functions/fornecedor-imr-portal/index.ts`.
+Chamador: `src/services/imrPortalFornecedorService.ts` (`/portal-fornecedor/imr/:token`).
+Uso:
+- Portal público controlado para fornecedores entregarem PDFs e planilhas mensais do IMR sem expor políticas `anon` em tabelas ou Storage.
+- Suporta dois modos de acesso com sessão HMAC-SHA256 de 8h: (1) login OAuth SUAP (`suap_login` / `list_my_competencias`), trocando o `code` no SUAP e conferindo CPF/matrícula contra `imr_contratos.fornecedor_cpfs_autorizados` sem alterar grupos internos do SIAGES; (2) link revogável por competência via hash SHA-256 (`imr_competencias.access_token_hash`) com verificação de CNPJ.
+- Gera Signed Upload URLs para o bucket privado `imr-fornecedor-docs`, confirma uploads conferindo magic bytes (PDF/ZIP/OLE/CSV) por requisição `Range`, emite Signed Download URLs temporárias e finaliza a entrega gerando protocolo `IMR-AAAAMM-XXXXXX`.
+Dependências: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUAP_CLIENT_ID`/`SUAP_CLIENT_SECRET` (e `SUAP_DEV_CLIENT_ID`/`SUAP_DEV_CLIENT_SECRET` para ambiente local), opcional `IMR_PORTAL_SIGNING_SECRET` (fallback para `SUPABASE_SERVICE_ROLE_KEY`).
+Configuração: `verify_jwt = false` em `supabase/config.toml`.
+Deploy: `supabase functions deploy fornecedor-imr-portal --no-verify-jwt`.
+
+## `imr-notificar-fornecedor`
+
+Local: `supabase/functions/imr-notificar-fornecedor/index.ts`.
+Chamador: `src/services/imrDocumentacaoService.ts` (`ImrLinkFornecedorDialog`).
+Uso:
+- Valida internamente o JWT do fiscal (`auth.getUser`) e verifica acesso RLS à competência em `imr_competencias`.
+- Envia e-mail transacional via Resend com o link de entrega mensal (convite) ou resumo dos documentos rejeitados pelo fiscal (pendências) e registra `notificacao_email` em `imr_documento_eventos`.
+Dependências: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, opcional `EMAIL_REPLY_TO`.
+Configuração: `verify_jwt = false` em `supabase/config.toml`.
+Deploy: `supabase functions deploy imr-notificar-fornecedor --no-verify-jwt`.

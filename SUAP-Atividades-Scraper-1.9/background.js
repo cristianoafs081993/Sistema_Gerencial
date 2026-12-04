@@ -4,6 +4,7 @@ if (typeof importScripts === 'function') importScripts('siafi-evidence-backgroun
 if (typeof importScripts === 'function') importScripts('siafi-analysis-background.js');
 if (typeof importScripts === 'function') importScripts('process-registry-sync.js');
 if (typeof importScripts === 'function') importScripts('siafi-upload-bridge.js');
+if (typeof importScripts === 'function') importScripts('imr-upload-bridge.js');
 if (typeof importScripts === 'function') importScripts('snippets-sync.js');
 if (typeof importScripts === 'function') importScripts('usage-telemetry.js');
 if (typeof importScripts === 'function') importScripts('palette-data-cache.js');
@@ -805,6 +806,13 @@ const siafiUploadBridge = SIAFI_UPLOAD_BRIDGE?.createSiafiUploadBridge({
   getSession: refreshSessionIfNeeded,
   fetchImpl: (...args) => fetch(...args),
 });
+const IMR_UPLOAD_BRIDGE = globalThis.SiagesImrUploadBridge;
+const imrUploadBridge = IMR_UPLOAD_BRIDGE?.createImrUploadBridge({
+  supabaseUrl: SUPABASE_URL,
+  apiKey: SUPABASE_KEY,
+  getSession: refreshSessionIfNeeded,
+  fetchImpl: (...args) => fetch(...args),
+});
 let pendingSiafiUploadPoll = null;
 
 function isSuapUrl(value) {
@@ -957,7 +965,102 @@ async function openPendingSiafiUploads(windowId) {
   return opened;
 }
 
-// Ao voltar para uma aba do SUAP (inclusive em outro perfil), abre o upload pedido pelo printup.
+async function openPendingImrUploads(windowId) {
+  if (!imrUploadBridge || !IMR_UPLOAD_BRIDGE) return 0;
+  let opened = 0;
+  for (const batch of await imrUploadBridge.pendingOpen().catch(() => [])) {
+    if (!(await imrUploadBridge.claimBatch(batch.id).catch(() => false))) continue;
+    await openImrBatchTab(batch.id, windowId);
+    opened += 1;
+  }
+  return opened;
+}
+
+async function openImrBatchTab(batchId, windowId) {
+  if (!imrUploadBridge || !IMR_UPLOAD_BRIDGE) throw new Error('Recarregue a extensão para usar a fila IMR.');
+  const state = await imrUploadBridge.getBatch(batchId);
+  const nextDoc = state.pendingDocs[0];
+  if (!nextDoc) return { completed: true };
+  const suapId =
+    state.batch.suap_processo_id
+    || (state.batch.suap_processo_key ? await localSuapIdForProcess(state.batch.suap_processo_key) : '')
+    || (await imrUploadBridge.resolveSuapId(state.batch).catch(() => ''));
+  const url = IMR_UPLOAD_BRIDGE.buildImrUploadUrl(
+    state.batch,
+    nextDoc,
+    suapId,
+    state.completedCount + 1,
+    state.total,
+  );
+  await chrome.tabs.create({
+    url,
+    active: true,
+    ...(typeof windowId === 'number' ? { windowId } : {}),
+  });
+  return { opened: true, suapId, total: state.total };
+}
+
+function suapProcessOrUploadSuapId(sender) {
+  let url;
+  try { url = new URL(sender?.url || ''); } catch { return ''; }
+  if (url.origin !== SUAP_ORIGIN || sender?.frameId !== 0) return '';
+  return url.pathname.match(/^\/processo_eletronico\/(?:documento_upload|processo|visualizar_processo)\/(\d+)\/?$/)?.[1] || '';
+}
+
+async function handleImrPortalStartMessage(message, sender) {
+  let senderOrigin = '';
+  try { senderOrigin = new URL(String(sender?.url || '')).origin; } catch { senderOrigin = ''; }
+  if (sender?.id !== chrome.runtime.id || senderOrigin !== SIAGES_SITE_ORIGIN) {
+    throw new Error('Origem não autorizada para iniciar a fila IMR.');
+  }
+  if (!imrUploadBridge) throw new Error('Recarregue a extensão para anexar documentos IMR.');
+  const batchId = String(message.batchId || '').trim();
+  if (!batchId) throw new Error('Lote IMR ausente.');
+  await imrUploadBridge.claimBatch(batchId).catch(() => false);
+  return openImrBatchTab(batchId, sender.tab?.windowId);
+}
+
+async function handleImrUploadPageMessage(message, sender) {
+  const pageSuapId = suapProcessOrUploadSuapId(sender);
+  if (!pageSuapId) throw new Error('A fila de anexação IMR só pode operar nas telas de processo/upload do SUAP.');
+  if (!imrUploadBridge || !IMR_UPLOAD_BRIDGE) throw new Error('Recarregue a extensão para continuar a fila IMR.');
+
+  if (message.type === 'imr-get-batch-state') {
+    return imrUploadBridge.getBatch(message.batchId);
+  }
+  if (message.type === 'imr-download-doc') {
+    return { file: await imrUploadBridge.downloadDocument(message.docId) };
+  }
+  if (message.type === 'imr-complete-doc') {
+    const result = await imrUploadBridge.markDocumentUploaded(message.batchId, message.docId, {
+      suapDocumentId: message.suapDocumentId,
+    });
+    const suapId = message.suapId || result.batch?.suap_processo_id || pageSuapId;
+    const nextUrl = !result.completed && result.nextDoc
+      ? IMR_UPLOAD_BRIDGE.buildImrUploadUrl(result.batch, result.nextDoc, suapId, result.nextIndex, result.total)
+      : '';
+    return { ...result, nextUrl };
+  }
+  if (message.type === 'imr-skip-doc') {
+    const result = await imrUploadBridge.skipDocument(message.batchId, message.docId);
+    const suapId = message.suapId || result.batch?.suap_processo_id || pageSuapId;
+    const nextUrl = result.nextDoc
+      ? IMR_UPLOAD_BRIDGE.buildImrUploadUrl(result.batch, result.nextDoc, suapId, result.nextIndex, result.total)
+      : '';
+    return { ...result, nextUrl };
+  }
+  if (message.type === 'imr-pause-batch') {
+    await imrUploadBridge.pauseOrCancelBatch(message.batchId, message.status || 'paused');
+    return { paused: true };
+  }
+  if (message.type === 'imr-error-doc') {
+    await imrUploadBridge.markDocumentError(message.batchId, message.docId, message.error);
+    return { recorded: true };
+  }
+  throw new Error('Operação da fila IMR desconhecida.');
+}
+
+// Ao voltar para uma aba do SUAP (inclusive em outro perfil), abre o upload pedido pelo printup ou pela fila IMR.
 // O usuário costuma trocar de janela enquanto o PDF ainda sobe: reconfere por ~20 s enquanto o SUAP segue em foco.
 async function checkPendingSiafiUploads(windowId) {
   const poll = {};
@@ -968,7 +1071,9 @@ async function checkPendingSiafiUploads(windowId) {
     if (pendingSiafiUploadPoll !== poll) return;
     const [tab] = await queryTabs({ active: true, windowId });
     if (!isSuapUrl(tab?.url)) return;
-    if (await openPendingSiafiUploads(windowId)) return;
+    const siafiOpened = await openPendingSiafiUploads(windowId);
+    const imrOpened = await openPendingImrUploads(windowId);
+    if (siafiOpened || imrOpened) return;
   }
 }
 
@@ -1141,6 +1246,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     void handleSiafiUploadPageMessage(message, sender)
       .then(result => sendResponse({ ok: true, ...result }))
       .catch(error => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha ao anexar a captura SIAFI.' }));
+    return true;
+  }
+  if (message?.source === 'siages-imr-portal' && message.type === 'start-imr-batch') {
+    void handleImrPortalStartMessage(message, sender)
+      .then(result => sendResponse({ ok: true, ...result }))
+      .catch(error => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha ao iniciar a fila IMR.' }));
+    return true;
+  }
+  if (
+    message?.source === 'siages-upload'
+    && ['imr-get-batch-state', 'imr-download-doc', 'imr-complete-doc', 'imr-skip-doc', 'imr-pause-batch', 'imr-error-doc'].includes(message.type)
+  ) {
+    void handleImrUploadPageMessage(message, sender)
+      .then(result => sendResponse({ ok: true, ...result }))
+      .catch(error => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha na fila de anexação IMR.' }));
     return true;
   }
   if (message?.source === SETTINGS_WINDOW_SOURCE && message.type === 'open-full-tab') {

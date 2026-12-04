@@ -60,3 +60,46 @@ export const EXTENSION_SUAP_LOGIN_STATE_PREFIX = 'ext:';
 export function isExtensionSuapLoginState(state: string | null | undefined) {
   return typeof state === 'string' && state.startsWith(EXTENSION_SUAP_LOGIN_STATE_PREFIX);
 }
+
+export const IMR_FORNECEDOR_SUAP_STATE_PREFIX = 'imr-fornecedor:';
+export const IMR_FORNECEDOR_SUAP_STATE_STORAGE_KEY = 'siages_imr_fornecedor_suap_state';
+export const IMR_FORNECEDOR_SUAP_RETURN_TOKEN_KEY = 'siages_imr_fornecedor_return_token';
+
+/** Gera `state` exclusivo para o login SUAP do Portal do Fornecedor IMR, sem alterar a sessão interna do SIAGES. */
+export function createImrFornecedorSuapState(
+  returnToken?: string,
+  storage: Pick<Storage, 'setItem' | 'removeItem'> = sessionStorage,
+) {
+  const random = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID().replace(/-/g, '')
+    : Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const state = `${IMR_FORNECEDOR_SUAP_STATE_PREFIX}${random}`;
+  storage.setItem(IMR_FORNECEDOR_SUAP_STATE_STORAGE_KEY, state);
+  if (returnToken) {
+    storage.setItem(IMR_FORNECEDOR_SUAP_RETURN_TOKEN_KEY, returnToken);
+  } else {
+    storage.removeItem(IMR_FORNECEDOR_SUAP_RETURN_TOKEN_KEY);
+  }
+  return state;
+}
+
+export function isImrFornecedorSuapLoginState(state: string | null | undefined) {
+  return typeof state === 'string' && state.startsWith(IMR_FORNECEDOR_SUAP_STATE_PREFIX);
+}
+
+export function consumeImrFornecedorSuapState(
+  state: string | null,
+  storage: Pick<Storage, 'getItem' | 'removeItem'> = sessionStorage,
+): { valid: boolean; returnToken: string | null } {
+  if (!isImrFornecedorSuapLoginState(state)) {
+    return { valid: false, returnToken: null };
+  }
+  const expected = storage.getItem(IMR_FORNECEDOR_SUAP_STATE_STORAGE_KEY);
+  const returnToken = storage.getItem(IMR_FORNECEDOR_SUAP_RETURN_TOKEN_KEY);
+  storage.removeItem(IMR_FORNECEDOR_SUAP_STATE_STORAGE_KEY);
+  storage.removeItem(IMR_FORNECEDOR_SUAP_RETURN_TOKEN_KEY);
+  return {
+    valid: Boolean(expected) && expected === state,
+    returnToken: returnToken || null,
+  };
+}

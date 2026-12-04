@@ -196,7 +196,15 @@ export default function Auth() {
                 </Card>
               )
             ) : (
-              <AuthPanel title={panelTitle} description={panelDescription} />
+              <div className="space-y-4">
+                <AuthPanel title={panelTitle} description={panelDescription} />
+                <p className="text-center text-xs text-muted-foreground">
+                  É fornecedor contratado?{' '}
+                  <Link to="/portal-fornecedor" className="font-semibold text-primary hover:underline">
+                    Acessar Portal do Fornecedor (IMR)
+                  </Link>
+                </p>
+              </div>
             )}
           </div>
         </div>

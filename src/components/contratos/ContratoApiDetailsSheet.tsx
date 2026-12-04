@@ -4,6 +4,7 @@ import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { contractDaysRemaining, contractDeadlineLabel, formatContractDate } from '@/utils/contractPresentation';
 import type { Empenho } from '@/types';
 import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { useInRouterContext, useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,6 +16,7 @@ import {
   CircleDollarSign,
   Download,
   ExternalLink,
+  FileCheck2,
   FileDown,
   FileText,
   History,
@@ -303,6 +305,42 @@ function buildFaturaItensMap(faturaItens: ContratoApiFaturaItemRow[]) {
     map.set(row.contrato_api_fatura_id, current);
     return map;
   }, new Map<string, ContratoApiFaturaItemRow[]>());
+}
+
+function ImrRouterShortcutButton({ contratoId, onBeforeNavigate }: { contratoId: string; onBeforeNavigate?: () => void }) {
+  const navigate = useNavigate();
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className="h-7 gap-1.5 text-xs"
+      onClick={() => {
+        onBeforeNavigate?.();
+        navigate(`/imr-documentacao?contratoApiId=${encodeURIComponent(contratoId)}`);
+      }}
+    >
+      <FileCheck2 className="h-3.5 w-3.5" />
+      <span>Documentação IMR</span>
+    </Button>
+  );
+}
+
+function ImrContratoShortcut({ contratoId, onBeforeNavigate }: { contratoId?: string; onBeforeNavigate?: () => void }) {
+  const inRouter = useInRouterContext();
+  if (!contratoId) return null;
+  if (inRouter) {
+    return <ImrRouterShortcutButton contratoId={contratoId} onBeforeNavigate={onBeforeNavigate} />;
+  }
+  return (
+    <a
+      href={`/imr-documentacao?contratoApiId=${encodeURIComponent(contratoId)}`}
+      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-accent"
+    >
+      <FileCheck2 className="h-3.5 w-3.5" />
+      <span>Documentação IMR</span>
+    </a>
+  );
 }
 
 function SummaryMetric({
@@ -793,18 +831,24 @@ export function ContratoApiDetailsSheet({
             ) : null}
             {hasReitoriaOrigin ? <Badge variant="secondary" className="rounded-md" title={`Contrato com origem na Reitoria. Valores globais podem representar o contrato central; as faturas mostradas são da UG ${campusUasg}.`}>Origem Reitoria</Badge> : null}
             {tabbedMode && hasUnlinkedFaturas ? <Badge variant="outline" className="rounded-md text-muted-foreground" title="Há faturas sem item vinculado na API. Elas não entram na execução por item.">Faturas sem item</Badge> : null}
-            {pncpRef ? (
-              <a
-                href={buildPncpContratoWebUrl(pncpRef)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-action-primary bg-action-primary/10 hover:bg-action-primary/20 px-2.5 py-1 rounded-md transition-colors border border-action-primary/20 ml-auto order-2"
-                title={`Abrir página do contrato ${pncpRef.numeroControlePNCP || ''} no Portal Nacional de Contratações Públicas (PNCP)`}
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span>Portal PNCP</span>
-              </a>
-            ) : null}
+            <div className="ml-auto order-2 flex flex-wrap items-center gap-2">
+              <ImrContratoShortcut
+                contratoId={contrato?.id}
+                onBeforeNavigate={() => onOpenChange(false)}
+              />
+              {pncpRef ? (
+                <a
+                  href={buildPncpContratoWebUrl(pncpRef)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-action-primary bg-action-primary/10 hover:bg-action-primary/20 px-2.5 py-1 rounded-md transition-colors border border-action-primary/20"
+                  title={`Abrir página do contrato ${pncpRef.numeroControlePNCP || ''} no Portal Nacional de Contratações Públicas (PNCP)`}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Portal PNCP</span>
+                </a>
+              ) : null}
+            </div>
           </Title>
           <Description className={cn('text-xs text-muted-foreground', pageMode ? 'order-1 min-w-0 border-l border-border pl-3' : 'mt-1')}>
             {contrato?.fornecedor_nome || 'Fornecedor não informado'} | Vigência {(tabbedMode ? formatContractDate : formatDate)(contrato?.vigencia_inicio)} a {(tabbedMode ? formatContractDate : formatDate)(contrato?.vigencia_fim)}

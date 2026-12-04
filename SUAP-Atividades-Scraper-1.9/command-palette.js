@@ -1665,10 +1665,85 @@
     return token ? armCurrentSuapForm(token) : false;
   }
 
+  const IMR_ACTIVE_UPLOAD_KEY = 'siagesImrActiveUploadV1';
+  const IMR_ACTIVE_UPLOAD_TTL_MS = 30 * 60 * 1000;
+
+  function readActiveImrUpload() {
+    try {
+      const raw = sessionStorage.getItem(IMR_ACTIVE_UPLOAD_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed?.batchId || !parsed?.docId) {
+        sessionStorage.removeItem(IMR_ACTIVE_UPLOAD_KEY);
+        return null;
+      }
+      if (parsed.ts && Date.now() - Number(parsed.ts) > IMR_ACTIVE_UPLOAD_TTL_MS) {
+        sessionStorage.removeItem(IMR_ACTIVE_UPLOAD_KEY);
+        return null;
+      }
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearActiveImrUpload() {
+    try {
+      sessionStorage.removeItem(IMR_ACTIVE_UPLOAD_KEY);
+    } catch (_) {}
+  }
+
+  function sendImrUploadMessage(message) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ source: 'siages-upload', ...message }, (response) => {
+          const runtimeError = chrome.runtime?.lastError;
+          resolve(runtimeError ? { ok: false, error: runtimeError.message } : (response || { ok: false }));
+        });
+      } catch (error) {
+        resolve({ ok: false, error: error?.message || 'A extensão não respondeu.' });
+      }
+    });
+  }
+
   async function initSuapFlowChain() {
     if (!IS_SUAP_PAGE || commandPaletteDisposed) return;
     await userPreferencesReady;
     const pathname = normalizeSuapPathname(window.location?.pathname);
+
+    // Isola a fila de anexação IMR do fluxo encadeado siagesFlow e avança ao próximo documento ao retornar ao processo.
+    const activeImr = readActiveImrUpload();
+    if (activeImr) {
+      if (/^\/processo_eletronico\/documento_upload\/\d+\/?$/.test(pathname)) {
+        return;
+      }
+      const procMatch = pathname.match(/^\/processo_eletronico\/(?:processo|visualizar_processo)\/(\d+)\/?$/);
+      if (
+        procMatch &&
+        (!activeImr.suapId || String(activeImr.suapId) === procMatch[1]) &&
+        (activeImr.stage === 'submitted' || activeImr.stage === 'step1_submitted') &&
+        !hasSuapFormError(false)
+      ) {
+        // Limpa antes de navegar para evitar loop no Voltar/F5.
+        clearActiveImrUpload();
+        const res = await sendImrUploadMessage({
+          type: 'imr-complete-doc',
+          batchId: activeImr.batchId,
+          docId: activeImr.docId,
+          suapId: procMatch[1],
+        });
+        if (res?.ok && res.nextUrl) {
+          showProcessSyncNotice(`SIAGES: documento ${activeImr.index || 1}/${activeImr.total || 1} do IMR anexado! Abrindo próximo documento...`);
+          window.location.assign(res.nextUrl);
+        } else if (res?.ok && res.completed) {
+          showProcessSyncNotice(`SIAGES: todos os ${res.total || activeImr.total || 1} documento(s) do IMR foram anexados ao processo!`);
+        } else if (res?.error) {
+          showProcessSyncNotice(`SIAGES: não foi possível avançar a fila IMR (${res.error}).`);
+        }
+        return;
+      }
+    }
+
     const hashToken = consumeFlowHash();
     if (hashToken) {
       armCurrentSuapForm(hashToken);

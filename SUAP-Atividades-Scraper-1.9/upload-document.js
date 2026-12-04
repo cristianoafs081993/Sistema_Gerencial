@@ -1,6 +1,8 @@
 (function () {
   const HASH_PARAM = 'siagesUpload';
   const STORAGE_KEY = 'siagesUploadPendingV1';
+  const IMR_ACTIVE_KEY = 'siagesImrActiveUploadV1';
+  const IMR_BAR_ID = 'siages-imr-queue-bar';
   const TTL_MS = 30 * 60 * 1000;
   const NOTICE_ID = 'siages-suap-upload-notice';
   const SIAFI_UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -15,6 +17,36 @@
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
+  }
+
+  function normalizeUploadPayload(payload) {
+    if (!payload || payload.action !== 'suap_upload_document') return null;
+    const hasImr = SIAFI_UPLOAD_ID.test(payload.imrBatchId || '') && SIAFI_UPLOAD_ID.test(payload.imrDocumentId || '');
+    const imrIndex = Number.isFinite(Number(payload.imrIndex)) && Number(payload.imrIndex) > 0
+      ? Math.floor(Number(payload.imrIndex))
+      : 1;
+    const imrTotal = Number.isFinite(Number(payload.imrTotal)) && Number(payload.imrTotal) > 0
+      ? Math.floor(Number(payload.imrTotal))
+      : 1;
+
+    return {
+      source: 'siages',
+      version: 1,
+      action: 'suap_upload_document',
+      suapId: String(payload.suapId || ''),
+      ...(payload.processNumber ? { processNumber: String(payload.processNumber) } : {}),
+      ...(SIAFI_UPLOAD_ID.test(payload.siafiUploadId || '') ? { siafiUploadId: payload.siafiUploadId } : {}),
+      ...(hasImr ? {
+        imrBatchId: payload.imrBatchId,
+        imrDocumentId: payload.imrDocumentId,
+        imrIndex,
+        imrTotal,
+        imrAutoAdvanceStep1: payload.imrAutoAdvanceStep1 !== false,
+      } : {}),
+      tipoConferencia: cleanText(payload.tipoConferencia || 'Cópia Simples'),
+      tipoDocumento: cleanText(payload.tipoDocumento || 'Liquidação'),
+      assunto: cleanText(payload.assunto || 'Liquidação'),
+    };
   }
 
   function parseUploadPayloadFromHash(hash) {
@@ -34,17 +66,7 @@
         return null;
       }
 
-      return {
-        source: 'siages',
-        version: 1,
-        action: 'suap_upload_document',
-        suapId: String(payload.suapId || ''),
-        ...(payload.processNumber ? { processNumber: String(payload.processNumber) } : {}),
-        ...(SIAFI_UPLOAD_ID.test(payload.siafiUploadId || '') ? { siafiUploadId: payload.siafiUploadId } : {}),
-        tipoConferencia: cleanText(payload.tipoConferencia || 'Cópia Simples'),
-        tipoDocumento: cleanText(payload.tipoDocumento || 'Liquidação'),
-        assunto: cleanText(payload.assunto || 'Liquidação'),
-      };
+      return normalizeUploadPayload(payload);
     } catch (_) {
       return null;
     }
@@ -66,19 +88,7 @@
         return null;
       }
 
-      if (payload?.action !== 'suap_upload_document') return null;
-
-      return {
-        source: 'siages',
-        version: 1,
-        action: 'suap_upload_document',
-        suapId: String(payload.suapId || ''),
-        ...(payload.processNumber ? { processNumber: String(payload.processNumber) } : {}),
-        ...(SIAFI_UPLOAD_ID.test(payload.siafiUploadId || '') ? { siafiUploadId: payload.siafiUploadId } : {}),
-        tipoConferencia: cleanText(payload.tipoConferencia || 'Cópia Simples'),
-        tipoDocumento: cleanText(payload.tipoDocumento || 'Liquidação'),
-        assunto: cleanText(payload.assunto || 'Liquidação'),
-      };
+      return normalizeUploadPayload(payload);
     } catch (_) {
       return null;
     }
@@ -91,6 +101,58 @@
       if (globalThis.chrome?.storage?.local) {
         globalThis.chrome.storage.local.remove(STORAGE_KEY);
       }
+    } catch (_) {}
+  }
+
+  function getUploadPageSuapId() {
+    return window.location.pathname.match(/\/processo_eletronico\/documento_upload\/(\d+)\/?/)?.[1] || '';
+  }
+
+  function saveActiveImrUpload(state) {
+    try {
+      if (!state || !SIAFI_UPLOAD_ID.test(state.batchId || '') || !SIAFI_UPLOAD_ID.test(state.docId || '')) {
+        return null;
+      }
+      const record = {
+        batchId: state.batchId,
+        docId: state.docId,
+        suapId: String(state.suapId || getUploadPageSuapId() || ''),
+        index: Number(state.index || 1),
+        total: Number(state.total || 1),
+        assunto: cleanText(state.assunto || 'Documentação IMR'),
+        autoAdvanceStep1: state.autoAdvanceStep1 !== false,
+        stage: String(state.stage || 'step1_ready'),
+        ts: Date.now(),
+      };
+      sessionStorage.setItem(IMR_ACTIVE_KEY, JSON.stringify(record));
+      return record;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function loadActiveImrUpload() {
+    try {
+      const raw = sessionStorage.getItem(IMR_ACTIVE_KEY);
+      if (!raw) return null;
+      const record = JSON.parse(raw);
+      if (!record || !SIAFI_UPLOAD_ID.test(record.batchId || '') || !SIAFI_UPLOAD_ID.test(record.docId || '')) {
+        clearActiveImrUpload();
+        return null;
+      }
+      if (record.ts && Date.now() - Number(record.ts) > TTL_MS) {
+        clearActiveImrUpload();
+        return null;
+      }
+      return record;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearActiveImrUpload() {
+    try {
+      sessionStorage.removeItem(IMR_ACTIVE_KEY);
     } catch (_) {}
   }
 
@@ -284,6 +346,259 @@
       }
     }, { once: true });
     return { attached: true, capture, others: Number(found.others || 0) };
+  }
+
+  function hasVisibleSuapError(root) {
+    const doc = root || document;
+    const nodes = Array.from(doc.querySelectorAll('.errorlist, .alert-danger, .errornote, [role="alert"]'))
+      .filter((el) => !el.closest(`#${NOTICE_ID}, #${IMR_BAR_ID}, #${FILE_PROMPT_ID}, [id^="siages-"]`));
+    for (const node of nodes) {
+      const text = cleanText(node.textContent || '');
+      if (text) return text;
+    }
+    return '';
+  }
+
+  function removeImrQueueBar() {
+    document.getElementById(IMR_BAR_ID)?.remove();
+  }
+
+  function renderImrQueueBar(state, options = {}) {
+    if (!state) return null;
+    removeImrQueueBar();
+
+    const tone = options.tone || 'info';
+    const message = cleanText(options.message || '');
+    const bar = document.createElement('div');
+    bar.id = IMR_BAR_ID;
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', 'Fila de anexação IMR SIAGES');
+    Object.assign(bar.style, {
+      position: 'fixed',
+      zIndex: '2147483646',
+      bottom: '16px',
+      right: '16px',
+      width: 'min(440px, calc(100vw - 32px))',
+      padding: '14px 16px',
+      borderRadius: '12px',
+      background: tone === 'error' ? '#fef2f2' : '#f0f7ff',
+      color: tone === 'error' ? '#7f1d1d' : '#0f172a',
+      border: tone === 'error' ? '1px solid #fca5a5' : '1px solid #93c5fd',
+      boxShadow: '0 16px 36px rgba(15, 23, 42, 0.22)',
+      fontFamily: 'system-ui, -apple-system, sans-serif',
+      fontSize: '13px',
+      lineHeight: '1.45',
+    });
+
+    const header = document.createElement('div');
+    Object.assign(header.style, {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: '8px',
+      marginBottom: '6px',
+    });
+
+    const title = document.createElement('strong');
+    title.textContent = `Fila IMR — Documento ${state.index || 1} de ${state.total || 1}`;
+    title.style.fontSize = '13px';
+    header.appendChild(title);
+
+    const badge = document.createElement('span');
+    badge.textContent = tone === 'error' ? 'Atenção' : (state.stage === 'step2_ready' ? 'Etapa 2: Assinar' : 'Etapa 1: Upload');
+    Object.assign(badge.style, {
+      fontSize: '11px',
+      fontWeight: '700',
+      padding: '2px 8px',
+      borderRadius: '999px',
+      background: tone === 'error' ? '#fee2e2' : '#dbeafe',
+      color: tone === 'error' ? '#991b1b' : '#1d4ed8',
+    });
+    header.appendChild(badge);
+    bar.appendChild(header);
+
+    const assuntoEl = document.createElement('div');
+    assuntoEl.textContent = state.assunto || 'Documentação IMR';
+    Object.assign(assuntoEl.style, {
+      fontWeight: '600',
+      marginBottom: '4px',
+      wordBreak: 'break-word',
+    });
+    bar.appendChild(assuntoEl);
+
+    if (message) {
+      const msgEl = document.createElement('div');
+      msgEl.textContent = message;
+      Object.assign(msgEl.style, {
+        fontSize: '12px',
+        color: tone === 'error' ? '#991b1b' : '#334155',
+        marginBottom: '10px',
+      });
+      bar.appendChild(msgEl);
+    }
+
+    const actions = document.createElement('div');
+    Object.assign(actions.style, {
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: '8px',
+      marginTop: '8px',
+    });
+
+    const makeBtn = (label, variant) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = label;
+      Object.assign(btn.style, {
+        padding: '6px 10px',
+        borderRadius: '8px',
+        fontSize: '12px',
+        fontWeight: '600',
+        cursor: 'pointer',
+        border: variant === 'danger' ? '1px solid #fca5a5' : '1px solid #cbd5e1',
+        background: variant === 'danger' ? '#ffffff' : '#ffffff',
+        color: variant === 'danger' ? '#b91c1c' : '#1e293b',
+      });
+      return btn;
+    };
+
+    const skipBtn = makeBtn('Pular', 'default');
+    skipBtn.dataset.siagesImrAction = 'skip';
+    skipBtn.addEventListener('click', async () => {
+      skipBtn.disabled = true;
+      clearActiveImrUpload();
+      const res = await sendExtensionMessage({
+        type: 'imr-skip-doc',
+        batchId: state.batchId,
+        docId: state.docId,
+        suapId: state.suapId || getUploadPageSuapId(),
+      });
+      if (res?.ok && res.nextUrl) {
+        window.location.assign(res.nextUrl);
+      } else {
+        removeImrQueueBar();
+        showNotice(
+          res?.ok
+            ? 'SIAGES: item pulado e fila IMR pausada (sem mais documentos pendentes).'
+            : `SIAGES: ${res?.error || 'não foi possível pular este documento.'}`,
+          res?.ok ? 'success' : 'error',
+        );
+      }
+    });
+
+    const pauseBtn = makeBtn('Pausar fila', 'default');
+    pauseBtn.dataset.siagesImrAction = 'pause';
+    pauseBtn.addEventListener('click', async () => {
+      pauseBtn.disabled = true;
+      clearActiveImrUpload();
+      await sendExtensionMessage({
+        type: 'imr-pause-batch',
+        batchId: state.batchId,
+        status: 'paused',
+      });
+      removeImrQueueBar();
+      showNotice('SIAGES: fila IMR pausada. Você pode retomar a partir do SIAGES.');
+    });
+
+    const cancelBtn = makeBtn('Cancelar', 'danger');
+    cancelBtn.dataset.siagesImrAction = 'cancel';
+    cancelBtn.addEventListener('click', async () => {
+      cancelBtn.disabled = true;
+      clearActiveImrUpload();
+      await sendExtensionMessage({
+        type: 'imr-pause-batch',
+        batchId: state.batchId,
+        status: 'cancelled',
+      });
+      removeImrQueueBar();
+      showNotice('SIAGES: fila IMR cancelada.', 'error');
+    });
+
+    actions.appendChild(skipBtn);
+    actions.appendChild(pauseBtn);
+    actions.appendChild(cancelBtn);
+    bar.appendChild(actions);
+
+    document.body.appendChild(bar);
+    return bar;
+  }
+
+  async function attachImrDocument(payload, fileInput) {
+    if (!payload?.imrBatchId || !payload?.imrDocumentId) return { attached: false };
+    if (!fileInput || !globalThis.chrome?.runtime?.sendMessage) {
+      return { attached: false, error: 'campo de arquivo do SUAP ou comunicação com a extensão indisponível.' };
+    }
+    if (fileInput.files?.length) return { attached: true };
+
+    const downloaded = await sendExtensionMessage({
+      type: 'imr-download-doc',
+      batchId: payload.imrBatchId,
+      docId: payload.imrDocumentId,
+    });
+    if (!downloaded?.ok || !downloaded.file?.fileBase64) {
+      return { attached: false, error: downloaded?.error || 'não foi possível baixar o arquivo do IMR.' };
+    }
+    if (fileInput.files?.length) return { attached: true, file: downloaded.file };
+
+    const file = new File(
+      [base64ToBytes(downloaded.file.fileBase64)],
+      downloaded.file.fileName || 'documento-imr.pdf',
+      { type: downloaded.file.mimeType || 'application/pdf' },
+    );
+    if (!setInputFile(fileInput, file)) {
+      return { attached: false, error: 'o navegador não permitiu anexar o arquivo do IMR.' };
+    }
+    return { attached: true, file: downloaded.file };
+  }
+
+  function handleImrStep2(activeState) {
+    const active = activeState || loadActiveImrUpload();
+    if (!active) return false;
+    const pageSuapId = getUploadPageSuapId();
+    if (active.suapId && pageSuapId && String(active.suapId) !== String(pageSuapId)) {
+      return false;
+    }
+
+    const fileInput = findArquivoField(document);
+    const passwordInput = document.querySelector('input[type="password"]');
+    const visibleError = hasVisibleSuapError(document);
+
+    // Se voltamos à Etapa 1 (há input[type="file"]), nunca reenviamos automaticamente.
+    if (fileInput) {
+      const errMsg = visibleError || 'O SUAP permaneceu na etapa de upload. Revise os campos antes de salvar.';
+      renderImrQueueBar(active, { tone: 'error', message: errMsg });
+      if (visibleError) {
+        void sendExtensionMessage({
+          type: 'imr-error-doc',
+          batchId: active.batchId,
+          docId: active.docId,
+          error: visibleError,
+        });
+      }
+      const form = fileInput.form || fileInput.closest('form') || document.querySelector('form');
+      form?.addEventListener('submit', () => {
+        saveActiveImrUpload({ ...active, stage: 'step1_submitted' });
+      }, { once: true });
+      return true;
+    }
+
+    // Etapa 2 (Assinar Documento): nunca preenche nem lê a senha do usuário.
+    const nextState = saveActiveImrUpload({ ...active, stage: 'step2_ready' }) || { ...active, stage: 'step2_ready' };
+    const message = visibleError
+      ? `SUAP retornou um erro: ${visibleError}. Digite sua senha novamente e confirme.`
+      : 'Etapa de assinatura: digite sua senha do SUAP e clique em Assinar/Salvar para anexar e abrir o próximo documento.';
+    renderImrQueueBar(nextState, { tone: visibleError ? 'error' : 'info', message });
+
+    if (passwordInput && typeof passwordInput.focus === 'function') {
+      passwordInput.focus();
+    }
+
+    const form = passwordInput?.form || passwordInput?.closest('form') || document.querySelector('form');
+    form?.addEventListener('submit', () => {
+      saveActiveImrUpload({ ...nextState, stage: 'submitted' });
+    }, { once: true });
+
+    return true;
   }
 
   function selectOptionByText(selectEl, targetText) {
@@ -552,6 +867,86 @@
       }, 350);
 
       const fileInput = findArquivoField(document);
+
+      if (payload.imrBatchId && payload.imrDocumentId) {
+        const activeRecord = saveActiveImrUpload({
+          batchId: payload.imrBatchId,
+          docId: payload.imrDocumentId,
+          suapId: payload.suapId || getUploadPageSuapId(),
+          index: payload.imrIndex || 1,
+          total: payload.imrTotal || 1,
+          assunto: payload.assunto,
+          autoAdvanceStep1: payload.imrAutoAdvanceStep1 !== false,
+          stage: 'step1_ready',
+        }) || {
+          batchId: payload.imrBatchId,
+          docId: payload.imrDocumentId,
+          suapId: payload.suapId || getUploadPageSuapId(),
+          index: payload.imrIndex || 1,
+          total: payload.imrTotal || 1,
+          assunto: payload.assunto,
+          autoAdvanceStep1: payload.imrAutoAdvanceStep1 !== false,
+          stage: 'step1_ready',
+        };
+
+        renderImrQueueBar(activeRecord, {
+          tone: 'info',
+          message: 'Baixando e anexando o arquivo aprovado do IMR...',
+        });
+
+        const imr = await attachImrDocument(payload, fileInput);
+        const form = fileInput?.form || fileInput?.closest('form') || document.querySelector('form');
+        form?.addEventListener('submit', () => {
+          saveActiveImrUpload({ ...activeRecord, stage: 'step1_submitted' });
+        }, { once: true });
+
+        const visibleError = hasVisibleSuapError(document);
+        if (imr.attached && missing.length === 0 && !visibleError) {
+          const attachedName = imr.file?.fileName || 'documento.pdf';
+          if (payload.imrAutoAdvanceStep1 !== false && form) {
+            renderImrQueueBar(activeRecord, {
+              tone: 'info',
+              message: `Arquivo "${attachedName}" anexado. Avançando automaticamente para a etapa de assinatura...`,
+            });
+            window.setTimeout(() => {
+              if (!loadActiveImrUpload() || hasVisibleSuapError(document)) return;
+              if (!fileInput?.files?.length) return;
+              if (typeof form.checkValidity === 'function' && !form.checkValidity()) return;
+              saveActiveImrUpload({ ...activeRecord, stage: 'step1_submitted' });
+              const submitBtn = form.querySelector('input[type="submit"], button[type="submit"]');
+              if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit(submitBtn || undefined);
+              } else {
+                form.submit();
+              }
+            }, 400);
+          } else {
+            renderImrQueueBar(activeRecord, {
+              tone: 'info',
+              message: `Arquivo "${attachedName}" anexado. Confira os dados e clique em Salvar.`,
+            });
+          }
+        } else {
+          const errMsg = visibleError
+            || imr.error
+            || (missing.length ? `Não foi possível selecionar ${missing.join(' e ')}. Escolha manualmente antes de salvar.` : 'Confira os campos antes de salvar.');
+          renderImrQueueBar(activeRecord, { tone: 'error', message: errMsg });
+          if (imr.error || visibleError) {
+            void sendExtensionMessage({
+              type: 'imr-error-doc',
+              batchId: payload.imrBatchId,
+              docId: payload.imrDocumentId,
+              error: errMsg,
+            });
+          }
+          if (!imr.attached) {
+            promptFileChooser(fileInput);
+          }
+        }
+
+        return true;
+      }
+
       const siafi = await attachSiafiCapture(payload, fileInput);
       if (siafi.attached) {
         const others = siafi.others ? ` Há mais ${siafi.others} captura(s) deste processo aguardando.` : '';
@@ -596,32 +991,37 @@
           globalThis.chrome.storage.local.get(STORAGE_KEY, (res) => resolve(res?.[STORAGE_KEY]));
         });
         if (stored?.action === 'suap_upload_document') {
-          payload = {
-            source: 'siages',
-            version: 1,
-            action: 'suap_upload_document',
-            suapId: String(stored.suapId || ''),
-            ...(stored.processNumber ? { processNumber: String(stored.processNumber) } : {}),
-            ...(SIAFI_UPLOAD_ID.test(stored.siafiUploadId || '') ? { siafiUploadId: stored.siafiUploadId } : {}),
-            tipoConferencia: cleanText(stored.tipoConferencia || 'Cópia Simples'),
-            tipoDocumento: cleanText(stored.tipoDocumento || 'Liquidação'),
-            assunto: cleanText(stored.assunto || 'Liquidação'),
-          };
+          payload = normalizeUploadPayload(stored);
         }
       } catch (_) {}
     }
 
-    if (!payload) return;
+    if (!payload) {
+      const activeImr = loadActiveImrUpload();
+      if (activeImr) {
+        handleImrStep2(activeImr);
+      }
+      return;
+    }
     await runUploadAutomation(payload);
   }
 
   window.__siagesSuapUploadAutomation = {
     cleanText,
     normalizeText,
+    normalizeUploadPayload,
     parseUploadPayloadFromHash,
     loadPendingUploadAutomation,
     clearPendingUploadAutomation,
     stripUploadAutomationHash,
+    saveActiveImrUpload,
+    loadActiveImrUpload,
+    clearActiveImrUpload,
+    hasVisibleSuapError,
+    renderImrQueueBar,
+    removeImrQueueBar,
+    attachImrDocument,
+    handleImrStep2,
     findTipoConferenciaField,
     findTipoDocumentoField,
     findAssuntoField,

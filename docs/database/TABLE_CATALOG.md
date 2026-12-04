@@ -1703,3 +1703,23 @@ Consumido por:
 | `atividade_empenho_vinculos` | Líquido confirmado por atividade / NE; view security_invoker |
 
 Chaves, autorização e RPCs de aplicação/reversão: [SUAP_RD_SYNC](../ops/SUAP_RD_SYNC.md).
+
+## Documentação Mensal IMR
+
+Migration `20261204120000_create_imr_documentacao.sql`. Nenhuma destas tabelas expõe leitura ou escrita ao papel `anon`; o portal externo do fornecedor acessa exclusivamente via Edge Function `fornecedor-imr-portal` com `service_role`.
+
+| Objeto | Uso |
+| --- | --- |
+| `imr_contratos` | Configuração de contratos habilitados para coleta mensal do IMR (`org_id`, `campus_uasg`, vínculo opcional `contrato_api_id`, CNPJ do fornecedor, `fornecedor_cpfs_autorizados` para login SUAP por CPF ou matrícula, preposto, dia limite mensal e processo SUAP padrão) |
+| `imr_contrato_itens_padrao` | Checklist padrão de documentos por contrato (`formatos_aceitos`, `obrigatorio`, `anexar_no_suap`, `planilha_acao_suap`, metadados SUAP `suap_tipo_conferencia`/`suap_tipo_documento`/`suap_assunto_template`) |
+| `imr_competencias` | Competência mensal (`ano`, `mes`) aberta por contrato, com hash SHA-256 do link revogável (`access_token_hash`), validade/revogação, verificação de CNPJ, protocolo de entrega e status derivado (`aguardando_fornecedor`, `em_conferencia`, `com_pendencias`, `pronto_suap`, `anexando_suap`, `anexado_suap`, `concluido`) |
+| `imr_competencia_documentos` | Snapshot de cada linha de documento da competência: arquivo original (`storage_path`), versão, PDF tabular convertido para SUAP (`suap_pdf_storage_path`), parecer do fiscal (`review_status`, `review_note`) e estado de anexação no SUAP (`suap_upload_status`, `suap_uploaded_at`, `suap_upload_error`) |
+| `imr_documento_eventos` | Trilha de auditoria append-only (`SELECT` e `INSERT` apenas para `authenticated`) registrando geração/revogação de link, envios do fornecedor, aprovações/rejeições, notificações por e-mail e anexações no SUAP |
+| `imr_suap_upload_batches` | Fila de anexação automática no SUAP por usuário (`requested_by = auth.uid()`), com `document_ids`, `auto_advance_step1`, `open_requested` e `opened_at` para claim condicional pela extensão |
+| Bucket `imr-fornecedor-docs` | Storage privado (40 MB; PDF/XLSX/XLS/CSV/ODS) com retenção histórica dos arquivos originais e PDFs convertidos; policies autenticadas por órgão (`org_id` no prefixo do caminho) |
+
+Consumido por:
+- [imrDocumentacaoService.ts](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/imrDocumentacaoService.ts)
+- [ImrDocumentacao.tsx](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/ImrDocumentacao.tsx)
+- [ImrCompetenciaDetalhe.tsx](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/ImrCompetenciaDetalhe.tsx)
+- [imr-upload-bridge.js](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/SUAP-Atividades-Scraper-1.9/imr-upload-bridge.js)

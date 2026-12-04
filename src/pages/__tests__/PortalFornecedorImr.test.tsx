@@ -1,0 +1,140 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import PortalFornecedorImrPage from '@/pages/PortalFornecedorImr';
+import type { PortalFornecedorResponse } from '@/services/imrPortalFornecedorService';
+
+const getPortalMock = vi.fn<(token: string) => Promise<PortalFornecedorResponse>>();
+const verifyAccessMock = vi.fn();
+const uploadDocumentMock = vi.fn();
+const finalizeSubmissionMock = vi.fn();
+
+vi.mock('@/services/imrPortalFornecedorService', () => ({
+  imrPortalFornecedorService: {
+    getPortal: (token: string) => getPortalMock(token),
+    verifyAccess: (...args: unknown[]) => verifyAccessMock(...args),
+    uploadDocument: (...args: unknown[]) => uploadDocumentMock(...args),
+    finalizeSubmission: (...args: unknown[]) => finalizeSubmissionMock(...args),
+    getDownloadUrl: vi.fn(),
+  },
+}));
+
+const baseUnverifiedPortal: PortalFornecedorResponse = {
+  verified: false,
+  requiresCnpjVerification: true,
+  portal: {
+    competenciaId: 'comp-1',
+    ano: 2026,
+    mes: 12,
+    prazoEntrega: '2027-01-05',
+    status: 'aguardando_fornecedor',
+    contratoNumero: '15/2025',
+    objeto: 'Serviço de Limpeza',
+    fornecedorNome: 'Alpha Serviços Ltda',
+    fornecedorCnpjMasked: '12.***.***/0001-**',
+    orgNome: 'IFRN - Campus Currais Novos',
+    campusUasg: '158366',
+    submittedAt: null,
+    submittedByName: null,
+    submissionProtocol: null,
+  },
+  documentos: [
+    {
+      id: 'doc-1',
+      sort_order: 1,
+      titulo: 'Folha de Pagamento Analítica',
+      instrucoes: 'Enviar folha em PDF.',
+      formatos_aceitos: 'pdf',
+      obrigatorio: true,
+      file_name: null,
+      mime_type: null,
+      byte_size: null,
+      version_number: 0,
+      uploaded_at: null,
+      uploaded_by_name: null,
+      review_status: 'pendente',
+      review_note: null,
+    },
+  ],
+};
+
+function renderPortal(token = 'tok-valid-123') {
+  return render(
+    <MemoryRouter initialEntries={[`/portal-fornecedor/imr/${token}`]}>
+      <Routes>
+        <Route path="/portal-fornecedor/imr/:token" element={<PortalFornecedorImrPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe('PortalFornecedorImrPage (/portal-fornecedor/imr/:token)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('exibe tela de verificação de CNPJ antes de liberar os uploads', async () => {
+    getPortalMock.mockResolvedValueOnce(baseUnverifiedPortal);
+
+    renderPortal();
+
+    expect(await screen.findByText(/Contrato 15\/2025/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/CNPJ da empresa contratada/i)).toBeInTheDocument();
+  });
+
+  it('verifica CNPJ e exibe o checklist com motivo de rejeição', async () => {
+    const verifiedPortal: PortalFornecedorResponse = {
+      ...baseUnverifiedPortal,
+      verified: true,
+      sender: { name: 'João Preposto', email: 'joao@alpha.com.br' },
+      documentos: [
+        {
+          ...baseUnverifiedPortal.documentos[0],
+          file_name: 'folha.pdf',
+          mime_type: 'application/pdf',
+          byte_size: 4096,
+          version_number: 1,
+          uploaded_at: '2026-12-03T11:00:00Z',
+          uploaded_by_name: 'João Preposto',
+          review_status: 'rejeitado',
+          review_note: 'Documento sem assinatura do contador.',
+        },
+      ],
+    };
+
+    getPortalMock.mockResolvedValueOnce(baseUnverifiedPortal);
+    verifyAccessMock.mockResolvedValueOnce(verifiedPortal);
+
+    renderPortal();
+
+    await screen.findByLabelText(/CNPJ da empresa contratada/i);
+
+    fireEvent.change(screen.getByLabelText(/CNPJ da empresa contratada/i), { target: { value: '12345678000190' } });
+    fireEvent.change(screen.getByLabelText(/Seu nome completo/i), { target: { value: 'João Preposto' } });
+    fireEvent.change(screen.getByLabelText(/Seu e-mail/i), { target: { value: 'joao@alpha.com.br' } });
+
+    const submitBtn = screen.getByRole('button', { name: /acessar checklist de envio/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(verifyAccessMock).toHaveBeenCalledWith({
+        token: 'tok-valid-123',
+        cnpj: '12345678000190',
+        senderName: 'João Preposto',
+        senderEmail: 'joao@alpha.com.br',
+      });
+    });
+
+    expect(await screen.findByText('Folha de Pagamento Analítica')).toBeInTheDocument();
+    expect(screen.getByText(/Documento sem assinatura do contador/i)).toBeInTheDocument();
+  });
+
+  it('exibe mensagem de erro amigável quando o link expirou ou foi revogado', async () => {
+    getPortalMock.mockRejectedValueOnce(new Error('Este link foi revogado pelo fiscal do contrato.'));
+
+    renderPortal('tok-revoked');
+
+    expect(await screen.findByText(/Este link foi revogado pelo fiscal do contrato/i)).toBeInTheDocument();
+  });
+});

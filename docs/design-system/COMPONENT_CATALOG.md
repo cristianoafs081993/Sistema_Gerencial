@@ -238,3 +238,10 @@ A 1.9.57 acrescenta `Revalidar tudo na próxima coleta (mais demorado)` como che
 O popup Suape 1.9.56 separa atividades e RDs em seções nomeadas. As RDs têm grupos por unidade e todas as unidades, com descrição, progresso, coleta/retomada e pausa/aplicação condicionadas ao estado. O log de atividades fica no bloco do plano e o progresso de RDs nos respectivos grupos; as ações não desabilitam controles do outro fluxo. Os botões de aplicação identificam explicitamente o dado e o escopo.
 
 `SuapRdSyncCard` (Importação de dados) acompanha a coleta da extensão e oferece atualização, prévia, aplicação e reversão por unidade; `SuapRdPreview` pagina a conferência das RDs; `SuapRdMovements` usa `SectionPanel` no detalhe do empenho para os valores assinados, referências e pendências. Reutilizam os tokens e componentes atuais. Comportamento: [SUAP_RD_SYNC](../ops/SUAP_RD_SYNC.md).
+
+### Documentação Mensal IMR (`src/components/imr/`)
+
+- `ImrContratoConfigDialog`: modal de configuração de contrato IMR com importação de `contratos_api`/prepostos, escolha de presets de checklist e editor de linhas (formatos aceitos, ação de planilha no SUAP e metadados SUAP).
+- `ImrDocumentoPreviewSheet`: drawer de inspeção do documento enviado pelo fornecedor com visualização de PDF via Signed URL, preview tabular de planilhas XLSX/XLS/CSV/ODS (`parseSpreadsheetPreview`) e ações de parecer fiscal (OK, Pedir ajuste com motivo, N/A).
+- `ImrLinkFornecedorDialog`: modal de compartilhamento do link revogável `/portal-fornecedor/imr/:token`, controle de validade/revogação e envio de convite ou pendências por e-mail (`imr-notificar-fornecedor`).
+- `imrStatusUi.ts`: mapeamento canônico de badges e rótulos de status de competência, revisão fiscal e upload no SUAP usando exclusivamente tokens semânticos do Design System Céu.
