@@ -7,14 +7,13 @@ import {
   Check,
   CheckCircle2,
   Eye,
-  FileSpreadsheet,
-  FileText,
   Link2,
   Loader2,
   Plus,
   RefreshCw,
   Search,
   Send,
+  Settings2,
   Trash2,
   UploadCloud,
   XCircle,
@@ -30,7 +29,6 @@ import { ImrLinkFornecedorDialog } from '@/components/imr/ImrLinkFornecedorDialo
 import {
   COMPETENCIA_STATUS_META,
   FORMATO_LABEL,
-  PLANILHA_ACAO_LABEL,
   REVIEW_STATUS_META,
   SUAP_UPLOAD_STATUS_META,
   formatDateTimeBr,
@@ -370,17 +368,16 @@ export default function ImrCompetenciaDetalhePage() {
             <TableRow>
               <TableHead className="w-10">#</TableHead>
               <TableHead>Documento</TableHead>
-              <TableHead>Arquivo recebido</TableHead>
-              <TableHead>Configuração SUAP</TableHead>
               <TableHead>Conferência do Fiscal</TableHead>
               <TableHead>Status SUAP</TableHead>
+              <TableHead className="w-28 text-right">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {docs.map((doc) => {
               const reviewMeta = REVIEW_STATUS_META[doc.review_status];
               const suapMeta = SUAP_UPLOAD_STATUS_META[doc.suap_upload_status];
-              const isSheet = Boolean(doc.file_name && isSpreadsheetFile(doc.file_name, doc.mime_type));
+              const hasFile = Boolean(doc.storage_path && doc.file_name);
               const attachable = shouldAttachDocumentToSuap(doc);
 
               return (
@@ -404,81 +401,6 @@ export default function ImrCompetenciaDetalhePage() {
                         <strong>Ajuste solicitado:</strong> {doc.review_note}
                       </div>
                     )}
-                  </TableCell>
-
-                  <TableCell className="min-w-[200px]">
-                    {doc.storage_path && doc.file_name ? (
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                          {isSheet ? (
-                            <FileSpreadsheet className="h-4 w-4 shrink-0 text-primary" />
-                          ) : (
-                            <FileText className="h-4 w-4 shrink-0 text-primary" />
-                          )}
-                          <span className="truncate max-w-[210px]" title={doc.file_name}>
-                            {doc.file_name}
-                          </span>
-                        </div>
-                        <div className="text-[11px] font-mono text-muted-foreground">
-                          {formatBytes(doc.byte_size)} · v{doc.version_number} · {formatDateTimeBr(doc.uploaded_at)}
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2.5 text-xs"
-                          onClick={() => setPreviewDoc(doc)}
-                        >
-                          <Eye className="mr-1 h-3.5 w-3.5" />
-                          Visualizar
-                        </Button>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">Aguardando envio</span>
-                    )}
-                  </TableCell>
-
-                  <TableCell className="min-w-[200px] text-xs">
-                    {doc.anexar_no_suap ? (
-                      <div className="space-y-1">
-                        <div className="font-medium text-foreground">
-                          {doc.suap_tipo_documento} · {doc.suap_tipo_conferencia}
-                        </div>
-                        <div className="text-muted-foreground line-clamp-1" title={doc.suap_assunto}>
-                          Assunto: {doc.suap_assunto}
-                        </div>
-                        {doc.formatos_aceitos !== 'pdf' && (
-                          <div className="text-[11px] text-info">
-                            Planilha: {PLANILHA_ACAO_LABEL[doc.planilha_acao_suap]}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground">Não anexar no SUAP</span>
-                    )}
-                    <div className="mt-1 flex items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-[11px]"
-                        onClick={() => setEditingDoc(doc)}
-                      >
-                        Editar metadados
-                      </Button>
-                      {!doc.item_padrao_id && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-6 w-6 text-destructive"
-                          onClick={() => void handleRemoveAvulso(doc)}
-                          title="Remover linha avulsa"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
-                      )}
-                    </div>
                   </TableCell>
 
                   <TableCell className="min-w-[210px]">
@@ -548,6 +470,55 @@ export default function ImrCompetenciaDetalhePage() {
                         >
                           <Send className="mr-1 h-3 w-3" />
                           Anexar este
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+
+                  <TableCell className="text-right">
+                    <div className="inline-flex items-center justify-end gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-primary hover:text-primary"
+                        disabled={!hasFile}
+                        onClick={() => setPreviewDoc(doc)}
+                        aria-label="Visualizar arquivo recebido"
+                        title={
+                          hasFile
+                            ? `Visualizar: ${doc.file_name} (${formatBytes(doc.byte_size)} · v${doc.version_number} · ${formatDateTimeBr(doc.uploaded_at)})`
+                            : 'Aguardando envio do fornecedor'
+                        }
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                        onClick={() => setEditingDoc(doc)}
+                        aria-label="Editar metadados SUAP"
+                        title={
+                          doc.anexar_no_suap
+                            ? `Configuração SUAP: ${doc.suap_tipo_documento} · ${doc.suap_tipo_conferencia} (${doc.suap_assunto})`
+                            : 'Configuração SUAP: Não anexar no SUAP'
+                        }
+                      >
+                        <Settings2 className="h-4 w-4" />
+                      </Button>
+                      {!doc.item_padrao_id && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => void handleRemoveAvulso(doc)}
+                          aria-label="Remover linha avulsa"
+                          title="Remover linha avulsa"
+                        >
+                          <Trash2 className="h-4 w-4" />
                         </Button>
                       )}
                     </div>
