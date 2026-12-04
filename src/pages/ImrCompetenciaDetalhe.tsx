@@ -307,30 +307,26 @@ export default function ImrCompetenciaDetalhePage() {
 
       <Card className="border-border bg-card shadow-card">
         <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="flex items-start gap-3 min-w-0">
+          <div className="min-w-0 space-y-1">
+            <h2 className="m-0 text-lg font-bold tracking-tight text-foreground sm:text-xl">
+              Contrato {competencia.contrato?.contrato_numero || '-'} — {compLabel.long}
+            </h2>
+            <p className="m-0 text-xs text-muted-foreground">
+              {competencia.contrato?.fornecedor_nome}
+              {competencia.contrato?.fornecedor_cnpj ? ` · CNPJ ${formatCnpj(competencia.contrato.fornecedor_cnpj)}` : ''}
+              {` · Prazo ${formatIsoDateBr(competencia.prazo_entrega)}`}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
-              size="sm"
-              className="mt-0.5 shrink-0"
               onClick={() => navigate('/imr-documentacao')}
             >
               <ArrowLeft className="mr-1.5 h-4 w-4" />
               Voltar
             </Button>
-            <div className="min-w-0 space-y-1">
-              <h2 className="m-0 text-lg font-bold tracking-tight text-foreground sm:text-xl">
-                Contrato {competencia.contrato?.contrato_numero || '-'} — {compLabel.long}
-              </h2>
-              <p className="m-0 text-xs text-muted-foreground">
-                {competencia.contrato?.fornecedor_nome}
-                {competencia.contrato?.fornecedor_cnpj ? ` · CNPJ ${formatCnpj(competencia.contrato.fornecedor_cnpj)}` : ''}
-                {` · Prazo ${formatIsoDateBr(competencia.prazo_entrega)}`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Button type="button" variant="outline" onClick={() => setAddDocOpen(true)}>
               <Plus className="mr-1.5 h-4 w-4" />
               Adicionar linha
