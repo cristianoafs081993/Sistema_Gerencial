@@ -76,7 +76,8 @@ it('oculta o formulário na sessão ativa e identifica a conta conectada', async
   await waitFor(() => expect(element('extension-auth-user').hidden).toBe(false));
   expect(element('extension-auth-form').hidden).toBe(true);
   expect(element('extension-auth-user-email').textContent).toBe('usuario@example.com');
-  expect(element('extension-auth-badge').textContent).toBe('Conectado');
+  expect(document.getElementById('extension-auth-badge')).toBeNull();
+  expect(element('nav-account-presence').dataset.state).toBe('connected');
   expect(element('extension-auth-campus-field').hidden).toBe(false);
   expect((element('extension-user-campus-select') as HTMLSelectElement).value).toBe('158366');
 });
@@ -143,7 +144,8 @@ it('oferece recuperação quando a verificação da sessão falha', async () => 
   await waitFor(() => expect(element('extension-auth-form').hidden).toBe(false));
   auth.getSession.mockRejectedValue(new Error('Não foi possível verificar a sessão.'));
   changeSession();
-  await waitFor(() => expect(element('extension-auth-badge').textContent).toBe('Verificar acesso'));
+  await waitFor(() => expect(element('nav-account-presence').dataset.state).toBe('unknown'));
+  expect(element('extension-auth-status').textContent).toBe('Não foi possível verificar a sessão.');
   expect(element('extension-auth-form').hidden).toBe(false);
   expect(element('extension-auth-status').dataset.error).toBe('true');
 });

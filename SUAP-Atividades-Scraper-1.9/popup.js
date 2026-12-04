@@ -28,7 +28,6 @@ const extensionAuthUser = document.getElementById('extension-auth-user');
 const extensionAuthUserEmail = document.getElementById('extension-auth-user-email');
 const extensionAuthCampusField = document.getElementById('extension-auth-campus-field');
 const extensionUserCampusSelect = document.getElementById('extension-user-campus-select');
-const extensionAuthBadge = document.getElementById('extension-auth-badge');
 const extensionAuthEmailInput = document.getElementById('extension-auth-email');
 const extensionAuthPasswordInput = document.getElementById('extension-auth-password');
 const extensionAuthStatus = document.getElementById('extension-auth-status');
@@ -368,8 +367,6 @@ function renderExtensionAccount(session) {
   extensionAuthForm.hidden = connected;
   extensionAuthUser.hidden = !connected;
   if (extensionAuthCampusField) extensionAuthCampusField.hidden = !connected;
-  extensionAuthBadge.textContent = connected ? 'Conectado' : 'Desconectado';
-  extensionAuthBadge.dataset.state = connected ? 'connected' : 'disconnected';
   extensionAuthUserEmail.textContent = connected ? session.user?.email || 'Conta SIAGES conectada' : '';
   if (extensionAuthAvatar) extensionAuthAvatar.textContent = connected ? (session.user?.email || 'S').trim().charAt(0).toUpperCase() : '';
   setAccountPresence(connected ? 'connected' : 'disconnected');
@@ -461,8 +458,6 @@ async function updateExtensionAuthStatus() {
   } catch (error) {
     if (request !== authStatusRequest) return;
     extensionAuthForm.hidden = !extensionAuthUser.hidden;
-    extensionAuthBadge.textContent = 'Verificar acesso';
-    extensionAuthBadge.dataset.state = 'unknown';
     setAccountPresence('unknown');
     setExtensionAuthStatus(error instanceof Error ? error.message : 'Não foi possível renovar a sessão agora. A sessão continua salva para uma nova tentativa.', true);
   }

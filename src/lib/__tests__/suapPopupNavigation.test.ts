@@ -332,3 +332,31 @@ it('atualiza o contexto da aba aberta sem perder o rascunho digitado e atualiza 
   expect(windowsUpdate).toHaveBeenCalledWith(8, { focused: true });
   expect(tabsUpdate).toHaveBeenCalledWith(77, { active: true });
 });
+
+it('inicia todas as seções diretamente nos cards, sem view-header nem badge antes dos painéis, preservando acessibilidade', () => {
+  openPopup(admin, { withPreferences: true });
+
+  expect(document.querySelectorAll('.view-header, .eyebrow, .view-description')).toHaveLength(0);
+  expect(document.getElementById('extension-auth-badge')).toBeNull();
+
+  const views = Array.from(document.querySelectorAll<HTMLElement>('.view[data-section]'));
+  expect(views.length).toBeGreaterThanOrEqual(11);
+
+  for (const view of views) {
+    const labelledBy = view.getAttribute('aria-labelledby');
+    expect(labelledBy).toBeTruthy();
+    const labelTarget = document.getElementById(labelledBy!);
+    expect(labelTarget).not.toBeNull();
+    if (labelTarget!.tagName === 'H2') {
+      expect(labelTarget!.classList.contains('sr-only')).toBe(true);
+    }
+
+    const firstVisibleChild = Array.from(view.children).find(
+      (child) => !child.classList.contains('sr-only'),
+    );
+    expect(firstVisibleChild).toBeDefined();
+    expect(
+      firstVisibleChild!.classList.contains('panel') || firstVisibleChild!.id === 'command-list',
+    ).toBe(true);
+  }
+});
