@@ -204,9 +204,6 @@ export default function DiagnosticoResultados() {
           </SectionPanel>
 
           <div className="grid gap-4 xl:grid-cols-2">
-            <SectionPanel title="Formatos de capacitação preferidos">
-              <Barras maximo={n} linhas={resumo.formatos.map((f) => ({ id: f.id, nome: f.label, valor: f.total, texto: pct(f.total / n) }))} />
-            </SectionPanel>
             <SectionPanel title="Respostas por campus">
               <Barras maximo={Math.max(1, ...resumo.porCampus.map((c) => c.total))} linhas={resumo.porCampus.map((c) => ({ id: c.codigo, nome: c.nome, valor: c.total, texto: String(c.total) }))} />
             </SectionPanel>
@@ -215,12 +212,6 @@ export default function DiagnosticoResultados() {
             </SectionPanel>
             <SectionPanel title="Tempo de serviço">
               <Barras maximo={Math.max(1, ...resumo.tempoServico.map((f) => f.total))} linhas={resumo.tempoServico.map((f) => ({ id: f.id, nome: f.label, valor: f.total, texto: String(f.total) }))} />
-            </SectionPanel>
-            <SectionPanel title="Situação da extensão">
-              <Barras maximo={Math.max(1, ...resumo.extensao.map((f) => f.total))} linhas={resumo.extensao.map((f) => ({ id: f.id, nome: f.label, valor: f.total, texto: String(f.total) }))} />
-            </SectionPanel>
-            <SectionPanel title="Onde buscam informação hoje">
-              <Barras maximo={n} linhas={resumo.fontes.map((f) => ({ id: f.id, nome: f.label, valor: f.total, texto: pct(f.total / n) }))} />
             </SectionPanel>
           </div>
 
