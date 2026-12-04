@@ -484,7 +484,7 @@ describe('Layout', () => {
     expect(screen.queryByText('Mais usados')).not.toBeInTheDocument();
   });
 
-  it('exibe o cabeçalho padrão da tela (módulo e título) quando a página não declara o próprio', () => {
+  it('mantém apenas h1 acessível (sem bloco visível de módulo/título) quando a página não declara PageHeader', () => {
     renderWithProviders(
       <MemoryRouter initialEntries={['/contratos']}>
         <Layout>
@@ -493,9 +493,9 @@ describe('Layout', () => {
       </MemoryRouter>,
     );
 
-    const header = screen.getByTestId('page-header');
-    expect(header).toHaveTextContent('Contratos');
-    expect(header.querySelector('h1')).toHaveTextContent('Contratos');
+    expect(screen.queryByTestId('page-header')).not.toBeInTheDocument();
+    const heading = screen.getByRole('heading', { level: 1, name: 'Contratos' });
+    expect(heading).toHaveClass('sr-only');
   });
 
   it('não exibe título visível nas telas do módulo Orçamentário (só h1 acessível)', () => {
@@ -512,17 +512,26 @@ describe('Layout', () => {
     expect(heading).toHaveClass('sr-only');
   });
 
-  it('não duplica o cabeçalho quando a página declara PageHeader', () => {
+  it('não duplica o cabeçalho quando a página declara PageHeader com ações e mantém h1 sr-only sem descrição visível', () => {
     renderWithProviders(
       <MemoryRouter initialEntries={['/empenhos']}>
         <Layout>
-          <PageHeader title="Título próprio" description="Descrição da página" />
+          <PageHeader
+            title="Título próprio"
+            eyebrow="Módulo"
+            description="Descrição da página"
+            actions={<button type="button">Ação teste</button>}
+          />
         </Layout>
       </MemoryRouter>,
     );
 
     expect(screen.getAllByTestId('page-header')).toHaveLength(1);
-    expect(screen.getByRole('heading', { level: 1, name: 'Título próprio' })).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { level: 1, name: 'Título próprio' });
+    expect(heading).toHaveClass('sr-only');
+    expect(screen.queryByRole('heading', { level: 1, name: 'Empenhos' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Descrição da página')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ação teste' })).toBeInTheDocument();
   });
 
   it('exibe os grupos da sidebar capitalizados em 14px sem caixa alta e os itens em 13px', () => {

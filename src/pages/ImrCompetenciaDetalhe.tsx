@@ -306,21 +306,28 @@ export default function ImrCompetenciaDetalhePage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Contratos · Documentação IMR"
+        compact
         title={`Contrato ${competencia.contrato?.contrato_numero || '-'} — ${compLabel.long}`}
-        description={
-          <span>
-            {competencia.contrato?.fornecedor_nome}
-            {competencia.contrato?.fornecedor_cnpj ? ` · CNPJ ${formatCnpj(competencia.contrato.fornecedor_cnpj)}` : ''}
-            {` · Prazo ${formatIsoDateBr(competencia.prazo_entrega)}`}
-          </span>
-        }
-        actions={
+        toolbar={
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" onClick={() => navigate('/imr-documentacao')}>
+            <Button type="button" variant="outline" size="sm" onClick={() => navigate('/imr-documentacao')}>
               <ArrowLeft className="mr-1.5 h-4 w-4" />
               Voltar
             </Button>
+            <div className="min-w-0 text-sm">
+              <span className="font-bold text-foreground">
+                Contrato {competencia.contrato?.contrato_numero || '-'} — {compLabel.long}
+              </span>
+              <span className="ml-2 text-xs text-muted-foreground">
+                {competencia.contrato?.fornecedor_nome}
+                {competencia.contrato?.fornecedor_cnpj ? ` · CNPJ ${formatCnpj(competencia.contrato.fornecedor_cnpj)}` : ''}
+                {` · Prazo ${formatIsoDateBr(competencia.prazo_entrega)}`}
+              </span>
+            </div>
+          </div>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" onClick={() => setLinkDialogOpen(true)}>
               <Link2 className="mr-1.5 h-4 w-4" />
               Link do fornecedor

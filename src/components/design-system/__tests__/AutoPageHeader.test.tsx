@@ -27,10 +27,10 @@ describe('AutoPageHeader', () => {
     expect(screen.queryByText(modulo)).not.toBeInTheDocument();
   });
 
-  it('mantém o cabeçalho visível nas demais telas do Refeitório', () => {
+  it('não exibe cabeçalho visível nas demais telas (mantém apenas h1 sr-only)', () => {
     renderAt('/requisicao-compra');
 
-    expect(screen.getByTestId('page-header')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Requisição de Compra' })).not.toHaveClass('sr-only');
+    expect(screen.queryByTestId('page-header')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Requisição de Compra' })).toHaveClass('sr-only');
   });
 });

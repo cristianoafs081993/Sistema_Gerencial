@@ -163,6 +163,7 @@ Importação de RDs acompanha a captura iniciada pela extensão (unidade atual o
 
 ### Documentação Mensal IMR (`/imr-documentacao`, `/imr-documentacao/:competenciaId` e `/portal-fornecedor/imr/:token`)
 
-- `/imr-documentacao` segue o padrão de tela operacional do Design System Céu: `PageHeader` com ações primárias (`Configurar contrato` e `Abrir mês`), `SegmentedControl` entre **Entregas do mês** e **Contratos configurados**, faixa de KPIs compacta, `FilterPanel` e `DataTablePanel` com fallback responsivo `MobileCardList` / `MobileDataCard`.
+- Todas as páginas internas do SIAGES usam `PageHeader` e `AutoPageHeader` sem bloco visível de eyebrow, título `h1` ou descrição antes do conteúdo: o `h1` permanece apenas em `sr-only` para acessibilidade, e o topo exibe somente `toolbar` (abas/filtros rápidos) e `actions` (botões) na mesma linha.
+- `/imr-documentacao` segue o padrão de tela operacional do Design System Céu: `PageHeader` compacto com `SegmentedControl` entre **Entregas do mês** e **Contratos configurados** à esquerda e ações primárias (`Portal Fornecedor (SUAP)`, `Configurar contrato` e `Abrir mês`) à direita, seguido de KPIs compactos, `FilterPanel` e `DataTablePanel` com fallback responsivo `MobileCardList` / `MobileDataCard`.
 - `/imr-documentacao/:competenciaId` concentra a barra de progresso da conferência, vinculação de processo SUAP + controle da fila automática em `SectionPanel`, checklist linha a linha com ações de check/rejeição inline e abertura do `ImrDocumentoPreviewSheet`, além de histórico de auditoria.
 - `/portal-fornecedor/imr/:token` utiliza layout público limpo sem sidebar (mesmo padrão da rota pública de feedback), mantendo tokens Céu, identificação de CNPJ antes do checklist e cards claros por linha de documento.

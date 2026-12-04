@@ -106,8 +106,8 @@ describe('EnergiaCampus', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Energia Campus')).toBeInTheDocument();
-    expect(screen.getByText('Energia monitorada')).toBeInTheDocument();
+    expect(await screen.findByText('Energia monitorada')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Energia Campus' })).toHaveClass('sr-only');
     expect(screen.getByText('Consumo por subestação - COSERN (kWh)')).toBeInTheDocument();
     expect(screen.getByText('Estimado por faturas/liquidações')).toBeInTheDocument();
     expect(screen.getByText('A aba Mercatto não traz kWh real.')).toBeInTheDocument();
