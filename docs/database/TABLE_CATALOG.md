@@ -1092,6 +1092,8 @@ Finalidade:
 
 - view (`security_invoker`) com uma linha por item de ata e unidade (gerenciadora ou participante) e o saldo oficial do Compras.gov; itens sem unidades sincronizadas aparecem uma vez com `unidade_codigo` nulo
 - expoe `quantidade_registrada`, `saldo_empenho`, `saldo_adesoes`, `aceita_adesao`, `percentual_saldo`, `valor_saldo` (saldo x valor unitario), `dias_para_vencer`, `vigente`, `maximo_adesao` e os links PNCP da ata e da compra
+- `linha_principal` marca uma linha por item para a visao "Todas as atas do IFRN": a da gerenciadora; quando a gerenciadora nao registrou quantidade (nao tem linha), a primeira unidade participante; ou a linha sem unidade (migration `20261204023104_atas_itens_linha_principal.sql`)
+- na visao do campus, a tela lista so as linhas com `quantidade_registrada > 0`
 - funcao `atas_registro_precos_indicadores(p_unidade)` resume a view para um campus (atas vigentes, itens com saldo, itens com saldo abaixo de 20%, atas vencendo em 90 dias e valor em saldo)
 
 Consumido por:

@@ -463,11 +463,12 @@ export const atasRegistroPrecosService = {
       // Itens em que o campus nao registrou quantidade (ex.: gerenciador que so registrou para outros campi) nao entram no saldo do campus.
       query = query.eq('unidade_codigo', unidade).gt('quantidade_registrada', 0);
     } else {
-      // Uma linha por item: a da unidade gerenciadora, ou a linha sem unidade quando o saldo ainda nao foi sincronizado.
+      // Uma linha por item (linha_principal): a da gerenciadora, a primeira participante quando a gerenciadora
+      // nao registrou quantidade, ou a linha sem unidade quando o saldo ainda nao foi sincronizado.
       const uasgs = (params.ifrnUasgs?.length ? params.ifrnUasgs : DEFAULT_PNCP_UASGS);
       query = query
         .in('unidade_gerenciadora_codigo', uasgs)
-        .or('unidade_codigo.is.null,tipo_unidade.eq.GERENCIADORA');
+        .eq('linha_principal', true);
     }
 
     if (!params.incluirVencidas) query = query.eq('vigente', true);
