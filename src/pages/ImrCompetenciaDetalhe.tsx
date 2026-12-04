@@ -29,10 +29,9 @@ import { ImrLinkFornecedorDialog } from '@/components/imr/ImrLinkFornecedorDialo
 import {
   COMPETENCIA_STATUS_META,
   FORMATO_LABEL,
-  REVIEW_STATUS_META,
-  SUAP_UPLOAD_STATUS_META,
   formatDateTimeBr,
   formatIsoDateBr,
+  getUnifiedDocStatusMeta,
 } from '@/components/imr/imrStatusUi';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -369,16 +368,15 @@ export default function ImrCompetenciaDetalhePage() {
               <TableHead className="w-10">#</TableHead>
               <TableHead>Documento</TableHead>
               <TableHead>Conferência do Fiscal</TableHead>
-              <TableHead>Status SUAP</TableHead>
+              <TableHead>Status</TableHead>
               <TableHead className="w-28 text-right">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {docs.map((doc) => {
-              const reviewMeta = REVIEW_STATUS_META[doc.review_status];
-              const suapMeta = SUAP_UPLOAD_STATUS_META[doc.suap_upload_status];
               const hasFile = Boolean(doc.storage_path && doc.file_name);
               const attachable = shouldAttachDocumentToSuap(doc);
+              const unifiedStatus = getUnifiedDocStatusMeta(doc, attachable);
 
               return (
                 <TableRow key={doc.id}>
@@ -403,54 +401,51 @@ export default function ImrCompetenciaDetalhePage() {
                     )}
                   </TableCell>
 
-                  <TableCell className="min-w-[210px]">
-                    <div className="space-y-2">
-                      <Badge variant={reviewMeta.variant}>{reviewMeta.label}</Badge>
-                      <div className="flex flex-wrap items-center gap-1.5">
+                  <TableCell className="min-w-[200px]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={doc.review_status === 'aprovado' ? 'default' : 'outline'}
+                        className="h-7 px-2.5 text-xs"
+                        disabled={!doc.storage_path || doc.review_status === 'aprovado'}
+                        onClick={() => void handleApproveDoc(doc)}
+                      >
+                        <Check className="mr-1 h-3.5 w-3.5" />
+                        OK
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
+                        onClick={() => {
+                          setRejectTarget(doc);
+                          setRejectNote(doc.review_note || '');
+                        }}
+                      >
+                        <XCircle className="mr-1 h-3.5 w-3.5" />
+                        Ajuste
+                      </Button>
+                      {doc.review_status !== 'nao_se_aplica' && (
                         <Button
                           type="button"
                           size="sm"
-                          variant={doc.review_status === 'aprovado' ? 'default' : 'outline'}
-                          className="h-7 px-2.5 text-xs"
-                          disabled={!doc.storage_path || doc.review_status === 'aprovado'}
-                          onClick={() => void handleApproveDoc(doc)}
+                          variant="ghost"
+                          className="h-7 px-2 text-xs text-muted-foreground"
+                          onClick={() => void handleNaoSeAplica(doc)}
+                          title="Não se aplica neste mês"
                         >
-                          <Check className="mr-1 h-3.5 w-3.5" />
-                          OK
+                          <Ban className="mr-1 h-3 w-3" />
+                          N/A
                         </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
-                          onClick={() => {
-                            setRejectTarget(doc);
-                            setRejectNote(doc.review_note || '');
-                          }}
-                        >
-                          <XCircle className="mr-1 h-3.5 w-3.5" />
-                          Ajuste
-                        </Button>
-                        {doc.review_status !== 'nao_se_aplica' && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-xs text-muted-foreground"
-                            onClick={() => void handleNaoSeAplica(doc)}
-                            title="Não se aplica neste mês"
-                          >
-                            <Ban className="mr-1 h-3 w-3" />
-                            N/A
-                          </Button>
-                        )}
-                      </div>
+                      )}
                     </div>
                   </TableCell>
 
                   <TableCell className="min-w-[160px]">
-                    <div className="space-y-1.5">
-                      <Badge variant={suapMeta.variant}>{suapMeta.label}</Badge>
+                    <div className="space-y-1">
+                      <Badge variant={unifiedStatus.variant}>{unifiedStatus.label}</Badge>
                       {doc.suap_uploaded_at && (
                         <div className="text-[11px] font-mono text-muted-foreground">
                           {formatDateTimeBr(doc.suap_uploaded_at)}
@@ -458,19 +453,6 @@ export default function ImrCompetenciaDetalhePage() {
                       )}
                       {doc.suap_upload_error && (
                         <div className="text-[11px] text-destructive">{doc.suap_upload_error}</div>
-                      )}
-                      {doc.review_status === 'aprovado' && attachable && doc.suap_upload_status !== 'anexado' && hasSuapTarget && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => void handleStartSuapUpload([doc.id])}
-                          disabled={startingUpload}
-                        >
-                          <Send className="mr-1 h-3 w-3" />
-                          Anexar este
-                        </Button>
                       )}
                     </div>
                   </TableCell>
@@ -493,6 +475,20 @@ export default function ImrCompetenciaDetalhePage() {
                       >
                         <Eye className="h-4 w-4" />
                       </Button>
+                      {doc.review_status === 'aprovado' && attachable && doc.suap_upload_status !== 'anexado' && hasSuapTarget && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-primary hover:text-primary"
+                          onClick={() => void handleStartSuapUpload([doc.id])}
+                          disabled={startingUpload}
+                          aria-label="Anexar este documento no SUAP"
+                          title="Anexar este documento no SUAP"
+                        >
+                          <Send className="h-4 w-4" />
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="ghost"

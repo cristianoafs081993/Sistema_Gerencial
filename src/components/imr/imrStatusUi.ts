@@ -43,6 +43,36 @@ export const SUAP_UPLOAD_STATUS_META: Record<
   erro: { label: 'Erro no envio', variant: 'danger' },
 };
 
+export function getUnifiedDocStatusMeta(
+  doc: { review_status: ImrReviewStatus; suap_upload_status: ImrSuapUploadStatus },
+  attachableToSuap: boolean,
+): { label: string; variant: BadgeTone } {
+  if (doc.suap_upload_status === 'anexado') {
+    return { label: 'Anexado no SUAP', variant: 'success' };
+  }
+  if (doc.suap_upload_status === 'erro') {
+    return { label: 'Erro no SUAP', variant: 'danger' };
+  }
+  if (doc.suap_upload_status === 'na_fila') {
+    return { label: 'Na fila SUAP', variant: 'info' };
+  }
+  if (doc.review_status === 'aprovado') {
+    return attachableToSuap
+      ? { label: 'Aprovado · Pronto p/ SUAP', variant: 'brand' }
+      : { label: 'Aprovado', variant: 'success' };
+  }
+  if (doc.review_status === 'rejeitado') {
+    return { label: 'Ajuste solicitado', variant: 'danger' };
+  }
+  if (doc.review_status === 'nao_se_aplica') {
+    return { label: 'Não se aplica', variant: 'outline' };
+  }
+  if (doc.review_status === 'enviado') {
+    return { label: 'Enviado', variant: 'info' };
+  }
+  return { label: 'Pendente', variant: 'secondary' };
+}
+
 export const FORMATO_LABEL: Record<ImrFormatoAceito, string> = {
   pdf: 'PDF',
   planilha: 'Planilha',
