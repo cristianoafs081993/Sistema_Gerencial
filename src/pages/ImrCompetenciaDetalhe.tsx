@@ -336,6 +336,10 @@ export default function ImrCompetenciaDetalhePage() {
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" onClick={() => setAddDocOpen(true)}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              Adicionar linha
+            </Button>
             <Button type="button" variant="outline" onClick={() => setLinkDialogOpen(true)}>
               <Link2 className="mr-1.5 h-4 w-4" />
               Link do fornecedor
@@ -352,23 +356,14 @@ export default function ImrCompetenciaDetalhePage() {
       </Card>
 
       {/* Checklist linha a linha */}
-      <DataTablePanel
-        title={`Documentos da competência (${docs.length})`}
-        description="Confira cada linha enviada pelo fornecedor. Planilhas configuradas como conversão serão transformadas em PDF automaticamente ao anexar no SUAP."
-        actions={
-          <Button type="button" size="sm" variant="outline" onClick={() => setAddDocOpen(true)}>
-            <Plus className="mr-1.5 h-4 w-4" />
-            Adicionar linha
-          </Button>
-        }
-      >
+      <DataTablePanel>
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead className="w-10">#</TableHead>
               <TableHead>Documento</TableHead>
-              <TableHead>Conferência do Fiscal</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>Conferência do Fiscal</TableHead>
               <TableHead className="w-28 text-right">Ações</TableHead>
             </TableRow>
           </TableHeader>
@@ -383,7 +378,9 @@ export default function ImrCompetenciaDetalhePage() {
                   <TableCell className="font-mono text-xs text-muted-foreground">{doc.sort_order}</TableCell>
                   <TableCell className="min-w-[220px]">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-foreground">{doc.titulo}</span>
+                      <span className="font-semibold text-foreground" title={doc.instrucoes || undefined}>
+                        {doc.titulo}
+                      </span>
                       <Badge variant={doc.obrigatorio ? 'brand' : 'outline'} className="text-[10px]">
                         {doc.obrigatorio ? 'Obrigatório' : 'Opcional'}
                       </Badge>
@@ -391,14 +388,25 @@ export default function ImrCompetenciaDetalhePage() {
                         {FORMATO_LABEL[doc.formatos_aceitos]}
                       </Badge>
                     </div>
-                    {doc.instrucoes && (
-                      <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{doc.instrucoes}</p>
-                    )}
                     {doc.review_status === 'rejeitado' && doc.review_note && (
                       <div className="mt-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
                         <strong>Ajuste solicitado:</strong> {doc.review_note}
                       </div>
                     )}
+                  </TableCell>
+
+                  <TableCell className="min-w-[160px]">
+                    <div className="space-y-1">
+                      <Badge variant={unifiedStatus.variant}>{unifiedStatus.label}</Badge>
+                      {doc.suap_uploaded_at && (
+                        <div className="text-[11px] font-mono text-muted-foreground">
+                          {formatDateTimeBr(doc.suap_uploaded_at)}
+                        </div>
+                      )}
+                      {doc.suap_upload_error && (
+                        <div className="text-[11px] text-destructive">{doc.suap_upload_error}</div>
+                      )}
+                    </div>
                   </TableCell>
 
                   <TableCell className="min-w-[200px]">
@@ -439,20 +447,6 @@ export default function ImrCompetenciaDetalhePage() {
                           <Ban className="mr-1 h-3 w-3" />
                           N/A
                         </Button>
-                      )}
-                    </div>
-                  </TableCell>
-
-                  <TableCell className="min-w-[160px]">
-                    <div className="space-y-1">
-                      <Badge variant={unifiedStatus.variant}>{unifiedStatus.label}</Badge>
-                      {doc.suap_uploaded_at && (
-                        <div className="text-[11px] font-mono text-muted-foreground">
-                          {formatDateTimeBr(doc.suap_uploaded_at)}
-                        </div>
-                      )}
-                      {doc.suap_upload_error && (
-                        <div className="text-[11px] text-destructive">{doc.suap_upload_error}</div>
                       )}
                     </div>
                   </TableCell>
