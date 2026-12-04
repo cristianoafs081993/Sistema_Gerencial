@@ -339,18 +339,18 @@ export function Layout({ children }: LayoutProps) {
                     type="button"
                     aria-expanded={sectionExpanded}
                     className={cn(
-                      'flex w-full cursor-pointer select-none items-center justify-between rounded-md px-2.5 py-2 text-left text-[10px] font-bold uppercase tracking-[0.17em] text-muted-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground',
+                      'flex w-full cursor-pointer select-none items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm font-semibold text-sidebar-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground',
                       (sectionExpanded || sectionActive) && 'text-foreground',
                     )}
                     onClick={() => toggleSection(section.id)}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <SectionIcon className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors duration-150', sectionActive && 'text-primary')} />
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <SectionIcon className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-colors duration-150', sectionActive && 'text-primary')} />
                       <span className="truncate">{section.title}</span>
                     </span>
                     <ChevronRight
                       className={cn(
-                        'h-3 w-3 shrink-0 text-muted-foreground/60 transition-transform duration-150 ease-out',
+                        'h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-transform duration-150 ease-out',
                         sectionExpanded ? 'rotate-90' : 'rotate-0',
                       )}
                     />
@@ -358,7 +358,7 @@ export function Layout({ children }: LayoutProps) {
 
                   <div
                     className={cn(
-                      'overflow-hidden space-y-0.5 transition-[max-height,opacity,visibility] duration-200 ease-out',
+                      'overflow-hidden pl-2 space-y-0.5 transition-[max-height,opacity,visibility] duration-200 ease-out',
                       sectionExpanded ? 'max-h-[900px] pb-2 opacity-100' : 'invisible max-h-0 opacity-0',
                     )}
                   >
@@ -377,7 +377,7 @@ export function Layout({ children }: LayoutProps) {
                               type="button"
                               aria-expanded={submenuExpanded}
                               className={cn(
-                                'relative flex w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-3 py-2 text-left text-sm font-semibold text-sidebar-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground group',
+                                'relative flex w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-3 py-2 text-left text-[13px] font-medium text-sidebar-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground group',
                                 parentDirectlyActive && 'bg-sidebar-accent text-sidebar-accent-foreground font-bold',
                               )}
                               onClick={() => toggleSubmenu(item.screenId)}
@@ -414,7 +414,7 @@ export function Layout({ children }: LayoutProps) {
                                     to={child.href}
                                     onClick={() => setSidebarOpen(false)}
                                     className={cn(
-                                      'relative flex items-center gap-2 rounded-md py-2 pl-3 pr-2 text-xs font-semibold text-sidebar-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground',
+                                      'relative flex items-center gap-2 rounded-md py-2 pl-3 pr-2 text-[13px] font-normal text-sidebar-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground',
                                       childActive && 'bg-sidebar-accent font-bold text-sidebar-accent-foreground',
                                     )}
                                   >
@@ -434,7 +434,7 @@ export function Layout({ children }: LayoutProps) {
                           to={item.href}
                           onClick={() => setSidebarOpen(false)}
                           className={cn(
-                            'relative flex items-center gap-2.5 rounded-[9px] px-3 py-2 text-sm font-semibold text-sidebar-foreground no-underline transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground group',
+                            'relative flex items-center gap-2.5 rounded-[9px] px-3 py-2 text-[13px] font-medium text-sidebar-foreground no-underline transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground group',
                             active && 'bg-sidebar-accent text-sidebar-accent-foreground font-bold',
                           )}
                         >

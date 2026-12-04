@@ -63,7 +63,7 @@ Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `b
 - **Botões**: cantos de 8px (`rounded-lg`), peso `700`, altura 36px. `default`/`suap`/`brand` em `primary`; `outline` branco com borda.
 - **Badges**: pílula com borda de 1px, fundo translúcido (10%) e texto na cor semântica.
 - **Tabelas**: cabeçalhos em `bg-muted`, hover de linha em `accent`, números tabulares.
-- **Sidebar**: fundo branco, itens em `sidebar-foreground`, item ativo em `sidebar-accent` com ponto azul à direita; rótulos de grupo em caixa alta espaçada.
+- **Sidebar**: fundo branco, itens em `sidebar-foreground`, item ativo em `sidebar-accent` com ponto azul à direita; títulos de grupo capitalizados em `14px` (`font-semibold`) e itens/subitens em `13px` (`font-medium` / `font-normal`).
 - **Header**: 64px, fundo branco sólido, busca `rounded-lg` sobre `background`.
 - **Login**: painel lateral escuro (navy com brilho azul) mantido para contraste de entrada; formulário claro.
 - **Marca**: logotipo institucional do SIAGES + selo "Beta" em `accent`. O símbolo "P" e o mascote do Paretto **não** são usados.

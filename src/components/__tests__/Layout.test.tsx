@@ -524,6 +524,23 @@ describe('Layout', () => {
     expect(screen.getAllByTestId('page-header')).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: 'Título próprio' })).toBeInTheDocument();
   });
+
+  it('exibe os grupos da sidebar capitalizados em 14px sem caixa alta e os itens em 13px', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/empenhos']}>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    const groupButton = screen.getByRole('button', { name: 'Orçamentário' });
+    expect(groupButton).toHaveClass('text-sm', 'font-semibold');
+    expect(groupButton).not.toHaveClass('uppercase');
+
+    const empenhosLink = screen.getByRole('link', { name: 'Empenhos' });
+    expect(empenhosLink).toHaveClass('text-[13px]');
+  });
 });
 
 
