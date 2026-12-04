@@ -38,6 +38,7 @@ import {
 } from '@/components/imr/imrStatusUi';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import {
@@ -305,29 +306,37 @@ export default function ImrCompetenciaDetalhePage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        compact
-        title={`Contrato ${competencia.contrato?.contrato_numero || '-'} — ${compLabel.long}`}
-        toolbar={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => navigate('/imr-documentacao')}>
+      <PageHeader compact title={`Contrato ${competencia.contrato?.contrato_numero || '-'} — ${compLabel.long}`} />
+
+      <Card className="border-border bg-card shadow-card">
+        <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex items-start gap-3 min-w-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-0.5 shrink-0"
+              onClick={() => navigate('/imr-documentacao')}
+            >
               <ArrowLeft className="mr-1.5 h-4 w-4" />
               Voltar
             </Button>
-            <div className="min-w-0 text-sm">
-              <span className="font-bold text-foreground">
-                Contrato {competencia.contrato?.contrato_numero || '-'} — {compLabel.long}
-              </span>
-              <span className="ml-2 text-xs text-muted-foreground">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="m-0 text-lg font-bold tracking-tight text-foreground sm:text-xl">
+                  Contrato {competencia.contrato?.contrato_numero || '-'} — {compLabel.long}
+                </h2>
+                <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+              </div>
+              <p className="m-0 text-xs text-muted-foreground">
                 {competencia.contrato?.fornecedor_nome}
                 {competencia.contrato?.fornecedor_cnpj ? ` · CNPJ ${formatCnpj(competencia.contrato.fornecedor_cnpj)}` : ''}
                 {` · Prazo ${formatIsoDateBr(competencia.prazo_entrega)}`}
-              </span>
+              </p>
             </div>
           </div>
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Button type="button" variant="outline" onClick={() => setLinkDialogOpen(true)}>
               <Link2 className="mr-1.5 h-4 w-4" />
               Link do fornecedor
@@ -345,8 +354,8 @@ export default function ImrCompetenciaDetalhePage() {
               Anexar no SUAP ({queueIds.length})
             </Button>
           </div>
-        }
-      />
+        </CardContent>
+      </Card>
 
       {/* Resumo e Processo SUAP */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
