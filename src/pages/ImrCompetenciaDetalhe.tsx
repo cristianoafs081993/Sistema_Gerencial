@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Search,
   Send,
-  Settings2,
+  Settings,
   Trash2,
   UploadCloud,
   XCircle,
@@ -27,7 +27,6 @@ import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { ImrDocumentoPreviewSheet } from '@/components/imr/ImrDocumentoPreviewSheet';
 import { ImrLinkFornecedorDialog } from '@/components/imr/ImrLinkFornecedorDialog';
 import {
-  COMPETENCIA_STATUS_META,
   FORMATO_LABEL,
   formatDateTimeBr,
   formatIsoDateBr,
@@ -301,7 +300,6 @@ export default function ImrCompetenciaDetalhePage() {
   }
 
   const compLabel = formatCompetenciaLabel(competencia.ano, competencia.mes);
-  const statusMeta = COMPETENCIA_STATUS_META[competencia.status];
 
   return (
     <div className="space-y-5">
@@ -321,12 +319,9 @@ export default function ImrCompetenciaDetalhePage() {
               Voltar
             </Button>
             <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="m-0 text-lg font-bold tracking-tight text-foreground sm:text-xl">
-                  Contrato {competencia.contrato?.contrato_numero || '-'} — {compLabel.long}
-                </h2>
-                <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
-              </div>
+              <h2 className="m-0 text-lg font-bold tracking-tight text-foreground sm:text-xl">
+                Contrato {competencia.contrato?.contrato_numero || '-'} — {compLabel.long}
+              </h2>
               <p className="m-0 text-xs text-muted-foreground">
                 {competencia.contrato?.fornecedor_nome}
                 {competencia.contrato?.fornecedor_cnpj ? ` · CNPJ ${formatCnpj(competencia.contrato.fornecedor_cnpj)}` : ''}
@@ -496,7 +491,7 @@ export default function ImrCompetenciaDetalhePage() {
                             : 'Configuração SUAP: Não anexar no SUAP'
                         }
                       >
-                        <Settings2 className="h-4 w-4" />
+                        <Settings className="h-4 w-4" />
                       </Button>
                       {!doc.item_padrao_id && (
                         <Button
