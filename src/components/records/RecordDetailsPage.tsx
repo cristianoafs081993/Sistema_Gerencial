@@ -3,12 +3,14 @@ import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 /** A content page inside the existing shell; the parent keeps its filtered list mounted. */
-export function RecordDetailsPage({ children, backLabel, onBack, breadcrumb }: {
+export function RecordDetailsPage({ children, backLabel, onBack, breadcrumb, backInHeader = false }: {
   children: ReactNode;
   backLabel: string;
   onBack: () => void;
   /** Trilha discreta no lugar do botão "Voltar": o item pai volta para a lista. */
   breadcrumb?: { parent: string; current: string };
+  /** O próprio conteúdo traz o botão de voltar (ex.: seta ao lado do título); a página não desenha trilha nem botão. */
+  backInHeader?: boolean;
 }) {
   const backRef = useRef<HTMLButtonElement>(null);
   const returnTarget = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -29,7 +31,7 @@ export function RecordDetailsPage({ children, backLabel, onBack, breadcrumb }: {
     };
   }, []);
   return <section className="space-y-4" aria-label="Detalhes do registro">
-    {breadcrumb ? (
+    {backInHeader ? null : breadcrumb ? (
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <button
           ref={backRef}

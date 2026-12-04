@@ -649,10 +649,6 @@ export default function AtasRegistroPrecos() {
 
       {visao === 'itens' ? (
         <DataTablePanel
-          title={isCampusScope ? `Itens de atas com saldo para ${campusLabel}` : 'Itens de atas gerenciadas pelo IFRN'}
-          description={isCampusScope
-            ? `${itensResult.count} item(ns) no filtro atual · empenhado = registrado − saldo para empenho, informado pelo Compras.gov`
-            : `${itensResult.count} item(ns) no filtro atual`}
           actions={(
             <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => void handleExport()} disabled={isExporting || itensResult.count === 0}>
               {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}

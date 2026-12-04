@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   AlertTriangle,
+  ArrowLeft,
   Building2,
   CalendarClock,
   ChevronDown,
@@ -345,7 +346,7 @@ function AccordionSectionTitle({
 }: {
   icon: JSX.Element;
   title: string;
-  description: string;
+  description?: string;
   count: string;
 }) {
   return (
@@ -355,7 +356,7 @@ function AccordionSectionTitle({
       </span>
       <span className="min-w-0">
         <span className="block text-sm font-bold text-foreground">{title}</span>
-        <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{description}</span>
+        {description ? <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{description}</span> : null}
       </span>
       <Badge variant="secondary" className="ml-auto mr-3 shrink-0 rounded-md">
         {count}
@@ -768,9 +769,24 @@ export function ContratoApiDetailsSheet({
   const content = (<>
         <Header className={cn('border-b border-border px-6 py-4 bg-card shrink-0', pageMode && 'flex flex-wrap items-center gap-x-3 gap-y-1')}>
           <Title className={pageMode ? 'contents' : 'flex flex-wrap items-center gap-2'}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <FileText className="h-5 w-5" />
-            </span>
+            {pageMode ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                autoFocus
+                aria-label="Voltar aos contratos"
+                title="Voltar aos contratos"
+                onClick={() => onOpenChange(false)}
+                className="h-9 w-9 shrink-0 rounded-lg bg-primary/10 text-primary hover:bg-primary/20"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            ) : (
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <FileText className="h-5 w-5" />
+              </span>
+            )}
             <span className="text-lg font-bold text-foreground">Contrato {contrato?.numero ?? '-'}</span>
             {tabbedMode ? (
               <Badge variant="outline" className={cn('rounded-full text-xs font-bold', vigenciaBadge.className)}>{vigenciaBadge.label}</Badge>
@@ -940,7 +956,6 @@ export function ContratoApiDetailsSheet({
                   <AccordionSectionTitle
                     icon={<History className="h-4 w-4" />}
                     title="Histórico do contrato"
-                    description="Assinatura, aditivos, apostilamentos e demais termos conforme a API."
                     count={`${historico.length} registros`}
                   />
                 </AccordionTrigger>
@@ -1097,73 +1112,11 @@ export function ContratoApiDetailsSheet({
                   <AccordionSectionTitle
                     icon={<ReceiptText className="h-4 w-4" />}
                     title="Faturas associadas"
-                    description="Consulte as faturas organizadas por item ou por documento."
                     count={`${faturas.length} faturas`}
                   />
                 </AccordionTrigger>
                 <AccordionContent className="pb-4 pt-0">
-                  <Tabs defaultValue="fatura">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <p className="text-xs font-semibold text-muted-foreground">Agrupar faturas por</p>
-                      <TabsList aria-label="Agrupar faturas por">
-                        <TabsTrigger value="fatura">Fatura</TabsTrigger>
-                        <TabsTrigger value="item">Item</TabsTrigger>
-                      </TabsList>
-                    </div>
-
-
-
-                    <TabsContent value="item" className="space-y-4">
-                      {itemSummaries
-                        .filter(({ links }) => links.length > 0)
-                        .map(({ item, links }) => (
-                          <div key={item.id} className="space-y-2 rounded-md border border-border/70 bg-muted/20 p-3">
-                            <p className="text-xs font-bold uppercase text-muted-foreground">{getItemDescription(item)}</p>
-                            {links.map((link) => {
-                              const fatura = faturaById.get(link.contrato_api_fatura_id);
-                              if (!fatura) return null;
-                              return (
-                                <FaturaLine
-                                  key={link.id}
-                                  fatura={fatura}
-                                  faturaItem={link}
-                                  empenhos={empenhosByFatura.get(fatura.id) ?? []}
-                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
-                                />
-                              );
-                            })}
-                          </div>
-                        ))}
-
-                      {hasUnlinkedFaturas ? (
-                        <div className="space-y-2 rounded-md border border-border/70 bg-muted/20 p-3">
-                          <p className="text-xs font-bold uppercase text-muted-foreground">Sem item vinculado</p>
-                          {unknownItemLinks.map((link) => {
-                            const fatura = faturaById.get(link.contrato_api_fatura_id);
-                            if (!fatura) return null;
-                            return (
-                              <FaturaLine
-                                key={link.id}
-                                fatura={fatura}
-                                faturaItem={link}
-                                empenhos={empenhosByFatura.get(fatura.id) ?? []}
-                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
-                              />
-                            );
-                          })}
-                          {faturasSemItem.map((fatura) => (
-                            <FaturaLine
-                              key={fatura.id}
-                              fatura={fatura}
-                              empenhos={empenhosByFatura.get(fatura.id) ?? []}
-                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
-                            />
-                          ))}
-                        </div>
-                      ) : null}
-                    </TabsContent>
-
-                    <TabsContent value="fatura" className="space-y-3">
+                  <div className="space-y-3">
                       {ordenarFaturasPendentesPrimeiro(faturas).map((fatura) => {
                         const links = itensByFatura.get(fatura.id) ?? [];
                         return (
@@ -1200,14 +1153,13 @@ export function ContratoApiDetailsSheet({
                             </FaturaLine>
                         );
                       })}
-                    </TabsContent>
+                  </div>
 
                     {faturas.length === 0 ? (
                       <div className="mt-4 rounded-md border border-dashed border-border/70 py-8 text-center text-sm text-muted-foreground">
                         Nenhuma fatura sincronizada.
                       </div>
                     ) : null}
-                  </Tabs>
                 </AccordionContent>
               </AccordionItem>
 
@@ -1425,7 +1377,7 @@ export function ContratoApiDetailsSheet({
         )}
         </div>
     </>);
-  if (pageMode) return open ? <RecordDetailsPage backLabel="Voltar aos contratos" breadcrumb={{ parent: 'Contratos', current: contrato?.numero ?? "-" }} onBack={() => onOpenChange(false)}>{content}</RecordDetailsPage> : null;
+  if (pageMode) return open ? <RecordDetailsPage backLabel="Voltar aos contratos" backInHeader onBack={() => onOpenChange(false)}>{content}</RecordDetailsPage> : null;
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="flex h-[min(90vh,880px)] w-[calc(100vw-2rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0 bg-background sm:rounded-2xl border border-border shadow-2xl">{content}</DialogContent></Dialog>;
 
 }

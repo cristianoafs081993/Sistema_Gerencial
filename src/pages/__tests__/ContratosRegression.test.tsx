@@ -569,7 +569,10 @@ describe('Contratos regressions', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Buscar contratos' }), { target: { value: 'Fornecedor Teste' } });
     fireEvent.click(screen.getByRole('button', { name: /Favoritos/ }));
     fireEvent.click(screen.getByRole('button', { name: /Ver detalhes do contrato/i }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Voltar aos contratos' }));
+    // Sem trilha "Contratos › número" no topo: a volta é a seta ao lado do título.
+    const voltar = await screen.findByRole('button', { name: 'Voltar aos contratos' });
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
+    fireEvent.click(voltar);
     expect(screen.getByRole('textbox', { name: 'Buscar contratos' })).toHaveValue('Fornecedor Teste');
     expect(screen.getByText('Apenas Favoritos')).toBeVisible();
   });
