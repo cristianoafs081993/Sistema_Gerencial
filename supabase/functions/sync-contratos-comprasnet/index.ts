@@ -28,6 +28,11 @@ import {
   computeContratoSyncFingerprint,
   isContratoSyncUnchanged,
 } from '../../../src/utils/contratosSyncFingerprint.ts';
+import {
+  isContratoInShard,
+  parseContratosSyncShard,
+  type ContratosSyncShard,
+} from '../../../src/utils/contratosSyncShard.ts';
 
 const CONTRATOS_API_BASE = 'https://contratos.comprasnet.gov.br/api';
 const DEFAULT_UASG = '158366';
@@ -62,6 +67,10 @@ type SyncRequest = {
   unidadeCodigo?: string;
   unidadeCodigos?: string[];
   source?: string;
+  // Divide a UASG em partes (api_contrato_id % partes === parte) quando ela
+  // não cabe no limite de CPU de uma única chamada.
+  parte?: number;
+  partes?: number;
 };
 
 type ApiContratoArquivo = Record<string, unknown> & {
@@ -480,7 +489,13 @@ async function completeSyncRun(
   if (error) throw error;
 }
 
-async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: string) {
+async function runSync(
+  supabase: SupabaseClient,
+  unidadeCodigo: string,
+  source: string,
+  shard: ContratosSyncShard = { parte: 0, partes: 1 },
+) {
+  const shardDetails = shard.partes > 1 ? { parte: shard.parte, partes: shard.partes } : {};
   await supabase
     .from('contratos_api_sync_runs')
     .update({
@@ -496,7 +511,7 @@ async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: 
     .insert({
       unidade_codigo: unidadeCodigo,
       status: 'running',
-      details: { source },
+      details: { source, ...shardDetails },
     })
     .select('id')
     .single();
@@ -518,6 +533,9 @@ async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: 
     for (const contrato of ativos ?? []) {
       const mapped = mapContrato(contrato, true);
       if (mapped.api_contrato_id) mergedMap.set(mapped.api_contrato_id, mapped);
+    }
+    for (const apiContratoId of Array.from(mergedMap.keys())) {
+      if (!isContratoInShard(apiContratoId, shard)) mergedMap.delete(apiContratoId);
     }
     const contratosPayload = Array.from(mergedMap.values());
 
@@ -985,6 +1003,7 @@ async function runSync(supabase: SupabaseClient, unidadeCodigo: string, source: 
         unchanged_contracts: unchangedContracts,
         sync_fingerprint_enabled: fingerprintAvailable,
         source,
+        ...shardDetails,
         derived_active_contracts: derivedActiveContracts,
         derived_inactive_contracts: derivedInactiveContracts,
         resource_errors: resourceErrors,
@@ -1025,6 +1044,15 @@ Deno.serve(async (request) => {
     assertOptionalSharedSecret(request);
     const body = (await request.json().catch(() => ({}))) as SyncRequest;
     const unidadeCodigos = normalizeUnidadeCodigos(body);
+    let shard: ContratosSyncShard;
+    try {
+      shard = parseContratosSyncShard(body.parte, body.partes);
+    } catch (shardError) {
+      return jsonResponse({ error: errorToMessage(shardError) }, 400);
+    }
+    if (shard.partes > 1 && unidadeCodigos.length !== 1) {
+      return jsonResponse({ error: 'Sincronizacao em partes exige uma unica UASG.' }, 400);
+    }
     const unsupported = unidadeCodigos.filter((unidadeCodigo) => !DEFAULT_SYNC_UASGS.includes(unidadeCodigo));
     if (unsupported.length > 0) {
       return jsonResponse({ error: `UG(s) nao habilitada(s) nesta versao: ${unsupported.join(', ')}` }, 400);
@@ -1041,7 +1069,7 @@ Deno.serve(async (request) => {
 
     for (const unidadeCodigo of unidadeCodigos) {
       try {
-        results.push(await runSync(supabase, unidadeCodigo, body.source || 'manual'));
+        results.push(await runSync(supabase, unidadeCodigo, body.source || 'manual', shard));
       } catch (err) {
         const errorMsg = errorToMessage(err);
         console.error(`Falha ao sincronizar UASG ${unidadeCodigo}:`, err);
