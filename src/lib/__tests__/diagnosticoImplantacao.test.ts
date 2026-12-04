@@ -4,7 +4,8 @@ import {
   diagnosticoParaCsv,
   gerarRespostasExemplo,
   indiceDor,
-  parcelaFrequente,
+  horasSemanaMedia,
+  horasSemanaTarefa,
   pendenciasResposta,
   respostaVazia,
   resumirDiagnostico,
@@ -18,8 +19,9 @@ function completa(parcial: Partial<RespostaDiagnostico> = {}): RespostaDiagnosti
     ...respostaVazia('158366'),
     setor: 'orcamento',
     familiaridade: 3,
+    tarefas_repetitivas: ['a', 'b', 'c'],
     dores: Object.fromEntries(TAREFAS_DOR.map((t) => [t.id, 0])),
-    paleta: Object.fromEntries(TAREFAS_PALETA.map((t) => [t.id, 0])),
+    paleta: Object.fromEntries(TAREFAS_PALETA.map((t) => [t.id, { vezes: 0, minutos: null }])),
     ...parcial,
   };
 }
@@ -31,6 +33,7 @@ describe('diagnóstico da implantação', () => {
       'setor',
       'familiaridade com sistemas',
       `${TAREFAS_DOR.length} tarefa(s) da seção 2`,
+      '3 tarefa(s) repetitiva(s) na pergunta aberta da seção 3',
       `${TAREFAS_PALETA.length} tarefa(s) da seção 3`,
     ]);
     expect(pendenciasResposta(completa())).toEqual([]);
@@ -41,9 +44,17 @@ describe('diagnóstico da implantação', () => {
     expect(indiceDor(respostas, 'saldo')).toBe(2);
   });
 
-  it('paleta conta quem faz toda semana ou todo dia', () => {
-    const respostas = [completa({ paleta: { upload: 3 } }), completa({ paleta: { upload: 2 } }), completa({ paleta: { upload: 1 } }), completa({ paleta: { upload: 0 } })];
-    expect(parcelaFrequente(respostas, 'upload')).toBe(0.5);
+  it('estima horas por semana a partir de vezes por dia e minutos por vez', () => {
+    // 3 a 5 por dia (4) x 5 a 10 min (7,5) x 5 dias = 150 min = 2,5 h
+    expect(horasSemanaTarefa({ vezes: 3, minutos: 3 })).toBe(2.5);
+    expect(horasSemanaTarefa({ vezes: 0, minutos: null })).toBe(0);
+    const respostas = [completa({ paleta: { upload: { vezes: 3, minutos: 3 } } }), completa({ paleta: { upload: { vezes: 0, minutos: null } } })];
+    expect(horasSemanaMedia(respostas, 'upload')).toBe(1.25);
+  });
+
+  it('exige os minutos de quem faz a tarefa', () => {
+    const paleta = Object.fromEntries(TAREFAS_PALETA.map((t) => [t.id, { vezes: 0, minutos: null }]));
+    expect(pendenciasResposta(completa({ paleta: { ...paleta, upload: { vezes: 2, minutos: null } } }))).toEqual(['1 tarefa(s) da seção 3']);
   });
 
   it('resume por campus, setor e prioridades', () => {
@@ -64,7 +75,7 @@ describe('diagnóstico da implantação', () => {
     const csv = diagnosticoParaCsv([completa({ tarefa_manual: 'planilha "de saldo"' })]);
     const [cabecalho, linha] = csv.split('\n');
     expect(cabecalho).toContain('dor_saldo');
-    expect(cabecalho).toContain('paleta_upload');
+    expect(cabecalho).toContain('paleta_upload_vezes_dia');
     expect(linha).toContain('"Currais Novos"');
     expect(linha).toContain('"Orçamento e finanças"');
     expect(linha).toContain('"planilha ""de saldo"""');

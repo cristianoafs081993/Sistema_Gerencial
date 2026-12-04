@@ -3,6 +3,8 @@ import {
   MAX_FORMATOS,
   MAX_PRIORIDADES,
   pendenciasResposta,
+  QTD_TAREFAS_REPETITIVAS,
+  TAREFA_REPETITIVA_MAX,
   TEXTO_LIVRE_MAX,
   type RespostaDiagnostico,
   type RespostaDiagnosticoSalva,
@@ -10,7 +12,7 @@ import {
 
 const TABELA = 'diagnostico_implantacao_respostas';
 const COLUNAS =
-  'id, created_at, updated_at, user_id, user_email, campus_uasg, setor, tempo_servico, familiaridade, atalhos, dores, paleta, prioridades, fontes, horas_planilhas, relacao_siages, relacao_extensao, formatos, turno, dedicacao, tarefa_manual, observacoes';
+  'id, created_at, updated_at, user_id, user_email, campus_uasg, setor, tempo_servico, familiaridade, atalhos, dores, tarefas_repetitivas, paleta, prioridades, fontes, horas_planilhas, relacao_siages, relacao_extensao, formatos, turno, dedicacao, tarefa_manual, observacoes';
 
 /** Resposta do usuário logado, se já respondeu (a RLS só devolve a dele). */
 export async function obterMinhaResposta(userId: string): Promise<RespostaDiagnosticoSalva | null> {
@@ -32,6 +34,7 @@ export async function salvarResposta(resposta: RespostaDiagnostico): Promise<Res
     ...resposta,
     // user_id, e-mail, órgão e datas são definidos pelo banco.
     user_id: userId,
+    tarefas_repetitivas: resposta.tarefas_repetitivas.map((t) => t.trim().slice(0, TAREFA_REPETITIVA_MAX)).filter(Boolean).slice(0, QTD_TAREFAS_REPETITIVAS),
     prioridades: resposta.prioridades.slice(0, MAX_PRIORIDADES),
     formatos: resposta.formatos.slice(0, MAX_FORMATOS),
     tarefa_manual: resposta.tarefa_manual?.trim().slice(0, TEXTO_LIVRE_MAX) || null,

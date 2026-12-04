@@ -6,17 +6,23 @@ import { LoadingState } from '@/components/design-system/LoadingState';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   ESCALA_DOR,
-  ESCALA_FREQUENCIA,
+  horasSemanaTarefa,
+  MINUTOS_POR_VEZ,
+  paletaRespondida,
+  VEZES_POR_DIA,
   MAX_FORMATOS,
   MAX_PRIORIDADES,
   OPCOES,
   pendenciasResposta,
+  QTD_TAREFAS_REPETITIVAS,
+  TAREFA_REPETITIVA_MAX,
   respostaVazia,
   SETORES,
   TAREFAS_DOR,
@@ -24,6 +30,7 @@ import {
   TEXTO_LIVRE_MAX,
   type Opcao,
   type RespostaDiagnostico,
+  type RespostaPaleta,
 } from '@/lib/diagnosticoImplantacao';
 import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { cn } from '@/lib/utils';
@@ -105,6 +112,50 @@ function Matriz({ tarefas, escala, valores, onChange }: { tarefas: { id: string;
   );
 }
 
+function MatrizPaleta({ valores, onChange }: { valores: Record<string, RespostaPaleta>; onChange: (id: string, valor: RespostaPaleta) => void }) {
+  return (
+    <div className="divide-y divide-border">
+      {TAREFAS_PALETA.map((tarefa) => {
+        const item = valores[tarefa.id];
+        const faz = (item?.vezes ?? 0) > 0;
+        const horas = horasSemanaTarefa(item);
+        return (
+          <div key={tarefa.id} className="space-y-2.5 py-4 first:pt-0">
+            <p className="text-sm font-semibold text-foreground">{tarefa.label}</p>
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-muted-foreground">Quantas vezes por dia, em média?</p>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`${tarefa.label}: vezes por dia`}>
+                {VEZES_POR_DIA.map((opcao, indice) => (
+                  <Chip key={opcao.label} selected={item?.vezes === indice} onClick={() => onChange(tarefa.id, { vezes: indice, minutos: indice === 0 ? null : item?.minutos ?? null })}>
+                    {opcao.label}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+            {faz ? (
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-muted-foreground">Quanto tempo leva cada vez?</p>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`${tarefa.label}: minutos por vez`}>
+                  {MINUTOS_POR_VEZ.map((opcao, indice) => (
+                    <Chip key={opcao.label} selected={item?.minutos === indice} onClick={() => onChange(tarefa.id, { vezes: item?.vezes ?? 1, minutos: indice })}>
+                      {opcao.label}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {horas > 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Cerca de <span className="font-mono font-semibold text-foreground">{horas.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h</span> por semana.
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 const etapa = (n: number) => `${n} de 5`;
 
 export default function DiagnosticoImplantacao() {
@@ -121,7 +172,8 @@ export default function DiagnosticoImplantacao() {
       .then((salva) => {
         if (!ativo || !salva) return;
         const { id: _id, user_id: _u, user_email: _e, created_at: _c, updated_at, ...campos } = salva;
-        setResposta({ ...respostaVazia(), ...campos, dores: campos.dores ?? {}, paleta: campos.paleta ?? {} });
+        const repetitivas = [...(campos.tarefas_repetitivas ?? []), '', '', ''].slice(0, QTD_TAREFAS_REPETITIVAS);
+        setResposta({ ...respostaVazia(), ...campos, dores: campos.dores ?? {}, paleta: campos.paleta ?? {}, tarefas_repetitivas: repetitivas });
         setEnviadoEm(updated_at);
       })
       .catch(() => undefined)
@@ -133,7 +185,7 @@ export default function DiagnosticoImplantacao() {
 
   const set = <K extends keyof RespostaDiagnostico>(campo: K, valor: RespostaDiagnostico[K]) => setResposta((atual) => ({ ...atual, [campo]: valor }));
   const faltas = useMemo(() => pendenciasResposta(resposta), [resposta]);
-  const respondidas = TAREFAS_DOR.filter((t) => resposta.dores[t.id] != null).length + TAREFAS_PALETA.filter((t) => resposta.paleta[t.id] != null).length;
+  const respondidas = TAREFAS_DOR.filter((t) => resposta.dores[t.id] != null).length + TAREFAS_PALETA.filter((t) => paletaRespondida(resposta.paleta[t.id])).length;
 
   const enviar = async () => {
     if (faltas.length) {
@@ -218,9 +270,29 @@ export default function DiagnosticoImplantacao() {
 
       <SectionPanel
         title="Tarefas repetitivas no SUAP e no SIAFI"
-        description={`${etapa(3)} · Com que frequência você faz cada uma? Muitas viram um comando de poucos toques na paleta da extensão do SIAGES (Ctrl+K).`}
+        description={`${etapa(3)} · Estime quantas vezes por dia você faz cada uma e quanto tempo leva. Muitas viram um comando de poucos toques na paleta da extensão do SIAGES (Ctrl+K).`}
       >
-        <Matriz tarefas={TAREFAS_PALETA} escala={ESCALA_FREQUENCIA} valores={resposta.paleta} onChange={(id, v) => set('paleta', { ...resposta.paleta, [id]: v })} />
+        <div className="mb-5 space-y-2.5 rounded-lg border border-border bg-muted/40 p-4">
+          <p className="text-sm font-bold text-foreground">Quais são as 3 tarefas repetitivas que mais consomem seu tempo?</p>
+          <p className="text-xs text-muted-foreground">Escreva com suas palavras, uma em cada campo. Podem ser do SUAP, do SIAFI ou de qualquer outro sistema.</p>
+          {Array.from({ length: QTD_TAREFAS_REPETITIVAS }, (_, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <span className="w-5 shrink-0 text-right font-mono text-sm font-semibold text-primary">{i + 1}.</span>
+              <Input
+                aria-label={`Tarefa repetitiva ${i + 1}`}
+                maxLength={TAREFA_REPETITIVA_MAX}
+                value={resposta.tarefas_repetitivas[i] ?? ''}
+                onChange={(e) => {
+                  const lista = [...resposta.tarefas_repetitivas];
+                  lista[i] = e.target.value;
+                  set('tarefas_repetitivas', lista);
+                }}
+                placeholder={['Ex.: anexar documentos nos processos do SUAP', 'Ex.: preencher deduções no SIAFI', 'Ex.: encaminhar processos com despacho'][i]}
+              />
+            </div>
+          ))}
+        </div>
+        <MatrizPaleta valores={resposta.paleta} onChange={(id, v) => set('paleta', { ...resposta.paleta, [id]: v })} />
       </SectionPanel>
 
       <SectionPanel title="Como você trabalha hoje" description={etapa(4)}>

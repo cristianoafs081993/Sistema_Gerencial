@@ -64,7 +64,42 @@ export const TAREFAS_PALETA: TarefaPaleta[] = [
   { id: 'telas', label: 'Abrir telas do SIAGES, requisição ou pesquisa de preços', comando: 'navegação e ações rápidas' },
 ];
 
-export const ESCALA_FREQUENCIA = ['Nunca', 'Algumas vezes no mês', 'Toda semana', 'Todo dia'] as const;
+/** Quantas vezes por dia a pessoa estima fazer a tarefa (`dia` = média usada nas contas). */
+export const VEZES_POR_DIA = [
+  { label: 'Nunca', dia: 0 },
+  { label: 'Menos de 1 por dia', dia: 0.3 },
+  { label: '1 a 2 por dia', dia: 1.5 },
+  { label: '3 a 5 por dia', dia: 4 },
+  { label: '6 a 10 por dia', dia: 8 },
+  { label: 'Mais de 10 por dia', dia: 15 },
+] as const;
+
+/** Quanto tempo a pessoa estima gastar cada vez (`min` = média usada nas contas). */
+export const MINUTOS_POR_VEZ = [
+  { label: 'Menos de 1 min', min: 0.5 },
+  { label: '1 a 3 min', min: 2 },
+  { label: '3 a 5 min', min: 4 },
+  { label: '5 a 10 min', min: 7.5 },
+  { label: '10 a 20 min', min: 15 },
+  { label: 'Mais de 20 min', min: 25 },
+] as const;
+
+export const DIAS_UTEIS_SEMANA = 5;
+
+/** Resposta de uma tarefa da paleta: índices em VEZES_POR_DIA e MINUTOS_POR_VEZ. */
+export type RespostaPaleta = { vezes: number; minutos: number | null };
+
+/** Horas por semana que a pessoa estima gastar na tarefa (0 se não faz ou não respondeu). */
+export function horasSemanaTarefa(item: RespostaPaleta | undefined | null) {
+  if (!item || typeof item.vezes !== 'number' || item.vezes <= 0 || item.minutos == null) return 0;
+  const vezes = VEZES_POR_DIA[item.vezes]?.dia ?? 0;
+  const minutos = MINUTOS_POR_VEZ[item.minutos]?.min ?? 0;
+  return (vezes * minutos * DIAS_UTEIS_SEMANA) / 60;
+}
+
+export function paletaRespondida(item: RespostaPaleta | undefined | null) {
+  return Boolean(item && typeof item.vezes === 'number' && (item.vezes === 0 || item.minutos != null));
+}
 
 export const OPCOES = {
   tempoServico: [
@@ -135,6 +170,9 @@ export const OPCOES = {
 export const HORAS_PLANILHAS_MEDIA: Record<string, number> = { '0': 0, ate2: 1, '2a5': 3.5, '5a10': 7.5, mais10: 12 };
 
 export const MAX_PRIORIDADES = 3;
+/** Pergunta aberta antes da seção da paleta: as 3 tarefas repetitivas que mais consomem tempo. */
+export const QTD_TAREFAS_REPETITIVAS = 3;
+export const TAREFA_REPETITIVA_MAX = 200;
 export const MAX_FORMATOS = 3;
 export const TEXTO_LIVRE_MAX = 800;
 
@@ -145,7 +183,8 @@ export type RespostaDiagnostico = {
   familiaridade: number | null;
   atalhos: string | null;
   dores: Record<string, number>;
-  paleta: Record<string, number>;
+  tarefas_repetitivas: string[];
+  paleta: Record<string, RespostaPaleta>;
   prioridades: string[];
   fontes: string[];
   horas_planilhas: string | null;
@@ -174,6 +213,7 @@ export function respostaVazia(campusUasg = ''): RespostaDiagnostico {
     familiaridade: null,
     atalhos: null,
     dores: {},
+    tarefas_repetitivas: ['', '', ''],
     paleta: {},
     prioridades: [],
     fontes: [],
@@ -196,7 +236,9 @@ export function pendenciasResposta(resposta: RespostaDiagnostico): string[] {
   if (resposta.familiaridade == null) faltas.push('familiaridade com sistemas');
   const dores = TAREFAS_DOR.filter((t) => resposta.dores[t.id] == null).length;
   if (dores) faltas.push(`${dores} tarefa(s) da seção 2`);
-  const paleta = TAREFAS_PALETA.filter((t) => resposta.paleta[t.id] == null).length;
+  const abertas = QTD_TAREFAS_REPETITIVAS - (resposta.tarefas_repetitivas ?? []).filter((t) => t.trim()).length;
+  if (abertas > 0) faltas.push(`${abertas} tarefa(s) repetitiva(s) na pergunta aberta da seção 3`);
+  const paleta = TAREFAS_PALETA.filter((t) => !paletaRespondida(resposta.paleta[t.id])).length;
   if (paleta) faltas.push(`${paleta} tarefa(s) da seção 3`);
   return faltas;
 }
@@ -230,10 +272,21 @@ export function indiceDor(respostas: RespostaDiagnostico[], tarefaId: string) {
   return media(valores);
 }
 
-/** Parcela (0 a 1) que faz a tarefa toda semana ou todo dia. */
-export function parcelaFrequente(respostas: RespostaDiagnostico[], tarefaId: string) {
-  const valores = respostas.map((r) => r.paleta?.[tarefaId]).filter((v): v is number => typeof v === 'number');
-  return valores.length ? valores.filter((v) => v >= 2).length / valores.length : 0;
+/** Média de horas por semana na tarefa, entre quem respondeu (quem não faz conta como zero). */
+export function horasSemanaMedia(respostas: RespostaDiagnostico[], tarefaId: string) {
+  const respondidas = respostas.map((r) => r.paleta?.[tarefaId]).filter(paletaRespondida);
+  return media(respondidas.map(horasSemanaTarefa));
+}
+
+/** Parcela (0 a 1) que faz a tarefa ao menos de vez em quando. */
+export function parcelaQueFaz(respostas: RespostaDiagnostico[], tarefaId: string) {
+  const respondidas = respostas.map((r) => r.paleta?.[tarefaId]).filter(paletaRespondida);
+  return respondidas.length ? respondidas.filter((item) => (item?.vezes ?? 0) > 0).length / respondidas.length : 0;
+}
+
+/** Horas por semana que a pessoa estima gastar no conjunto das tarefas da paleta. */
+export function horasSemanaPaletaPessoa(resposta: RespostaDiagnostico) {
+  return TAREFAS_PALETA.reduce((soma, t) => soma + horasSemanaTarefa(resposta.paleta?.[t.id]), 0);
 }
 
 export function resumirDiagnostico(respostas: RespostaDiagnostico[]) {
@@ -243,7 +296,7 @@ export function resumirDiagnostico(respostas: RespostaDiagnostico[]) {
     .filter((v): v is number => typeof v === 'number');
 
   const dores = TAREFAS_DOR.map((tarefa) => ({ ...tarefa, indice: indiceDor(respostas, tarefa.id) })).sort((a, b) => b.indice - a.indice);
-  const paleta = TAREFAS_PALETA.map((tarefa) => ({ ...tarefa, parcela: parcelaFrequente(respostas, tarefa.id) })).sort((a, b) => b.parcela - a.parcela);
+  const paleta = TAREFAS_PALETA.map((tarefa) => ({ ...tarefa, horasSemana: horasSemanaMedia(respostas, tarefa.id), parcelaFaz: parcelaQueFaz(respostas, tarefa.id) })).sort((a, b) => b.horasSemana - a.horasSemana);
   const prioridades = TAREFAS_DOR.map((tarefa) => ({ ...tarefa, total: respostas.filter((r) => r.prioridades?.includes(tarefa.id)).length }))
     .filter((p) => p.total > 0)
     .sort((a, b) => b.total - a.total);
@@ -263,6 +316,8 @@ export function resumirDiagnostico(respostas: RespostaDiagnostico[]) {
     campiComResposta: campiMap.size,
     horasPlanilhasMedia: media(horas),
     parcelaSemAtalhos: total ? respostas.filter((r) => r.atalhos === 'nunca').length / total : 0,
+    horasPaletaSemanaMedia: media(respostas.map(horasSemanaPaletaPessoa)),
+    horasPaletaSemanaTotal: respostas.reduce((soma, r) => soma + horasSemanaPaletaPessoa(r), 0),
     parcelaUsaPaleta: total ? respostas.filter((r) => r.relacao_extensao === 'usa_paleta').length / total : 0,
     dores,
     paleta,
@@ -285,7 +340,8 @@ export function diagnosticoParaCsv(respostas: (RespostaDiagnostico & { created_a
   const cabecalho = [
     'enviado_em', 'campus', 'setor', 'tempo_servico', 'familiaridade', 'atalhos',
     ...TAREFAS_DOR.map((t) => `dor_${t.id}`),
-    ...TAREFAS_PALETA.map((t) => `paleta_${t.id}`),
+    'tarefa_repetitiva_1', 'tarefa_repetitiva_2', 'tarefa_repetitiva_3',
+    ...TAREFAS_PALETA.flatMap((t) => [`paleta_${t.id}_vezes_dia`, `paleta_${t.id}_minutos_vez`, `paleta_${t.id}_horas_semana`]),
     'prioridades', 'fontes', 'horas_planilhas', 'relacao_siages', 'relacao_extensao', 'formatos', 'turno', 'dedicacao', 'tarefa_manual', 'observacoes',
   ];
   const q = (valor: unknown) => `"${String(valor ?? '').replace(/"/g, '""')}"`;
@@ -297,7 +353,15 @@ export function diagnosticoParaCsv(respostas: (RespostaDiagnostico & { created_a
     r.familiaridade ?? '',
     rotulo(OPCOES.atalhos, r.atalhos),
     ...TAREFAS_DOR.map((t) => r.dores?.[t.id] ?? ''),
-    ...TAREFAS_PALETA.map((t) => r.paleta?.[t.id] ?? ''),
+    ...[0, 1, 2].map((i) => r.tarefas_repetitivas?.[i] ?? ''),
+    ...TAREFAS_PALETA.flatMap((t) => {
+      const item = r.paleta?.[t.id];
+      return [
+        item ? VEZES_POR_DIA[item.vezes]?.label ?? '' : '',
+        item?.minutos != null ? MINUTOS_POR_VEZ[item.minutos]?.label ?? '' : '',
+        item ? String(Math.round(horasSemanaTarefa(item) * 10) / 10).replace('.', ',') : '',
+      ];
+    }),
     (r.prioridades ?? []).map((id) => rotulo(TAREFAS_DOR, id)).join(' | '),
     (r.fontes ?? []).map((id) => rotulo(OPCOES.fontes, id)).join(' | '),
     rotulo(OPCOES.horasPlanilhas, r.horas_planilhas),
@@ -336,8 +400,12 @@ export function gerarRespostasExemplo(quantidade = 84, semente = 7): RespostaDia
       familiaridade: 1 + Math.floor(rnd() * 5),
       atalhos: pick(OPCOES.atalhos).id,
       dores: Object.fromEntries(TAREFAS_DOR.map((t) => [t.id, pesadas.includes(t.id) ? 2 + Math.floor(rnd() * 3) : rnd() < 0.55 ? 0 : 1 + Math.floor(rnd() * 2)])),
-      paleta: Object.fromEntries(TAREFAS_PALETA.map((t) => [t.id, Math.floor(rnd() * (paletaFrequente.includes(t.id) ? 4 : 3))])),
+      paleta: Object.fromEntries(TAREFAS_PALETA.map((t) => {
+        const vezes = Math.floor(rnd() * (paletaFrequente.includes(t.id) ? 6 : 3));
+        return [t.id, { vezes, minutos: vezes === 0 ? null : Math.floor(rnd() * 5) }];
+      })),
       prioridades: pesadas.slice(0, 3),
+      tarefas_repetitivas: [pick(['Anexar documentos no SUAP', 'Encaminhar processos', 'Conferir notas fiscais']), pick(['Preencher deduções no SIAFI', 'Montar planilha de saldo', 'Responder e-mails de cobrança']), pick(['Digitar despachos parecidos', 'Procurar empenho pelo número', 'Consultar atas com saldo'])],
       fontes: OPCOES.fontes.filter(() => rnd() < 0.4).map((f) => f.id),
       horas_planilhas: pick(OPCOES.horasPlanilhas).id,
       relacao_siages: pick(OPCOES.relacaoSiages).id,

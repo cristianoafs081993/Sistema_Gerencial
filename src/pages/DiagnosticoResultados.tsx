@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Clock3, Download, FlaskConical, Keyboard, MapPin, RefreshCw, Users } from 'lucide-react';
+import { Clock3, Download, Timer, FlaskConical, Keyboard, MapPin, RefreshCw, Users } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { StatCard } from '@/components/StatCard';
@@ -163,7 +163,7 @@ export default function DiagnosticoResultados() {
             <StatCard title="Respostas" value={n} icon={Users} />
             <StatCard title="Unidades com resposta" value={`${resumo.campiComResposta}/${TOTAL_UNIDADES}`} subtitle="campi e Reitoria" icon={MapPin} />
             <StatCard title="Planilhas paralelas" value={`${fmt(resumo.horasPlanilhasMedia)} h`} subtitle="média por semana" icon={Clock3} />
-            <StatCard title="Nunca usam atalhos" value={pct(resumo.parcelaSemAtalhos)} subtitle="de teclado" icon={Keyboard} />
+            <StatCard title="Tarefas repetitivas" value={`${fmt(resumo.horasPaletaSemanaMedia)} h`} subtitle="por pessoa por semana, cobertas pela paleta" icon={Timer} />
             <StatCard title="Já usam a paleta" value={pct(resumo.parcelaUsaPaleta)} subtitle="Ctrl+K na extensão" icon={Keyboard} />
           </div>
 
@@ -175,8 +175,8 @@ export default function DiagnosticoResultados() {
             <SectionPanel title="Prioridade declarada" description="Parcela que pôs a tarefa entre as 3 que quer resolver primeiro.">
               <Barras maximo={n} cor="bg-primary" linhas={resumo.prioridades.slice(0, 8).map((p) => ({ id: p.id, nome: p.label, valor: p.total, texto: pct(p.total / n) }))} />
             </SectionPanel>
-            <SectionPanel title="Onde a paleta de comandos rende mais" description="Parcela que faz a tarefa toda semana ou todo dia, com o comando que a substitui.">
-              <Barras maximo={1} cor="bg-brand-cyan" linhas={resumo.paleta.map((p) => ({ id: p.id, nome: p.label, detalhe: `Paleta: ${p.comando}`, valor: p.parcela, texto: pct(p.parcela) }))} />
+            <SectionPanel title="Onde a paleta de comandos rende mais" description={`Horas por semana estimadas por pessoa em cada tarefa (vezes por dia × minutos por vez × 5 dias). Somando todos: ${fmt(resumo.horasPaletaSemanaTotal)} h por semana.`}>
+              <Barras maximo={Math.max(0.1, ...resumo.paleta.map((p) => p.horasSemana))} cor="bg-brand-cyan" linhas={resumo.paleta.map((p) => ({ id: p.id, nome: p.label, detalhe: `Paleta: ${p.comando} · ${pct(p.parcelaFaz)} fazem`, valor: p.horasSemana, texto: `${fmt(p.horasSemana)} h` }))} />
             </SectionPanel>
           </div>
 
@@ -214,6 +214,20 @@ export default function DiagnosticoResultados() {
               <Barras maximo={Math.max(1, ...resumo.tempoServico.map((f) => f.total))} linhas={resumo.tempoServico.map((f) => ({ id: f.id, nome: f.label, valor: f.total, texto: String(f.total) }))} />
             </SectionPanel>
           </div>
+
+          <SectionPanel title="Tarefas repetitivas citadas" description="Resposta aberta: as 3 tarefas repetitivas que mais consomem o tempo de cada pessoa.">
+            <div className="grid max-h-[420px] gap-2 overflow-y-auto">
+              {filtradas.filter((r) => r.tarefas_repetitivas?.some(Boolean)).slice(0, 60).map((r, i) => (
+                <div key={i} className="rounded-lg bg-muted px-3 py-2.5 text-sm">
+                  <ol className="list-decimal space-y-0.5 pl-5">
+                    {r.tarefas_repetitivas.filter(Boolean).map((t, j) => <li key={j}>{t}</li>)}
+                  </ol>
+                  <p className="mt-1 text-xs text-muted-foreground">{rotulo(SETORES, r.setor)} · {campusNome(r.campus_uasg)}</p>
+                </div>
+              ))}
+              {!filtradas.some((r) => r.tarefas_repetitivas?.some(Boolean)) ? <p className="text-sm text-muted-foreground">Nenhuma resposta ainda.</p> : null}
+            </div>
+          </SectionPanel>
 
           <SectionPanel title="O que querem parar de fazer à mão">
             <div className="grid max-h-[420px] gap-2 overflow-y-auto">
