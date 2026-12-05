@@ -23,6 +23,6 @@ Nao trate esta pasta como fonte primaria de verdade sem validar no codigo e nas 
 
 Use primeiro:
 
-- [START_HERE.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/ai/START_HERE.md)
-- [SYSTEM_MAP.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/ai/SYSTEM_MAP.md)
-- [SAFE_ENTRYPOINTS.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/ai/SAFE_ENTRYPOINTS.md)
+- [START_HERE.md](../ai/START_HERE.md)
+- [SYSTEM_MAP.md](../ai/SYSTEM_MAP.md)
+- [SAFE_ENTRYPOINTS.md](../ai/SAFE_ENTRYPOINTS.md)

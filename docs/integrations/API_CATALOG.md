@@ -12,8 +12,8 @@ Uso:
 
 Arquivos:
 
-- [supabase.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/supabase.ts)
-- [env.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/env.ts)
+- [supabase.ts](../../src/lib/supabase.ts)
+- [env.ts](../../src/lib/env.ts)
 
 Credenciais necessarias:
 
@@ -36,12 +36,12 @@ Uso:
 
 Arquivos:
 
-- [supabase.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/supabase.ts)
-- [AuthContext.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/contexts/AuthContext.tsx)
-- [Auth.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Auth.tsx)
-- [ControleUsuarios.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/ControleUsuarios.tsx)
-- [SetupPasswordPanel.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/auth/SetupPasswordPanel.tsx)
-- [Suap.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Suap.tsx)
+- [supabase.ts](../../src/lib/supabase.ts)
+- [AuthContext.tsx](../../src/contexts/AuthContext.tsx)
+- [Auth.tsx](../../src/pages/Auth.tsx)
+- [ControleUsuarios.tsx](../../src/pages/ControleUsuarios.tsx)
+- [SetupPasswordPanel.tsx](../../src/components/auth/SetupPasswordPanel.tsx)
+- [Suap.tsx](../../src/pages/Suap.tsx)
 
 Configuracao operacional:
 
@@ -70,9 +70,9 @@ Uso:
 
 Arquivos:
 
-- [PriceResearchValidation.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/PriceResearchValidation.tsx)
-- [priceResearch.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/priceResearch.ts)
-- [validar-pesquisa-precos/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/validar-pesquisa-precos/index.ts)
+- [PriceResearchValidation.tsx](../../src/pages/PriceResearchValidation.tsx)
+- [priceResearch.ts](../../src/services/priceResearch.ts)
+- [validar-pesquisa-precos/index.ts](../../supabase/functions/validar-pesquisa-precos/index.ts)
 
 Contrato:
 
@@ -92,7 +92,7 @@ Uso:
 
 Arquivo:
 
-- [supabaseRest.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/supabaseRest.ts)
+- [supabaseRest.ts](../../src/lib/supabaseRest.ts)
 
 Headers usados:
 
@@ -115,11 +115,11 @@ Proxy local:
 
 Configuracao:
 
-- [vite.config.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/vite.config.ts)
+- [vite.config.ts](../../vite.config.ts)
 
 Service:
 
-- [transparencia.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/transparencia.ts)
+- [transparencia.ts](../../src/services/transparencia.ts)
 
 Endpoints observados:
 
@@ -152,16 +152,16 @@ Proxy local:
 
 Configuracao:
 
-- [vite.config.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/vite.config.ts)
+- [vite.config.ts](../../vite.config.ts)
 
 Service:
 
-- [contratosApi.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contratosApi.ts)
-- [contratosApiMappers.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contratosApiMappers.ts)
+- [contratosApi.ts](../../src/services/contratosApi.ts)
+- [contratosApiMappers.ts](../../src/services/contratosApiMappers.ts)
 
 Sincronizacao automatica:
 
-- [sync-contratos-comprasnet/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sync-contratos-comprasnet/index.ts)
+- [sync-contratos-comprasnet/index.ts](../../supabase/functions/sync-contratos-comprasnet/index.ts)
 - cron diario por UASG (`sync-contratos-comprasnet-uasg-<codigo>`), escalonado de 5 em 5 minutos a partir das `03:00` no horario de Brasilia (`06:00 UTC`), iniciando por `158366` e `158155`
 - o botao administrativo "Atualizar Comprasnet" em `/contratos` (visivel para `isSuperAdmin`) antecipa a sincronizacao do campus ativo e da Reitoria (`[campusUasg, '158155']`)
 - a sincronizacao aceita uma ou mais UASGs IFRN; o frontend consulta apenas a UASG ativa do usuário
@@ -198,7 +198,7 @@ Leitura de faturas sincronizadas (`contratosApiService.getFaturasApi`):
 
 Liquidações por empenho no modal de empenho:
 
-- o modal de [EmpenhoDialog.tsx](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/components/modals/EmpenhoDialog.tsx) usa `contratosApiService.getLiquidacoesPublicasPorEmpenho`, que lê `contratos_api_fatura_empenhos` + `contratos_api_faturas` (sincronizadas pelo `sync-contratos-comprasnet`); não há mais consulta à API pública nesse fluxo
+- o modal de [EmpenhoDialog.tsx](../../src/components/modals/EmpenhoDialog.tsx) usa `contratosApiService.getLiquidacoesPublicasPorEmpenho`, que lê `contratos_api_fatura_empenhos` + `contratos_api_faturas` (sincronizadas pelo `sync-contratos-comprasnet`); não há mais consulta à API pública nesse fluxo
 - a Edge Function `refresh-comprasnet-liquidacoes-cache` e o cache `contratos_api_empenho_liquidacoes_cache*` foram aposentados porque a varredura por empenho estourava o limite de CPU/tempo
 - `data_liquidacao` vem de `contratos_api_faturas.raw_data.data_liquidacao` quando existe; a UI deve tratá-la como opcional
 
@@ -270,7 +270,7 @@ Uso:
 
 Service:
 
-- [energiaCampusService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/energiaCampusService.ts)
+- [energiaCampusService.ts](../../src/services/energiaCampusService.ts)
 
 Persistencia local:
 
@@ -346,12 +346,12 @@ Uso:
 
 Chamador:
 
-- [preliminaryStudies.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/preliminaryStudies.ts)
-- [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx)
+- [preliminaryStudies.ts](../../src/services/preliminaryStudies.ts)
+- [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx)
 
 Implementacao no repo:
 
-- [sugerir-respostas-etp-servicos-continuos/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sugerir-respostas-etp-servicos-continuos/index.ts)
+- [sugerir-respostas-etp-servicos-continuos/index.ts](../../supabase/functions/sugerir-respostas-etp-servicos-continuos/index.ts)
 
 Dependencias externas:
 
@@ -376,12 +376,12 @@ Uso:
 
 Chamador:
 
-- [preliminaryStudies.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/preliminaryStudies.ts)
-- [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx)
+- [preliminaryStudies.ts](../../src/services/preliminaryStudies.ts)
+- [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx)
 
 Implementacao no repo:
 
-- [gerar-texto-etp-secao/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/gerar-texto-etp-secao/index.ts)
+- [gerar-texto-etp-secao/index.ts](../../supabase/functions/gerar-texto-etp-secao/index.ts)
 
 Dependencias externas:
 
@@ -406,13 +406,13 @@ Uso:
 
 Chamador:
 
-- [AIAssistantWidget.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/ai/AIAssistantWidget.tsx)
-- [assistenteGerencial.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/assistenteGerencial.ts)
+- [AIAssistantWidget.tsx](../../src/components/ai/AIAssistantWidget.tsx)
+- [assistenteGerencial.ts](../../src/services/assistenteGerencial.ts)
 
 Implementacao no repo:
 
-- [assistente-gerencial/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/assistente-gerencial/index.ts)
-- [assistente-gerencial/domain.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/assistente-gerencial/domain.ts)
+- [assistente-gerencial/index.ts](../../supabase/functions/assistente-gerencial/index.ts)
+- [assistente-gerencial/domain.ts](../../supabase/functions/assistente-gerencial/domain.ts)
 
 Dependencias externas:
 
@@ -437,11 +437,11 @@ Uso:
 
 Chamador:
 
-- [authInvites.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/authInvites.ts)
+- [authInvites.ts](../../src/services/authInvites.ts)
 
 Implementacao no repo:
 
-- [invite-user/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/invite-user/index.ts)
+- [invite-user/index.ts](../../supabase/functions/invite-user/index.ts)
 
 Dependencias externas:
 
@@ -465,11 +465,11 @@ Uso:
 
 Chamador:
 
-- [userAdmin.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/userAdmin.ts)
+- [userAdmin.ts](../../src/services/userAdmin.ts)
 
 Implementacao no repo:
 
-- [admin-users/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/admin-users/index.ts)
+- [admin-users/index.ts](../../supabase/functions/admin-users/index.ts)
 
 Dependencias externas:
 
@@ -489,8 +489,8 @@ Uso:
 
 Chamador:
 
-- [suapProcessos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/suapProcessos.ts)
-- [manutencao.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/manutencao.ts)
+- [suapProcessos.ts](../../src/services/suapProcessos.ts)
+- [manutencao.ts](../../src/services/manutencao.ts)
 
 Buckets observados:
 
@@ -525,8 +525,8 @@ Uso:
 
 Arquivo:
 
-- [contractProcessPdf.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/contractProcessPdf.ts)
-- [referenceTermProcessPdf.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/referenceTermProcessPdf.ts)
+- [contractProcessPdf.ts](../../src/lib/contractProcessPdf.ts)
+- [referenceTermProcessPdf.ts](../../src/lib/referenceTermProcessPdf.ts)
 
 ### `cfb`
 
@@ -536,7 +536,7 @@ Uso:
 
 Arquivos:
 
-- [docxDocumentTemplate.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/docxDocumentTemplate.ts)
+- [docxDocumentTemplate.ts](../../src/lib/docxDocumentTemplate.ts)
 
 ### `xlsx`
 
@@ -561,13 +561,13 @@ Uso:
 
 Documentacao detalhada:
 
-- [GMAIL_CSV_INGESTION.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/integrations/GMAIL_CSV_INGESTION.md)
+- [GMAIL_CSV_INGESTION.md](GMAIL_CSV_INGESTION.md)
 
 Arquivos:
 
-- [ingest-email-csv/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/ingest-email-csv/index.ts)
-- [emailCsvIngestion.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/emailCsvIngestion.ts)
-- [gmailCsvIngress.gs](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/scripts/google-apps-script/gmailCsvIngress.gs)
+- [ingest-email-csv/index.ts](../../supabase/functions/ingest-email-csv/index.ts)
+- [emailCsvIngestion.ts](../../src/lib/emailCsvIngestion.ts)
+- [gmailCsvIngress.gs](../../scripts/google-apps-script/gmailCsvIngress.gs)
 
 Credenciais/segredos:
 
@@ -597,8 +597,8 @@ Fluxo Tecnico:
 
 Consumidores no app:
 
-- [Suap.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Suap.tsx)
-- [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx)
+- [Suap.tsx](../../src/pages/Suap.tsx)
+- [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx)
 
 Observacoes:
 
@@ -617,12 +617,12 @@ Uso:
 
 Chamador:
 
-- [automationSavingsService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/automationSavingsService.ts)
-- [suap-atividades-extension/popup.js](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/suap-atividades-extension/popup.js)
+- [automationSavingsService.ts](../../src/services/automationSavingsService.ts)
+- [suap-atividades-extension/popup.js](../../suap-atividades-extension/popup.js)
 
 Implementacao no repo:
 
-- [record-automation-savings-event/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/record-automation-savings-event/index.ts)
+- [record-automation-savings-event/index.ts](../../supabase/functions/record-automation-savings-event/index.ts)
 
 Credenciais/segredos:
 

@@ -14,7 +14,7 @@ Automatizar a ingestao dos CSVs recebidos por e-mail no Gmail, sem depender do u
 
 ## Edge Function
 
-- local: [ingest-email-csv/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/ingest-email-csv/index.ts)
+- local: [ingest-email-csv/index.ts](../../supabase/functions/ingest-email-csv/index.ts)
 - tabela de rastreio: `email_csv_ingestion_runs`
 - autenticacao adicional: header `x-email-ingest-secret`
 
@@ -51,7 +51,7 @@ Se a deteccao automatica falhar, a function retorna erro e o e-mail deve ficar c
 
 ## Script do Gmail
 
-- local: [gmailCsvIngress.gs](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/scripts/google-apps-script/gmailCsvIngress.gs)
+- local: [gmailCsvIngress.gs](../../scripts/google-apps-script/gmailCsvIngress.gs)
 - propriedades esperadas no Apps Script:
   - `SUPABASE_FUNCTION_URL`
   - `SUPABASE_ANON_KEY`

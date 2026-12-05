@@ -2,13 +2,13 @@
 
 ## Objetivo
 
-Importar saldo disponivel por fonte e vinculacao para alimentar a tela [Financeiro.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Financeiro.tsx).
+Importar saldo disponivel por fonte e vinculacao para alimentar a tela [Financeiro.tsx](../../src/pages/Financeiro.tsx).
 
 ## Ponto de entrada
 
-- pagina: [Financeiro.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Financeiro.tsx)
-- service: [financeiroImportService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/financeiroImportService.ts)
-- teste: [financeiroImportService.test.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/__tests__/financeiroImportService.test.ts)
+- pagina: [Financeiro.tsx](../../src/pages/Financeiro.tsx)
+- service: [financeiroImportService.ts](../../src/services/financeiroImportService.ts)
+- teste: [financeiroImportService.test.ts](../../src/services/__tests__/financeiroImportService.test.ts)
 
 ## Arquivos aceitos
 
@@ -63,7 +63,7 @@ Depois que o cabecalho e encontrado, as colunas usadas sao:
 
 ## Arquivo de exemplo
 
-- [4 - Financeiro.csv](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/4%20-%20Financeiro.csv)
+- [4 - Financeiro.csv](../4%20-%20Financeiro.csv)
 
 ## Riscos e observacoes
 

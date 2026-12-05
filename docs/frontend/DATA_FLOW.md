@@ -26,7 +26,7 @@ Este documento resume como os dados chegam ao frontend e circulam pelas paginas.
 
 ## Camada 1: rotas
 
-As rotas sao lazy-loaded em [App.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/App.tsx).
+As rotas sao lazy-loaded em [App.tsx](../../src/App.tsx).
 
 Cada rota cai em uma pagina em `src/pages`.
 
@@ -36,10 +36,10 @@ Os limites `Suspense` usam `RouteLoadingFallback` em vez de fallback vazio. Rota
 
 Antes das paginas protegidas ou autenticadas, o app passa por:
 
-- [AuthContext.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/contexts/AuthContext.tsx)
-- [ProtectedRoute.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/auth/ProtectedRoute.tsx)
-- [Auth.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Auth.tsx)
-- [supabase.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/supabase.ts)
+- [AuthContext.tsx](../../src/contexts/AuthContext.tsx)
+- [ProtectedRoute.tsx](../../src/components/auth/ProtectedRoute.tsx)
+- [Auth.tsx](../../src/pages/Auth.tsx)
+- [supabase.ts](../../src/lib/supabase.ts)
 
 ### Campus ativo do usuário
 
@@ -103,20 +103,20 @@ Usado para os dados mais centrais do sistema:
 
 Arquivos:
 
-- [DataContext.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/contexts/DataContext.tsx)
-- [useDataQueries.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/contexts/useDataQueries.ts)
-- [useCrudMutations.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/contexts/useCrudMutations.ts)
+- [DataContext.tsx](../../src/contexts/DataContext.tsx)
+- [useDataQueries.ts](../../src/contexts/useDataQueries.ts)
+- [useCrudMutations.ts](../../src/contexts/useCrudMutations.ts)
 
 Paginas que dependem fortemente disso:
 
-- [Dashboard.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Dashboard.tsx)
-- [Atividades.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Atividades.tsx)
-- [Empenhos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Empenhos.tsx)
-- [Descentralizacoes.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Descentralizacoes.tsx)
+- [Dashboard.tsx](../../src/pages/Dashboard.tsx)
+- [Atividades.tsx](../../src/pages/Atividades.tsx)
+- [Empenhos.tsx](../../src/pages/Empenhos.tsx)
+- [Descentralizacoes.tsx](../../src/pages/Descentralizacoes.tsx)
 
 Consulta dedicada com React Query:
 
-- [CreditoDisponivel.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/CreditoDisponivel.tsx) consulta o snapshot mais recente em `creditos_disponiveis_detalhes`, com filtro e paginacao por PI; seu upload atualiza tambem o agregado `creditos_disponiveis`. A tela de Empenhos nao apresenta mais cards nem importacao de credito disponivel. Ao clicar em qualquer linha do relatório, o modal `CreditoDisponivelMovimentacoesModal` abre diretamente na aba de empenhos do ano corrente (desconsiderando RAPs/anos anteriores e ordenando do mais recente para o mais antigo).
+- [CreditoDisponivel.tsx](../../src/pages/CreditoDisponivel.tsx) consulta o snapshot mais recente em `creditos_disponiveis_detalhes`, com filtro e paginacao por PI; seu upload atualiza tambem o agregado `creditos_disponiveis`. A tela de Empenhos nao apresenta mais cards nem importacao de credito disponivel. Ao clicar em qualquer linha do relatório, o modal `CreditoDisponivelMovimentacoesModal` abre diretamente na aba de empenhos do ano corrente (desconsiderando RAPs/anos anteriores e ordenando do mais recente para o mais antigo).
 
 Exportacao de empenhos:
 
@@ -124,33 +124,33 @@ Exportacao de empenhos:
 
 Observacao:
 
-- a pagina [Atividades.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Atividades.tsx) agora atende a rota `/planejamento/:scope`
+- a pagina [Atividades.tsx](../../src/pages/Atividades.tsx) agora atende a rota `/planejamento/:scope`
 - as visoes `campus`, `sistemico` e `emendas-parlamentares` filtram a tabela `atividades` pelo campo `tipo_atividade`
 - cadastro manual e importacao JSON na pagina de planejamento persistem o `tipo_atividade` correspondente a aba atual
-- o modal [EmpenhoDialog.tsx](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/components/modals/EmpenhoDialog.tsx) exibe a secao de liquidações da API publica do Comprasnet via `contratosApiService.getLiquidacoesPublicasPorEmpenho`
+- o modal [EmpenhoDialog.tsx](../../src/components/modals/EmpenhoDialog.tsx) exibe a secao de liquidações da API publica do Comprasnet via `contratosApiService.getLiquidacoesPublicasPorEmpenho`
 - as liquidações do modal vêm do banco: `contratosLiquidacoes.ts` consulta `contratos_api_fatura_empenhos` (com `contratos_api_faturas`, `contratos_api_empenhos` e `contratos_api` embutidos) pelo número da NE e mantém só as linhas da UG do campus exibido. Não há chamada à API pública nem Edge Function nesse fluxo.
 
 - o mesmo modal consulta `transparenciaService.getItensEmpenhoPortal` para ler `portal_transparencia_empenho_itens_cache*` e exibir somente descricao e subelemento dos subitens. Quando o cache esta ausente, vazio ou em erro, o service pede `returnRows: true` a Edge Function `refresh-portal-transparencia-itens-cache` e usa consulta direta pelo browser como fallback; quando o cache vencido possui linhas, elas continuam visiveis enquanto a atualizacao ocorre em background. O service retorna `valorAtual` e historico do item para uso posterior, e a UI carrega o saldo detalhado separadamente.
-- no [Dashboard.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Dashboard.tsx), a tabela "Detalhamento por Origem" da aba Exercício Corrente permite drill-down via `DashboardOrigemAtividadesModal.tsx`, exibindo as atividades planejadas daquela origem com o saldo oficial `saldo_disponivel` do Plano 8 do SUAP (`saldo > 0`) e o empenhado da atividade derivado dele (`valor_total - saldo_disponivel`; sem saldo SUAP, usa a soma dos empenhos identificados), além do empenhado total da origem no SIAFI, correlacionando empenhos SIAFI às atividades por vínculos diretos, processos, siglas e termos-chave via `atividadeEmpenhoMatching.ts` (os empenhos correlacionados ficam acessíveis pelo contador de empenhos de cada atividade, que abre o `EmpenhoDialog.tsx` em modo leitura), com busca textual e abertura de `AtividadeDialog.tsx` para edição direta sincronizada com `refreshData`.
+- no [Dashboard.tsx](../../src/pages/Dashboard.tsx), a tabela "Detalhamento por Origem" da aba Exercício Corrente permite drill-down via `DashboardOrigemAtividadesModal.tsx`, exibindo as atividades planejadas daquela origem com o saldo oficial `saldo_disponivel` do Plano 8 do SUAP (`saldo > 0`) e o empenhado da atividade derivado dele (`valor_total - saldo_disponivel`; sem saldo SUAP, usa a soma dos empenhos identificados), além do empenhado total da origem no SIAFI, correlacionando empenhos SIAFI às atividades por vínculos diretos, processos, siglas e termos-chave via `atividadeEmpenhoMatching.ts` (os empenhos correlacionados ficam acessíveis pelo contador de empenhos de cada atividade, que abre o `EmpenhoDialog.tsx` em modo leitura), com busca textual e abertura de `AtividadeDialog.tsx` para edição direta sincronizada com `refreshData`.
 - a tabela "Detalhamento por origem" e o modal da origem usam o mesmo cálculo (`src/utils/origemSaldo.ts`) e mostram dois saldos lado a lado: **A empenhar** = planejado − empenhos do exercício no SIAFI (não cancelados) e **Livre no SUAP** = soma do `saldo_disponivel` das atividades no Plano de Ação do SUAP (vazio quando falta esse saldo em alguma atividade com valor planejado). No celular, a lista compacta da tabela mostra só o **A empenhar**; o **Livre no SUAP** fica na coluna do desktop e no modal. O SUAP já desconta requisições (RDs) ainda sem empenho, como as "Aguardando emissão do CDO", então a diferença entre os dois é o valor em requisição; o modal exibe essa diferença no card **Requisições em andamento** do resumo. No modal, o resumo do topo traz os totais da origem inteira (iguais à linha da tabela), as linhas mostram o consumido e o livre de cada atividade no SUAP, e o rodapé soma as atividades exibidas pelo filtro "Com saldo / Todas" e pela busca; no celular o modal ocupa a tela e as atividades viram cartões. Observação: os empenhos não têm unidade SUAP, então com o filtro de unidade o empenhado SIAFI continua sendo o do campus.
-- no [Dashboard.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Dashboard.tsx), a aba Orçamento mostra, logo abaixo de "Detalhamento por origem", o painel **RAP por origem de recurso** (`DashboardRapOrigemPanel.tsx`), alimentado pelo mesmo `dadosRapPorOrigem` e `empenhosRap` da aba RAP, com o mesmo modal de empenhos. No celular, as duas tabelas por origem são exibidas como listas compactas (`DashboardOrigemMobileList.tsx`).
-- no [Dashboard.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Dashboard.tsx), o PTRES `230446` (PNAE/recurso externo) é excluído do card **Descentralizado** e dos indicadores de **Empenhado**, **Liquidado** e **Pago**, incluindo percentuais e velocímetros, mesmo com filtro explícito dessa origem. Seus empenhos permanecem na tabela **Detalhamento por origem** e no modal de detalhes.
-- no [Dashboard.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Dashboard.tsx), o card **Liquidado/Descentralizado** resolve o numerador por empenho tentando primeiro as liquidações vinculadas de `documentos_habeis`; sem esse detalhe, preserva o valor oficial de `empenhos`, usa a API pública de contratos como fallback e, por fim, o valor legado. O `refreshData` também invalida essas consultas auxiliares após importações para que o gauge e a evolução mensal reflitam a mesma atualização. Essas consultas são feitas em lote para todas as NEs da tela: `transparenciaService.getLiquidacoesPorEmpenhos` lê `documentos_habeis` em lotes de 40 NEs (`or(ilike…)`) e `contratosApiService.getLiquidacoesPublicasPorEmpenhos` lê `contratos_api_fatura_empenhos` com `in(...)` em lotes de 100 NEs, em vez de consultas por NE. Ambas usam `staleTime` de 15 min e não refazem a busca ao focar a janela, para não consumir Disk IO do Supabase com o Dashboard aberto.
-- no [Dashboard.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Dashboard.tsx), a aba Orçamento mostra o painel **Gasto mensal por contrato** (`DashboardContractSpendPanel.tsx`), que lê contratos ativos do campus (`getContratosApi`), faturas emitidas no período do filtro (`getFaturasApi`, mesmas chaves de cache da aba Contratos) e os favoritos do usuário (`user_favorites`, tanto `contrato_api` quanto `contrato` local casado pelo número) e permite favoritar ou remover favoritos diretamente no painel (pela estrela de cada item da legenda e pelo modal **Favoritar contratos**), preferindo o registro local `contrato` quando houver correspondência pelo número normalizado ou `contrato_api` caso contrário, em paridade com `/contratos`. A agregação fica em `src/utils/contractSpendChart.ts`: soma por contrato e mês (valor líquido, com fallback para o bruto), agrupa as faturas mensais detalhadas em `invoicesByMonth` (com nome/tipo do instrumento, processo, empenhos de `dados_empenho`, datas e observações já presentes no retorno de `getFaturasApi`, sem novas consultas) para alimentar o tooltip e o modal `DashboardContractSpendDetailDialog.tsx`, exibe 5 contratos em destaque pelo critério escolhido (5 maiores ou favoritos) e o resto em "Outros". Em "5 maiores" só entram contratos recorrentes (fatura em 3 ou mais meses e nenhum mês com mais de 60% do total do contrato); repasses pontuais, como os da fundação de apoio, vão para "Outros" e o painel avisa quantos ficaram de fora. O mês corrente sem fatura não é desenhado. "Ver todos" abre `/contratos` ou `/contratos?visao=favorites`, que já entra com a visão correspondente.
+- no [Dashboard.tsx](../../src/pages/Dashboard.tsx), a aba Orçamento mostra, logo abaixo de "Detalhamento por origem", o painel **RAP por origem de recurso** (`DashboardRapOrigemPanel.tsx`), alimentado pelo mesmo `dadosRapPorOrigem` e `empenhosRap` da aba RAP, com o mesmo modal de empenhos. No celular, as duas tabelas por origem são exibidas como listas compactas (`DashboardOrigemMobileList.tsx`).
+- no [Dashboard.tsx](../../src/pages/Dashboard.tsx), o PTRES `230446` (PNAE/recurso externo) é excluído do card **Descentralizado** e dos indicadores de **Empenhado**, **Liquidado** e **Pago**, incluindo percentuais e velocímetros, mesmo com filtro explícito dessa origem. Seus empenhos permanecem na tabela **Detalhamento por origem** e no modal de detalhes.
+- no [Dashboard.tsx](../../src/pages/Dashboard.tsx), o card **Liquidado/Descentralizado** resolve o numerador por empenho tentando primeiro as liquidações vinculadas de `documentos_habeis`; sem esse detalhe, preserva o valor oficial de `empenhos`, usa a API pública de contratos como fallback e, por fim, o valor legado. O `refreshData` também invalida essas consultas auxiliares após importações para que o gauge e a evolução mensal reflitam a mesma atualização. Essas consultas são feitas em lote para todas as NEs da tela: `transparenciaService.getLiquidacoesPorEmpenhos` lê `documentos_habeis` em lotes de 40 NEs (`or(ilike…)`) e `contratosApiService.getLiquidacoesPublicasPorEmpenhos` lê `contratos_api_fatura_empenhos` com `in(...)` em lotes de 100 NEs, em vez de consultas por NE. Ambas usam `staleTime` de 15 min e não refazem a busca ao focar a janela, para não consumir Disk IO do Supabase com o Dashboard aberto.
+- no [Dashboard.tsx](../../src/pages/Dashboard.tsx), a aba Orçamento mostra o painel **Gasto mensal por contrato** (`DashboardContractSpendPanel.tsx`), que lê contratos ativos do campus (`getContratosApi`), faturas emitidas no período do filtro (`getFaturasApi`, mesmas chaves de cache da aba Contratos) e os favoritos do usuário (`user_favorites`, tanto `contrato_api` quanto `contrato` local casado pelo número) e permite favoritar ou remover favoritos diretamente no painel (pela estrela de cada item da legenda e pelo modal **Favoritar contratos**), preferindo o registro local `contrato` quando houver correspondência pelo número normalizado ou `contrato_api` caso contrário, em paridade com `/contratos`. A agregação fica em `src/utils/contractSpendChart.ts`: soma por contrato e mês (valor líquido, com fallback para o bruto), agrupa as faturas mensais detalhadas em `invoicesByMonth` (com nome/tipo do instrumento, processo, empenhos de `dados_empenho`, datas e observações já presentes no retorno de `getFaturasApi`, sem novas consultas) para alimentar o tooltip e o modal `DashboardContractSpendDetailDialog.tsx`, exibe 5 contratos em destaque pelo critério escolhido (5 maiores ou favoritos) e o resto em "Outros". Em "5 maiores" só entram contratos recorrentes (fatura em 3 ou mais meses e nenhum mês com mais de 60% do total do contrato); repasses pontuais, como os da fundação de apoio, vão para "Outros" e o painel avisa quantos ficaram de fora. O mês corrente sem fatura não é desenhado. "Ver todos" abre `/contratos` ou `/contratos?visao=favorites`, que já entra com a visão correspondente.
 - `contratosApiService.getFaturasApi` consulta em lotes de 100 contratos e pagina cada lote de 1000 em 1000 linhas (`fetchAllSupabasePages`). Antes, campi com mais de 100 contratos (Reitoria, Natal Central) buscavam todas as faturas sem filtro de contrato e o PostgREST cortava a resposta em 1000 linhas sem erro.
-- no [Dashboard.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Dashboard.tsx), o painel de filtros lateral (`DashboardFiltersSheet.tsx`) disponibiliza como primeiro critério a **Origem de Recurso**, seguido pelo **Plano Interno (PI)** (em substituição ao filtro de dimensão) e pelo intervalo de datas. No celular, o botão que abre esse painel fica na mesma linha das abas Orçamento / RAP / Contratos; abaixo de 400px de largura ele mostra só o ícone e o contador de filtros ativos. O filtro de Plano Interno aplica correspondência flexível via `planoInternoFilters.ts`, cobrindo códigos SIAFI de 11 caracteres, descrições compostas do SUAP e variações alfanuméricas em atividades planejadas, empenhos e descentralizações.
+- no [Dashboard.tsx](../../src/pages/Dashboard.tsx), o painel de filtros lateral (`DashboardFiltersSheet.tsx`) disponibiliza como primeiro critério a **Origem de Recurso**, seguido pelo **Plano Interno (PI)** (em substituição ao filtro de dimensão) e pelo intervalo de datas. No celular, o botão que abre esse painel fica na mesma linha das abas Orçamento / RAP / Contratos; abaixo de 400px de largura ele mostra só o ícone e o contador de filtros ativos. O filtro de Plano Interno aplica correspondência flexível via `planoInternoFilters.ts`, cobrindo códigos SIAFI de 11 caracteres, descrições compostas do SUAP e variações alfanuméricas em atividades planejadas, empenhos e descentralizações.
 
 ### Padrao B: pagina + service proprio
 
 Usado quando a pagina tem pipeline proprio de importacao ou consulta:
 
-- [Financeiro.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Financeiro.tsx)
-- [LC.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LC.tsx)
-- [RetencoesFdReinfDesign.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/RetencoesFdReinfDesign.tsx)
-- [LiquidacoesPagamentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LiquidacoesPagamentos.tsx)
-- [RastreabilidadePFs/index.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/RastreabilidadePFs/index.tsx)
-- [EnergiaCampus.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/energia/EnergiaCampus.tsx)
-- [RequisicaoCompra.tsx](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/RequisicaoCompra.tsx)
+- [Financeiro.tsx](../../src/pages/Financeiro.tsx)
+- [LC.tsx](../../src/pages/LC.tsx)
+- [RetencoesFdReinfDesign.tsx](../../src/pages/RetencoesFdReinfDesign.tsx)
+- [LiquidacoesPagamentos.tsx](../../src/pages/LiquidacoesPagamentos.tsx)
+- [RastreabilidadePFs/index.tsx](../../src/pages/RastreabilidadePFs/index.tsx)
+- [EnergiaCampus.tsx](../../src/pages/energia/EnergiaCampus.tsx)
+- [RequisicaoCompra.tsx](../../src/pages/RequisicaoCompra.tsx)
 
 Na tela `/lc`, a grade e a comparação continuam locais até o usuário salvar uma lista. O `lcSavedListsService.ts` persiste o snapshot no Supabase (`lc_saved_lists`); as policies RLS filtram automaticamente pelo órgão do usuário, de modo que colegas do mesmo órgão visualizam e reabrem as listas compartilhadas. O espelho em `localStorage` só é usado quando a consulta ou a gravação remota falha.
 
@@ -158,12 +158,12 @@ Na tela `/lc`, a grade e a comparação continuam locais até o usuário salvar 
 
 Usado em modulos com IA ou integracoes externas:
 
-- [AIAssistantWidget.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/ai/AIAssistantWidget.tsx)
-- [ConsultorSessions.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/ConsultorSessions.tsx)
-- [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx)
-- [Suap.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Suap.tsx)
-- [Auth.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Auth.tsx)
-- [EconomiaTempo.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EconomiaTempo.tsx)
+- [AIAssistantWidget.tsx](../../src/components/ai/AIAssistantWidget.tsx)
+- [ConsultorSessions.tsx](../../src/pages/ConsultorSessions.tsx)
+- [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx)
+- [Suap.tsx](../../src/pages/Suap.tsx)
+- [Auth.tsx](../../src/pages/Auth.tsx)
+- [EconomiaTempo.tsx](../../src/pages/EconomiaTempo.tsx)
 
 ## Camada 3: services
 
@@ -173,7 +173,7 @@ O `NotificationCenter` recebe empenhos e descentralizações do `DataContext` e 
 
 Exceção para emissão provisória de empenhos SIAFI: os importadores de saldos cadastram `YYYY-01-01` quando não recebem a emissão. A central identifica esse padrão quando a data é 1º de janeiro do ano do número `YYYYNE...` e há `ultimaAtualizacaoSiafi`; nesse caso, usa `createdAt` para ordenar, exibir a data e determinar leitura. A última sincronização de saldo (`ultimaAtualizacaoSiafi`/`updatedAt`) não renova a notificação. Datas manuais sem marca SIAFI e outras datas de emissão permanecem prioritárias. Essa regra é local à central, sem alterar a data armazenada ou os importadores. Regressão real: `2026NE000099` a `2026NE000101` entraram em 09/10/2026 com emissão provisória `2026-01-01` e devem aparecer acima da NC de 08/10/2026.
 
-Os services em [src/services](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services) fazem:
+Os services em [src/services](../../src/services) fazem:
 
 - query em tabela ou view do Supabase
 - upsert/importacao
@@ -186,11 +186,11 @@ Os services em [src/services](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%2
 
 Alguns services usam fallback para REST quando `supabase-js` falha ou retorna vazio:
 
-- [atividades.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/atividades.ts)
-- [empenhos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/empenhos.ts)
-- [descentralizacoes.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/descentralizacoes.ts)
-- [rastreabilidadePFs.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/rastreabilidadePFs.ts)
-- [suapProcessos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/suapProcessos.ts)
+- [atividades.ts](../../src/services/atividades.ts)
+- [empenhos.ts](../../src/services/empenhos.ts)
+- [descentralizacoes.ts](../../src/services/descentralizacoes.ts)
+- [rastreabilidadePFs.ts](../../src/services/rastreabilidadePFs.ts)
+- [suapProcessos.ts](../../src/services/suapProcessos.ts)
 
 ## Exemplos de fluxo
 
@@ -282,11 +282,11 @@ Observações para o Dashboard:
 - a geracao do Termo de Referencia tambem bloqueia PDFs sem texto pesquisavel e nao tenta OCR
 - quando o processo contem mais de um termo/minuta de contrato, o editor pede selecao manual do modelo antes de chamar a IA
 - a tela administrativa `/modelos-documentos` publica novas versoes do DOCX, arquiva a versao ativa anterior e aparece apenas para superadmin
-- as telas [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx) e [Suap.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Suap.tsx) expõem no header o botao `Baixar extensão`, apontando para a extensao SUAP Scraper no GitHub
-- a tela [Suap.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Suap.tsx) passou a reutilizar a sessao global do app vinda de `AuthContext`
+- as telas [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx) e [Suap.tsx](../../src/pages/Suap.tsx) expõem no header o botao `Baixar extensão`, apontando para a extensao SUAP Scraper no GitHub
+- a tela [Suap.tsx](../../src/pages/Suap.tsx) passou a reutilizar a sessao global do app vinda de `AuthContext`
 - na página SUAP `plan_estrategico/plano_concluido/8/`, a extensão injeta o resumo por dimensão e consulta diretamente o Supabase REST, sem iframe nem dependência de uma guia do SIAGES. O usuário autentica a extensão uma vez no popup; o JWT de curta duração fica no armazenamento privado da extensão, é renovado por refresh token e é enviado ao banco nas consultas de `atividades`, `descentralizacoes` e `empenhos`. As RLS dessas tabelas aplicam o `org_id` contido no JWT, sem chave de serviço no navegador.
 - o resumo do plano usa `atividades.valor_total` como planejado, os lançamentos detalhados de `descentralizacoes.valor` como descentralizado e `empenhos` de exercício não cancelados como empenhado. Por dimensão, `A descentralizar = planejado - descentralizado` e `A empenhar = descentralizado - empenhado`; valores negativos permanecem visíveis para evidenciar execução acima da base. O payload inclui os registros de cada drill-down: planejado, descentralizado e empenhado vêm dessas tabelas; `A descentralizar` identifica na própria página do SUAP as atividades cujo campo `Saldo disponível para empenho da atividade (R$)` seja positivo. A extensão também injeta uma barra local, isolada por CSS, para filtrar todas as linhas por texto, ordenar por qualquer cabeçalho e ocultar apenas linhas cujo saldo disponível da atividade seja zero; os controles não alteram dados nem navegação do SUAP.
-- a pagina [Auth.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Auth.tsx) centraliza login, convite e redefinicao de senha
+- a pagina [Auth.tsx](../../src/pages/Auth.tsx) centraliza login, convite e redefinicao de senha
 - convites e criacao direta de usuarios ficam centralizados em `/controle-usuarios` e usam a Edge Function `admin-users`
 - a origem do link de convite usa `VITE_APP_ORIGIN` quando configurada; se o resultado apontar para `localhost` ou loopback, o envio é bloqueado no frontend
 - o cliente Supabase ficou com `detectSessionInUrl` habilitado para consumir o token do link de convite ou recuperacao

@@ -15,7 +15,7 @@
 
 ## Rotas principais
 
-Definidas em [App.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/App.tsx).
+Definidas em [App.tsx](../../src/App.tsx).
 
 - `/`: Dashboard
 - `/planejamento/:scope`: planejamento orcamentario com visoes `campus`, `sistemico` e `emendas-parlamentares`
@@ -38,20 +38,20 @@ Definidas em [App.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projet
 
 ### Rotas e paginas
 
-As paginas ficam em [src/pages](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages).
+As paginas ficam em [src/pages](../../src/pages).
 
 ### Estado compartilhado
 
-- [DataContext.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/contexts/DataContext.tsx)
-- [useDataQueries.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/contexts/useDataQueries.ts)
-- [useCrudMutations.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/contexts/useCrudMutations.ts)
+- [DataContext.tsx](../../src/contexts/DataContext.tsx)
+- [useDataQueries.ts](../../src/contexts/useDataQueries.ts)
+- [useCrudMutations.ts](../../src/contexts/useCrudMutations.ts)
 
 ### Integracao com banco e APIs
 
-- cliente Supabase: [supabase.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/supabase.ts)
-- fallback REST: [supabaseRest.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/supabaseRest.ts)
-- validacao de ambiente: [env.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/env.ts)
-- services: [src/services](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services)
+- cliente Supabase: [supabase.ts](../../src/lib/supabase.ts)
+- fallback REST: [supabaseRest.ts](../../src/lib/supabaseRest.ts)
+- validacao de ambiente: [env.ts](../../src/lib/env.ts)
+- services: [src/services](../../src/services)
 
 ## Dominios de dados
 

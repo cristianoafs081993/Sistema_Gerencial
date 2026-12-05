@@ -4,7 +4,7 @@ Este documento resume as diretrizes de composição e padrões visuais de págin
 
 ## Shell global
 
-O shell principal em [Layout.tsx](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/components/Layout.tsx) usa a estrutura de sidebar e header:
+O shell principal em [Layout.tsx](../../src/components/Layout.tsx) usa a estrutura de sidebar e header:
 
 1. **Sidebar Responsiva (Expandida e Rail Mode)**: Fundo branco (`bg-sidebar`), borda divisória sutil, suporte a recolhimento compacto para modo ícones (`w-18`) com tooltips acessíveis e persistência em `localStorage`;
 2. **Identidade da Marca**: Logotipo institucional do SIAGES no topo com selo "Beta" em `accent` e legenda em caixa alta espaçada (design system Céu, sem mascote);

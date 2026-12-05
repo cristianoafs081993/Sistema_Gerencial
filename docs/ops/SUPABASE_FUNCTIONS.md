@@ -12,7 +12,7 @@
 
 Local:
 
-- [ingest-email-csv/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/ingest-email-csv/index.ts)
+- [ingest-email-csv/index.ts](../../supabase/functions/ingest-email-csv/index.ts)
 
 Uso:
 
@@ -32,11 +32,11 @@ Dependencias:
 
 Local:
 
-- [analisar-liquidacao-siafi/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/analisar-liquidacao-siafi/index.ts)
+- [analisar-liquidacao-siafi/index.ts](../../supabase/functions/analisar-liquidacao-siafi/index.ts)
 
 Chamador:
 
-- [suapProcessos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/suapProcessos.ts)
+- [suapProcessos.ts](../../src/services/suapProcessos.ts)
 
 Entrada esperada:
 
@@ -60,13 +60,13 @@ Dependencias:
 
 Local:
 
-- [assistente-gerencial/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/assistente-gerencial/index.ts)
-- [assistente-gerencial/domain.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/assistente-gerencial/domain.ts)
+- [assistente-gerencial/index.ts](../../supabase/functions/assistente-gerencial/index.ts)
+- [assistente-gerencial/domain.ts](../../supabase/functions/assistente-gerencial/domain.ts)
 
 Chamador:
 
-- [assistenteGerencial.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/assistenteGerencial.ts)
-- [AIAssistantWidget.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/ai/AIAssistantWidget.tsx)
+- [assistenteGerencial.ts](../../src/services/assistenteGerencial.ts)
+- [AIAssistantWidget.tsx](../../src/components/ai/AIAssistantWidget.tsx)
 
 Uso:
 
@@ -129,13 +129,13 @@ Observação:
 
 Local:
 
-- [process-pdf/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/process-pdf/index.ts)
-- [process-pdf-worker/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/process-pdf-worker/index.ts)
-- [_shared/process_pdf_shared.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/_shared/process_pdf_shared.ts)
+- [process-pdf/index.ts](../../supabase/functions/process-pdf/index.ts)
+- [process-pdf-worker/index.ts](../../supabase/functions/process-pdf-worker/index.ts)
+- [_shared/process_pdf_shared.ts](../../supabase/functions/_shared/process_pdf_shared.ts)
 
 Chamador:
 
-- [suapScraperService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/suapScraperService.ts)
+- [suapScraperService.ts](../../src/services/suapScraperService.ts)
 
 Uso:
 
@@ -184,12 +184,12 @@ Observacoes:
 
 Local:
 
-- [suap-token-exchange/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/suap-token-exchange/index.ts)
+- [suap-token-exchange/index.ts](../../supabase/functions/suap-token-exchange/index.ts)
 
 Chamador:
 
-- [SuapCallback.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/SuapCallback.tsx)
-- [background.js](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/SUAP-Atividades-Scraper-1.9/background.js) da extensão (1.9.106), no botão "Entrar com SUAP" do popup
+- [SuapCallback.tsx](../../src/pages/SuapCallback.tsx)
+- [background.js](../../SUAP-Atividades-Scraper-1.9/background.js) da extensão (1.9.106), no botão "Entrar com SUAP" do popup
 
 Uso:
 
@@ -225,11 +225,11 @@ Observacao:
 
 Local:
 
-- [extension-session-handoff/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/extension-session-handoff/index.ts)
+- [extension-session-handoff/index.ts](../../supabase/functions/extension-session-handoff/index.ts)
 
 Chamador:
 
-- [background.js](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/SUAP-Atividades-Scraper-1.9/background.js), a partir da oferta de [siages-session-bridge.js](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/SUAP-Atividades-Scraper-1.9/siages-session-bridge.js) em `https://www.siages.com.br/*`
+- [background.js](../../SUAP-Atividades-Scraper-1.9/background.js), a partir da oferta de [siages-session-bridge.js](../../SUAP-Atividades-Scraper-1.9/siages-session-bridge.js) em `https://www.siages.com.br/*`
 
 Uso:
 
@@ -249,11 +249,11 @@ Deploy: `supabase functions deploy extension-session-handoff`.
 
 Local:
 
-- [suap-proxy/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/suap-proxy/index.ts)
+- [suap-proxy/index.ts](../../supabase/functions/suap-proxy/index.ts)
 
 Chamador:
 
-- [suapScraperService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/suapScraperService.ts)
+- [suapScraperService.ts](../../src/services/suapScraperService.ts)
 
 Uso:
 
@@ -275,11 +275,11 @@ Observação:
 
 Local:
 
-- [gerar-contrato-licitacao/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/gerar-contrato-licitacao/index.ts)
+- [gerar-contrato-licitacao/index.ts](../../supabase/functions/gerar-contrato-licitacao/index.ts)
 
 Chamador:
 
-- [contractDrafts.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contractDrafts.ts)
+- [contractDrafts.ts](../../src/services/contractDrafts.ts)
 
 Uso:
 
@@ -301,11 +301,11 @@ Observacao:
 
 Local:
 
-- [gerar-termo-referencia-compras/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/gerar-termo-referencia-compras/index.ts)
+- [gerar-termo-referencia-compras/index.ts](../../supabase/functions/gerar-termo-referencia-compras/index.ts)
 
 Chamador:
 
-- [referenceTerms.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/referenceTerms.ts)
+- [referenceTerms.ts](../../src/services/referenceTerms.ts)
 
 Uso:
 
@@ -333,11 +333,11 @@ Observacao:
 
 Local:
 
-- [sugerir-respostas-termo-referencia/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sugerir-respostas-termo-referencia/index.ts)
+- [sugerir-respostas-termo-referencia/index.ts](../../supabase/functions/sugerir-respostas-termo-referencia/index.ts)
 
 Chamador:
 
-- [referenceTerms.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/referenceTerms.ts)
+- [referenceTerms.ts](../../src/services/referenceTerms.ts)
 
 Uso:
 
@@ -361,11 +361,11 @@ Observacao:
 
 Local:
 
-- [gerar-mapa-riscos-licitacao/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/gerar-mapa-riscos-licitacao/index.ts)
+- [gerar-mapa-riscos-licitacao/index.ts](../../supabase/functions/gerar-mapa-riscos-licitacao/index.ts)
 
 Chamador:
 
-- [riskMaps.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/riskMaps.ts)
+- [riskMaps.ts](../../src/services/riskMaps.ts)
 
 Uso:
 
@@ -387,11 +387,11 @@ Observacoes:
 
 Local:
 
-- [gerar-etp-servicos-continuos/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/gerar-etp-servicos-continuos/index.ts)
+- [gerar-etp-servicos-continuos/index.ts](../../supabase/functions/gerar-etp-servicos-continuos/index.ts)
 
 Chamador:
 
-- [preliminaryStudies.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/preliminaryStudies.ts)
+- [preliminaryStudies.ts](../../src/services/preliminaryStudies.ts)
 
 Uso:
 
@@ -418,11 +418,11 @@ Observacao:
 
 Local:
 
-- [sugerir-respostas-etp-servicos-continuos/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sugerir-respostas-etp-servicos-continuos/index.ts)
+- [sugerir-respostas-etp-servicos-continuos/index.ts](../../supabase/functions/sugerir-respostas-etp-servicos-continuos/index.ts)
 
 Chamador:
 
-- [preliminaryStudies.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/preliminaryStudies.ts)
+- [preliminaryStudies.ts](../../src/services/preliminaryStudies.ts)
 
 Uso:
 
@@ -446,12 +446,12 @@ Observacao:
 
 Local:
 
-- [gerar-texto-etp-secao/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/gerar-texto-etp-secao/index.ts)
+- [gerar-texto-etp-secao/index.ts](../../supabase/functions/gerar-texto-etp-secao/index.ts)
 
 Chamador:
 
-- [preliminaryStudies.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/preliminaryStudies.ts)
-- [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx)
+- [preliminaryStudies.ts](../../src/services/preliminaryStudies.ts)
+- [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx)
 
 Uso:
 
@@ -478,11 +478,11 @@ Observacao:
 
 Local:
 
-- [invite-user/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/invite-user/index.ts)
+- [invite-user/index.ts](../../supabase/functions/invite-user/index.ts)
 
 Chamador:
 
-- [authInvites.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/authInvites.ts)
+- [authInvites.ts](../../src/services/authInvites.ts)
 
 Uso:
 
@@ -504,11 +504,11 @@ Observacao:
 
 Local:
 
-- [admin-users/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/admin-users/index.ts)
+- [admin-users/index.ts](../../supabase/functions/admin-users/index.ts)
 
 Chamador:
 
-- [userAdmin.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/userAdmin.ts)
+- [userAdmin.ts](../../src/services/userAdmin.ts)
 
 Uso:
 
@@ -531,7 +531,7 @@ Observacao:
 
 Local:
 
-- [sync-contratos-comprasnet/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sync-contratos-comprasnet/index.ts)
+- [sync-contratos-comprasnet/index.ts](../../supabase/functions/sync-contratos-comprasnet/index.ts)
 
 Uso:
 
@@ -587,7 +587,7 @@ Detalhes: [PNCP_CONTRACT_SYNC.md](PNCP_CONTRACT_SYNC.md).
 
 Local:
 
-- [sync-licitacoes-pncp/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sync-licitacoes-pncp/index.ts)
+- [sync-licitacoes-pncp/index.ts](../../supabase/functions/sync-licitacoes-pncp/index.ts)
 
 Uso:
 
@@ -639,7 +639,7 @@ Observacao:
 
 Local:
 
-- [sync-atas-registro-precos/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sync-atas-registro-precos/index.ts)
+- [sync-atas-registro-precos/index.ts](../../supabase/functions/sync-atas-registro-precos/index.ts)
 
 Uso:
 
@@ -710,7 +710,7 @@ Observacao:
 
 Local:
 
-- [refresh-portal-transparencia-itens-cache/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/refresh-portal-transparencia-itens-cache/index.ts)
+- [refresh-portal-transparencia-itens-cache/index.ts](../../supabase/functions/refresh-portal-transparencia-itens-cache/index.ts)
 
 Uso:
 
@@ -827,19 +827,19 @@ Observações:
 
 Chamador:
 
-- [ConsultorSessions.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/ConsultorSessions.tsx)
+- [ConsultorSessions.tsx](../../src/pages/ConsultorSessions.tsx)
 
 Observacao:
 
 - o frontend monta a URL para `functions/v1/consultor`
 - a implementacao nao foi localizada em `supabase/functions`
-- a base semantica de normativos consumida pelo Consultor e o backlog de ingestao estao documentados em [NORMATIVOS_CONSULTOR_INGESTION.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/integrations/NORMATIVOS_CONSULTOR_INGESTION.md)
+- a base semantica de normativos consumida pelo Consultor e o backlog de ingestao estao documentados em [NORMATIVOS_CONSULTOR_INGESTION.md](../integrations/NORMATIVOS_CONSULTOR_INGESTION.md)
 
 ### `verificar-conformidade`
 
 Chamador:
 
-- [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx)
+- [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx)
 
 Observacao:
 
@@ -881,8 +881,8 @@ Function versionada para revisão temporária de Termo de Referência e Estudo T
 
 IA de reserva da montagem automática da Lista de Credores pela extensão (1.9.92). Só é chamada quando o parser (script) não identifica alunos com dados bancários ou encontra menos alunos que o total declarado no documento.
 
-- Local: [extrair-bolsistas-documento/index.ts](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/supabase/functions/extrair-bolsistas-documento/index.ts) e normalização em [_shared/bolsistas_extraction.ts](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/supabase/functions/_shared/bolsistas_extraction.ts), testada por `_shared/bolsistas_extraction_test.ts`.
-- Chamador: `extractBolsistasWithAi` em [suapLcAutoBuildService.ts](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/suapLcAutoBuildService.ts), no iframe `/suap-extensao/processo-info`, com o JWT da extensão.
+- Local: [extrair-bolsistas-documento/index.ts](../../supabase/functions/extrair-bolsistas-documento/index.ts) e normalização em [_shared/bolsistas_extraction.ts](../../supabase/functions/_shared/bolsistas_extraction.ts), testada por `_shared/bolsistas_extraction_test.ts`.
+- Chamador: `extractBolsistasWithAi` em [suapLcAutoBuildService.ts](../../src/services/suapLcAutoBuildService.ts), no iframe `/suap-extensao/processo-info`, com o JWT da extensão.
 - `verify_jwt = false` no `supabase/config.toml`; o bearer token é validado internamente (`authenticateUserFromToken`).
 - Entrada: `text` (documento eletrônico, até 200 mil caracteres) ou `pdfBase64` (até 20 MB), `title`, `processNumber` e `expectedCount` opcional.
 - Gemini `generateContent` com `responseSchema` é a rota principal (`GEMINI_LC_BOLSISTAS_MODEL`, padrão `gemini-2.5-flash`); não há provedor de reserva e o sistema não chama a OpenAI.
@@ -920,7 +920,7 @@ IA de reserva da montagem automática da Lista de Credores pela extensão (1.9.9
 
 Local:
 
-- [sync-precos-referencia/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sync-precos-referencia/index.ts)
+- [sync-precos-referencia/index.ts](../../supabase/functions/sync-precos-referencia/index.ts)
 
 Finalidade:
 

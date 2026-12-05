@@ -6,7 +6,7 @@ Documentar as variaveis e pre-requisitos reais do projeto.
 
 ## Variaveis obrigatorias para o frontend
 
-Definidas e validadas em [env.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/env.ts):
+Definidas e validadas em [env.ts](../../src/lib/env.ts):
 
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
@@ -65,7 +65,7 @@ Sem isso:
 
 ## OCR de PDFs escaneados (frontend)
 
-A tela LC le paginas de PDF sem camada de texto com `tesseract.js` (ver [LC.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/LC.md)). Nao ha variavel de ambiente nem CDN externa: os arquivos pesados sao servidos pelo proprio app em `/ocr`.
+A tela LC le paginas de PDF sem camada de texto com `tesseract.js` (ver [LC.md](../data-import/LC.md)). Nao ha variavel de ambiente nem CDN externa: os arquivos pesados sao servidos pelo proprio app em `/ocr`.
 
 - dependencias: `tesseract.js` (runtime, carregado por `import()` sob demanda) e `@tesseract.js-data/por` (devDependency; so fonte do idioma portugues `4.0.0_best_int`)
 - `scripts/copy-ocr-assets.mjs` copia de `node_modules` para `public/ocr` o worker (`worker.min.js`), os nucleos `core/tesseract-core-simd-lstm.wasm.js` e `core/tesseract-core-lstm.wasm.js` e `lang/por.traineddata.gz` (~9 MB). Roda em `predev`, `prebuild` e `prebuild:dev`; falha com mensagem clara se faltar algo em `node_modules`
@@ -467,10 +467,10 @@ O frontend chama a function `verificar-conformidade`, mas a implementacao nao fo
 
 ## Arquivos relevantes
 
-- [.env.example](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/.env.example)
-- [env.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/env.ts)
-- [supabase.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/supabase.ts)
-- [supabaseRest.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/supabaseRest.ts)
+- [.env.example](../../.env.example)
+- [env.ts](../../src/lib/env.ts)
+- [supabase.ts](../../src/lib/supabase.ts)
+- [supabaseRest.ts](../../src/lib/supabaseRest.ts)
 
 ## Problemas atuais
 

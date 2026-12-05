@@ -9,9 +9,9 @@ Scripts principais:
 
 Configuracao observada:
 
-- [package.json](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/package.json)
-- [vercel.json](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/vercel.json)
-- [vite.config.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/vite.config.ts)
+- [package.json](../../package.json)
+- [vercel.json](../../vercel.json)
+- [vite.config.ts](../../vite.config.ts)
 
 ## Plataforma
 
@@ -26,7 +26,7 @@ Parametros atuais:
 
 ## Rewrites relevantes
 
-Definidos em [vercel.json](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/vercel.json):
+Definidos em [vercel.json](../../vercel.json):
 
 - `/api-transparencia/:path*` -> `https://api.portaldatransparencia.gov.br/:path*`
 - `/api-contratos/:path*` -> `https://contratos.comprasnet.gov.br/:path*`
@@ -43,18 +43,18 @@ Objetivo:
 
 Implementacao:
 
-- script: [generate-spa-fallbacks.mjs](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/scripts/generate-spa-fallbacks.mjs)
+- script: [generate-spa-fallbacks.mjs](../../scripts/generate-spa-fallbacks.mjs)
 - acionado por `npm run build`
 
 ## Diferenca entre dev e producao
 
 ### Em dev
 
-Os proxies estao no [vite.config.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/vite.config.ts).
+Os proxies estao no [vite.config.ts](../../vite.config.ts).
 
 ### Em producao
 
-Os rewrites equivalentes estao no [vercel.json](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/vercel.json).
+Os rewrites equivalentes estao no [vercel.json](../../vercel.json).
 
 ## Checklist minimo de deploy
 

@@ -6,10 +6,10 @@ Documentar os imports que entram pela tela de documentos habeis e alteram execuc
 
 ## Ponto de entrada
 
-- pagina: [LiquidacoesPagamentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LiquidacoesPagamentos.tsx)
-- service principal: [transparencia.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/transparencia.ts)
-- service de situacoes: [retencoes.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/retencoes.ts)
-- dialogo de importacao: [JsonImportDialog.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/JsonImportDialog.tsx)
+- pagina: [LiquidacoesPagamentos.tsx](../../src/pages/LiquidacoesPagamentos.tsx)
+- service principal: [transparencia.ts](../../src/services/transparencia.ts)
+- service de situacoes: [retencoes.ts](../../src/services/retencoes.ts)
+- dialogo de importacao: [JsonImportDialog.tsx](../../src/components/JsonImportDialog.tsx)
 
 ## Tipos de importacao nesta tela
 
@@ -98,8 +98,8 @@ CSV recomendado: `21 -Retenções por NP.csv`. O importador converte `Documento 
 
 ## Fixtures uteis
 
-- [Exec_NE_Exercicio_RAP_UG_Executora.csv](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/Exec_NE_Exercicio_RAP_UG_Executora.csv)
-- [Empenhos (2).csv](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/Empenhos%20(2).csv)
+- [Exec_NE_Exercicio_RAP_UG_Executora.csv](../Exec_NE_Exercicio_RAP_UG_Executora.csv)
+- [Empenhos (2).csv](../Empenhos%20(2).csv)
 
 ## Observacoes de negocio
 

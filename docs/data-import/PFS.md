@@ -6,11 +6,11 @@ Importar duas bases de PFs, correlacionar solicitacao, aprovacao e liberacao, gr
 
 ## Ponto de entrada
 
-- pagina: [RastreabilidadePFs/index.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/RastreabilidadePFs/index.tsx)
-- dialogo: [PFImportDialog.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/modals/PFImportDialog.tsx)
-- service: [pfImportService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/pfImportService.ts)
-- leitura da view final: [rastreabilidadePFs.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/rastreabilidadePFs.ts)
-- tipos: [pfs.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/types/pfs.ts)
+- pagina: [RastreabilidadePFs/index.tsx](../../src/pages/RastreabilidadePFs/index.tsx)
+- dialogo: [PFImportDialog.tsx](../../src/components/modals/PFImportDialog.tsx)
+- service: [pfImportService.ts](../../src/services/pfImportService.ts)
+- leitura da view final: [rastreabilidadePFs.ts](../../src/services/rastreabilidadePFs.ts)
+- tipos: [pfs.ts](../../src/types/pfs.ts)
 
 ## Arquivos usados
 
@@ -72,9 +72,9 @@ Importar duas bases de PFs, correlacionar solicitacao, aprovacao e liberacao, gr
 
 ## Arquivos de exemplo
 
-- [PFs.xlsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/PFs.xlsx)
-- [PFs - liberacao de recurso.xlsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/PFs%20-%20libera%C3%A7%C3%A3o%20de%20recurso.xlsx)
-- [rastreabilidade_pf_3.xlsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/rastreabilidade_pf_3.xlsx)
+- [PFs.xlsx](../PFs.xlsx)
+- [PFs - liberacao de recurso.xlsx](../PFs%20-%20libera%C3%A7%C3%A3o%20de%20recurso.xlsx)
+- [rastreabilidade_pf_3.xlsx](../rastreabilidade_pf_3.xlsx)
 
 ## Riscos e observacoes
 

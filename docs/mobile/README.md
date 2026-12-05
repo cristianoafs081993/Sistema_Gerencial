@@ -8,7 +8,7 @@ Fornecer aos gestores do IFRN acesso móvel ágil e em tempo real à execução 
 
 ## Conexão com o Backend (Dados Reais)
 
-O app mobile conecta-se diretamente ao Supabase através da biblioteca `@supabase/supabase-js` em [`mobile/src/lib/supabase.ts`](file:///c:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/lib/supabase.ts).
+O app mobile conecta-se diretamente ao Supabase através da biblioteca `@supabase/supabase-js` em [`mobile/src/lib/supabase.ts`](../../mobile/src/lib/supabase.ts).
 
 ### Dados Consumidos (Campus Currais Novos - UASG 158366):
 1. **Tabela `empenhos`**:
