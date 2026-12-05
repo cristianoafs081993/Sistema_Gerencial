@@ -56,6 +56,7 @@ import {
 } from '@/components/ui/tabs';
 import { cn, formatCurrency } from '@/lib/utils';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
+import { ContratoImrDocumentacao } from '@/components/contratos/ContratoImrDocumentacao';
 import { getValorTotalFromHistorico } from '@/utils/contratosApiHistorico';
 import type {
   ContratoApiDetails,
@@ -272,42 +273,6 @@ function buildFaturaEmpenhosMap(faturaEmpenhos: ContratoApiFaturaEmpenhoRow[]) {
     map.set(row.contrato_api_fatura_id, current);
     return map;
   }, new Map<string, ContratoApiFaturaEmpenhoRow[]>());
-}
-
-function ImrRouterShortcutButton({ contratoId, onBeforeNavigate }: { contratoId: string; onBeforeNavigate?: () => void }) {
-  const navigate = useNavigate();
-  return (
-    <Button
-      type="button"
-      size="sm"
-      variant="outline"
-      className="h-7 gap-1.5 text-xs"
-      onClick={() => {
-        onBeforeNavigate?.();
-        navigate(`/imr-documentacao?contratoApiId=${encodeURIComponent(contratoId)}`);
-      }}
-    >
-      <FileCheck2 className="h-3.5 w-3.5" />
-      <span>Documentação IMR</span>
-    </Button>
-  );
-}
-
-function ImrContratoShortcut({ contratoId, onBeforeNavigate }: { contratoId?: string; onBeforeNavigate?: () => void }) {
-  const inRouter = useInRouterContext();
-  if (!contratoId) return null;
-  if (inRouter) {
-    return <ImrRouterShortcutButton contratoId={contratoId} onBeforeNavigate={onBeforeNavigate} />;
-  }
-  return (
-    <a
-      href={`/imr-documentacao?contratoApiId=${encodeURIComponent(contratoId)}`}
-      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-semibold text-foreground hover:bg-accent"
-    >
-      <FileCheck2 className="h-3.5 w-3.5" />
-      <span>Documentação IMR</span>
-    </a>
-  );
 }
 
 function SummaryMetric({
@@ -832,13 +797,8 @@ export function ContratoApiDetailsSheet({
             {tabbedMode ? (
               <Badge variant="outline" className={cn('rounded-full text-xs font-bold', vigenciaBadge.className)}>{vigenciaBadge.label}</Badge>
             ) : null}
-            {hasReitoriaOrigin ? <Badge variant="secondary" className="rounded-md" title={`Contrato com origem na Reitoria. Valores globais podem representar o contrato central; as faturas mostradas são da UG ${campusUasg}.`}>Origem Reitoria</Badge> : null}
             {tabbedMode && hasUnlinkedFaturas ? <Badge variant="outline" className="rounded-md text-muted-foreground" title="Há faturas sem item vinculado na API. Elas não entram na execução por item.">Faturas sem item</Badge> : null}
             <div className="ml-auto order-2 flex flex-wrap items-center gap-2">
-              <ImrContratoShortcut
-                contratoId={contrato?.id}
-                onBeforeNavigate={() => onOpenChange(false)}
-              />
               {pncpRef ? (
                 <a
                   href={buildPncpContratoWebUrl(pncpRef)}
@@ -988,6 +948,9 @@ export function ContratoApiDetailsSheet({
             <TabsContent value={detailTab} forceMount className="space-y-4">
             {tabbedMode && detailTab === 'empenhos' && execution && <ContratoEmpenhosLista execution={execution} onOpenEmpenho={onOpenEmpenho} />}
             {tabbedMode && detailTab === 'termos' && <ContratoTermosResumo contrato={contrato} historico={historico} />}
+            {tabbedMode && detailTab === 'documentos' && contrato?.id ? (
+              <ContratoImrDocumentacao contratoApiId={contrato.id} campusUasg={campusUasg} onNavigate={() => onOpenChange(false)} />
+            ) : null}
             {tabbedMode && detailTab === 'faturas' && <ContratoCronogramaAno recursos={recursos} faturas={faturas} />}
             <DetailSectionsContainer card={tabbedMode} key={contrato?.id ?? 'sem-contrato'}>
               <DetailSection card={tabbedMode} hidden={tabbedMode && detailTab !== 'termos'} value="historico" label="Histórico do contrato" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" title={
@@ -1128,7 +1091,7 @@ export function ContratoApiDetailsSheet({
                     ) : null}
                 </DetailSection>
 
-              <DetailSection card={tabbedMode} hidden={tabbedMode && detailTab !== 'documentos'} value="gestao-contratual" label="Ocorrências e despesas" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" title={
+              <DetailSection card={tabbedMode} hidden={tabbedMode} value="gestao-contratual" label="Ocorrências e despesas" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" title={
                   <AccordionSectionTitle
                     icon={<CalendarClock className="h-4 w-4" />}
                     title="Ocorrências e despesas"
@@ -1139,7 +1102,7 @@ export function ContratoApiDetailsSheet({
                   <ContratoGestaoRecursos recursos={recursos} tipos={RECURSOS_COMPLEMENTARES} />
                 </DetailSection>
 
-              <DetailSection card={tabbedMode} hidden={tabbedMode && detailTab !== 'documentos'} value="documentos" label="Documentos e Anexos Oficiais" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" contentClassName="space-y-3" title={
+              <DetailSection card={tabbedMode} hidden={tabbedMode} value="documentos" label="Documentos e Anexos Oficiais" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" contentClassName="space-y-3" title={
                   <AccordionSectionTitle
                     icon={<FileDown className="h-4 w-4" />}
                     title="Documentos e Anexos Oficiais"

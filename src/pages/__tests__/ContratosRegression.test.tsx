@@ -536,6 +536,11 @@ describe('Contratos regressions', () => {
     expect(screen.queryByText(/Sem item vinculado/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Gestão e fiscalização' })).not.toBeInTheDocument();
     expect(screen.getByText('48162')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Documentação IMR/ })).not.toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /^Documentos/ }), { button: 0, ctrlKey: false });
+    expect(await screen.findByRole('region', { name: 'Documentação IMR' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Documentos e Anexos Oficiais' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Ocorrências e despesas' })).not.toBeInTheDocument();
   });
 
   it('mantém as faturas colapsadas por padrão e expande os detalhes ao clicar', async () => {

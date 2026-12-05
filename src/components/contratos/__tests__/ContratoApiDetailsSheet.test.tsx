@@ -349,7 +349,7 @@ describe('ContratoApiDetailsSheet', () => {
     expect(screen.getByText('Seguro-garantia')).toBeInTheDocument();
     expect(screen.getByText('Fiscal Técnico — Servidor Teste')).toBeInTheDocument();
     expect(screen.getByText('Vence 30/11/2026')).toBeInTheDocument();
-    expect(screen.getAllByText('Origem Reitoria').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Origem Reitoria')).not.toBeInTheDocument();
     expect(screen.getByText('Histórico do contrato')).toBeInTheDocument();
     expect(screen.getByText(/Assinatura - 00158\/2021/i)).toBeInTheDocument();
     expect(screen.getByText(/Termo Aditivo - 00371\/2025/i)).toBeInTheDocument();

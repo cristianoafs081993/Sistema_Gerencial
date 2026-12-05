@@ -674,7 +674,7 @@ describe('CommandPalette — Entity Search & Navigation', () => {
     expect(screen.queryByText(/ROBERIO BATISTA DE AZEVEDO JUNIOR/i)).not.toBeInTheDocument();
   });
 
-  it('exibe indicadores executivos de contratos (CNPJ, Origem Reitoria, faturas pendentes, saldo a liquidar) e abre o dossiê completo com abas e NE clicável', async () => {
+  it('exibe indicadores executivos de contratos (CNPJ, faturas pendentes, saldo a liquidar) e abre o dossiê completo com abas e NE clicável', async () => {
     const apiContrato = {
       id: 'api-777',
       api_contrato_id: 777,
@@ -773,7 +773,7 @@ describe('CommandPalette — Entity Search & Navigation', () => {
     fireEvent.change(searchInput, { target: { value: 'contrato 11.222.333/0001-44' } });
 
     expect(await screen.findByText('Contrato 00045/2025')).toBeInTheDocument();
-    expect(screen.getByText('Origem Reitoria')).toBeInTheDocument();
+    expect(screen.queryByText('Origem Reitoria')).not.toBeInTheDocument();
     expect(screen.getByText('1 fatura pendente')).toBeInTheDocument();
     expect(screen.getByText('1 NE')).toBeInTheDocument();
     expect(screen.getByText(/A liquidar:\s*R\$\s*50\.000,00/i)).toBeInTheDocument();
