@@ -94,6 +94,8 @@ function maskCnpj(digits: string): string {
 
 function sanitizeFileName(name: string): string {
   return String(name || '')
+    // Remove caracteres de controle de propósito: não podem ir para o nome do arquivo.
+    // eslint-disable-next-line no-control-regex
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

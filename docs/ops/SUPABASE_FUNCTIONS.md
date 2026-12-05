@@ -1018,6 +1018,7 @@ Uso:
 - Portal público controlado para fornecedores entregarem PDFs e planilhas mensais do IMR sem expor políticas `anon` em tabelas ou Storage.
 - Suporta dois modos de acesso com sessão HMAC-SHA256 de 8h: (1) login OAuth SUAP (`suap_login` / `list_my_competencias`), trocando o `code` no SUAP e conferindo CPF/matrícula contra `imr_contratos.fornecedor_cpfs_autorizados` sem alterar grupos internos do SIAGES; (2) link revogável por competência via hash SHA-256 (`imr_competencias.access_token_hash`) com verificação de CNPJ.
 - Gera Signed Upload URLs para o bucket privado `imr-fornecedor-docs`, confirma uploads conferindo magic bytes (PDF/ZIP/OLE/CSV) por requisição `Range`, emite Signed Download URLs temporárias e finaliza a entrega gerando protocolo `IMR-AAAAMM-XXXXXX`.
+- Nomes de arquivo enviados passam por `sanitizeFileName`, que troca caracteres proibidos e de controle (`\u0000`–`\u001f`) por espaço e limita a 180 caracteres.
 Dependências: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUAP_CLIENT_ID`/`SUAP_CLIENT_SECRET` (e `SUAP_DEV_CLIENT_ID`/`SUAP_DEV_CLIENT_SECRET` para ambiente local), opcional `IMR_PORTAL_SIGNING_SECRET` (fallback para `SUPABASE_SERVICE_ROLE_KEY`).
 Configuração: `verify_jwt = false` em `supabase/config.toml`.
 Deploy: `supabase functions deploy fornecedor-imr-portal --no-verify-jwt`.
