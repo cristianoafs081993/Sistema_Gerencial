@@ -134,16 +134,6 @@ export default function PortalFornecedorSuapPage() {
               <KeyRound className="mr-2 h-4 w-4" />
               Entrar com SUAP
             </Button>
-
-            <div className="rounded-xl border border-border bg-muted/40 p-3.5 text-xs text-muted-foreground space-y-1.5">
-              <p className="font-semibold text-foreground">Como funciona a liberação de acesso?</p>
-              <p>
-                O acesso pelo SUAP é liberado automaticamente quando o <strong>CPF</strong> ou a <strong>matrícula SUAP</strong> do responsável (sócio/dono ou preposto) está cadastrado pelo fiscal no contrato do IMR.
-              </p>
-              <p>
-                Caso não possua conta SUAP, utilize o <strong>link individual da competência</strong> enviado por e-mail pelo fiscal do contrato.
-              </p>
-            </div>
           </CardContent>
         </Card>
       </div>
