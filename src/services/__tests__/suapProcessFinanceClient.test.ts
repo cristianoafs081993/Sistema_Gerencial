@@ -24,7 +24,7 @@ vi.mock('@/services/contratosApi', () => ({
   contratosApiService: {
     getContratosApi: mocks.getContratosApi,
     getEmpenhosApi: mocks.getEmpenhosApi,
-    getLiquidacoesPublicasPorEmpenho: vi.fn(),
+    getLiquidacoesPublicasPorEmpenhos: vi.fn(),
   },
 }));
 

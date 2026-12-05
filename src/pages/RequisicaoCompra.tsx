@@ -46,7 +46,7 @@ import { useData } from '@/contexts/DataContext';
 import { somarEnviadoFornecedorPorEmpenho } from '@/lib/requisicaoCompraSaldo';
 import { getAuthUserMatricula, permissionMatchesAuthUser } from '@/lib/terceirizadoIdentity';
 import { formatCurrency, formatarDocumento } from '@/lib/utils';
-import { contratosApiService, LIQUIDACOES_CACHE_UPDATED_EVENT } from '@/services/contratosApi';
+import { contratosApiService } from '@/services/contratosApi';
 import { transparenciaService, type PortalTransparenciaItemEmpenho } from '@/services/transparencia';
 import { requisicoesCompraService } from '@/services/requisicoesCompra';
 import type { RequisicaoCompra, RequisicaoCompraItem, RequisicaoCompraRecord } from '@/types';
@@ -213,15 +213,6 @@ export default function RequisicaoCompraPage() {
       staleTime: 60 * 1000,
     })),
   });
-
-  useEffect(() => {
-    const handleLiquidacoesCacheUpdated = () => {
-      void queryClient.invalidateQueries({ queryKey: ['requisicao-liquidacoes-api-empenho'] });
-    };
-
-    window.addEventListener(LIQUIDACOES_CACHE_UPDATED_EVENT, handleLiquidacoesCacheUpdated);
-    return () => window.removeEventListener(LIQUIDACOES_CACHE_UPDATED_EVENT, handleLiquidacoesCacheUpdated);
-  }, [queryClient]);
 
   const empenhoItemBalancesById = useMemo(() => {
     const map = new Map<string, ReturnType<typeof buildEmpenhoItemBalances>>();

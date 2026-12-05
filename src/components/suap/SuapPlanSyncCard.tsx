@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CloudDownload, KeyRound, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -46,6 +46,14 @@ export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
   const [password, setPassword] = useState('');
   const [sessionId, setSessionId] = useState('');
   const [showConnection, setShowConnection] = useState(false);
+  // A página pai recria `onSynced` a cada renderização. Guardar a versão mais
+  // recente numa ref evita que a sincronização automática seja refeita a cada
+  // redesenho (o que gerava dezenas de chamadas com a sessão SUAP expirada).
+  const onSyncedRef = useRef(onSynced);
+  const autoSyncedCampusRef = useRef<string | null>(null);
+  useEffect(() => {
+    onSyncedRef.current = onSynced;
+  }, [onSynced]);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -68,7 +76,7 @@ export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
         setStatus((previous) => previous ? { ...previous, status: 'preview', id: result.runId ?? previous.id } : null);
       } else if (result.status === 'success') {
         setStatus((previous) => previous ? { ...previous, status: 'success' } : null);
-        onSynced();
+        onSyncedRef.current();
       } else if (result.status === 'reauth_required') {
         setShowConnection(true);
       }
@@ -79,7 +87,7 @@ export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
     } finally {
       setIsBusy(false);
     }
-  }, [campusUasg, onSynced, refreshStatus]);
+  }, [campusUasg, refreshStatus]);
 
   const runSyncAll = useCallback(async () => {
     setIsBusy(true);
@@ -93,13 +101,13 @@ export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
       }
       setMessage(syncResultMessage(result));
       await refreshStatus();
-      if (result.status === 'success') onSynced();
+      if (result.status === 'success') onSyncedRef.current();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Falha na sincronização de todas as unidades.');
     } finally {
       setIsBusy(false);
     }
-  }, [onSynced, refreshStatus]);
+  }, [refreshStatus]);
 
   useEffect(() => {
     const receiveExtensionRequest = (event: MessageEvent) => {
@@ -115,12 +123,11 @@ export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
   }, [runSync, runSyncAll]);
 
   useEffect(() => {
-    let active = true;
-    void refreshStatus().then(() => {
-      if (active) void runSync();
-    });
-    return () => { active = false; };
-  }, [refreshStatus, runSync]);
+    // Sincroniza sozinho uma única vez ao abrir (ou ao trocar de campus).
+    if (autoSyncedCampusRef.current === campusUasg) return;
+    autoSyncedCampusRef.current = campusUasg;
+    void refreshStatus().then(() => runSync());
+  }, [campusUasg, refreshStatus, runSync]);
 
   const connect = async () => {
     if (!username.trim() || !password) return;

@@ -17,9 +17,6 @@ verify_jwt = false
 [functions.sync-contratos-comprasnet]
 verify_jwt = false
 
-[functions.refresh-comprasnet-liquidacoes-cache]
-verify_jwt = false
-
 [functions.refresh-portal-transparencia-itens-cache]
 verify_jwt = false
 

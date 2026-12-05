@@ -716,34 +716,12 @@ Observacao:
 - `mode: "carona"` com `codigoItens` (ate 5 codigos CATMAT/CATSER) consulta `/modulo-arp/2_consultarARPItem` por `codigoItem` em todo o pais, devolve ate 200 itens de atas vigentes ordenados pelo menor valor unitario e nao grava nada no banco
 - o botao "Sincronizar agora" da tela envia a UASG do campus selecionado com `includeParticipantes`, `apenasVigentes` e `janelaDoisAnos`
 
-### `refresh-comprasnet-liquidacoes-cache`
+### `refresh-comprasnet-liquidacoes-cache` (aposentada em 2026-12)
 
-Local:
-
-- [refresh-comprasnet-liquidacoes-cache/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/refresh-comprasnet-liquidacoes-cache/index.ts)
-
-Uso:
-
-- atualiza o cache de liquidações/faturas do Comprasnet por empenho para o modal de detalhes do empenho
-- aceita empenhos especificos enviados pelo frontend
-- em modo `refreshDue`, reprocessa entradas vencidas do cache
-- em modo `readCacheOnly` com `returnRows`, devolve as linhas ja materializadas no cache sem varrer novamente a API publica
-- consulta contratos publicos das UGs `158366` e `158155`
-- em contratos gerenciados pela Reitoria, preserva faturas com `contratante = 158155` quando o empenho correspondente no endpoint `/empenhos` pertence a UG `158366`; isso evita descartar liquidações reais do campus em contratos globais
-
-Dependencias:
-
-- `SUPABASE_SERVICE_ROLE_KEY`
-- opcional `CONTRATOS_LIQUIDACOES_CACHE_SECRET` para exigir o header `x-contratos-sync-secret`
-
-Observacao:
-
-- publicada com `verify_jwt = false`, pois pode ser chamada pelo cron e pelo frontend
-- responde preflight CORS com `POST, OPTIONS`; se a function ainda nao estiver publicada, o navegador pode registrar falha de CORS ao tentar chamada direta
-- a migration agenda `refresh-comprasnet-liquidacoes-cache-hourly` com Supabase Cron/pg_net para executar a cada hora
-- resultados encontrados recebem TTL de 12 horas
-- resultados `not_found` recebem TTL de 1 hora
-- erros (ex.: timeout da API publica) recebem TTL crescente: 15 min no primeiro erro e 4x o TTL anterior a cada erro seguido (1 h, 4 h), ate 12 h; o frontend nao reaciona a function para entradas `error` ainda validas, deixando o reprocessamento para o cron horario
+- removida do repositório; o cron `refresh-comprasnet-liquidacoes-cache-hourly` é desagendado pela migration `20261205140000_remove_refresh_liquidacoes_cache_cron.sql`
+- motivo: para cada empenho ela varria todos os contratos das UGs `158366`/`158155` na API pública, estourando o limite de CPU/tempo da Edge Function (HTTP 546 em mais da metade das chamadas)
+- as liquidações por empenho agora são lidas de `contratos_api_fatura_empenhos` + `contratos_api_faturas` + `contratos_api`, mantidas pelo `sync-contratos-comprasnet` (ver `src/services/contratosLiquidacoes.ts`)
+- depois do merge, apagar a function publicada: `supabase functions delete refresh-comprasnet-liquidacoes-cache`
 
 ### `refresh-portal-transparencia-itens-cache`
 
@@ -900,7 +878,7 @@ Para a automacao do Gmail:
 3. validar se `verify_jwt` e a estrategia de chamada externa estao alinhados com o ambiente real
 
 - suap-token-exchange sincroniza o terceirizado por user_id, matricula exata ou matricula normalizada legada antes de atribuir o grupo terceirizado; a aplicacao direciona esse grupo para /requisicao-compra, com /contratos liberada para a consulta dos vínculos autorizados.
-- refresh-comprasnet-liquidacoes-cache pode ser acionada em background pela requisicao de compra; a UI nao aguarda a funcao e invalida a consulta quando a atualizacao termina; o resultado so compoe o snapshot dos itens gerados, sem saldo por item na tela.
+- a requisicao de compra le as liquidações por empenho direto das tabelas `contratos_api_fatura_empenhos`/`contratos_api_faturas`; o resultado so compoe o snapshot dos itens gerados, sem saldo por item na tela.
 
 - A leitura inicial do cache de itens revalida status not_found pela function e confirma o vazio via consulta direta quando necessario.
 

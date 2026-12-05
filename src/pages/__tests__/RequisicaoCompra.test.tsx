@@ -55,7 +55,6 @@ vi.mock('@/components/ui/select', () => ({
 }));
 
 vi.mock('@/services/contratosApi', () => ({
-  LIQUIDACOES_CACHE_UPDATED_EVENT: 'siages:liquidacoes-cache-updated',
   contratosApiService: {
     getContratosApi: vi.fn(),
     getContratoApiDetails: vi.fn(),

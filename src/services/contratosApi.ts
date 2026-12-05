@@ -1,25 +1,14 @@
 import { supabase } from '@/lib/supabase';
-import {
-  getFaturaEmpenhos,
-  getFaturaItens,
-  mapFatura,
-  toDate,
-  toNumber,
-  type ApiContrato,
-  type ApiEmpenho,
-  type ApiFatura,
-} from '@/services/contratosApiMappers';
 import { isContratoApiCampusEmpenho } from '@/utils/contratosApiStatus';
-import { buildEmpenhoLookupKeys, normalizeContratoNumero } from '@/utils/contratosSync';
+import { normalizeContratoNumero } from '@/utils/contratosSync';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
 import { fetchAllSupabasePages } from '@/lib/supabasePagination';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchLiquidacoesPorEmpenhos, type ContratoApiPublicLiquidacaoRow } from '@/services/contratosLiquidacoes';
 
 
-const CONTRATOS_API_BASE = '/api-contratos/api';
 const DEFAULT_UASG = DEFAULT_IFRN_CAMPUS_UASG;
 const DEFAULT_PUBLIC_LIQUIDACOES_UASGS = [DEFAULT_UASG, '158155'];
-const DEFAULT_DISPLAY_UNIDADE_CODIGO = DEFAULT_UASG;
 const CONTRATOS_API_SYNC_RUNS_SELECT = 'id,unidade_codigo,started_at,finished_at,status,contratos_ativos,contratos_inativos,contratos_upserted,empenhos_upserted,faturas_upserted,itens_upserted,historicos_upserted,fatura_itens_upserted,fatura_empenhos_upserted,arquivos_compras_upserted,recursos_complementares_upserted,error_message,details';
 const CONTRATOS_API_SYNC_RUNS_LEGACY_SELECT = 'id,unidade_codigo,started_at,finished_at,status,contratos_ativos,contratos_inativos,contratos_upserted,empenhos_upserted,faturas_upserted,itens_upserted,historicos_upserted,fatura_itens_upserted,fatura_empenhos_upserted,error_message,details';
 const CONTRATOS_API_HISTORICO_SELECT = 'id, contrato_api_id, api_historico_id, numero, tipo, qualificacao_termo, observacao, ug, codigo_unidade_origem, nome_unidade_origem, data_assinatura, data_publicacao, vigencia_inicio, vigencia_fim, valor_inicial, valor_global, num_parcelas, valor_parcela, novo_valor_global, novo_num_parcelas, novo_valor_parcela, data_inicio_novo_valor, retroativo, retroativo_valor, situacao_contrato';
@@ -27,77 +16,6 @@ const CONTRATOS_API_FATURA_SELECT = 'id, contrato_api_id, api_fatura_id, numero_
 const CONTRATOS_API_FATURA_LEGACY_SELECT = 'id, contrato_api_id, api_fatura_id, numero_instrumento_cobranca, mes_referencia, ano_referencia, situacao, valor_bruto, valor_liquido, data_emissao, data_vencimento, data_pagamento, raw_data';
 const MIGRATION_REQUIRED_MESSAGE =
   'MIGRATION_REQUIRED: tabelas do módulo de contratos API ainda não existem no banco. Aplique as migrations do Supabase.';
-
-const PUBLIC_CONTRATOS_CACHE_TTL_MS = 5 * 60 * 1000;
-const PUBLIC_EMPENHOS_CACHE_TTL_MS = 5 * 60 * 1000;
-const PUBLIC_LIQUIDACOES_CACHE_TTL_MS = 2 * 60 * 1000;
-export const LIQUIDACOES_CACHE_UPDATED_EVENT = 'siages:liquidacoes-cache-updated';
-const LIQUIDACOES_CACHE_STATUS_SELECT = 'empenho_lookup_key, empenho_numero, status, rows_count, fetched_at, expires_at, error_message';
-const LIQUIDACOES_CACHE_ROWS_SELECT = 'id, empenho_lookup_key, empenho_numero, empenho_numero_api, unidade_contrato, contrato_api_id, contrato_numero, contrato_objeto, fatura_id, numero_instrumento_cobranca, situacao, valor_bruto, valor_liquido, data_emissao, data_vencimento, data_pagamento, data_liquidacao, processo, valor_empenho, subelemento, raw_data, fetched_at';
-
-type CacheEntry<T> = {
-  expiresAt: number;
-  value: T;
-};
-
-type ContratoApiPublicoResumo = {
-  api_contrato_id: number;
-  numero: string | null;
-  objeto: string | null;
-  situacao: boolean;
-};
-
-type LiquidacoesCacheStatus = {
-  empenho_lookup_key: string;
-  empenho_numero: string;
-  status: 'found' | 'not_found' | 'error';
-  rows_count: number;
-  fetched_at: string;
-  expires_at: string;
-  error_message: string | null;
-};
-
-type LiquidacoesCacheRow = {
-  id: string;
-  empenho_lookup_key: string;
-  empenho_numero: string;
-  empenho_numero_api: string | null;
-  unidade_contrato: string | null;
-  contrato_api_id: number;
-  contrato_numero: string | null;
-  contrato_objeto: string | null;
-  fatura_id: number;
-  numero_instrumento_cobranca: string | null;
-  situacao: string | null;
-  valor_bruto: number | null;
-  valor_liquido: number | null;
-  data_emissao: string | null;
-  data_vencimento: string | null;
-  data_pagamento: string | null;
-  data_liquidacao: string | null;
-  processo: string | null;
-  valor_empenho: number | null;
-  subelemento: string | null;
-  raw_data?: Record<string, unknown> | null;
-  fetched_at: string;
-};
-
-type LiquidacoesCacheLookup =
-  | { available: false }
-  | {
-      available: true;
-      hasStatus: boolean;
-      status: LiquidacoesCacheStatus['status'] | 'missing';
-      isFresh: boolean;
-      rowsCount: number;
-      rows: ContratoApiPublicLiquidacaoRow[];
-    };
-
-type ContratoApiPublicoCompativel = {
-  contrato: ContratoApiPublicoResumo;
-  empenhos: ApiEmpenho[];
-  empenhoIds: Set<string>;
-};
 
 export interface ContratoApiRow {
   id: string;
@@ -378,39 +296,7 @@ export interface ContratoApiSyncRun {
   details: Record<string, unknown> | null;
 }
 
-export interface ContratoApiPublicLiquidacaoRow {
-  contrato_api_id: number;
-  contrato_numero: string | null;
-  contrato_objeto: string | null;
-  fatura_id: number;
-  numero_instrumento_cobranca: string | null;
-  situacao: string | null;
-  valor_bruto: number | null;
-  valor_liquido: number | null;
-  data_emissao: string | null;
-  data_vencimento: string | null;
-  data_pagamento: string | null;
-  data_liquidacao: string | null;
-  processo: string | null;
-  empenho_numero: string;
-  valor_empenho: number | null;
-  subelemento: string | null;
-}
-
-const contratosPublicosCache = new Map<string, CacheEntry<ContratoApiPublicoResumo[]>>();
-const contratosPublicosInFlight = new Map<string, Promise<ContratoApiPublicoResumo[]>>();
-const empenhosPublicosPorContratoCache = new Map<number, CacheEntry<ApiEmpenho[]>>();
-const empenhosPublicosPorContratoInFlight = new Map<number, Promise<ApiEmpenho[]>>();
-const liquidacoesPublicasPorEmpenhoCache = new Map<string, CacheEntry<ContratoApiPublicLiquidacaoRow[]>>();
-const liquidacoesPublicasPorEmpenhoInFlight = new Map<string, Promise<ContratoApiPublicLiquidacaoRow[]>>();
-
-async function fetchJson<T = unknown>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`API ${res.status} em ${url}`);
-  }
-  return res.json() as Promise<T>;
-}
+export type { ContratoApiPublicLiquidacaoRow } from '@/services/contratosLiquidacoes';
 
 function chunk<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -420,106 +306,19 @@ function chunk<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
-async function mapWithConcurrency<T, R>(
-  items: T[],
-  worker: (item: T) => Promise<R>,
-  concurrency = 6
-): Promise<R[]> {
-  const results: R[] = [];
-  const queue = [...items];
-
-  const runners = Array.from({ length: Math.min(concurrency, items.length) }).map(async () => {
-    while (queue.length > 0) {
-      const item = queue.shift();
-      if (!item) break;
-      const result = await worker(item);
-      results.push(result);
-    }
-  });
-
-  await Promise.all(runners);
-  return results;
-}
-
-function getCachedValue<K extends string | number, T>(cache: Map<K, CacheEntry<T>>, key: K) {
-  const entry = cache.get(key);
-  if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
-    cache.delete(key);
-    return null;
-  }
-  return entry.value;
-}
-
-async function getOrLoadCached<K extends string | number, T>(
-  cache: Map<K, CacheEntry<T>>,
-  inflight: Map<K, Promise<T>>,
-  key: K,
-  ttlMs: number,
-  loader: () => Promise<T>,
-): Promise<T> {
-  const cachedValue = getCachedValue(cache, key);
-  if (cachedValue !== null) return cachedValue;
-
-  const inFlightValue = inflight.get(key);
-  if (inFlightValue) return inFlightValue;
-
-  const promise = loader()
-    .then((value) => {
-      cache.set(key, {
-        expiresAt: Date.now() + ttlMs,
-        value,
-      });
-      inflight.delete(key);
-      return value;
-    })
-    .catch((error) => {
-      inflight.delete(key);
-      throw error;
-    });
-
-  inflight.set(key, promise);
-  return promise;
-}
-
-function mapContratoPublico(raw: ApiContrato, situacao: boolean): ContratoApiPublicoResumo | null {
-  const apiContratoId = Number(raw.id);
-  if (!Number.isFinite(apiContratoId) || apiContratoId <= 0) return null;
-
-  const numero = String(raw.numero ?? '').trim();
-  const objeto = raw.objeto == null ? null : String(raw.objeto);
-
-  return {
-    api_contrato_id: apiContratoId,
-    numero: numero || null,
-    objeto,
-    situacao,
-  };
-}
-
-function buildEmpenhoKeySet(raw: unknown) {
-  return new Set(buildEmpenhoLookupKeys(raw));
-}
-
-function buildCanonicalEmpenhoLookupKey(raw: unknown) {
-  const keys = buildEmpenhoLookupKeys(raw);
-  return keys.find((key) => /^\d{4}NE\d+$/i.test(key)) ?? keys[0] ?? '';
-}
-
-function hasEmpenhoMatch(targetKeys: Set<string>, raw: unknown) {
-  return buildEmpenhoLookupKeys(raw).some((key) => targetKeys.has(key));
-}
-
 function normalizeUnidadeCodigos(raw: string | string[]) {
   const values = Array.isArray(raw) ? raw : [raw];
-  return Array.from(
-    new Set(
-      values
-        .map((value) => String(value ?? '').trim())
-        .filter(Boolean),
-    ),
-  );
+  return Array.from(new Set(values.map((value) => String(value ?? '').trim()).filter(Boolean)));
 }
+
+function getDisplayCampusFromLiquidacoesUnidades(unidadeCodigos: string | string[]) {
+  return normalizeUnidadeCodigos(unidadeCodigos).find((codigo) => codigo !== '158155') ?? DEFAULT_UASG;
+}
+
+export type ContratoApiFaturasPeriod = {
+  dataEmissaoInicio?: string;
+  dataEmissaoFim?: string;
+};
 
 function getFaturaContratanteCodigo(rawFatura: unknown) {
   if (!rawFatura || typeof rawFatura !== 'object') return null;
@@ -529,334 +328,9 @@ function getFaturaContratanteCodigo(rawFatura: unknown) {
   return match?.[0] ?? null;
 }
 
-function isFaturaVisibleForDisplayUnidade(rawFatura: unknown, unidadeCodigo = DEFAULT_DISPLAY_UNIDADE_CODIGO) {
+function isFaturaVisibleForDisplayUnidade(rawFatura: unknown, unidadeCodigo: string = DEFAULT_UASG) {
   const codigoContratante = getFaturaContratanteCodigo(rawFatura);
   return !codigoContratante || codigoContratante === unidadeCodigo;
-}
-
-export type ContratoApiFaturasPeriod = {
-  dataEmissaoInicio?: string;
-  dataEmissaoFim?: string;
-};
-
-function getEmpenhoUnidadeGestora(rawEmpenho: unknown) {
-  if (!rawEmpenho || typeof rawEmpenho !== 'object') return null;
-  const record = rawEmpenho as Record<string, unknown>;
-  const value =
-    record.unidade_gestora ??
-    record.unidadeGestora ??
-    record.codigo_unidade_emitente ??
-    record.unidade_emitente ??
-    record.ug;
-  const match = String(value ?? '').match(/\b\d{6}\b/);
-  return match?.[0] ?? null;
-}
-
-function isEmpenhoFromDisplayUnidade(rawEmpenho: unknown, unidadeCodigo = DEFAULT_DISPLAY_UNIDADE_CODIGO) {
-  const unidadeGestora = getEmpenhoUnidadeGestora(rawEmpenho);
-  return !unidadeGestora || unidadeGestora === unidadeCodigo;
-}
-
-function getEmpenhoApiId(rawEmpenho: unknown) {
-  if (!rawEmpenho || typeof rawEmpenho !== 'object') return '';
-  const record = rawEmpenho as Record<string, unknown>;
-  return String(record.id_empenho ?? record.id ?? '').trim();
-}
-
-function isLiquidacaoCacheRowVisible(row: LiquidacoesCacheRow, unidadeCodigo = DEFAULT_DISPLAY_UNIDADE_CODIGO) {
-  const rawData = row.raw_data && typeof row.raw_data === 'object' ? row.raw_data : {};
-  return (
-    isFaturaVisibleForDisplayUnidade((rawData as Record<string, unknown>).fatura, unidadeCodigo) ||
-    isEmpenhoFromDisplayUnidade((rawData as Record<string, unknown>).contratoEmpenho, unidadeCodigo)
-  );
-}
-
-function isDefaultPublicLiquidacoesUnidades(unidadeCodigos: string | string[]) {
-  const received = normalizeUnidadeCodigos(unidadeCodigos).sort();
-  const defaults = [...DEFAULT_PUBLIC_LIQUIDACOES_UASGS].sort();
-  return received.length === defaults.length && received.every((value, index) => value === defaults[index]);
-}
-
-function getDisplayCampusFromLiquidacoesUnidades(unidadeCodigos: string | string[]) {
-  return normalizeUnidadeCodigos(unidadeCodigos).find((codigo) => codigo !== '158155') ?? DEFAULT_UASG;
-}
-
-function mapCacheRowToLiquidacao(row: LiquidacoesCacheRow): ContratoApiPublicLiquidacaoRow {
-  return {
-    contrato_api_id: Number(row.contrato_api_id),
-    contrato_numero: row.contrato_numero,
-    contrato_objeto: row.contrato_objeto,
-    fatura_id: Number(row.fatura_id),
-    numero_instrumento_cobranca: row.numero_instrumento_cobranca,
-    situacao: row.situacao,
-    valor_bruto: row.valor_bruto == null ? null : Number(row.valor_bruto),
-    valor_liquido: row.valor_liquido == null ? null : Number(row.valor_liquido),
-    data_emissao: row.data_emissao,
-    data_vencimento: row.data_vencimento,
-    data_pagamento: row.data_pagamento,
-    data_liquidacao: row.data_liquidacao,
-    processo: row.processo,
-    empenho_numero: row.empenho_numero_api || row.empenho_numero,
-    valor_empenho: row.valor_empenho == null ? null : Number(row.valor_empenho),
-    subelemento: row.subelemento,
-  };
-}
-
-async function getCachedLiquidacoesPublicasPorEmpenho(
-  numeroEmpenho: string,
-  client: SupabaseClient = supabase,
-): Promise<LiquidacoesCacheLookup> {
-  const lookupKey = buildCanonicalEmpenhoLookupKey(numeroEmpenho);
-  if (!lookupKey) return { available: true, hasStatus: false, status: 'not_found', isFresh: false, rowsCount: 0, rows: [] };
-
-  const { data: status, error: statusError } = await client
-    .from('contratos_api_empenho_liquidacoes_cache_status')
-    .select(LIQUIDACOES_CACHE_STATUS_SELECT)
-    .eq('empenho_lookup_key', lookupKey)
-    .maybeSingle();
-
-  if (statusError) {
-    if (isMissingTableError(statusError)) return { available: false };
-    throw statusError;
-  }
-
-  if (!status) return buildLiquidacoesCacheLookup(null, []);
-
-  const typedStatus = status as LiquidacoesCacheStatus;
-  if (typedStatus.status === 'not_found') return buildLiquidacoesCacheLookup(typedStatus, []);
-
-  const { data: rows, error: rowsError } = await client
-    .from('contratos_api_empenho_liquidacoes_cache')
-    .select(LIQUIDACOES_CACHE_ROWS_SELECT)
-    .eq('empenho_lookup_key', lookupKey)
-    .order('data_emissao', { ascending: false });
-
-  if (rowsError) {
-    if (isMissingTableError(rowsError)) return { available: false };
-    throw rowsError;
-  }
-
-  return buildLiquidacoesCacheLookup(typedStatus, (rows ?? []) as LiquidacoesCacheRow[]);
-}
-
-function buildLiquidacoesCacheLookup(
-  status: LiquidacoesCacheStatus | null,
-  rawRows: LiquidacoesCacheRow[],
-): LiquidacoesCacheLookup {
-  if (!status) return { available: true, hasStatus: false, status: 'missing', isFresh: false, rowsCount: 0, rows: [] };
-
-  const isFresh = new Date(status.expires_at).getTime() > Date.now();
-  if (status.status === 'not_found') {
-    return {
-      available: true,
-      hasStatus: true,
-      status: status.status,
-      isFresh,
-      rowsCount: Number(status.rows_count ?? 0),
-      rows: [] as ContratoApiPublicLiquidacaoRow[],
-    };
-  }
-
-  const visibleRows = rawRows.filter((row) => isLiquidacaoCacheRowVisible(row));
-  const rowsCount = rawRows.length > 0 ? visibleRows.length : Number(status.rows_count ?? 0);
-
-  return {
-    available: true,
-    hasStatus: true,
-    status: status.status,
-    isFresh,
-    rowsCount,
-    rows: visibleRows.map(mapCacheRowToLiquidacao),
-  };
-}
-
-const LIQUIDACOES_CACHE_BATCH_STATUS_CHUNK = 100;
-const LIQUIDACOES_CACHE_BATCH_ROWS_CHUNK = 25;
-
-// Lê status e linhas do cache de várias NEs com poucas consultas, no lugar de
-// duas consultas por NE.
-async function getCachedLiquidacoesPublicasPorEmpenhos(
-  numerosEmpenho: string[],
-  client: SupabaseClient = supabase,
-): Promise<Map<string, LiquidacoesCacheLookup> | null> {
-  const lookupKeys = Array.from(new Set(numerosEmpenho.map(buildCanonicalEmpenhoLookupKey).filter(Boolean)));
-  const statusByKey = new Map<string, LiquidacoesCacheStatus>();
-  const rowsByKey = new Map<string, LiquidacoesCacheRow[]>();
-
-  for (const keyChunk of chunk(lookupKeys, LIQUIDACOES_CACHE_BATCH_STATUS_CHUNK)) {
-    const { data, error } = await client
-      .from('contratos_api_empenho_liquidacoes_cache_status')
-      .select(LIQUIDACOES_CACHE_STATUS_SELECT)
-      .in('empenho_lookup_key', keyChunk);
-    if (error) {
-      if (isMissingTableError(error)) return null;
-      throw error;
-    }
-    for (const status of (data ?? []) as LiquidacoesCacheStatus[]) {
-      statusByKey.set(status.empenho_lookup_key, status);
-    }
-  }
-
-  const keysWithRows = lookupKeys.filter((key) => {
-    const status = statusByKey.get(key);
-    return status && status.status !== 'not_found';
-  });
-  for (const keyChunk of chunk(keysWithRows, LIQUIDACOES_CACHE_BATCH_ROWS_CHUNK)) {
-    const { data, error } = await client
-      .from('contratos_api_empenho_liquidacoes_cache')
-      .select(LIQUIDACOES_CACHE_ROWS_SELECT)
-      .in('empenho_lookup_key', keyChunk)
-      .order('data_emissao', { ascending: false });
-    if (error) {
-      if (isMissingTableError(error)) return null;
-      throw error;
-    }
-    for (const row of (data ?? []) as LiquidacoesCacheRow[]) {
-      const list = rowsByKey.get(row.empenho_lookup_key) ?? [];
-      list.push(row);
-      rowsByKey.set(row.empenho_lookup_key, list);
-    }
-  }
-
-  const result = new Map<string, LiquidacoesCacheLookup>();
-  for (const numero of numerosEmpenho) {
-    const key = buildCanonicalEmpenhoLookupKey(numero);
-    if (!key) continue;
-    result.set(numero, buildLiquidacoesCacheLookup(statusByKey.get(key) ?? null, rowsByKey.get(key) ?? []));
-  }
-  return result;
-}
-
-async function resolveCachedLiquidacoesPublicas(
-  numeroEmpenho: string,
-  cached: LiquidacoesCacheLookup,
-  client: SupabaseClient,
-): Promise<ContratoApiPublicLiquidacaoRow[]> {
-  if (!cached.available) return [];
-  if (cached.isFresh && cached.rows.length === 0 && cached.rowsCount > 0) {
-    const privilegedRows = await getLiquidacoesCacheRowsViaFunction(numeroEmpenho, {
-      readCacheOnly: true,
-      source: 'frontend-cache-read-fallback',
-    }, client);
-    if (privilegedRows) return privilegedRows;
-  }
-  if (cached.isFresh && cached.status !== 'error') return cached.rows;
-
-  // Erro recente (ex.: timeout da API do Contratos.gov): a Edge Function já
-  // agenda a próxima tentativa com espera crescente e o cron horário a refaz.
-  // Reacionar daqui a cada carregamento de tela gerava milhares de chamadas.
-  if (cached.isFresh && cached.status === 'error') return cached.rows;
-
-  // Linhas antigas sao preferiveis a bloquear a tela aguardando a API publica.
-  // A atualizacao continua em background e sera refletida na proxima consulta.
-  if (cached.rows.length > 0) {
-    triggerLiquidacoesCacheRefresh(numeroEmpenho, 'frontend-cache-stale', client);
-    return cached.rows;
-  }
-
-  // O carregamento inicial nunca deve esperar a API publica. O cache é
-  // atualizado em background e a tela é invalidada quando terminar.
-  triggerLiquidacoesCacheRefresh(
-    numeroEmpenho,
-    cached.hasStatus ? 'frontend-cache-stale' : 'frontend-cache-miss',
-    client,
-  );
-  return [];
-}
-
-async function getLiquidacoesCacheRowsViaFunction(
-  numeroEmpenho: string,
-  options: { readCacheOnly?: boolean; source: string },
-  client: SupabaseClient = supabase,
-) {
-  const { data, error } = await client.functions.invoke('refresh-comprasnet-liquidacoes-cache', {
-    body: {
-      empenhoNumero: numeroEmpenho,
-      returnRows: true,
-      ...(options.readCacheOnly ? { readCacheOnly: true } : {}),
-      source: options.source,
-    },
-  });
-
-  if (error) {
-    console.warn('Contratos API: falha ao ler cache de liquidacoes pela Edge Function', error);
-    return null;
-  }
-
-  const firstResult = (data as { results?: Array<{ rows?: LiquidacoesCacheRow[] }> } | null)?.results?.[0];
-  return (firstResult?.rows ?? []).filter((row) => isLiquidacaoCacheRowVisible(row)).map(mapCacheRowToLiquidacao);
-}
-
-function triggerLiquidacoesCacheRefresh(
-  numeroEmpenho: string,
-  source = 'frontend-cache-miss',
-  client: SupabaseClient = supabase,
-) {
-  void client.functions
-    .invoke('refresh-comprasnet-liquidacoes-cache', {
-      body: {
-        empenhoNumero: numeroEmpenho,
-        source,
-      },
-    })
-    .then((result) => {
-      const error = result?.error;
-      if (error) {
-        console.warn('Contratos API: falha ao acionar refresh do cache de liquidacoes', error);
-        return;
-      }
-
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent(LIQUIDACOES_CACHE_UPDATED_EVENT, {
-          detail: { numeroEmpenho },
-        }));
-      }
-    })
-    .catch((error) => {
-      console.warn('Contratos API: falha ao acionar refresh do cache de liquidacoes', error);
-    });
-}
-
-async function getContratosPublicos(unidadeCodigo: string) {
-  return getOrLoadCached(
-    contratosPublicosCache,
-    contratosPublicosInFlight,
-    unidadeCodigo,
-    PUBLIC_CONTRATOS_CACHE_TTL_MS,
-    async () => {
-      const [ativos, inativos] = await Promise.all([
-        fetchJson<ApiContrato[]>(`${CONTRATOS_API_BASE}/contrato/ug/${unidadeCodigo}`),
-        fetchJson<ApiContrato[]>(`${CONTRATOS_API_BASE}/contrato/inativo/ug/${unidadeCodigo}`),
-      ]);
-
-      const contratosMap = new Map<number, ContratoApiPublicoResumo>();
-
-      for (const contrato of inativos ?? []) {
-        const mapped = mapContratoPublico(contrato, false);
-        if (mapped) contratosMap.set(mapped.api_contrato_id, mapped);
-      }
-
-      for (const contrato of ativos ?? []) {
-        const mapped = mapContratoPublico(contrato, true);
-        if (mapped) contratosMap.set(mapped.api_contrato_id, mapped);
-      }
-
-      return Array.from(contratosMap.values());
-    },
-  );
-}
-
-async function getEmpenhosPublicosPorContrato(contratoApiId: number) {
-  return getOrLoadCached(
-    empenhosPublicosPorContratoCache,
-    empenhosPublicosPorContratoInFlight,
-    contratoApiId,
-    PUBLIC_EMPENHOS_CACHE_TTL_MS,
-    async () => {
-      const data = await fetchJson<ApiEmpenho[]>(`${CONTRATOS_API_BASE}/contrato/${contratoApiId}/empenhos`);
-      return data ?? [];
-    },
-  );
 }
 
 function isMissingTableError(error: unknown): boolean {
@@ -1189,28 +663,9 @@ export const contratosApiService = {
     unidadeCodigos: string | string[] = DEFAULT_PUBLIC_LIQUIDACOES_UASGS,
     client: SupabaseClient = supabase,
   ): Promise<ContratoApiPublicLiquidacaoRow[]> {
-    const numeros = Array.from(new Set(numerosEmpenho.filter(Boolean)));
+    const numeros = Array.from(new Set(numerosEmpenho.map((numero) => String(numero ?? '').trim()).filter(Boolean)));
     if (numeros.length === 0) return [];
-
-    if (isDefaultPublicLiquidacoesUnidades(unidadeCodigos)) {
-      const cachedByNumero = await getCachedLiquidacoesPublicasPorEmpenhos(numeros, client);
-      if (!cachedByNumero) return [];
-      const rows = await mapWithConcurrency(
-        numeros,
-        (numero) => resolveCachedLiquidacoesPublicas(
-          numero,
-          cachedByNumero.get(numero) ?? { available: true, hasStatus: false, status: 'missing', isFresh: false, rowsCount: 0, rows: [] },
-          client,
-        ),
-        4,
-      );
-      return rows.flat();
-    }
-
-    const rows = await Promise.all(
-      numeros.map((numero) => contratosApiService.getLiquidacoesPublicasPorEmpenho(numero, unidadeCodigos, client)),
-    );
-    return rows.flat();
+    return fetchLiquidacoesPorEmpenhos(client, numeros, getDisplayCampusFromLiquidacoesUnidades(unidadeCodigos));
   },
 
   async getLiquidacoesPublicasPorEmpenho(
@@ -1218,137 +673,7 @@ export const contratosApiService = {
     unidadeCodigos: string | string[] = DEFAULT_PUBLIC_LIQUIDACOES_UASGS,
     client: SupabaseClient = supabase,
   ): Promise<ContratoApiPublicLiquidacaoRow[]> {
-    if (isDefaultPublicLiquidacoesUnidades(unidadeCodigos)) {
-      const cached = await getCachedLiquidacoesPublicasPorEmpenho(numeroEmpenho, client);
-      return resolveCachedLiquidacoesPublicas(numeroEmpenho, cached, client);
-    }
-
-    const targetKeys = buildEmpenhoKeySet(numeroEmpenho);
-    if (targetKeys.size === 0) return [];
-
-    const unidadeLista = normalizeUnidadeCodigos(unidadeCodigos);
-    if (unidadeLista.length === 0) return [];
-    const displayCampusUasg = getDisplayCampusFromLiquidacoesUnidades(unidadeCodigos);
-
-    const cacheKey = `${[...unidadeLista].sort().join(',')}:${Array.from(targetKeys).sort().join('|')}`;
-
-    return getOrLoadCached(
-      liquidacoesPublicasPorEmpenhoCache,
-      liquidacoesPublicasPorEmpenhoInFlight,
-      cacheKey,
-      PUBLIC_LIQUIDACOES_CACHE_TTL_MS,
-      async () => {
-        const contratosPorUnidade = await mapWithConcurrency(
-          unidadeLista,
-          (unidadeCodigo) => getContratosPublicos(unidadeCodigo),
-          2,
-        );
-        const contratosMap = new Map<number, ContratoApiPublicoResumo>();
-        for (const contrato of contratosPorUnidade.flat()) {
-          contratosMap.set(contrato.api_contrato_id, contrato);
-        }
-
-        const contratos = Array.from(contratosMap.values());
-        if (contratos.length === 0) return [];
-
-        const contratosCompativeis = (
-          await mapWithConcurrency(
-            contratos,
-            async (contrato) => {
-              try {
-                const empenhos = await getEmpenhosPublicosPorContrato(contrato.api_contrato_id);
-                const matchingEmpenhos = empenhos.filter((empenho) =>
-                  hasEmpenhoMatch(targetKeys, empenho.numero ?? empenho.numero_empenho) && isEmpenhoFromDisplayUnidade(empenho, displayCampusUasg),
-                );
-
-                if (matchingEmpenhos.length === 0) return null;
-
-                return {
-                  contrato,
-                  empenhos: matchingEmpenhos,
-                  empenhoIds: new Set(matchingEmpenhos.map(getEmpenhoApiId).filter(Boolean)),
-                };
-              } catch (error) {
-                console.warn(
-                  `Contratos API: falha ao consultar empenhos publicos do contrato ${contrato.api_contrato_id}`,
-                  error,
-                );
-                return null;
-              }
-            },
-            6,
-          )
-        ).filter((contrato): contrato is ContratoApiPublicoCompativel => Boolean(contrato));
-
-        if (contratosCompativeis.length === 0) return [];
-
-        const liquidacoes = (
-          await mapWithConcurrency(
-            contratosCompativeis,
-            async ({ contrato, empenhos: contratoEmpenhos, empenhoIds }) => {
-              try {
-                const faturas = await fetchJson<ApiFatura[]>(`${CONTRATOS_API_BASE}/contrato/${contrato.api_contrato_id}/faturas`);
-
-                return (faturas ?? []).flatMap((rawFatura) => {
-                  const matchingEmpenhos = getFaturaEmpenhos(rawFatura).filter((rawEmpenho) =>
-                    hasEmpenhoMatch(targetKeys, rawEmpenho.numero_empenho ?? rawEmpenho.numero) &&
-                    (!getEmpenhoApiId(rawEmpenho) || empenhoIds.has(getEmpenhoApiId(rawEmpenho)) || isFaturaVisibleForDisplayUnidade(rawFatura, displayCampusUasg)),
-                  );
-
-                  if (matchingEmpenhos.length === 0) return [];
-
-                  const faturaMapeada = mapFatura(String(contrato.api_contrato_id), rawFatura);
-                  const rawFaturaRecord = rawFatura as Record<string, unknown>;
-                  const processo = rawFaturaRecord.processo == null ? null : String(rawFaturaRecord.processo);
-                  // `data_liquidacao` apareceu em payloads reais, mas nao esta documentado no schema OpenAPI.
-                  const dataLiquidacao = toDate(rawFaturaRecord.data_liquidacao);
-
-                  return matchingEmpenhos.map((matchingEmpenho) => ({
-                    contrato_api_id: contrato.api_contrato_id,
-                    contrato_numero: contrato.numero,
-                    contrato_objeto: contrato.objeto,
-                    fatura_id: Number(rawFatura.id) || faturaMapeada.api_fatura_id,
-                    numero_instrumento_cobranca: faturaMapeada.numero_instrumento_cobranca,
-                    situacao: faturaMapeada.situacao,
-                    valor_bruto: faturaMapeada.valor_bruto,
-                    valor_liquido: faturaMapeada.valor_liquido,
-                    data_emissao: faturaMapeada.data_emissao,
-                    data_vencimento: faturaMapeada.data_vencimento,
-                    data_pagamento: faturaMapeada.data_pagamento,
-                    data_liquidacao: dataLiquidacao,
-                    processo,
-                    empenho_numero: String(matchingEmpenho.numero_empenho ?? matchingEmpenho.numero ?? '').trim(),
-                    valor_empenho: toNumber(matchingEmpenho.valor_empenho),
-                    subelemento: matchingEmpenho.subelemento == null ? null : String(matchingEmpenho.subelemento),
-                  }));
-                });
-              } catch (error) {
-                console.warn(
-                  `Contratos API: falha ao consultar faturas publicas do contrato ${contrato.api_contrato_id}`,
-                  error,
-                );
-                return [];
-              }
-            },
-            4,
-          )
-        ).flat();
-
-        const uniqueLiquidacoes = new Map<string, ContratoApiPublicLiquidacaoRow>();
-        for (const liquidacao of liquidacoes) {
-          const key = `${liquidacao.contrato_api_id}:${liquidacao.fatura_id}:${liquidacao.empenho_numero}`;
-          if (!uniqueLiquidacoes.has(key)) {
-            uniqueLiquidacoes.set(key, liquidacao);
-          }
-        }
-
-        return Array.from(uniqueLiquidacoes.values()).sort((a, b) => {
-          const dateA = a.data_emissao ? new Date(a.data_emissao).getTime() : 0;
-          const dateB = b.data_emissao ? new Date(b.data_emissao).getTime() : 0;
-          return dateB - dateA;
-        });
-      },
-    );
+    return contratosApiService.getLiquidacoesPublicasPorEmpenhos([numeroEmpenho], unidadeCodigos, client);
   },
 
   async getLastSyncRun(unidadeCodigo = DEFAULT_UASG): Promise<ContratoApiSyncRun | null> {
