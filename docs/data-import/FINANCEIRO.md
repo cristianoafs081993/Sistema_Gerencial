@@ -63,7 +63,7 @@ Depois que o cabecalho e encontrado, as colunas usadas sao:
 
 ## Arquivo de exemplo
 
-- [4 - Financeiro.csv](../4%20-%20Financeiro.csv)
+- `4 - Financeiro.csv`: a amostra que ficava em `docs/` saiu do repositório em dez/2026; use um export atual do sistema de origem (o formato está descrito acima).
 
 ## Riscos e observacoes
 

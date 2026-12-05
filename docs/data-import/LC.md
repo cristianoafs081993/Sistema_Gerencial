@@ -147,7 +147,7 @@ Validação real: no processo 505643 (Bolsa TAL, Ofício 156/2026), o script leu
 
 ## Arquivo de exemplo
 
-- [7 - LC.csv](../7%20-%20LC.csv)
+- `7 - LC.csv`: a amostra que ficava em `docs/` saiu do repositório em dez/2026; use um export atual do sistema de origem (o formato está descrito acima).
 
 ## Riscos e observacoes
 
