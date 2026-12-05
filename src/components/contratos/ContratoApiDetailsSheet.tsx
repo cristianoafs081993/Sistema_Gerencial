@@ -70,7 +70,6 @@ import type {
   ContratoApiSyncRun,
 } from '@/services/contratosApi';
 import {
-  formatPncpSyncError,
   sincronizarContratoPncp,
   buildPncpContratoWebUrl,
   type PncpDocumentoContrato,
@@ -686,7 +685,6 @@ export function ContratoApiDetailsSheet({
   const [pncpInstrumentos, setPncpInstrumentos] = useState<PncpInstrumentoCobranca[]>([]);
   const [isLoadingPncpDocs, setIsLoadingPncpDocs] = useState(false);
   const [isLoadingPncpInstrumentos, setIsLoadingPncpInstrumentos] = useState(false);
-  const [pncpError, setPncpError] = useState<string | null>(null);
 
   const pncpRequest = useRef(0);
   const onPncpSyncedRef = useRef(onPncpSynced);
@@ -701,7 +699,6 @@ export function ContratoApiDetailsSheet({
     const request = ++pncpRequest.current;
     setIsLoadingPncpDocs(true);
     setIsLoadingPncpInstrumentos(true);
-    setPncpError(null);
     try {
       const result = await sincronizarContratoPncp(contratoId);
       if (request !== pncpRequest.current) return;
@@ -709,12 +706,10 @@ export function ContratoApiDetailsSheet({
       // Missing resource means failure: preserve the previous data on screen.
       if (result.documentos !== undefined) setPncpDocs(result.documentos);
       if (result.instrumentos !== undefined) setPncpInstrumentos(result.instrumentos);
-      if (result.errors.length) setPncpError(result.errors.join('; '));
       onPncpSyncedRef.current?.(contratoId, buildPncpSyncPatch(result));
     } catch (error) {
       if (request === pncpRequest.current) {
         const message = error instanceof Error ? error.message : 'Não foi possível sincronizar com o PNCP.';
-        setPncpError(message);
         onPncpSyncedRef.current?.(contratoId, { pncp_sync_error: message });
       }
     } finally {
@@ -730,7 +725,6 @@ export function ContratoApiDetailsSheet({
     setPncpDocs([]);
     setPncpInstrumentos([]);
     setPncpRef(null);
-    setPncpError(null);
     setIsLoadingPncpDocs(false);
     setIsLoadingPncpInstrumentos(false);
     if (!open || !contrato || !detailsLoaded) return;
@@ -782,7 +776,6 @@ export function ContratoApiDetailsSheet({
         numeroControlePNCP: contrato.pncp_control_number, hasPncpRecord: true,
       });
     }
-    setPncpError(contrato.pncp_sync_error || null);
     const fresh = (date?: string | null) => Boolean(date && Date.now() - new Date(date).getTime() < 86400000);
     // Negative cache expires as well. An old false flag must not block new queries forever.
     if (!fresh(contrato.pncp_documentos_checked_at) || !fresh(contrato.pncp_instrumentos_checked_at)) {
@@ -867,42 +860,6 @@ export function ContratoApiDetailsSheet({
             <div className="py-16 text-center text-sm font-medium text-muted-foreground">Nenhum detalhe da API carregado.</div>
           ) : (
             <>
-              {pncpError ? (
-                <div
-                  role="alert"
-                  className="flex flex-col gap-3 rounded-md border border-status-warning/40 bg-status-warning/10 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warning" aria-hidden="true" />
-                    <div className="space-y-0.5 min-w-0">
-                      <p className="text-foreground">
-                        <strong>Consulta no PNCP (documentos e NF-e) incompleta.</strong>{' '}
-                        {formatPncpSyncError(pncpError)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Os dados do Comprasnet e os arquivos já salvos foram preservados.
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 shrink-0 self-start gap-1.5 bg-background text-xs sm:self-center"
-                    onClick={() => void fetchPncpDocs(true)}
-                    disabled={isLoadingPncpDocs || isLoadingPncpInstrumentos}
-                  >
-                    <RefreshCw
-                      className={cn(
-                        'h-3.5 w-3.5',
-                        (isLoadingPncpDocs || isLoadingPncpInstrumentos) && 'animate-spin',
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span>Tentar novamente no PNCP</span>
-                  </Button>
-                </div>
-              ) : null}
               <Tabs value={detailTab} onValueChange={setDetailTab} className="space-y-5">
             {tabbedMode && <TabsList aria-label="Detalhes do contrato" className="h-auto w-full flex-wrap justify-start gap-1">
               <TabsTrigger value="resumo">Resumo</TabsTrigger>
@@ -1234,7 +1191,7 @@ export function ContratoApiDetailsSheet({
                           ? `${pncpDocs.length + comprasDocuments.length} ${(pncpDocs.length + comprasDocuments.length) === 1 ? 'documento' : 'documentos'}`
                           : pncpRef?.hasPncpRecord
                             ? 'Publicado (sem PDF)'
-                            : pncpError ? 'Falha na consulta' : 'Sem registro sincronizado'
+                            : 'Sem registro sincronizado'
                     }
                   />
                 </AccordionTrigger>

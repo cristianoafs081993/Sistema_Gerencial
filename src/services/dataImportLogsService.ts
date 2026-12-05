@@ -198,6 +198,13 @@ export const DATASET_CATALOG: DatasetDefinition[] = [
     supportedSources: ['api_sync'],
   },
   {
+    key: 'contratos_pncp_documentos',
+    name: 'Documentos e NF-e de Contratos (PNCP)',
+    module: 'contratos',
+    description: 'Consulta de documentos e instrumentos de cobrança dos contratos no PNCP. Falhas aparecem só aqui, não para o usuário.',
+    supportedSources: ['api_sync'],
+  },
+  {
     key: 'atas_registro_precos',
     name: 'Atas de Registro de Preços',
     module: 'integracoes',
@@ -242,6 +249,7 @@ const PIPELINE_TO_DATASET_MAP: Record<string, string> = {
   energia_campus: 'energia_campus',
   licitacoes_pncp: 'licitacoes_pncp',
   atas_registro_precos: 'atas_registro_precos',
+  contratos_pncp_documentos: 'contratos_pncp_documentos',
 };
 
 export const dataImportLogsService = {
@@ -519,6 +527,40 @@ export const dataImportLogsService = {
         }
       } catch (err) {
         console.warn('Erro ao carregar contratos_api_sync_runs:', err);
+      }
+
+      // Falhas da consulta de documentos/NF-e dos contratos no PNCP (contratos_api.pncp_sync_error).
+      // O usuário final não vê esse erro na tela do contrato; ele fica registrado aqui para o administrador.
+      try {
+        const { data: pncpContratoErros } = await supabase
+          .from('contratos_api')
+          .select('id,numero,unidade_codigo,pncp_sync_error,pncp_documentos_checked_at,updated_at')
+          .not('pncp_sync_error', 'is', null)
+          .order('updated_at', { ascending: false })
+          .limit(limit);
+
+        if (Array.isArray(pncpContratoErros) && (!filters?.status || filters.status === 'all' || filters.status === 'failed')) {
+          for (const row of pncpContratoErros) {
+            entries.push({
+              id: `contratos_pncp_${row.id}`,
+              timestamp: row.pncp_documentos_checked_at || row.updated_at,
+              pipelineKey: 'contratos_pncp_documentos',
+              pipelineLabel: 'Documentos e NF-e de Contratos (PNCP)',
+              module: 'contratos',
+              sourceType: 'api_sync',
+              sourceName: `Contrato ${row.numero || row.id}${row.unidade_codigo ? ` · UG ${row.unidade_codigo}` : ''}`,
+              status: 'failed',
+              rowsDetected: 1,
+              rowsWritten: 0,
+              rowsSkipped: 1,
+              rowsUpdated: 0,
+              errorMessage: row.pncp_sync_error,
+              metadata: { contrato_id: row.id, contrato_numero: row.numero },
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Erro ao carregar falhas PNCP de contratos_api:', err);
       }
 
       // SUAP Plan Sync Runs

@@ -605,6 +605,15 @@ describe('Contratos regressions', () => {
     expect(screen.queryByText('Invoice Aberta')).not.toBeInTheDocument();
   });
 
+  it('mostra fatura pendente só no badge, sem barra lateral de destaque', async () => {
+    const details = await mockedContratosApiService.getContratoApiDetails('contrato-api-1');
+    mockedContratosApiService.getFaturasApi.mockResolvedValueOnce(details.faturas.map(f => ({ ...f, situacao: 'Em ateste' })));
+    const { container } = renderContratos();
+    expect((await screen.findAllByText(/fatura(s)? pendente/)).length).toBeGreaterThan(0);
+    expect(container.querySelector('.border-l-warning')).toBeNull();
+    expect(container.querySelector('.border-l-4')).toBeNull();
+  });
+
   it('permite favoritar contrato sincronizado sem registro local', async () => {
     const toggleFavorite = vi.fn();
     mockedContratosApiService.getContratosApi.mockResolvedValueOnce([

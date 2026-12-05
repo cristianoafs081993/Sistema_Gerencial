@@ -517,7 +517,7 @@ describe('ContratoApiDetailsSheet', () => {
     // Como já constava em details.documentos, não precisa fazer requisição externa
     expect(buscarSpy).not.toHaveBeenCalled();
   });
-  it('preserva documentos quando a atualização manual falha e mostra o erro', async () => {
+  it('preserva documentos quando a atualização manual falha, sem mostrar erro ao usuário', async () => {
     const cached = { ...details, documentos: [{ id: 'doc', contrato_api_id: contrato.id,
       sequencial_documento: 1, titulo: 'PDF já salvo', tipo_documento_nome: 'Contrato',
       url: 'https://pncp.gov.br/arquivo.pdf' }] };
@@ -525,10 +525,14 @@ describe('ContratoApiDetailsSheet', () => {
       pncp_sequencial: 209, pncp_ano: 2024,
       pncp_documentos_checked_at: new Date().toISOString(), pncp_instrumentos_checked_at: new Date().toISOString() };
     const sync = vi.mocked(pncpService.sincronizarContratoPncp).mockRejectedValue(new Error('PNCP respondeu com status 503'));
-    render(<ContratoApiDetailsSheet open onOpenChange={vi.fn()} contrato={current} details={cached} lastSyncRun={null} />);
+    const onPncpSynced = vi.fn();
+    render(<ContratoApiDetailsSheet open onOpenChange={vi.fn()} onPncpSynced={onPncpSynced} contrato={current} details={cached} lastSyncRun={null} />);
     fireEvent.click(screen.getByRole('button', { name: /Documentos e Anexos Oficiais/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('503'));
+    // O erro é gravado (vai para a Central de Observabilidade), mas não aparece na tela do contrato.
+    await waitFor(() => expect(onPncpSynced).toHaveBeenCalledWith(contrato.id, { pncp_sync_error: 'PNCP respondeu com status 503' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/503/)).not.toBeInTheDocument();
     expect(screen.getByText('PDF já salvo')).toBeInTheDocument();
     expect(sync).toHaveBeenCalledWith(contrato.id);
   });
@@ -561,10 +565,9 @@ describe('ContratoApiDetailsSheet', () => {
     expect(screen.queryByText('PDF do contrato anterior')).not.toBeInTheDocument();
   });
 
-  it('traduz falha legada de abort no PNCP, diferencia do Comprasnet e permite tentar novamente', async () => {
+  it('não mostra aviso de falha do PNCP ao usuário quando o contrato tem erro salvo', async () => {
     const now = new Date().toISOString();
-    const onPncpSynced = vi.fn();
-    const sync = vi.mocked(pncpService.sincronizarContratoPncp).mockResolvedValueOnce({
+    vi.mocked(pncpService.sincronizarContratoPncp).mockResolvedValue({
       ref: { cnpj: '10877412000168', ano: 2021, sequencial: '158', hasPncpRecord: true },
       documentos: [],
       instrumentos: [],
@@ -576,7 +579,6 @@ describe('ContratoApiDetailsSheet', () => {
         open
         presentation="page"
         onOpenChange={vi.fn()}
-        onPncpSynced={onPncpSynced}
         contrato={{
           ...contrato,
           pncp_documentos_checked_at: now,
@@ -588,24 +590,13 @@ describe('ContratoApiDetailsSheet', () => {
       />,
     );
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Consulta no PNCP (documentos e NF-e) incompleta.');
-    expect(alert).toHaveTextContent('O PNCP demorou para responder e a consulta expirou.');
-    expect(alert).toHaveTextContent('Os dados do Comprasnet e os arquivos já salvos foram preservados.');
-    expect(alert).not.toHaveTextContent('The signal has been aborted');
+    expect(await screen.findByRole('tab', { name: /Resumo/i })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Consulta no PNCP/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Tentar novamente no PNCP/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Falha na consulta/i)).not.toBeInTheDocument();
     // A data da sincronização Comprasnet fica só no topo da lista de contratos.
     expect(screen.queryByText(/Última sincronização Comprasnet:/i)).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente no PNCP' }));
-
-    await waitFor(() => {
-      expect(sync).toHaveBeenCalledWith(contrato.id);
-      expect(onPncpSynced).toHaveBeenCalledWith(
-        contrato.id,
-        expect.objectContaining({ pncp_sync_error: null }),
-      );
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    });
   });
 
 });
