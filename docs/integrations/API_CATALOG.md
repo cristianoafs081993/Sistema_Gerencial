@@ -835,7 +835,7 @@ O coletor aceita transições de pendentes durante o detalhe e reconfere mudanç
 ### Edge Function `fornecedor-imr-portal`
 
 - Endpoint: `POST /functions/v1/fornecedor-imr-portal` (`verify_jwt = false`; acesso por login OAuth SUAP autorizado por CPF/matrícula em `imr_contratos.fornecedor_cpfs_autorizados` com `supplierSession` HMAC de 8h, ou por token revogável de 256 bits via SHA-256 + `portalSession` HMAC de 8h após confirmação do CNPJ).
-- Ações: `suap_login`, `list_my_competencias`, `get_portal`, `verify_access`, `create_upload_url`, `confirm_upload` (validação de assinatura mágica via `Range` no Storage), `get_download_url` e `finalize_submission` (gera protocolo `IMR-AAAAMM-XXXXXX`).
+- Ações: `suap_login`, `list_my_competencias`, `get_portal`, `verify_access`, `create_upload_url`, `confirm_upload` (validação de assinatura mágica via `Range` no Storage), `get_download_url`, `mark_sent_in_other` (fornecedor indica que o documento de um item está no arquivo de outro item que já tem arquivo; `enviadoEmDocumentoId: null` desfaz e restaura `anexar_no_suap` do item padrão) e `finalize_submission` (gera protocolo `IMR-AAAAMM-XXXXXX`; exige todos os itens enviados e a mensagem de erro lista os títulos faltantes).
 - Chamador: `src/services/imrPortalFornecedorService.ts` (`/portal-fornecedor`, `/portal-fornecedor/imr/competencia/:competenciaId`, `/portal-fornecedor/imr/:token` e `/suap-callback` para `state = imr-fornecedor:*`).
 
 ### Edge Function `imr-notificar-fornecedor`
