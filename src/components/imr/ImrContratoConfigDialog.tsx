@@ -26,9 +26,7 @@ import {
   normalizeCnpjDigits,
   parseAuthorizedSuapIdentifiers,
   type ImrContrato,
-  type ImrFormatoAceito,
   type ImrItemPadraoInput,
-  type ImrPlanilhaAcaoSuap,
   type ImrPresetKey,
 } from '@/lib/imrDocumentacao';
 import {
@@ -480,56 +478,12 @@ export function ImrContratoConfigDialog({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                      <div className="space-y-1 lg:col-span-2">
-                        <Label>Nome do documento *</Label>
-                        <Input
-                          value={item.titulo}
-                          onChange={(e) => updateItem(idx, { titulo: e.target.value })}
-                          placeholder="Ex.: Folha de Pagamento Analítica"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label>Formatos aceitos</Label>
-                        <Select
-                          value={item.formatos_aceitos}
-                          onValueChange={(v) => updateItem(idx, { formatos_aceitos: v as ImrFormatoAceito })}
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="pdf">Somente PDF</SelectItem>
-                            <SelectItem value="planilha">Somente Planilha</SelectItem>
-                            <SelectItem value="ambos">PDF ou Planilha</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-1">
-                        <Label>Planilha no SUAP</Label>
-                        <Select
-                          value={item.planilha_acao_suap}
-                          onValueChange={(v) => updateItem(idx, { planilha_acao_suap: v as ImrPlanilhaAcaoSuap })}
-                          disabled={item.formatos_aceitos === 'pdf' || !item.anexar_no_suap}
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="converter_pdf">Converter para PDF</SelectItem>
-                            <SelectItem value="somente_conferencia">Somente conferência</SelectItem>
-                            <SelectItem value="enviar_original">Enviar original</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-
                     <div className="space-y-1">
-                      <Label>Instruções ao fornecedor</Label>
+                      <Label>Nome do documento *</Label>
                       <Input
-                        value={item.instrucoes}
-                        onChange={(e) => updateItem(idx, { instrucoes: e.target.value })}
-                        placeholder="Orientação breve exibida na linha de upload"
+                        value={item.titulo}
+                        onChange={(e) => updateItem(idx, { titulo: e.target.value })}
+                        placeholder="Ex.: Folha de Pagamento Analítica"
                       />
                     </div>
 
