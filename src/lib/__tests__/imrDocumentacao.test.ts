@@ -220,4 +220,13 @@ describe('imrDocumentacao (regras puras do módulo IMR)', () => {
       }),
     ).toEqual(['09897562460', '3128880']);
   });
+
+  it('presets aceitam PDF ou planilha e sempre convertem planilha para PDF no SUAP', () => {
+    for (const preset of Object.values(IMR_CHECKLIST_PRESETS)) {
+      for (const item of preset.items) {
+        expect(item.formatos_aceitos).toBe('ambos');
+        expect(item.planilha_acao_suap).toBe('converter_pdf');
+      }
+    }
+  });
 });

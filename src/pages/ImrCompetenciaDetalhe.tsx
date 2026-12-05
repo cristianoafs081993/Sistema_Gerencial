@@ -27,7 +27,6 @@ import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { ImrDocumentoPreviewSheet } from '@/components/imr/ImrDocumentoPreviewSheet';
 import { ImrLinkFornecedorDialog } from '@/components/imr/ImrLinkFornecedorDialog';
 import {
-  FORMATO_LABEL,
   formatDateTimeBr,
   formatIsoDateBr,
   getUnifiedDocStatusMeta,
@@ -65,8 +64,6 @@ import {
   type ImrCompetencia,
   type ImrCompetenciaDocumento,
   type ImrDocumentoEvento,
-  type ImrFormatoAceito,
-  type ImrPlanilhaAcaoSuap,
   type ImrSuapUploadBatch,
 } from '@/lib/imrDocumentacao';
 import {
@@ -103,8 +100,6 @@ export default function ImrCompetenciaDetalhePage() {
   const [editingDoc, setEditingDoc] = useState<ImrCompetenciaDocumento | null>(null);
   const [addDocOpen, setAddDocOpen] = useState(false);
   const [newDocTitle, setNewDocTitle] = useState('');
-  const [newDocInstrucoes, setNewDocInstrucoes] = useState('');
-  const [newDocFormato, setNewDocFormato] = useState<ImrFormatoAceito>('ambos');
   const [newDocTipoSuap, setNewDocTipoSuap] = useState('Documentação Complementar');
   const [newDocConferenciaSuap, setNewDocConferenciaSuap] = useState('Cópia Simples');
   const [newDocAnexarSuap, setNewDocAnexarSuap] = useState(true);
@@ -253,8 +248,8 @@ export default function ImrCompetenciaDetalhePage() {
     try {
       await imrDocumentacaoService.addCompetenciaDocumentoAvulso(competencia.id, {
         titulo: newDocTitle,
-        instrucoes: newDocInstrucoes,
-        formatos_aceitos: newDocFormato,
+        instrucoes: '',
+        formatos_aceitos: 'ambos',
         obrigatorio: newDocObrigatorio,
         anexar_no_suap: newDocAnexarSuap,
         suap_tipo_documento: newDocTipoSuap,
@@ -263,7 +258,6 @@ export default function ImrCompetenciaDetalhePage() {
       toast.success('Linha adicionada à competência.');
       setAddDocOpen(false);
       setNewDocTitle('');
-      setNewDocInstrucoes('');
       await loadData();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Erro ao adicionar linha.');
@@ -369,14 +363,11 @@ export default function ImrCompetenciaDetalhePage() {
                   <TableCell className="font-mono text-xs text-muted-foreground">{doc.sort_order}</TableCell>
                   <TableCell className="min-w-[220px]">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-foreground" title={doc.instrucoes || undefined}>
+                      <span className="font-semibold text-foreground">
                         {doc.titulo}
                       </span>
                       <Badge variant={doc.obrigatorio ? 'brand' : 'outline'} className="text-[10px]">
                         {doc.obrigatorio ? 'Obrigatório' : 'Opcional'}
-                      </Badge>
-                      <Badge variant="outline" className="text-[10px]">
-                        {FORMATO_LABEL[doc.formatos_aceitos]}
                       </Badge>
                     </div>
                     {doc.review_status === 'rejeitado' && doc.review_note && (
@@ -653,22 +644,6 @@ export default function ImrCompetenciaDetalhePage() {
                   onChange={(e) => setEditingDoc({ ...editingDoc, suap_assunto: e.target.value })}
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label>Ação quando o arquivo for planilha</Label>
-                <Select
-                  value={editingDoc.planilha_acao_suap}
-                  onValueChange={(v) => setEditingDoc({ ...editingDoc, planilha_acao_suap: v as ImrPlanilhaAcaoSuap })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="converter_pdf">Converter para PDF antes de anexar</SelectItem>
-                    <SelectItem value="somente_conferencia">Somente conferência (não anexa)</SelectItem>
-                    <SelectItem value="enviar_original">Enviar arquivo original</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
               <div className="flex flex-wrap gap-6 pt-1 text-xs">
                 <label className="flex items-center gap-2 font-medium cursor-pointer">
                   <Checkbox
@@ -713,28 +688,7 @@ export default function ImrCompetenciaDetalhePage() {
                 placeholder="Ex.: Comprovante de Entrega de EPIs"
               />
             </div>
-            <div className="space-y-1.5">
-              <Label>Instruções ao fornecedor</Label>
-              <Input
-                value={newDocInstrucoes}
-                onChange={(e) => setNewDocInstrucoes(e.target.value)}
-                placeholder="Orientação breve"
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Formatos aceitos</Label>
-                <Select value={newDocFormato} onValueChange={(v) => setNewDocFormato(v as ImrFormatoAceito)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pdf">PDF</SelectItem>
-                    <SelectItem value="planilha">Planilha</SelectItem>
-                    <SelectItem value="ambos">PDF ou Planilha</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="grid grid-cols-1 gap-3">
               <div className="space-y-1.5">
                 <Label>Tipo de documento (SUAP)</Label>
                 <Input value={newDocTipoSuap} onChange={(e) => setNewDocTipoSuap(e.target.value)} />

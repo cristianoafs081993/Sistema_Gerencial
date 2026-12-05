@@ -128,6 +128,7 @@ describe('PortalFornecedorImrPage (/portal-fornecedor/imr/:token)', () => {
 
     expect(await screen.findByText('Folha de Pagamento Analítica')).toBeInTheDocument();
     expect(screen.getByText(/Documento sem assinatura do contador/i)).toBeInTheDocument();
+    expect(screen.queryByText('Enviar folha em PDF.')).not.toBeInTheDocument();
   });
 
   it('exibe mensagem de erro amigável quando o link expirou ou foi revogado', async () => {

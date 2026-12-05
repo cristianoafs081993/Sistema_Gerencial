@@ -224,7 +224,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
       {
         titulo: 'Folha de Pagamento Analítica',
         instrucoes: 'Folha analítica da competência discriminando os colaboradores alocados no contrato.',
-        formatos_aceitos: 'pdf',
+        formatos_aceitos: 'ambos',
         obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',
@@ -236,7 +236,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
       {
         titulo: 'Comprovante de Pagamento de Salários',
         instrucoes: 'Comprovantes bancários ou relação autenticada de quitação dos salários do mês.',
-        formatos_aceitos: 'pdf',
+        formatos_aceitos: 'ambos',
         obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',
@@ -248,7 +248,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
       {
         titulo: 'Guia e Comprovante FGTS Digital',
         instrucoes: 'Guia do FGTS Digital com detalhe dos trabalhadores e respectivo comprovante de recolhimento.',
-        formatos_aceitos: 'pdf',
+        formatos_aceitos: 'ambos',
         obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',
@@ -260,7 +260,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
       {
         titulo: 'DCTFWeb, DARF Previdenciário (INSS) e Comprovante',
         instrucoes: 'Recibo DCTFWeb, DARF emitido e comprovante bancário de pagamento do INSS.',
-        formatos_aceitos: 'pdf',
+        formatos_aceitos: 'ambos',
         obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',
@@ -284,7 +284,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
       {
         titulo: 'Folhas de Ponto / Frequência',
         instrucoes: 'Registros de ponto individuais assinados referentes ao mês de competência.',
-        formatos_aceitos: 'pdf',
+        formatos_aceitos: 'ambos',
         obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',
@@ -296,7 +296,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
       {
         titulo: 'Certidões de Regularidade Fiscal e Trabalhista',
         instrucoes: 'CND Federal/PGFN, CRF FGTS e CNDT atualizadas (podem ser consolidadas em um PDF).',
-        formatos_aceitos: 'pdf',
+        formatos_aceitos: 'ambos',
         obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',
@@ -308,7 +308,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
       {
         titulo: 'Planilha de Medição / Postos e Faturamento',
         instrucoes: 'Planilha (.xlsx/.ods/.csv) detalhando postos ocupados, faltas, substituições e valor mensal.',
-        formatos_aceitos: 'planilha',
+        formatos_aceitos: 'ambos',
         obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',
@@ -338,7 +338,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
       {
         titulo: 'Relatório Mensal de Execução dos Serviços',
         instrucoes: 'Relatório detalhando os atendimentos, chamados, entregas ou rotinas executadas no mês.',
-        formatos_aceitos: 'pdf',
+        formatos_aceitos: 'ambos',
         obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',
@@ -362,7 +362,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
       {
         titulo: 'Certidões de Regularidade Fiscal e Trabalhista',
         instrucoes: 'CND Federal/PGFN, CRF FGTS e CNDT válidas na data da emissão da fatura.',
-        formatos_aceitos: 'pdf',
+        formatos_aceitos: 'ambos',
         obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',

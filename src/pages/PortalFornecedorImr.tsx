@@ -18,7 +18,6 @@ import { toast } from 'sonner';
 
 import {
   COMPETENCIA_STATUS_META,
-  FORMATO_LABEL,
   REVIEW_STATUS_META,
   formatDateTimeBr,
   formatIsoDateBr,
@@ -435,13 +434,7 @@ export default function PortalFornecedorImrPage() {
                             <Badge variant={doc.obrigatorio ? 'brand' : 'outline'} className="text-[11px]">
                               {doc.obrigatorio ? 'Obrigatório' : 'Opcional'}
                             </Badge>
-                            <Badge variant="outline" className="text-[11px]">
-                              {FORMATO_LABEL[doc.formatos_aceitos]}
-                            </Badge>
                           </div>
-                          {doc.instrucoes && (
-                            <p className="text-xs text-muted-foreground">{doc.instrucoes}</p>
-                          )}
                         </div>
                         <Badge variant={reviewMeta.variant} className="shrink-0 self-start">
                           {reviewMeta.label}
