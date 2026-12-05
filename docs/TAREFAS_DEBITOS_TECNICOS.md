@@ -16,7 +16,6 @@ Contexto:
 - O salto sugerido pelo `audit` e para `5.x`, entao isso precisa de validacao funcional.
 
 Arquivos impactados:
-- `src/pages/Consultor.tsx`
 - `src/services/bolsistasPdfService.ts`
 - `package.json`
 - `vite.config.ts` se for necessario ajustar chunking/import
@@ -106,12 +105,13 @@ Criterio de conclusao:
 
 ### 5. Limpar artefatos e warnings operacionais
 
-Status: pendente
+Status: parcialmente concluido (dez/2026)
 
 Checklist:
-- Remover arquivos temporarios de `vite.config.ts.timestamp-*` se ainda existirem
-- Revisar se ha arquivos de build/cache versionados por engano
+- [x] Remover arquivos temporarios de `vite.config.ts.timestamp-*` (agora ignorados no `.gitignore`)
+- [x] Revisar se ha arquivos de build/cache versionados por engano (logs, zips antigos da extensao, `supabase/.temp`, `__pycache__`, lockfiles de bun/pnpm removidos)
 - Manter `dist` e caches fora de commit
+- Pendente de decisao: scripts de uso unico em `scripts/`, prototipos HTML na raiz e amostras em `docs/`
 
 ### 6. Consolidar documentacao da rodada tecnica
 

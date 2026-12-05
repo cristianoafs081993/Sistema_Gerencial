@@ -90,8 +90,8 @@ Observacoes operacionais:
 
 Consumido por:
 
-- [atividades.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/atividades.ts)
-- [DataContext.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/contexts/DataContext.tsx)
+- [atividades.ts](../../src/services/atividades.ts)
+- [DataContext.tsx](../../src/contexts/DataContext.tsx)
 
 ### `empenhos`
 
@@ -125,9 +125,9 @@ Observacoes operacionais:
 
 Consumido por:
 
-- [empenhos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/empenhos.ts)
-- [Dashboard.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Dashboard.tsx)
-- [Empenhos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Empenhos.tsx)
+- [empenhos.ts](../../src/services/empenhos.ts)
+- [Dashboard.tsx](../../src/pages/Dashboard.tsx)
+- [Empenhos.tsx](../../src/pages/Empenhos.tsx)
 
 ### `rap_historico_anual`
 
@@ -157,8 +157,8 @@ Observacoes operacionais:
 
 Consumido por:
 
-- [rapHistoricoAnual.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/rapHistoricoAnual.ts)
-- [DashboardRapAnnualEvolutionPanel.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/dashboard/DashboardRapAnnualEvolutionPanel.tsx)
+- [rapHistoricoAnual.ts](../../src/services/rapHistoricoAnual.ts)
+- [DashboardRapAnnualEvolutionPanel.tsx](../../src/components/dashboard/DashboardRapAnnualEvolutionPanel.tsx)
 
 ### `descentralizacoes`
 
@@ -180,9 +180,9 @@ Campos-chave:
 
 Consumido por:
 
-- [descentralizacoes.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/descentralizacoes.ts)
-- [Descentralizacoes.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Descentralizacoes.tsx)
-- [mobile/src/services/api.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/services/api.ts) (Notificações e Dashboard Mobile - leitura anônima liberada via migration `20260909191500_grant_anon_notifications_read.sql`)
+- [descentralizacoes.ts](../../src/services/descentralizacoes.ts)
+- [Descentralizacoes.tsx](../../src/pages/Descentralizacoes.tsx)
+- [mobile/src/services/api.ts](../../mobile/src/services/api.ts) (Notificações e Dashboard Mobile - leitura anônima liberada via migration `20260909191500_grant_anon_notifications_read.sql`)
 
 Observacoes operacionais:
 
@@ -209,9 +209,9 @@ Observacoes operacionais:
 
 Consumido por:
 
-- [descentralizacoesContaSaldos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/descentralizacoesContaSaldos.ts)
-- [Descentralizacoes.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Descentralizacoes.tsx)
-- [Dashboard.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Dashboard.tsx)
+- [descentralizacoesContaSaldos.ts](../../src/services/descentralizacoesContaSaldos.ts)
+- [Descentralizacoes.tsx](../../src/pages/Descentralizacoes.tsx)
+- [Dashboard.tsx](../../src/pages/Dashboard.tsx)
 
 ### `creditos_disponiveis`
 
@@ -228,8 +228,8 @@ Campos-chave:
 
 Consumido por:
 
-- [creditosDisponiveis.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/creditosDisponiveis.ts)
-- [transparencia.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/transparencia.ts)
+- [creditosDisponiveis.ts](../../src/services/creditosDisponiveis.ts)
+- [transparencia.ts](../../src/services/transparencia.ts)
 
 Observacoes operacionais:
 
@@ -260,9 +260,9 @@ Observacoes operacionais:
 
 Consumido por:
 
-- [creditosDisponiveisDetalhes.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/creditosDisponiveisDetalhes.ts)
-- [CreditoDisponivel.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/CreditoDisponivel.tsx)
-- [mobile/src/services/api.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/services/api.ts) (Métrica oficial de Crédito Disponível no Mobile)
+- [creditosDisponiveisDetalhes.ts](../../src/services/creditosDisponiveisDetalhes.ts)
+- [CreditoDisponivel.tsx](../../src/pages/CreditoDisponivel.tsx)
+- [mobile/src/services/api.ts](../../mobile/src/services/api.ts) (Métrica oficial de Crédito Disponível no Mobile)
 - Leitura anônima liberada via migration `20260909140000_grant_anon_creditos_disponiveis_read.sql`
 
 ## Dominios auxiliares
@@ -290,7 +290,7 @@ Observacoes operacionais:
 
 Consumidos por:
 
-- [dominio.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/dominio.ts)
+- [dominio.ts](../../src/services/dominio.ts)
 
 ## Documentos habeis e pagamentos
 
@@ -315,8 +315,8 @@ Campos-chave:
 
 Consumido por:
 
-- [transparencia.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/transparencia.ts)
-- [LiquidacoesPagamentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LiquidacoesPagamentos.tsx)
+- [transparencia.ts](../../src/services/transparencia.ts)
+- [LiquidacoesPagamentos.tsx](../../src/pages/LiquidacoesPagamentos.tsx)
 
 ### `documentos_habeis_itens`
 
@@ -396,8 +396,8 @@ Campos-chave:
 
 Consumido por:
 
-- [contratosApi.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contratosApi.ts)
-- [EmpenhoDialog.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/modals/EmpenhoDialog.tsx)
+- [contratosApi.ts](../../src/services/contratosApi.ts)
+- [EmpenhoDialog.tsx](../../src/components/modals/EmpenhoDialog.tsx)
 
 Observacoes operacionais:
 
@@ -431,8 +431,8 @@ Views identificadas:
 
 Consumido por:
 
-- [pfImportService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/pfImportService.ts)
-- [rastreabilidadePFs.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/rastreabilidadePFs.ts)
+- [pfImportService.ts](../../src/services/pfImportService.ts)
+- [rastreabilidadePFs.ts](../../src/services/rastreabilidadePFs.ts)
 
 ## Contratos
 
@@ -517,7 +517,7 @@ Observacoes operacionais:
   - `url`: link direto para visualização ou download do arquivo PDF oficial
   - `data_publicacao_pncp`: data/hora de publicação no PNCP
   - `tamanho`: tamanho em bytes do documento
-- consumido em tempo real pelo modal de detalhes do contrato ([`ContratoApiDetailsSheet.tsx`](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/components/contratos/ContratoApiDetailsSheet.tsx)) e sincronizado pelo job diário `sync-contratos-pncp-documentos`
+- consumido em tempo real pelo modal de detalhes do contrato ([`ContratoApiDetailsSheet.tsx`](../../src/components/contratos/ContratoApiDetailsSheet.tsx)) e sincronizado pelo job diário `sync-contratos-pncp-documentos`
 
 ### `contratos_api_instrumentos_cobranca`
 
@@ -534,14 +534,14 @@ Observacoes operacionais:
   - `tipo_evento_mais_recente`: status fiscal oficial da SEFAZ (ex: `Autorização de Uso`, `Cancelamento`)
   - `itens`: lista discriminada de produtos/serviços faturados com NCM/SH, CFOP, quantidade, unidade e valor unitário
   - `eventos`: eventos registrados no Fisco
-- consumido em tempo real pelo modal de detalhes do contrato ([`ContratoNfeRastreabilidade.tsx`](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/components/contratos/ContratoNfeRastreabilidade.tsx)) e sincronizado pelo job diário `sync-contratos-pncp-documentos`
+- consumido em tempo real pelo modal de detalhes do contrato ([`ContratoNfeRastreabilidade.tsx`](../../src/components/contratos/ContratoNfeRastreabilidade.tsx)) e sincronizado pelo job diário `sync-contratos-pncp-documentos`
 
 ### `contratos_api_sync_runs`
 
 Consumido por:
 
-- [contratos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contratos.ts)
-- [contratosApi.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contratosApi.ts)
+- [contratos.ts](../../src/services/contratos.ts)
+- [contratosApi.ts](../../src/services/contratosApi.ts)
 
 ### `requisicoes_compra`
 
@@ -623,9 +623,9 @@ Campos-chave:
 - `tipo` ('limpeza_manutencao', 'refeitorio')
 
 Consumido por:
-- [requisicoesCompra.ts](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/requisicoesCompra.ts)
-- [CadastroTerceirizados.tsx](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/CadastroTerceirizados.tsx)
-- [userAccess.ts](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/userAccess.ts)
+- [requisicoesCompra.ts](../../src/services/requisicoesCompra.ts)
+- [CadastroTerceirizados.tsx](../../src/pages/CadastroTerceirizados.tsx)
+- [userAccess.ts](../../src/services/userAccess.ts)
 
 ### `terceirizado_permissions`
 
@@ -644,10 +644,10 @@ Campos-chave:
 - `empenho_id` (Opcional, FK para empenhos)
 
 Consumido por:
-- [requisicoesCompra.ts](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/requisicoesCompra.ts)
-- [CadastroTerceirizados.tsx](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/CadastroTerceirizados.tsx)
-- [RequisicaoCompra.tsx](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/RequisicaoCompra.tsx)
-- [Empenhos.tsx](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/Empenhos.tsx)
+- [requisicoesCompra.ts](../../src/services/requisicoesCompra.ts)
+- [CadastroTerceirizados.tsx](../../src/pages/CadastroTerceirizados.tsx)
+- [RequisicaoCompra.tsx](../../src/pages/RequisicaoCompra.tsx)
+- [Empenhos.tsx](../../src/pages/Empenhos.tsx)
 
 ## Importacoes auxiliares
 
@@ -681,8 +681,8 @@ Observacoes operacionais:
 
 Consumido por:
 
-- [lcSavedListsService.ts](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/lcSavedListsService.ts)
-- [LC.tsx](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/LC.tsx)
+- [lcSavedListsService.ts](../../src/services/lcSavedListsService.ts)
+- [LC.tsx](../../src/pages/LC.tsx)
 
 ### `price_researches`
 
@@ -810,9 +810,9 @@ Campos-chave:
 
 Consumido por:
 
-- [userFavorites.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/userFavorites.ts)
-- [Empenhos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Empenhos.tsx)
-- [Contratos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Contratos.tsx)
+- [userFavorites.ts](../../src/services/userFavorites.ts)
+- [Empenhos.tsx](../../src/pages/Empenhos.tsx)
+- [Contratos.tsx](../../src/pages/Contratos.tsx)
 
 Observacoes operacionais:
 
@@ -851,9 +851,9 @@ Campos-chave:
 
 Consumido por:
 
-- [licitacaoArtifacts.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/licitacaoArtifacts.ts)
-- [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx)
-- [ArtefatosLicitacao.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/ArtefatosLicitacao.tsx)
+- [licitacaoArtifacts.ts](../../src/services/licitacaoArtifacts.ts)
+- [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx)
+- [ArtefatosLicitacao.tsx](../../src/pages/ArtefatosLicitacao.tsx)
 
 Observacoes operacionais:
 
@@ -889,8 +889,8 @@ Campos-chave:
 
 Consumido por:
 
-- [licitacoesPncp.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/licitacoesPncp.ts)
-- [LicitacoesPregoes.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LicitacoesPregoes.tsx)
+- [licitacoesPncp.ts](../../src/services/licitacoesPncp.ts)
+- [LicitacoesPregoes.tsx](../../src/pages/LicitacoesPregoes.tsx)
 
 Observacoes operacionais:
 
@@ -1089,9 +1089,9 @@ Finalidade:
 
 Consumido por:
 
-- [atasRegistroPrecos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/atasRegistroPrecos.ts)
-- [AtasRegistroPrecos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/AtasRegistroPrecos.tsx)
-- [mobile/src/services/api.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/services/api.ts) (Aba Licitações / Atas no App Mobile)
+- [atasRegistroPrecos.ts](../../src/services/atasRegistroPrecos.ts)
+- [AtasRegistroPrecos.tsx](../../src/pages/AtasRegistroPrecos.tsx)
+- [mobile/src/services/api.ts](../../mobile/src/services/api.ts) (Aba Licitações / Atas no App Mobile)
 
 ### `atas_registro_precos_itens_saldo`
 
@@ -1105,8 +1105,8 @@ Finalidade:
 
 Consumido por:
 
-- [atasRegistroPrecos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/atasRegistroPrecos.ts) (`listItensSaldo`, `listItensSaldoDaAta`, `getIndicadores`)
-- [AtasRegistroPrecos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/AtasRegistroPrecos.tsx)
+- [atasRegistroPrecos.ts](../../src/services/atasRegistroPrecos.ts) (`listItensSaldo`, `listItensSaldoDaAta`, `getIndicadores`)
+- [AtasRegistroPrecos.tsx](../../src/pages/AtasRegistroPrecos.tsx)
 
 ### `atas_registro_precos_sync_runs`
 
@@ -1174,8 +1174,8 @@ Função RPC associada:
 
 Consumido por:
 
-- [precoReferencia.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/precoReferencia.ts)
-- [assistente-gerencial/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/assistente-gerencial/index.ts)
+- [precoReferencia.ts](../../src/services/precoReferencia.ts)
+- [assistente-gerencial/index.ts](../../supabase/functions/assistente-gerencial/index.ts)
 
 ### `preco_referencia_sync_runs`
 
@@ -1290,8 +1290,8 @@ Campos-chave:
 
 Consumido por:
 
-- [energiaCampusService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/energiaCampusService.ts)
-- [EnergiaCampus.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/energia/EnergiaCampus.tsx)
+- [energiaCampusService.ts](../../src/services/energiaCampusService.ts)
+- [EnergiaCampus.tsx](../../src/pages/energia/EnergiaCampus.tsx)
 
 Observacoes operacionais:
 
@@ -1309,8 +1309,8 @@ Finalidade:
 
 Consumido por:
 
-- [automationSavingsService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/automationSavingsService.ts)
-- [EconomiaTempo.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EconomiaTempo.tsx)
+- [automationSavingsService.ts](../../src/services/automationSavingsService.ts)
+- [EconomiaTempo.tsx](../../src/pages/EconomiaTempo.tsx)
 
 Observacoes operacionais:
 
@@ -1326,8 +1326,8 @@ Finalidade:
 
 Consumido por:
 
-- [record-automation-savings-event/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/record-automation-savings-event/index.ts)
-- [automationSavingsService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/automationSavingsService.ts)
+- [record-automation-savings-event/index.ts](../../supabase/functions/record-automation-savings-event/index.ts)
+- [automationSavingsService.ts](../../src/services/automationSavingsService.ts)
 
 Observacoes operacionais:
 
@@ -1634,9 +1634,9 @@ RLS e índices:
 
 Consumido por:
 
-- [dataImportLogsService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/dataImportLogsService.ts)
-- [ImportacaoDados.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/ImportacaoDados.tsx)
-- [ObservabilityCenter.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/observabilidade/ObservabilityCenter.tsx)
+- [dataImportLogsService.ts](../../src/services/dataImportLogsService.ts)
+- [ImportacaoDados.tsx](../../src/pages/ImportacaoDados.tsx)
+- [ObservabilityCenter.tsx](../../src/components/observabilidade/ObservabilityCenter.tsx)
 
 ## Controle de sincronização PNCP em contratos_api
 
@@ -1668,10 +1668,8 @@ RLS e índices:
 - Índices em `(campus_uasg, data_inicio)` e `status`.
 
 Consumido por:
-- [portariaEventosService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/portariaEventosService.ts)
-- [PortariaEventos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/PortariaEventos.tsx)
-- [mobile/src/services/api.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/services/api.ts)
-- [InfraestruturaScreen.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/screens/InfraestruturaScreen.tsx)
+- [mobile/src/services/api.ts](../../mobile/src/services/api.ts)
+- [InfraestruturaScreen.tsx](../../mobile/src/screens/InfraestruturaScreen.tsx)
 
 ### `portaria_evento_participantes`
 
@@ -1693,10 +1691,8 @@ RLS e índices:
 - Índices em `evento_id`, `(evento_id, presente)` e `nome`.
 
 Consumido por:
-- [portariaEventosService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/portariaEventosService.ts)
-- [PortariaEventos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/PortariaEventos.tsx)
-- [mobile/src/services/api.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/services/api.ts)
-- [ParticipantesModal.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/components/ParticipantesModal.tsx)
+- [mobile/src/services/api.ts](../../mobile/src/services/api.ts)
+- [ParticipantesModal.tsx](../../mobile/src/components/ParticipantesModal.tsx)
 
 ## Requisições de despesas SUAP
 
@@ -1727,7 +1723,7 @@ Migration `20261204120000_create_imr_documentacao.sql`. Nenhuma destas tabelas e
 | Bucket `imr-fornecedor-docs` | Storage privado (40 MB; PDF/XLSX/XLS/CSV/ODS) com retenção histórica dos arquivos originais e PDFs convertidos; policies autenticadas por órgão (`org_id` no prefixo do caminho) |
 
 Consumido por:
-- [imrDocumentacaoService.ts](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/imrDocumentacaoService.ts)
-- [ImrDocumentacao.tsx](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/ImrDocumentacao.tsx)
-- [ImrCompetenciaDetalhe.tsx](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/ImrCompetenciaDetalhe.tsx)
-- [imr-upload-bridge.js](file:///c:/Users/3128880/Desktop/Programação/Sistema_Gerencial/SUAP-Atividades-Scraper-1.9/imr-upload-bridge.js)
+- [imrDocumentacaoService.ts](../../src/services/imrDocumentacaoService.ts)
+- [ImrDocumentacao.tsx](../../src/pages/ImrDocumentacao.tsx)
+- [ImrCompetenciaDetalhe.tsx](../../src/pages/ImrCompetenciaDetalhe.tsx)
+- [imr-upload-bridge.js](../../SUAP-Atividades-Scraper-1.9/imr-upload-bridge.js)

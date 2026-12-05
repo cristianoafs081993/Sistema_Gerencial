@@ -31,63 +31,63 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Orcamento base
 
 - entrada manual de atividades
-  - pagina: [Atividades.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Atividades.tsx)
-  - service: [atividades.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/atividades.ts)
+  - pagina: [Atividades.tsx](../../src/pages/Atividades.tsx)
+  - service: [atividades.ts](../../src/services/atividades.ts)
   - tabela: `atividades`
   - observacao: normaliza `componente_funcional` sem prefixo numerico, limpa labels legados de atividades da dimensao `EN` e persiste `tipo_atividade` para definir a aba de planejamento
 
 - entrada manual de empenhos e imports auxiliares
-  - pagina: [Empenhos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Empenhos.tsx)
-  - service: [empenhos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/empenhos.ts)
+  - pagina: [Empenhos.tsx](../../src/pages/Empenhos.tsx)
+  - service: [empenhos.ts](../../src/services/empenhos.ts)
   - tabela: `empenhos`
   - observacao: normaliza `componente_funcional` sem prefixo numerico antes de persistir
 
 ### Financeiro
 
 - arquivo `4 - Financeiro.csv`
-  - parser: [financeiroImportService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/financeiroImportService.ts)
+  - parser: [financeiroImportService.ts](../../src/services/financeiroImportService.ts)
   - tabela: `financeiro_fonte_vinculacao`
-  - pagina: [Financeiro.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Financeiro.tsx)
+  - pagina: [Financeiro.tsx](../../src/pages/Financeiro.tsx)
 
 ### Credito disponivel
 
 - arquivo `3 - Credito Disponivel.csv`
-  - parser e persistencia: [creditosDisponiveisDetalhes.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/creditosDisponiveisDetalhes.ts)
+  - parser e persistencia: [creditosDisponiveisDetalhes.ts](../../src/services/creditosDisponiveisDetalhes.ts)
   - tabelas:
     - `creditos_disponiveis_detalhes`, snapshot por PTRES/PI para consulta
     - `creditos_disponiveis`, agregado por PTRES para compatibilidade
-  - pagina: [CreditoDisponivel.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/CreditoDisponivel.tsx)
+  - pagina: [CreditoDisponivel.tsx](../../src/pages/CreditoDisponivel.tsx)
   - observacao: aceita o layout tabulado com descricao e valor sem cabecalho, alem do formato agregado legado
 
 ### LC
 
 - arquivo `7 - LC.csv`
-  - parser: [lcImportService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/lcImportService.ts)
+  - parser: [lcImportService.ts](../../src/services/lcImportService.ts)
   - tabela: `lc_credores`
-  - pagina: [LC.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LC.tsx)
+  - pagina: [LC.tsx](../../src/pages/LC.tsx)
 
 - lista de trabalho nomeada na grade da LC
-  - pagina: [LC.tsx](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/pages/LC.tsx)
-  - service: [lcSavedListsService.ts](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/lcSavedListsService.ts)
+  - pagina: [LC.tsx](../../src/pages/LC.tsx)
+  - service: [lcSavedListsService.ts](../../src/services/lcSavedListsService.ts)
   - tabela: `lc_saved_lists`
   - observacao: o `org_id` e aplicado pelo banco e as policies RLS permitem acesso compartilhado somente entre usuarios do mesmo orgao; o espelho em `localStorage` serve apenas como fallback offline
 
 - lista de trabalho montada pela extensao em processo de bolsa do SUAP (1.9.92)
   - origem: documentos do processo lidos por `process-document.js` com a sessao do SUAP (texto de `conteudo_documento/<id>/` ou PDF `?original=sim`)
-  - orquestracao: iframe `/suap-extensao/processo-info` -> [suapLcAutoBuildService.ts](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/suapLcAutoBuildService.ts)
+  - orquestracao: iframe `/suap-extensao/processo-info` -> [suapLcAutoBuildService.ts](../../src/services/suapLcAutoBuildService.ts)
   - extracao: `extractFromText`/`extractBolsistasFromPdfFiles` (script); IA de reserva `extrair-bolsistas-documento` somente quando o script falha
-  - cruzamento: `lc_credores` mais recente via [lcWorkListBuilder.ts](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/lcWorkListBuilder.ts)
+  - cruzamento: `lc_credores` mais recente via [lcWorkListBuilder.ts](../../src/services/lcWorkListBuilder.ts)
   - tabela: `lc_saved_lists` com `suap_id`, `origin = 'extensao'` e `extraction`; uma lista por processo e orgao
 
 - PDFs de pagamento
-  - extracao: [bolsistasPdfService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/bolsistasPdfService.ts)
-  - comparacao: [lcComparisonService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/lcComparisonService.ts)
-  - saida operacional: macro em [siafiMacroService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/siafiMacroService.ts)
+  - extracao: [bolsistasPdfService.ts](../../src/services/bolsistasPdfService.ts)
+  - comparacao: [lcComparisonService.ts](../../src/services/lcComparisonService.ts)
+  - saida operacional: macro em [siafiMacroService.ts](../../src/services/siafiMacroService.ts)
 
 ### PFs
 
 - arquivos de solicitacao e aprovacao/liberacao
-  - parser e correlacao: [pfImportService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/pfImportService.ts)
+  - parser e correlacao: [pfImportService.ts](../../src/services/pfImportService.ts)
   - tabelas:
     - `pf_fonte_recurso`
     - `pf_solicitacao`
@@ -97,23 +97,23 @@ Mostrar a linhagem operacional dos dados de forma curta:
     - `vw_controle_pfs_pendentes`
     - `vw_documentos_pendentes_pagamento`
     - `vw_rastreabilidade_pf`
-  - pagina: [RastreabilidadePFs/index.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/RastreabilidadePFs/index.tsx)
+  - pagina: [RastreabilidadePFs/index.tsx](../../src/pages/RastreabilidadePFs/index.tsx)
 
 ### Contratos locais
 
 - cadastro legado em `contratos` e `contratos_empenhos`
-  - persistencia: [contratos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contratos.ts)
+  - persistencia: [contratos.ts](../../src/services/contratos.ts)
   - tabelas:
     - `contratos`
     - `contratos_empenhos`
 - observacao: o upload manual XLSX deixou de ser o fluxo operacional da tela de contratos. A base local permanece para favoritos, CNPJ e saldos/vinculos locais quando casar por numero normalizado com `contratos_api`. Linhas vindas apenas da API aparecem sem favorito local. O contrato legado `00089/2016` da CAERN continua como excecao operacional fora da exibicao
-  - pagina: [Contratos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Contratos.tsx)
+  - pagina: [Contratos.tsx](../../src/pages/Contratos.tsx)
 
 ### Requisicoes de compra
 
 - cadastro por `/requisicao-compra`
-  - pagina: [RequisicaoCompra.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/RequisicaoCompra.tsx)
-  - service: [requisicoesCompra.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/requisicoesCompra.ts)
+  - pagina: [RequisicaoCompra.tsx](../../src/pages/RequisicaoCompra.tsx)
+  - service: [requisicoesCompra.ts](../../src/services/requisicoesCompra.ts)
   - RPC transacional: `save_requisicao_compra`
   - tabelas:
     - `requisicoes_compra`
@@ -125,8 +125,8 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Contratos API Comprasnet
 
 - API `https://contratos.comprasnet.gov.br/api`
-  - sincronizacao automatica: [sync-contratos-comprasnet/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sync-contratos-comprasnet/index.ts)
-  - service de leitura no frontend: [contratosApi.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contratosApi.ts)
+  - sincronizacao automatica: [sync-contratos-comprasnet/index.ts](../../supabase/functions/sync-contratos-comprasnet/index.ts)
+  - service de leitura no frontend: [contratosApi.ts](../../src/services/contratosApi.ts)
   - tabelas:
     - `contratos_api`
     - `contratos_api_historico`
@@ -139,7 +139,7 @@ Mostrar a linhagem operacional dos dados de forma curta:
     - `contratos_api_compras_documentos`
     - `contratos_api_recursos`
     - `contratos_api_sync_runs`
-  - pagina: [Contratos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Contratos.tsx)
+  - pagina: [Contratos.tsx](../../src/pages/Contratos.tsx)
 - observacao: a tela principal de contratos vem de `contratos_api` filtrada por `situacao_derivada = true`. A sincronizacao diaria busca UGs `158366` e `158155`; o endpoint de "ativos" do Comprasnet nao e confiavel sozinho, portanto a vigencia real e derivada do historico (`vigencia_fim_derivada` = maior `vigencia_fim` valida). Rescisao/cancelamento inativa o contrato; sem historico, `vigencia_fim` da listagem e fallback com motivo registrado. Como excecao para evitar falsos inativos por atraso no cadastro de aditivos, se a vigencia do historico estiver vencida mas o contrato constar como ativo no Comprasnet e possuir faturas emitidas ou pagas nos ultimos 120 dias, ele e reativado com o motivo `historico_vencido_com_fatura_recente`. Contratos da UG `158155` so entram com evidencia operacional estruturada do campus `158366`, como empenho ou fatura com UG/contratante do campus. Valor Total usa `contratos_api_historico` como fonte principal quando houver API, somando `valor_inicial` de cada termo; `valor_global` da API nao entra nessa metrica. Sem historico com `valor_inicial`, usa `contratos.valor` como fallback. A execucao por item soma faturas com situacao `Pago` ou `Siafi Apropriado` que tenham `dados_item_faturado`. O valor contratado por item no drawer soma `contratos_api_itens.historico_item[].valor_total` quando existir e cai para `contratos_api_itens.valor_total` sem historico do item. Em contratos, Valor Empenhado usa `contratos_api_empenhos.valor_empenhado` quando houver API, com fallback para o valor original do empenho local; os badges/popovers da lista principal mostram empenhos locais e completam com `contratos_api_empenhos` quando a API trouxer numeros ainda ausentes no vinculo local. Para RAP da API, `raw_data.rppago` e `raw_data.rpliquidado` alimentam o liquidado/pago de RAP, e o saldo atual vem de `rp_a_pagar` ou da diferenca derivada sobre a base RAP.
   - agendamento: um job `pg_cron` por UASG (`sync-contratos-comprasnet-uasg-<codigo>`) entre 03:00 e 04:40 de Brasilia; a UASG `158369` (Natal - Central) roda em 3 partes (`api_contrato_id % 3`, jobs `...-158369-parte-1..3`) para caber no limite de CPU da Edge Function (migration `20261204200000_split_contratos_sync_158369_em_partes.sql`)
   - compatibilidade de deploy: se as colunas complementares de faturas ou as tabelas de arquivos/recursos ainda estiverem em propagacao, a tela preserva a lista e os detalhes essenciais; os blocos opcionais ficam vazios ate a migration concluir. As quantidades de itens e de itens faturados usam cinco casas decimais e colunas `numeric(20,5)` para suportar o payload da API sem interromper a sincronizacao.
@@ -147,7 +147,7 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Liquidações Comprasnet por empenho
 
 - fonte: tabelas do sync de contratos (`sync-contratos-comprasnet`)
-  - service de leitura no frontend: [contratosLiquidacoes.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contratosLiquidacoes.ts), exposto por `contratosApiService.getLiquidacoesPublicasPorEmpenho(s)`
+  - service de leitura no frontend: [contratosLiquidacoes.ts](../../src/services/contratosLiquidacoes.ts), exposto por `contratosApiService.getLiquidacoesPublicasPorEmpenho(s)`
   - tabelas:
     - `contratos_api_fatura_empenhos` (vínculo fatura × empenho, filtrado por `numero_empenho`)
     - `contratos_api_faturas`
@@ -159,8 +159,8 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Pregoes PNCP
 
 - APIs `https://pncp.gov.br/api/consulta` e `https://pncp.gov.br/api/pncp`
-  - sincronizacao automatica: [sync-licitacoes-pncp/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sync-licitacoes-pncp/index.ts)
-  - service de leitura no frontend: [licitacoesPncp.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/licitacoesPncp.ts)
+  - sincronizacao automatica: [sync-licitacoes-pncp/index.ts](../../supabase/functions/sync-licitacoes-pncp/index.ts)
+  - service de leitura no frontend: [licitacoesPncp.ts](../../src/services/licitacoesPncp.ts)
   - tabelas:
     - `licitacoes_pncp`
     - `licitacoes_pncp_itens`
@@ -169,7 +169,7 @@ Mostrar a linhagem operacional dos dados de forma curta:
     - `ne_licitacao_vinculos` (tabela recalculada diariamente as 08:00 UTC a partir da view `ne_licitacao_vinculos_fonte`: `contratos_api`, `contratos_api_itens`, `contratos_api_empenhos`, `empenhos`)
     - `licitacoes_pncp_sync_runs`
     - `licitacoes_pncp_uasgs`
-  - pagina: [LicitacoesPregoes.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LicitacoesPregoes.tsx)
+  - pagina: [LicitacoesPregoes.tsx](../../src/pages/LicitacoesPregoes.tsx)
 - observacao: o endpoint PNCP `/api/consulta/v1/contratacoes/publicacao` usa datas `yyyyMMdd` e limita cada consulta a ate 365 dias. O cron `sync-licitacoes-pncp-rotativo` (a cada 10 minutos) processa uma UASG por vez, grava a compra em `licitacoes_pncp` (payload integral em `raw_data`, itens em `raw_data.itens`), os itens em `licitacoes_pncp_itens` e o resultado por item em `licitacoes_pncp_resultados`, relendo so compras novas ou alteradas. A tela de Pregoes nao consulta mais o Portal da Transparencia nem faz casamento de empenhos por texto no navegador: indicadores e "o que saiu deste pregao" (atas e contratos ligados por UASG + numero e ano da compra) vem das funcoes `licitacoes_pncp_indicadores` e `licitacao_pncp_desdobramentos`. O vinculo com empenhos (pregoes e atas) vem da view `ne_licitacao_vinculos`: exato quando a NE esta registrada no Contratos.gov como instrumento Empenho (`contratos_api` + `contratos_api_itens`, com UASG, numero, modalidade e item da compra) ou dentro de um contrato (`contratos_api_empenhos`, com a licitacao do contrato) e provavel quando so o texto da NE no SIAFI cita pregao/UASG/item; valores da NE vem de `empenhos` (SIAFI). Funcoes `licitacao_pncp_execucao` e `ata_registro_precos_empenhos`. O Portal da Transparencia nao e mais usado (cron `sync-licitacoes-pncp-empenhos` desligado). Nas atas, o empenhado por campus nos indicadores continua derivado do saldo oficial da ARP: (quantidade registrada - saldo para empenho) x valor unitario.
 
 ### Pesquisa de preços
@@ -208,8 +208,8 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Atas de Registro de Precos / ARP
 
 - API `https://dadosabertos.compras.gov.br`
-  - sincronizacao: [sync-atas-registro-precos/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sync-atas-registro-precos/index.ts)
-  - service de leitura no frontend: [atasRegistroPrecos.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/atasRegistroPrecos.ts)
+  - sincronizacao: [sync-atas-registro-precos/index.ts](../../supabase/functions/sync-atas-registro-precos/index.ts)
+  - service de leitura no frontend: [atasRegistroPrecos.ts](../../src/services/atasRegistroPrecos.ts)
   - endpoints:
     - `/modulo-arp/1_consultarARP`
     - `/modulo-arp/2_consultarARPItem`
@@ -223,7 +223,7 @@ Mostrar a linhagem operacional dos dados de forma curta:
     - `atas_registro_precos_sync_runs`
   - views de consumo: `atas_registro_precos_resumo` (lista de atas) e `atas_registro_precos_itens_saldo` (saldo oficial por item e unidade), mais a funcao `atas_registro_precos_indicadores`
   - agendamento: `pg_cron` `sync-atas-registro-precos-rotativo` a cada 30 minutos, modo `rotate` (1 UASG IFRN por chamada, a de sincronizacao mais antiga, com unidades e saldos das atas vigentes dos ultimos 2 anos)
-  - pagina: [AtasRegistroPrecos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/AtasRegistroPrecos.tsx)
+  - pagina: [AtasRegistroPrecos.tsx](../../src/pages/AtasRegistroPrecos.tsx)
 - observacao: desde 2026-12 a tela abre no campus do usuario e mostra o saldo oficial por item (`atas_registro_precos_itens_saldo`), com abas Itens, Atas e Carona. O saldo deixou de ser estimado no navegador por cruzamento de texto com contratos, empenhos SIAFI e cache do Portal da Transparencia; o vinculo com empenhos sera calculado no servidor numa fase posterior. O endpoint de ARP do Compras.gov.br pode oscilar; a Edge Function registra falhas por escopo em `details.errors`, preserva o payload bruto em `raw_data` e nunca apaga linhas ja gravadas.
 - observacao: a aba Carona consulta o Compras.gov na hora (modo `carona` da function, `/modulo-arp/2_consultarARPItem` por `codigoItem`) e nao grava nada; uma busca por texto e convertida nos codigos CATMAT/CATSER mais frequentes entre os itens IFRN ja sincronizados.
 - limite conhecido: a API nao permite listar atas de orgaos externos em que o IFRN e participante; o saldo do campus cobre as atas gerenciadas por UASGs IFRN.
@@ -232,9 +232,9 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Favoritos de empenhos e contratos
 
 - acao do usuario nas telas:
-  - [Empenhos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Empenhos.tsx)
-  - [Contratos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/Contratos.tsx)
-- persistencia: [userFavorites.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/userFavorites.ts)
+  - [Empenhos.tsx](../../src/pages/Empenhos.tsx)
+  - [Contratos.tsx](../../src/pages/Contratos.tsx)
+- persistencia: [userFavorites.ts](../../src/services/userFavorites.ts)
 - tabela: `user_favorites`
 - cruza com:
   - `empenhos`
@@ -244,50 +244,50 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Documentos habeis
 
 - arquivo de documentos/situacoes/itens
-  - parser: [JsonImportDialog.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/JsonImportDialog.tsx)
-  - transformacao: [transparencia.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/transparencia.ts)
+  - parser: [JsonImportDialog.tsx](../../src/components/JsonImportDialog.tsx)
+  - transformacao: [transparencia.ts](../../src/services/transparencia.ts)
   - tabelas:
     - `documentos_habeis`
     - `documentos_habeis_itens`
     - `documentos_habeis_situacoes`
-  - pagina: [LiquidacoesPagamentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LiquidacoesPagamentos.tsx)
+  - pagina: [LiquidacoesPagamentos.tsx](../../src/pages/LiquidacoesPagamentos.tsx)
 
 ### Modelos de documentos e Termo de Referencia
 
 - upload manual do modelo DOCX vigente
-  - pagina: [ModelosDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/ModelosDocumentos.tsx)
-  - parser local do DOCX: [docxDocumentTemplate.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/docxDocumentTemplate.ts)
-  - persistencia: [documentTemplates.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/documentTemplates.ts)
+  - pagina: [ModelosDocumentos.tsx](../../src/pages/ModelosDocumentos.tsx)
+  - parser local do DOCX: [docxDocumentTemplate.ts](../../src/lib/docxDocumentTemplate.ts)
+  - persistencia: [documentTemplates.ts](../../src/services/documentTemplates.ts)
   - tabela: `document_templates`
   - saida derivada: `questionnaire_schema`, com perguntas de clausulas `OU`, lacunas e trechos opcionais do modelo AGU
 
 - processo sincronizado do SUAP + modelo DOCX ativo
-  - leitura do PDF do processo: [referenceTerms.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/referenceTerms.ts)
-  - extracao de contexto do PDF: [referenceTermProcessPdf.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/referenceTermProcessPdf.ts)
-  - etapa intermediaria: [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx) apresenta o questionario do modelo, permitindo responder ou pular perguntas
-  - geracao assistida: [gerar-termo-referencia-compras/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/gerar-termo-referencia-compras/index.ts)
-  - consumidor frontend: [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx)
+  - leitura do PDF do processo: [referenceTerms.ts](../../src/services/referenceTerms.ts)
+  - extracao de contexto do PDF: [referenceTermProcessPdf.ts](../../src/lib/referenceTermProcessPdf.ts)
+  - etapa intermediaria: [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx) apresenta o questionario do modelo, permitindo responder ou pular perguntas
+  - geracao assistida: [gerar-termo-referencia-compras/index.ts](../../supabase/functions/gerar-termo-referencia-compras/index.ts)
+  - consumidor frontend: [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx)
   - saida operacional: HTML editavel no editor e download do DOCX final montado sobre o template ativo, com destaque para IA, pendencias e trechos nao adotados
 
 ### Artefatos de licitacao
 
 - ETP gerado no Editor
-  - geracao: [preliminaryStudies.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/preliminaryStudies.ts) + [gerar-etp-servicos-continuos/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/gerar-etp-servicos-continuos/index.ts)
-  - persistencia: [licitacaoArtifacts.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/licitacaoArtifacts.ts)
+  - geracao: [preliminaryStudies.ts](../../src/services/preliminaryStudies.ts) + [gerar-etp-servicos-continuos/index.ts](../../supabase/functions/gerar-etp-servicos-continuos/index.ts)
+  - persistencia: [licitacaoArtifacts.ts](../../src/services/licitacaoArtifacts.ts)
   - tabela: `licitacao_document_artifacts`, `artifact_type = 'etp'`
 
 - Mapa de Risco gerado a partir do ETP editado
-  - geracao: [riskMaps.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/riskMaps.ts) + [gerar-mapa-riscos-licitacao/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/gerar-mapa-riscos-licitacao/index.ts)
+  - geracao: [riskMaps.ts](../../src/services/riskMaps.ts) + [gerar-mapa-riscos-licitacao/index.ts](../../supabase/functions/gerar-mapa-riscos-licitacao/index.ts)
   - entrada: snippets `sourceType: "etp"` montados do HTML atual do editor
   - persistencia: `licitacao_document_artifacts`, `artifact_type = 'mapa_riscos'`, com `source_artifact_ids` apontando para o ETP quando existir
 
 - Termo de Referencia gerado a partir de ETP + Mapa de Risco
-  - geracao: [referenceTerms.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/referenceTerms.ts) + [gerar-termo-referencia-compras/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/gerar-termo-referencia-compras/index.ts)
+  - geracao: [referenceTerms.ts](../../src/services/referenceTerms.ts) + [gerar-termo-referencia-compras/index.ts](../../supabase/functions/gerar-termo-referencia-compras/index.ts)
   - entrada: snippets `sourceType: "etp"` e `sourceType: "mapa_riscos"` montados dos HTMLs revisados
   - persistencia: `licitacao_document_artifacts`, `artifact_type = 'termo_referencia'`, com plano DOCX quando houver template ativo
 
 - Consulta e reabertura
-  - pagina: [ArtefatosLicitacao.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/ArtefatosLicitacao.tsx)
+  - pagina: [ArtefatosLicitacao.tsx](../../src/pages/ArtefatosLicitacao.tsx)
   - rota de reabertura: `/editor-documentos/:modelId?artifactId=<id>`
   - observacao: edicoes posteriores atualizam a versao aberta; uma nova geracao cria nova versao
 
@@ -295,7 +295,7 @@ Mostrar a linhagem operacional dos dados de forma curta:
 
 - coleta e sincronizacao:
   - fonte oficial: Compras.gov.br Dados Abertos (API `/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133`) e PNCP
-  - ingestao: Edge Function [sync-precos-referencia/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/sync-precos-referencia/index.ts)
+  - ingestao: Edge Function [sync-precos-referencia/index.ts](../../supabase/functions/sync-precos-referencia/index.ts)
   - agendamento: `pg_cron` diário (`sync-precos-referencia-daily`) executando delta diário de 24h a 48h — **desagendado em 03/11/2026**, tabela esvaziada (funcionalidade pausada)
   - embeddings vetoriais: gerados via Google AI Studio Gemini API (`gemini-embedding-001`, dimensão 768)
   - persistencia:
@@ -303,8 +303,8 @@ Mostrar a linhagem operacional dos dados de forma curta:
     - `preco_referencia_sync_runs`: controle de execução e métricas de sincronização
 - consulta e recuperacao híbrida:
   - RPC SQL: `match_preco_referencia_hibrido`, combinando similaridade vetorial cosseno (50%), Full-Text Search em português (30%) e trigramas pg_trgm (20%)
-  - service frontend: [precoReferencia.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/precoReferencia.ts)
-  - consumidor conversacional: Edge Function [assistente-gerencial/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/assistente-gerencial/index.ts) consulta prioritariamente a base local antes de consultar APIs externas lentas
+  - service frontend: [precoReferencia.ts](../../src/services/precoReferencia.ts)
+  - consumidor conversacional: Edge Function [assistente-gerencial/index.ts](../../supabase/functions/assistente-gerencial/index.ts) consulta prioritariamente a base local antes de consultar APIs externas lentas
 
 ### Processos SUAP
 
@@ -325,14 +325,14 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Liquidacoes e fonte SOF
 
 - arquivo de liquidacoes
-  - transformacao: [transparencia.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/transparencia.ts)
+  - transformacao: [transparencia.ts](../../src/services/transparencia.ts)
   - atualiza: `documentos_habeis`
   - cruza com: `empenhos`
 
 ### Ordens bancarias
 
 - arquivo de OBs/pagos
-  - transformacao: [transparencia.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/transparencia.ts)
+  - transformacao: [transparencia.ts](../../src/services/transparencia.ts)
   - atualiza:
     - `documentos_habeis_itens`
     - `documentos_habeis`
@@ -340,28 +340,28 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Energia Campus
 
 - planilha `Levantamento de Consumo - COSERN.xlsx`
-  - parser: [energiaCampusService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/energiaCampusService.ts)
-  - métricas: [energyMetrics.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/utils/energyMetrics.ts)
+  - parser: [energiaCampusService.ts](../../src/services/energiaCampusService.ts)
+  - métricas: [energyMetrics.ts](../../src/utils/energyMetrics.ts)
   - tabelas:
     - `energia_import_runs`
     - `energia_consumo_faturas`
     - `energia_solar_geracao`
     - `energia_contratos`
     - `energia_contrato_execucoes`
-  - pagina: [EnergiaCampus.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/energia/EnergiaCampus.tsx)
+  - pagina: [EnergiaCampus.tsx](../../src/pages/energia/EnergiaCampus.tsx)
 - observacao: a geração solar mensal é extraída das tabelas laterais `Período - AAAA` / `Geração (kwh)` na aba `Consumo`, além das bases anuais em `UFV's`.
 - observacao: Mercatto usa kWh real quando a coluna L da aba `Consumo` estiver preenchida no periodo do ambiente livre. Na Visão Geral, quando o período não tiver kWh direto de Mercatto, `contratos_api_faturas` ou `contratos_api_empenho_liquidacoes_cache` podem alimentar kWh estimado pela tarifa média conhecida para exibir o contrato Mercatto nos KPIs e gráficos. Linhas de previsão sem base de kWh ou valor continuam como `N/D`.
 
 ### Limpeza e Manutencao
 
 - avaliacao publica por QR Code
-  - pagina: [PublicFeedback.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/PublicFeedback.tsx)
-  - service: [manutencao.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/manutencao.ts)
+  - pagina: [PublicFeedback.tsx](../../src/pages/PublicFeedback.tsx)
+  - service: [manutencao.ts](../../src/services/manutencao.ts)
   - persistencia: `manutencao_ocorrencias`
   - foto opcional: bucket privado `manutencao-ocorrencias`; o registro guarda `foto_path`
   - formatos: JPEG, PNG ou WebP, com limite de 5 MB
 - acompanhamento administrativo
-  - pagina: [ManutencaoAdmin.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/ManutencaoAdmin.tsx)
+  - pagina: [ManutencaoAdmin.tsx](../../src/pages/ManutencaoAdmin.tsx)
   - visualizacao da foto: URL assinada temporaria gerada pelo service
   - alerta do mapa: ocorrencias pendentes -> `ambiente_id` -> `manutencao_ambientes.bloco` -> `manutencao_blocos_mapa.nome`
   - observacao: o alerta pertence ao bloco exato do ambiente e nao depende de zona funcional
@@ -370,16 +370,16 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Retencoes FD-Reinf
 
 - arquivo CSV de auditoria
-  - parser: [retencoesEfdReinfImportService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/retencoesEfdReinfImportService.ts)
+  - parser: [retencoesEfdReinfImportService.ts](../../src/services/retencoesEfdReinfImportService.ts)
   - tabela: `retencoes_efd_reinf`
-  - pagina: [RetencoesFdReinfDesign.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/RetencoesFdReinfDesign.tsx)
+  - pagina: [RetencoesFdReinfDesign.tsx](../../src/pages/RetencoesFdReinfDesign.tsx)
   - observacao: a tela busca a OB de pagamento vinculada em `documentos_habeis_itens`, exibe o numero da OB usada no calculo e permite marcar `correcao_realizada` para retirar o item das pendencias abertas.
 
 ### Ingestao automatica por Gmail
 
 - e-mail com anexo `.csv`
-  - coleta: [gmailCsvIngress.gs](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/scripts/google-apps-script/gmailCsvIngress.gs)
-  - roteamento e parse: [ingest-email-csv/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/ingest-email-csv/index.ts) + [emailCsvIngestion.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/emailCsvIngestion.ts)
+  - coleta: [gmailCsvIngress.gs](../../scripts/google-apps-script/gmailCsvIngress.gs)
+  - roteamento e parse: [ingest-email-csv/index.ts](../../supabase/functions/ingest-email-csv/index.ts) + [emailCsvIngestion.ts](../../src/lib/emailCsvIngestion.ts)
   - trilha operacional: `email_csv_ingestion_runs`
   - destino: tabela do pipeline detectado
   - observacao: a conta agregada de descentralizacoes recebida por e-mail grava `descentralizacoes_conta_saldos`, separada dos lancamentos detalhados; em credito disponivel e conta de descentralizacoes, linhas sem valor preenchido ou parseavel sao ignoradas para evitar sobrescrita com zero; o pipeline siafi_empenhos aplica a mesma regra do upload manual; quando recebe o CSV dedicado de RAP, atualiza apenas saldo_rap_oficial, e quando recebe o CSV legado combinado continua usando RESTOS A PAGAR NAO PROCES. LIQUIDADOS A PAGAR para compor o saldo operacional
@@ -387,31 +387,31 @@ Mostrar a linhagem operacional dos dados de forma curta:
 ### Economia de tempo
 
 - catalogo de cenarios
-  - seed: [20260425100000_create_automation_savings.sql](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/migrations/20260425100000_create_automation_savings.sql)
+  - seed: [20260425100000_create_automation_savings.sql](../../supabase/migrations/20260425100000_create_automation_savings.sql)
   - tabela: `automation_savings_scenarios`
-  - fallback frontend: [automationSavings.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/utils/automationSavings.ts)
+  - fallback frontend: [automationSavings.ts](../../src/utils/automationSavings.ts)
 
 - eventos reais de automacao
-  - entrada externa: [record-automation-savings-event/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/record-automation-savings-event/index.ts)
-  - primeira extensao local: [suap-atividades-extension/popup.js](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/suap-atividades-extension/popup.js)
+  - entrada externa: [record-automation-savings-event/index.ts](../../supabase/functions/record-automation-savings-event/index.ts)
+  - primeira extensao local: [suap-atividades-extension/popup.js](../../suap-atividades-extension/popup.js)
   - tabela: `automation_savings_events`
-  - service agregador: [automationSavingsService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/automationSavingsService.ts)
-  - pagina: [EconomiaTempo.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EconomiaTempo.tsx)
+  - service agregador: [automationSavingsService.ts](../../src/services/automationSavingsService.ts)
+  - pagina: [EconomiaTempo.tsx](../../src/pages/EconomiaTempo.tsx)
   - observacao: quando um cenario nao possui evento real no periodo, a pagina usa a estimativa mensal proporcional ao intervalo filtrado
 
 ### Normativos do Consultor
 
 - fontes HTML oficiais e PDFs locais
-  - extracao: [normativos-pipeline/pipeline/extract.py](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline/pipeline/extract.py)
-  - chunking e embeddings: [normativos-pipeline/pipeline/process.py](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline/pipeline/process.py)
-  - persistencia e log: [normativos-pipeline/pipeline/ingest.py](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline/pipeline/ingest.py)
+  - extracao: [normativos-pipeline/pipeline/extract.py](../../normativos-pipeline/pipeline/extract.py)
+  - chunking e embeddings: [normativos-pipeline/pipeline/process.py](../../normativos-pipeline/pipeline/process.py)
+  - persistencia e log: [normativos-pipeline/pipeline/ingest.py](../../normativos-pipeline/pipeline/ingest.py)
   - tabelas:
     - `normativos`
     - `normativos_chunks`
     - `normativos_log`
   - busca: RPC `buscar_normativos`
-  - consumidor frontend: [ConsultorSessions.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/ConsultorSessions.tsx)
-  - backlog: [NORMATIVOS_CONSULTOR_INGESTION.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/integrations/NORMATIVOS_CONSULTOR_INGESTION.md)
+  - consumidor frontend: [ConsultorSessions.tsx](../../src/pages/ConsultorSessions.tsx)
+  - backlog: [NORMATIVOS_CONSULTOR_INGESTION.md](../integrations/NORMATIVOS_CONSULTOR_INGESTION.md)
 
 ### Almoxarifado
 

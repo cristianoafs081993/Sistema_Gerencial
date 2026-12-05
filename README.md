@@ -4,15 +4,15 @@ Aplicacao web de gestao para o IFRN com modulos de execucao orcamentaria, docume
 
 ## Leia primeiro
 
-- Guia principal do repositorio: [docs/REPOSITORY_GUIDE.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/REPOSITORY_GUIDE.md)
-- Ponto de entrada para IA e manutencao: [docs/ai/START_HERE.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/ai/START_HERE.md)
-- Indice da documentacao: [docs/README.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/README.md)
+- Guia principal do repositorio: [docs/REPOSITORY_GUIDE.md](docs/REPOSITORY_GUIDE.md)
+- Ponto de entrada para IA e manutencao: [docs/ai/START_HERE.md](docs/ai/START_HERE.md)
+- Indice da documentacao: [docs/README.md](docs/README.md)
 
 ## Regras operacionais
 
-- Antes de alterar importadores, leia [docs/data-import/README.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/README.md).
-- Antes de alterar banco, leia [docs/database/SCHEMA_OVERVIEW.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/database/SCHEMA_OVERVIEW.md) e [docs/database/TABLE_CATALOG.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/database/TABLE_CATALOG.md).
-- Antes de alterar integracoes ou functions, leia [docs/integrations/API_CATALOG.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/integrations/API_CATALOG.md) e [docs/ops/SUPABASE_FUNCTIONS.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/ops/SUPABASE_FUNCTIONS.md).
+- Antes de alterar importadores, leia [docs/data-import/README.md](docs/data-import/README.md).
+- Antes de alterar banco, leia [docs/database/SCHEMA_OVERVIEW.md](docs/database/SCHEMA_OVERVIEW.md) e [docs/database/TABLE_CATALOG.md](docs/database/TABLE_CATALOG.md).
+- Antes de alterar integracoes ou functions, leia [docs/integrations/API_CATALOG.md](docs/integrations/API_CATALOG.md) e [docs/ops/SUPABASE_FUNCTIONS.md](docs/ops/SUPABASE_FUNCTIONS.md).
 - A pasta `docs/llm` e legado auxiliar, nao fonte primaria.
 
 ## Project info

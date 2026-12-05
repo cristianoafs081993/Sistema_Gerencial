@@ -24,9 +24,9 @@
 
 ## Dialogos e componentes reutilizados
 
-- importacao generica: [JsonImportDialog.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/JsonImportDialog.tsx)
-- importacao de PFs: [PFImportDialog.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/modals/PFImportDialog.tsx)
-- parser utilitario de CSV: [csvParser.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/utils/csvParser.ts)
+- importacao generica: [JsonImportDialog.tsx](../../src/components/JsonImportDialog.tsx)
+- importacao de PFs: [PFImportDialog.tsx](../../src/components/modals/PFImportDialog.tsx)
+- parser utilitario de CSV: [csvParser.ts](../../src/utils/csvParser.ts)
 
 ## Alertas de consistencia
 

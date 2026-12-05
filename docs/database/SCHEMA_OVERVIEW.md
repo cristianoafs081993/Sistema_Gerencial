@@ -12,7 +12,7 @@ Conferência SIAFI: `siafi_liquidacao_analises` (jobs e snapshots) e `siafi_liqu
 ## Aviso importante
 
 Este documento e um mapa operacional do schema, nao um dicionario exaustivo de colunas.
-Para mudancas sensiveis, confirme sempre nas migrations em [supabase/migrations](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/migrations).
+Para mudancas sensiveis, confirme sempre nas migrations em [supabase/migrations](../../supabase/migrations).
 
 ## Multi-Org (Multi-Tenant) — migration 20260712000000 / 20260712010000
 
@@ -185,7 +185,7 @@ Contratos do espelho Comprasnet usam `contratos_api_campus_scope`: contratos dir
 - `normativos_log`
 - RPC `buscar_normativos`
 
-Observacao: esses objetos sao criados pelo SQL embutido em [normativos-pipeline/pipeline/ingest.py](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline/pipeline/ingest.py), nao pelas migrations principais inspecionadas nesta rodada. O fluxo e o backlog ficam em [NORMATIVOS_CONSULTOR_INGESTION.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/integrations/NORMATIVOS_CONSULTOR_INGESTION.md).
+Observacao: esses objetos sao criados pelo SQL embutido em [normativos-pipeline/pipeline/ingest.py](../../normativos-pipeline/pipeline/ingest.py), nao pelas migrations principais inspecionadas nesta rodada. O fluxo e o backlog ficam em [NORMATIVOS_CONSULTOR_INGESTION.md](../integrations/NORMATIVOS_CONSULTOR_INGESTION.md).
 
 ### Autorizacao de telas
 
@@ -210,7 +210,7 @@ Observacao: esses objetos sao criados pelo SQL embutido em [normativos-pipeline/
 
 - `vw_rastreabilidade_pf`
 
-Esta view aparece no frontend em [rastreabilidadePFs.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/rastreabilidadePFs.ts), mas nao foi localizada nas migrations inspecionadas nesta rodada.
+Esta view aparece no frontend em [rastreabilidadePFs.ts](../../src/services/rastreabilidadePFs.ts), mas nao foi localizada nas migrations inspecionadas nesta rodada.
 
 ## Functions identificadas no repo
 
@@ -227,7 +227,7 @@ Esta view aparece no frontend em [rastreabilidadePFs.ts](/C:/Users/crist/OneDriv
 
 - `verificar-conformidade`
 
-Esta function aparece em [EditorDocumentos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/EditorDocumentos.tsx), mas nao foi localizada em `supabase/functions` nesta rodada.
+Esta function aparece em [EditorDocumentos.tsx](../../src/pages/EditorDocumentos.tsx), mas nao foi localizada em `supabase/functions` nesta rodada.
 
 ## Revisoes de documentos SUAP
 

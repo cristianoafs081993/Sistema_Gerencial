@@ -6,11 +6,11 @@ Importar Lista de Credores, exibir a base carregada, comparar com PDFs de pagame
 
 ## Ponto de entrada
 
-- pagina: [LC.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/LC.tsx)
-- import service: [lcImportService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/lcImportService.ts)
-- comparacao: [lcComparisonService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/lcComparisonService.ts)
-- extracao PDF: [bolsistasPdfService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/bolsistasPdfService.ts)
-- macro SIAFI: [siafiMacroService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/siafiMacroService.ts)
+- pagina: [LC.tsx](../../src/pages/LC.tsx)
+- import service: [lcImportService.ts](../../src/services/lcImportService.ts)
+- comparacao: [lcComparisonService.ts](../../src/services/lcComparisonService.ts)
+- extracao PDF: [bolsistasPdfService.ts](../../src/services/bolsistasPdfService.ts)
+- macro SIAFI: [siafiMacroService.ts](../../src/services/siafiMacroService.ts)
 
 ## Arquivos aceitos para LC
 
@@ -82,7 +82,7 @@ O sistema extrai os bolsistas e compara com a base carregada na LC. Suporta este
 
 **Páginas escaneadas (OCR).** A leitura usa a camada de texto do PDF (pdfjs). Uma página sem texto que contém imagem (PDF "impresso"/reprocessado, por exemplo pelo Ghostscript) é lida por OCR no próprio navegador:
 
-- [pdfOcrService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/pdfOcrService.ts) renderiza a página em canvas (~300 dpi), binariza e apaga as linhas da grade da tabela ([ocrPreprocess.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/lib/ocrPreprocess.ts); sem isso o Tesseract perde as células) e reconhece com `tesseract.js` (idioma `por`, modo LSTM, carregado sob demanda).
+- [pdfOcrService.ts](../../src/services/pdfOcrService.ts) renderiza a página em canvas (~300 dpi), binariza e apaga as linhas da grade da tabela ([ocrPreprocess.ts](../../src/lib/ocrPreprocess.ts); sem isso o Tesseract perde as células) e reconhece com `tesseract.js` (idioma `por`, modo LSTM, carregado sob demanda).
 - O texto reconhecido entra na posição da página original, então registros que atravessam páginas (nome/CPF no texto e agência/conta na imagem) são ligados normalmente.
 - A saída do OCR tem ruído: o parser tolera separadores como `—`/`|` entre rótulo e valor, normaliza o CPF (`709,443.734-02`, `709.443 .734-02`, espaços, `O` no lugar de `0`) e corrige `O/l/I` em agência e conta. Sem isso o aluno desaparecia em silêncio.
 - Todo registro que depende de OCR sai com `ocr: true`. A grade da LC mostra o selo **OCR · conferir**, a tela avisa quantos foram lidos por OCR e destaca os que têm CPF com dígito verificador inválido (provável erro de leitura). O OCR já errou dígitos em teste (`NE`→`NF`), então CPF, agência e conta devem ser conferidos no PDF antes de gerar a macro. Um CPF lido errado cai em `aluno_nao_encontrado`; uma conta lida errada cai em `conta_nao_encontrada`.
@@ -120,7 +120,7 @@ Nesses processos os ofícios da COAES não trazem os alunos ("conforme detalhame
      - Não há OCR aqui: o Chrome congela a renderização do iframe oculto, que tem 1px e é de outra origem, e o pdfjs nunca terminava. O card ficava parado em "Lendo 3 documento(s)..." no 505643, quando a Liquidação (captura do SIAFI, só imagem) foi anexada.
      - Páginas escaneadas vão para a IA, que lê a imagem do PDF.
      - Cada PDF tem prazo de 60 s (`LC_PDF_READ_TIMEOUT_MS`); estourado o prazo, vira aviso.
-2. O iframe `/suap-extensao/processo-info` roda `runSuapLcAutoBuild` ([suapLcAutoBuildService.ts](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/suapLcAutoBuildService.ts)).
+2. O iframe `/suap-extensao/processo-info` roda `runSuapLcAutoBuild` ([suapLcAutoBuildService.ts](../../src/services/suapLcAutoBuildService.ts)).
    - Lê **os documentos de texto primeiro** e para assim que a lista está completa: há alunos com agência e conta, e o total declarado foi atingido. PDFs só são abertos se ainda faltar aluno. O card mostra qual documento está sendo lido ("Lendo Ofício … (2 de 3)...").
    - Escolhe o documento com mais alunos que tenham agência e conta.
    - Compara com o total declarado (`N (extenso) bolsas`).
@@ -130,7 +130,7 @@ Nesses processos os ofícios da COAES não trazem os alunos ("conforme detalhame
    - A IA também devolve `matricula`: número só com dígitos que não é CPF válido vira matrícula, em vez de ser descartado como CPF inválido.
    - Antes do cruzamento, a montagem pede à extensão o cadastro de cada aluno (`/edu/aluno/<matrícula>/`, com a sessão do SUAP) e preenche o CPF e o nome oficial. Quem não for encontrado segue sem CPF, como `aluno_nao_encontrado`, com o aviso "… o CPF não foi encontrado no SUAP. Preencha na grade."
    - Com um aluno só, o status leva `beneficiario: { nome, cpf }`, que o card **Beneficiário** do painel usa no lugar do extrator geral.
-4. O cruzamento com `lc_credores` usa `buildLcGridRows` ([lcWorkListBuilder.ts](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/services/lcWorkListBuilder.ts)), a mesma regra da comparação manual por PDF.
+4. O cruzamento com `lc_credores` usa `buildLcGridRows` ([lcWorkListBuilder.ts](../../src/services/lcWorkListBuilder.ts)), a mesma regra da comparação manual por PDF.
 5. A lista é salva em `lc_saved_lists` com:
    - `suap_id`, `process_number`, `origin = 'extensao'` e `extraction`;
    - o nome "<assunto> — <NUP>".
@@ -139,7 +139,7 @@ Nesses processos os ofícios da COAES não trazem os alunos ("conforme detalhame
 
 Validação real: no processo 505643 (Bolsa TAL, Ofício 156/2026), o script leu 10 de 10 alunos, com R$ 400,00 por aluno. Os bancos vieram pelo nome (Nubank, Banco do Brasil, Caixa, Inter, Mercado Pago).
 
-**Banco pelo nome.** O ofício traz o banco pelo nome. `resolveBancoCodigo` ([bancoCodigo.ts](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/utils/bancoCodigo.ts)) converte para o código COMPE: BB 001, Caixa 104, Bradesco 237, Itaú 341, Santander 033, Nubank 260, Inter 077, C6 336, BNB 004, Sicoob 756, Sicredi 748, PagBank 290, Mercado Pago 323, PicPay 380, entre outros. Vale também para o upload manual de PDF. Isso corrige a limitação antiga em que um nome de banco sempre virava `001`. Um banco não reconhecido continua caindo em `001`.
+**Banco pelo nome.** O ofício traz o banco pelo nome. `resolveBancoCodigo` ([bancoCodigo.ts](../../src/utils/bancoCodigo.ts)) converte para o código COMPE: BB 001, Caixa 104, Bradesco 237, Itaú 341, Santander 033, Nubank 260, Inter 077, C6 336, BNB 004, Sicoob 756, Sicredi 748, PagBank 290, Mercado Pago 323, PicPay 380, entre outros. Vale também para o upload manual de PDF. Isso corrige a limitação antiga em que um nome de banco sempre virava `001`. Um banco não reconhecido continua caindo em `001`.
 
 **Parser (Format A).**
 - O nome é a última linha antes de `(matrícula)`. Assim o fim do parágrafo anterior ("… TAL") e o fim do bloco anterior ("Conta 12.345-X") não entram no nome.
@@ -147,7 +147,7 @@ Validação real: no processo 505643 (Bolsa TAL, Ofício 156/2026), o script leu
 
 ## Arquivo de exemplo
 
-- [7 - LC.csv](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/7%20-%20LC.csv)
+- `7 - LC.csv`: a amostra que ficava em `docs/` saiu do repositório em dez/2026; use um export atual do sistema de origem (o formato está descrito acima).
 
 ## Riscos e observacoes
 

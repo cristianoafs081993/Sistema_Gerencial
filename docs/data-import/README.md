@@ -17,14 +17,14 @@ Sem isso, uma IA tende a errar porque tenta inferir o contrato lendo somente a U
 
 ## Arquivos desta pasta
 
-- [PIPELINE_MATRIX.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/PIPELINE_MATRIX.md)
-- [FINANCEIRO.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/FINANCEIRO.md)
-- [LC.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/LC.md)
-- [PFS.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/PFS.md)
-- [RETENCOES_EFD_REINF.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/RETENCOES_EFD_REINF.md)
-- [DOCUMENTOS_HABEIS_E_LIQUIDACOES.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/DOCUMENTOS_HABEIS_E_LIQUIDACOES.md)
-- [ENERGIA.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/ENERGIA.md)
-- [CREDITOS_DISPONIVEIS.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/CREDITOS_DISPONIVEIS.md)
+- [PIPELINE_MATRIX.md](PIPELINE_MATRIX.md)
+- [FINANCEIRO.md](FINANCEIRO.md)
+- [LC.md](LC.md)
+- [PFS.md](PFS.md)
+- [RETENCOES_EFD_REINF.md](RETENCOES_EFD_REINF.md)
+- [DOCUMENTOS_HABEIS_E_LIQUIDACOES.md](DOCUMENTOS_HABEIS_E_LIQUIDACOES.md)
+- [ENERGIA.md](ENERGIA.md)
+- [CREDITOS_DISPONIVEIS.md](CREDITOS_DISPONIVEIS.md)
 - [PESQUISA_PRECOS.md](PESQUISA_PRECOS.md)
 
 ## Hub Central de Importações
@@ -38,7 +38,7 @@ A página central está organizada em três seções principais:
 
 ## Fixture files uteis
 
-Arquivos reais de operacao presentes em [docs](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs):
+Arquivos reais de operacao presentes em [docs](..):
 
 - `4 - Financeiro.csv`
 - `7 - LC.csv`

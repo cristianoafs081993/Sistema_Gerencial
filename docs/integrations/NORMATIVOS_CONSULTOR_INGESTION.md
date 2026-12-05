@@ -4,16 +4,16 @@
 
 Documentar o fluxo que alimenta a base semantica usada pelo Consultor juridico e manter um backlog rastreavel do que ja foi ingerido.
 
-Este fluxo fica fora da matriz de CSVs do sistema principal. Ele usa o diretorio local [normativos-pipeline](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline) para extrair textos normativos, gerar chunks, criar embeddings e persistir no Supabase.
+Este fluxo fica fora da matriz de CSVs do sistema principal. Ele usa o diretorio local [normativos-pipeline](../../normativos-pipeline) para extrair textos normativos, gerar chunks, criar embeddings e persistir no Supabase.
 
 ## Fontes de verdade
 
-- orquestrador: [run.py](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline/run.py)
-- extratores: [extract.py](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline/pipeline/extract.py)
-- chunking e embeddings: [process.py](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline/pipeline/process.py)
-- persistencia: [ingest.py](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline/pipeline/ingest.py)
-- PDFs locais: [pdfs/pf-ifrn](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline/pdfs/pf-ifrn)
-- frontend consumidor: [ConsultorSessions.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/ConsultorSessions.tsx)
+- orquestrador: [run.py](../../normativos-pipeline/run.py)
+- extratores: [extract.py](../../normativos-pipeline/pipeline/extract.py)
+- chunking e embeddings: [process.py](../../normativos-pipeline/pipeline/process.py)
+- persistencia: [ingest.py](../../normativos-pipeline/pipeline/ingest.py)
+- PDFs locais: [pdfs/pf-ifrn](../../normativos-pipeline/pdfs/pf-ifrn)
+- frontend consumidor: [ConsultorSessions.tsx](../../src/pages/ConsultorSessions.tsx)
 
 ## Fluxo operacional
 
@@ -31,7 +31,7 @@ Este fluxo fica fora da matriz de CSVs do sistema principal. Ele usa o diretorio
 
 ## Tabelas e RPC
 
-O SQL de setup esta embutido em [ingest.py](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline/pipeline/ingest.py) e pode ser impresso com:
+O SQL de setup esta embutido em [ingest.py](../../normativos-pipeline/pipeline/ingest.py) e pode ser impresso com:
 
 ```powershell
 python run.py --setup
@@ -80,7 +80,7 @@ Para comparar se a versao atual da fonte mudou, extraia os documentos sem chamar
 
 ## Como ingerir
 
-Com dependencias instaladas e segredos configurados no `.env` de [normativos-pipeline](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/normativos-pipeline):
+Com dependencias instaladas e segredos configurados no `.env` de [normativos-pipeline](../../normativos-pipeline):
 
 ```powershell
 python run.py --fonte planalto

@@ -63,3 +63,14 @@ local-backups/
 
 # OCR (copiado de node_modules por scripts/copy-ocr-assets.mjs)
 public/ocr/
+
+# Temporarios de ferramentas
+*.timestamp-*.mjs
+__pycache__/
+*.pyc
+.vercel/README.txt
+# Pacotes da extensao (publicados fora do repositorio)
+SUAP-Atividades-Scraper-*.zip
+# Saidas de terminal salvas
+*_output.txt
+build_log.txt

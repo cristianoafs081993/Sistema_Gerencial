@@ -4,38 +4,43 @@ Este repositorio possui documentacao operacional obrigatoria para tarefas em are
 
 ## Ordem de leitura padrao
 
-1. [docs/ai/START_HERE.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/ai/START_HERE.md)
-2. [docs/REPOSITORY_GUIDE.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/REPOSITORY_GUIDE.md)
-3. [docs/README.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/README.md)
-4. [docs/TESTING.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/TESTING.md)
+1. [docs/ai/START_HERE.md](docs/ai/START_HERE.md)
+2. [docs/REPOSITORY_GUIDE.md](docs/REPOSITORY_GUIDE.md)
+3. [docs/README.md](docs/README.md)
+4. [docs/TESTING.md](docs/TESTING.md)
 
 ## Leitura obrigatoria por tipo de mudanca
 
+A consulta continua obrigatoria, mas e por secao: os catalogos abaixo marcados com (*) sao grandes (40 a 110 KB). Neles, liste os titulos (`grep -n "^#" <arquivo>`) ou busque pelo nome da tabela, function, rota, tela ou arquivo afetado e leia as secoes encontradas, em vez do documento inteiro. Leia por completo os documentos curtos.
+
 - Banco de dados e migrations:
-  - [docs/database/SCHEMA_OVERVIEW.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/database/SCHEMA_OVERVIEW.md)
-  - [docs/database/TABLE_CATALOG.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/database/TABLE_CATALOG.md)
-  - [docs/database/DATA_LINEAGE.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/database/DATA_LINEAGE.md)
+  - [docs/database/SCHEMA_OVERVIEW.md](docs/database/SCHEMA_OVERVIEW.md)
+  - [docs/database/TABLE_CATALOG.md](docs/database/TABLE_CATALOG.md) (*): secao de cada tabela afetada
+  - [docs/database/DATA_LINEAGE.md](docs/database/DATA_LINEAGE.md) (*): fluxos que tocam essas tabelas
 
 - Importacoes por CSV, XLSX e PDF:
-  - [docs/data-import/README.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/README.md)
-  - [docs/data-import/PIPELINE_MATRIX.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/data-import/PIPELINE_MATRIX.md)
+  - [docs/data-import/README.md](docs/data-import/README.md)
+  - [docs/data-import/PIPELINE_MATRIX.md](docs/data-import/PIPELINE_MATRIX.md)
   - documento especifico do pipeline afetado
 
 - APIs, proxies, storage e Edge Functions:
-  - [docs/integrations/API_CATALOG.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/integrations/API_CATALOG.md)
-  - [docs/ops/SUPABASE_FUNCTIONS.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/ops/SUPABASE_FUNCTIONS.md)
-  - [docs/ops/ENVIRONMENT.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/ops/ENVIRONMENT.md)
+  - [docs/integrations/API_CATALOG.md](docs/integrations/API_CATALOG.md) (*): secao da API ou proxy afetado
+  - [docs/ops/SUPABASE_FUNCTIONS.md](docs/ops/SUPABASE_FUNCTIONS.md) (*): secao de cada function afetada
+  - [docs/ops/ENVIRONMENT.md](docs/ops/ENVIRONMENT.md)
 
 - Fluxo de dados do frontend:
-  - [docs/frontend/DATA_FLOW.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/frontend/DATA_FLOW.md)
+  - [docs/frontend/DATA_FLOW.md](docs/frontend/DATA_FLOW.md) (*): camadas gerais (inicio do documento) e a secao do modulo ou tela afetada
 
 - Design system:
-  - [docs/design-system/COMPONENT_CATALOG.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/design-system/COMPONENT_CATALOG.md)
-  - [docs/design-system/PAGE_PATTERNS.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/design-system/PAGE_PATTERNS.md)
-  - [docs/design-system/TOKENS.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/design-system/TOKENS.md)
+  - [docs/design-system/COMPONENT_CATALOG.md](docs/design-system/COMPONENT_CATALOG.md)
+  - [docs/design-system/PAGE_PATTERNS.md](docs/design-system/PAGE_PATTERNS.md)
+  - [docs/design-system/TOKENS.md](docs/design-system/TOKENS.md)
 
 - Testes e regressao:
-  - [docs/TESTING.md](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/TESTING.md)
+  - [docs/TESTING.md](docs/TESTING.md): politica geral, leitura completa
+  - [docs/testing/REGRESSOES_POR_MODULO.md](docs/testing/REGRESSOES_POR_MODULO.md) (*): regras e registros do modulo afetado
+
+Ao atualizar um catalogo (*), edite a secao do item afetado ou crie uma nova; nao acrescente historicos longos no topo do documento.
 
 ## Regras de manutencao
 

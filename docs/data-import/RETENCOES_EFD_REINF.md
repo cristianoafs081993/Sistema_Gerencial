@@ -6,9 +6,9 @@ Importar base de retencoes FD-Reinf, persistir a carga e auditar inconsistencias
 
 ## Ponto de entrada
 
-- pagina: [RetencoesFdReinfDesign.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/RetencoesFdReinfDesign.tsx)
-- service: [retencoesEfdReinfImportService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/retencoesEfdReinfImportService.ts)
-- teste: [retencoesEfdReinfImportService.test.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/__tests__/retencoesEfdReinfImportService.test.ts)
+- pagina: [RetencoesFdReinfDesign.tsx](../../src/pages/RetencoesFdReinfDesign.tsx)
+- service: [retencoesEfdReinfImportService.ts](../../src/services/retencoesEfdReinfImportService.ts)
+- teste: [retencoesEfdReinfImportService.test.ts](../../src/services/__tests__/retencoesEfdReinfImportService.test.ts)
 
 ## Arquivos aceitos de fato
 
@@ -86,8 +86,8 @@ Este ponto deve ser tratado como debito de documentacao e de UX.
 
 ## Arquivos de exemplo
 
-- [Relatorio (3).xlsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/Relatorio%20(3).xlsx)
-- [Relatorio (4).xlsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/docs/Relatorio%20(4).xlsx)
+- [Relatorio (3).xlsx](../Relatorio%20(3).xlsx)
+- [Relatorio (4).xlsx](../Relatorio%20(4).xlsx)
 
 ## Riscos e observacoes
 
