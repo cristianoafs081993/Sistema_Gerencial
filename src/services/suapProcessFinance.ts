@@ -344,95 +344,26 @@ export function buildSuapProcessFinanceSummary(input: BuildFinanceSummaryInput):
   return { ...base, status: empenhos.length > 0 ? 'ready' : 'empty', totais, empenhos };
 }
 
-function buildCanonicalEmpenhoLookupKey(raw: unknown) {
-  const keys = buildEmpenhoLookupKeys(raw);
-  return keys.find((key) => /^\d{4}NE\d+$/i.test(key)) ?? keys[0] ?? '';
-}
-
-type LiquidacoesCacheRow = {
-  id: string;
-  empenho_numero: string;
-  empenho_numero_api: string | null;
-  contrato_api_id: number;
-  contrato_numero: string | null;
-  contrato_objeto: string | null;
-  fatura_id: number;
-  numero_instrumento_cobranca: string | null;
-  situacao: string | null;
-  valor_bruto: number | null;
-  valor_liquido: number | null;
-  data_emissao: string | null;
-  data_vencimento: string | null;
-  data_pagamento: string | null;
-  data_liquidacao: string | null;
-  processo: string | null;
-  valor_empenho: number | null;
-  subelemento: string | null;
-};
-
-const LIQUIDACOES_CACHE_SELECT = 'id, empenho_numero, empenho_numero_api, contrato_api_id, contrato_numero, contrato_objeto, fatura_id, numero_instrumento_cobranca, situacao, valor_bruto, valor_liquido, data_emissao, data_vencimento, data_pagamento, data_liquidacao, processo, valor_empenho, subelemento';
-
-async function loadCachedLiquidacoesForEmpenhos(
-  empenhoNumeros: string[],
-  client: SupabaseClient = supabase,
-) {
-  const lookupKeys = Array.from(new Set(empenhoNumeros.map(buildCanonicalEmpenhoLookupKey).filter(Boolean)));
-  if (lookupKeys.length === 0) return new Map<string, ContratoApiPublicLiquidacaoRow[]>();
-
-  const { data, error } = await client
-    .from('contratos_api_empenho_liquidacoes_cache')
-    .select(LIQUIDACOES_CACHE_SELECT)
-    .in('empenho_lookup_key', lookupKeys)
-    .order('data_emissao', { ascending: false });
-
-  if (error) {
-    console.warn('suapProcessFinanceService: cache de liquidacoes indisponivel', error);
-    return new Map<string, ContratoApiPublicLiquidacaoRow[]>();
-  }
-
-  const rowsByEmpenho = new Map<string, ContratoApiPublicLiquidacaoRow[]>();
-  for (const row of (data ?? []) as LiquidacoesCacheRow[]) {
-    const mapped: ContratoApiPublicLiquidacaoRow = {
-      contrato_api_id: Number(row.contrato_api_id),
-      contrato_numero: row.contrato_numero,
-      contrato_objeto: row.contrato_objeto,
-      fatura_id: Number(row.fatura_id),
-      numero_instrumento_cobranca: row.numero_instrumento_cobranca,
-      situacao: row.situacao,
-      valor_bruto: row.valor_bruto == null ? null : Number(row.valor_bruto),
-      valor_liquido: row.valor_liquido == null ? null : Number(row.valor_liquido),
-      data_emissao: row.data_emissao,
-      data_vencimento: row.data_vencimento,
-      data_pagamento: row.data_pagamento,
-      data_liquidacao: row.data_liquidacao,
-      processo: row.processo,
-      empenho_numero: row.empenho_numero_api || row.empenho_numero,
-      valor_empenho: row.valor_empenho == null ? null : Number(row.valor_empenho),
-      subelemento: row.subelemento,
-    };
-    const key = normalizeEmpenhoRef(mapped.empenho_numero);
-    rowsByEmpenho.set(key, [...(rowsByEmpenho.get(key) ?? []), mapped]);
-  }
-
-  return rowsByEmpenho;
-}
-
 async function loadLiquidacoesForEmpenhos(
   empenhoNumeros: string[],
   client: SupabaseClient = supabase,
+  campusUasg?: string,
 ) {
-  const cachedRowsByEmpenho = await loadCachedLiquidacoesForEmpenhos(empenhoNumeros, client);
-  const rowsByEmpenho = new Map(cachedRowsByEmpenho);
+  const rowsByEmpenho = new Map<string, ContratoApiPublicLiquidacaoRow[]>();
   const numerosUnicos = Array.from(new Set(empenhoNumeros.map((numero) => String(numero ?? '').trim()).filter(Boolean)));
+  if (numerosUnicos.length === 0) return rowsByEmpenho;
 
-  await Promise.all(numerosUnicos.map(async (numero) => {
-    try {
-      const rows = await contratosApiService.getLiquidacoesPublicasPorEmpenho(numero, undefined, client);
-      if (rows.length > 0) rowsByEmpenho.set(normalizeEmpenhoRef(numero), rows);
-    } catch (error) {
-      console.warn('suapProcessFinanceService: atualizacao de liquidacoes indisponivel', error);
+  try {
+    const rows = campusUasg
+      ? await contratosApiService.getLiquidacoesPublicasPorEmpenhos(numerosUnicos, [campusUasg, '158155'], client)
+      : await contratosApiService.getLiquidacoesPublicasPorEmpenhos(numerosUnicos, undefined, client);
+    for (const row of rows) {
+      const key = normalizeEmpenhoRef(row.empenho_numero);
+      rowsByEmpenho.set(key, [...(rowsByEmpenho.get(key) ?? []), row]);
     }
-  }));
+  } catch (error) {
+    console.warn('suapProcessFinanceService: liquidacoes indisponiveis', error);
+  }
 
   return rowsByEmpenho;
 }
@@ -480,6 +411,7 @@ export const suapProcessFinanceService = {
     const liquidacoesPorEmpenho = await loadLiquidacoesForEmpenhos(
       preliminary.empenhos.map((empenho) => empenho.numero),
       client,
+      campusUasg,
     );
 
     return buildSuapProcessFinanceSummary({

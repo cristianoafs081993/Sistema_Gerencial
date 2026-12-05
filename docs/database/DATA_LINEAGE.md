@@ -144,16 +144,17 @@ Mostrar a linhagem operacional dos dados de forma curta:
   - agendamento: um job `pg_cron` por UASG (`sync-contratos-comprasnet-uasg-<codigo>`) entre 03:00 e 04:40 de Brasilia; a UASG `158369` (Natal - Central) roda em 3 partes (`api_contrato_id % 3`, jobs `...-158369-parte-1..3`) para caber no limite de CPU da Edge Function (migration `20261204200000_split_contratos_sync_158369_em_partes.sql`)
   - compatibilidade de deploy: se as colunas complementares de faturas ou as tabelas de arquivos/recursos ainda estiverem em propagacao, a tela preserva a lista e os detalhes essenciais; os blocos opcionais ficam vazios ate a migration concluir. As quantidades de itens e de itens faturados usam cinco casas decimais e colunas `numeric(20,5)` para suportar o payload da API sem interromper a sincronizacao.
 
-### Cache de liquidações Comprasnet por empenho
+### Liquidações Comprasnet por empenho
 
-- API `https://contratos.comprasnet.gov.br/api`
-  - atualizacao: [refresh-comprasnet-liquidacoes-cache/index.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/supabase/functions/refresh-comprasnet-liquidacoes-cache/index.ts)
-  - service de leitura no frontend: [contratosApi.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contratosApi.ts)
+- fonte: tabelas do sync de contratos (`sync-contratos-comprasnet`)
+  - service de leitura no frontend: [contratosLiquidacoes.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/contratosLiquidacoes.ts), exposto por `contratosApiService.getLiquidacoesPublicasPorEmpenho(s)`
   - tabelas:
-    - `contratos_api_empenho_liquidacoes_cache_status`
-    - `contratos_api_empenho_liquidacoes_cache`
-  - consumidor: [EmpenhoDialog.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/components/modals/EmpenhoDialog.tsx)
-- observacao: o modal nao varre a API publica em tempo real quando usa as UGs padrao `158366` e `158155`; ele le o cache e aciona a function para preencher ou revalidar entradas. Resultados encontrados vencem em 12 horas, e `not_found` vence em 1 hora.
+    - `contratos_api_fatura_empenhos` (vínculo fatura × empenho, filtrado por `numero_empenho`)
+    - `contratos_api_faturas`
+    - `contratos_api_empenhos` (UG emitente do empenho)
+    - `contratos_api`
+  - consumidores: `EmpenhoDialog.tsx`, `RequisicaoCompra.tsx`, `Dashboard.tsx` (reserva do Liquidado quando a NE não tem liquidação SIAFI) e o resumo financeiro do processo SUAP (`suapProcessFinance.ts`)
+- observacao: o número do empenho só é único dentro da UG; a linha vale para o campus exibido quando a UG do empenho é a dele (sem empenho vinculado, vale a UG contratante da fatura). O antigo cache `contratos_api_empenho_liquidacoes_cache*` e a function `refresh-comprasnet-liquidacoes-cache` foram aposentados. Contratos inativos há mais de 180 dias não têm faturas sincronizadas, então faturas novas desses contratos não aparecem.
 
 ### Pregoes PNCP
 

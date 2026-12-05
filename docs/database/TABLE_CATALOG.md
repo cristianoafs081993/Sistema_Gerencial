@@ -373,13 +373,13 @@ Observacoes operacionais:
 - resultados encontrados vencem em 12 horas
 - resultados `not_found` vencem em 1 hora
 - a leitura publica usa policy curta `liq_cache_status_select_public`, mantida separada dos nomes longos originais para evitar truncamento de identificadores no Postgres
-- a Edge Function `refresh-comprasnet-liquidacoes-cache` atualiza registros vencidos pelo cron horario
+- legado: a Edge Function `refresh-comprasnet-liquidacoes-cache` e seu cron foram aposentados (migration `20261205140000_remove_refresh_liquidacoes_cache_cron.sql`); a tabela deixa de ser atualizada e só o painel de Energia ainda a lê como reserva
 
 ### `contratos_api_empenho_liquidacoes_cache`
 
 Finalidade:
 
-- indice materializado de faturas do Comprasnet vinculadas a empenhos para leitura rapida no modal de empenho
+- legado (não é mais atualizado): indice materializado de faturas do Comprasnet vinculadas a empenhos. As telas agora leem `contratos_api_fatura_empenhos`
 
 Campos-chave:
 

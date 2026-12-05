@@ -115,8 +115,8 @@ Contratos do espelho Comprasnet usam `contratos_api_campus_scope`: contratos dir
 - `contratos_api_itens`
 - `contratos_api_fatura_itens`
 - `contratos_api_fatura_empenhos`
-- `contratos_api_empenho_liquidacoes_cache_status`
-- `contratos_api_empenho_liquidacoes_cache`
+- `contratos_api_empenho_liquidacoes_cache_status` (legado, não é mais atualizada)
+- `contratos_api_empenho_liquidacoes_cache` (legado, não é mais atualizada)
 - `contratos_api_documentos`
 - `contratos_api_instrumentos_cobranca`
 - `contratos_api_sync_runs`
@@ -219,7 +219,6 @@ Esta view aparece no frontend em [rastreabilidadePFs.ts](/C:/Users/crist/OneDriv
 - `gerar-mapa-riscos-licitacao`
 - `gerar-termo-referencia-compras`
 - `record-automation-savings-event`
-- `refresh-comprasnet-liquidacoes-cache`
 - `sync-atas-registro-precos`
 - `sync-licitacoes-pncp`
 - `pesquisar-precos`

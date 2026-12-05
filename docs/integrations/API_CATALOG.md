@@ -196,18 +196,11 @@ Leitura de faturas sincronizadas (`contratosApiService.getFaturasApi`):
 - o filtro de unidade contratante (`raw_data.contratante`) continua no cliente, como antes; o fallback para o select legado (coluna ausente) tambem foi mantido
 - consumidores: tela de Contratos, abas Orcamento e Contratos do Dashboard e a paleta de comandos
 
-Descoberta publica em tempo real no modal de empenho:
+Liquidações por empenho no modal de empenho:
 
-- o modal de [EmpenhoDialog.tsx](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/components/modals/EmpenhoDialog.tsx) consulta a API publica via `contratosApiService.getLiquidacoesPublicasPorEmpenho`
-- o fluxo nao usa `contratos_api*` como fonte
-- a leitura do modal usa primeiro o cache Supabase em `contratos_api_empenho_liquidacoes_cache_status` e `contratos_api_empenho_liquidacoes_cache`
-- enquanto as tabelas de cache ainda nao existirem em um ambiente, o frontend nao aciona a Edge Function a partir do modal; isso evita erros 404/CORS durante bootstrap antes da migration e do deploy da function
-- se o status publico indicar linhas mas a leitura publica das linhas voltar vazia por problema de policy/RLS, o service usa a Edge Function em modo `readCacheOnly` como fallback de leitura com service role
-- a Edge Function `refresh-comprasnet-liquidacoes-cache` faz a descoberta dinamica quando chamada pelo frontend ou cron, buscando contratos publicos ativos e inativos das UGs `158366` e `158155`, cobrindo empenhos emitidos pelo campus que estejam vinculados a contratos gerenciados pela Reitoria; depois filtra os contratos cujo endpoint `/empenhos` contenha o empenho alvo da UG `158366` e so entao consulta `/faturas`
-- a vinculacao final usa `dados_empenho[]` dentro da fatura para decidir quais liquidações apareceram no modal; faturas com `contratante = 158155` continuam validas quando o empenho correspondente no endpoint `/empenhos` pertence a UG `158366`, e faturas de outros campi sao escondidas quando a API permite identificar essa divergencia
-- `data_liquidacao` pode aparecer em payloads reais de `faturas`, mas nao esta garantida pelo schema OpenAPI; a UI deve tratá-la como opcional
-- o cache usa TTL de 12 horas para resultados encontrados e 1 hora para `not_found`; o cron horario reprocessa entradas vencidas
-- quando ha linhas vencidas, o frontend as entrega imediatamente e dispara a renovacao em background; a tela nao fica aguardando a consulta publica
+- o modal de [EmpenhoDialog.tsx](/C:/Users/3128880/Desktop/Programação/Sistema_Gerencial/src/components/modals/EmpenhoDialog.tsx) usa `contratosApiService.getLiquidacoesPublicasPorEmpenho`, que lê `contratos_api_fatura_empenhos` + `contratos_api_faturas` (sincronizadas pelo `sync-contratos-comprasnet`); não há mais consulta à API pública nesse fluxo
+- a Edge Function `refresh-comprasnet-liquidacoes-cache` e o cache `contratos_api_empenho_liquidacoes_cache*` foram aposentados porque a varredura por empenho estourava o limite de CPU/tempo
+- `data_liquidacao` vem de `contratos_api_faturas.raw_data.data_liquidacao` quando existe; a UI deve tratá-la como opcional
 
 Endpoints v1 avaliados nesta rodada:
 
