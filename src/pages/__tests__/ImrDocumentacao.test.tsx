@@ -139,6 +139,7 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
     fireEvent.click(conferirButtons[0]);
 
     expect(mockNavigate).toHaveBeenCalledWith('/imr-documentacao/comp-1');
+    expect(screen.getByRole('link', { name: 'Portal Fornecedor (SUAP)' })).toHaveAttribute('target', '_blank');
   });
 
   it('alterna para a aba Contratos configurados e exibe o contrato ativo', async () => {
@@ -190,5 +191,17 @@ describe('ImrDocumentacaoPage no celular', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Anexadas no SUAP (0)' }));
     expect(screen.queryByTestId('mobile-data-card')).not.toBeInTheDocument();
     expect(screen.getByText('Nenhuma entrega encontrada para esta competência e filtros.')).toBeInTheDocument();
+  });
+
+  it('abre o Portal Fornecedor na mesma janela, sem nova aba', async () => {
+    render(
+      <MemoryRouter>
+        <ImrDocumentacaoPage />
+      </MemoryRouter>,
+    );
+
+    const portal = await screen.findByRole('link', { name: 'Portal Fornecedor (SUAP)' });
+    expect(portal).toHaveAttribute('href', '/portal-fornecedor');
+    expect(portal).not.toHaveAttribute('target');
   });
 });

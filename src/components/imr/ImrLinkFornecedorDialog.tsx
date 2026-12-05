@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Ban, Copy, ExternalLink, KeyRound, Loader2, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
+import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { env } from '@/lib/env';
 import { formatCompetenciaLabel, formatSuapAccessIdentifier, type ImrCompetencia } from '@/lib/imrDocumentacao';
 import { imrDocumentacaoService } from '@/services/imrDocumentacaoService';
@@ -36,6 +38,7 @@ export function ImrLinkFornecedorDialog({
   initialPortalUrl,
   onUpdated,
 }: ImrLinkFornecedorDialogProps) {
+  const isMobile = useIsMobile();
   const [portalUrl, setPortalUrl] = useState<string>(initialPortalUrl || '');
   const [requireCnpjCheck, setRequireCnpjCheck] = useState<boolean>(competencia.require_cnpj_check);
   const [recipientEmail, setRecipientEmail] = useState<string>(competencia.contrato?.preposto_email || '');
@@ -146,15 +149,16 @@ export function ImrLinkFornecedorDialog({
                 <KeyRound className="h-3.5 w-3.5 text-primary" />
                 Acesso permanente via SUAP (CPF ou matrícula)
               </span>
-              <a
-                href="/portal-fornecedor"
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                to="/portal-fornecedor"
+                state={{ voltarPara: '/imr-documentacao' }}
+                target={isMobile ? undefined : '_blank'}
+                rel={isMobile ? undefined : 'noopener noreferrer'}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
               >
                 Abrir portal
                 <ExternalLink className="h-3 w-3" />
-              </a>
+              </Link>
             </div>
             <div className="flex items-center gap-2">
               <Input readOnly value={suapPortalUrl} className="h-8 font-mono text-xs bg-card" aria-label="Link do portal SUAP do fornecedor" />
