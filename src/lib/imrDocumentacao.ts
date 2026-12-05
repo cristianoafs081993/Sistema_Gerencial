@@ -114,6 +114,8 @@ export interface ImrCompetenciaDocumento {
   suap_pdf_byte_size: number | null;
   review_status: ImrReviewStatus;
   review_note: string | null;
+  /** Fornecedor indicou que o documento deste item está no arquivo de outro item. */
+  enviado_em_documento_id?: string | null;
   reviewed_by: string | null;
   reviewed_by_email: string | null;
   reviewed_at: string | null;
@@ -321,7 +323,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
         titulo: 'Relatório Mensal de Atividades e Ocorrências',
         instrucoes: 'Relatório descritivo da execução contratual emitido pelo preposto.',
         formatos_aceitos: 'ambos',
-        obrigatorio: false,
+        obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',
         suap_tipo_conferencia: 'Cópia Simples',
@@ -375,7 +377,7 @@ export const IMR_CHECKLIST_PRESETS: Record<
         titulo: 'Documentação Complementar',
         instrucoes: 'Ordens de serviço, termos de recebimento ou anexos adicionais do mês.',
         formatos_aceitos: 'ambos',
-        obrigatorio: false,
+        obrigatorio: true,
         anexar_no_suap: true,
         planilha_acao_suap: 'converter_pdf',
         suap_tipo_conferencia: 'Cópia Simples',
@@ -628,8 +630,9 @@ export function validateImrUploadFile(
 export function shouldAttachDocumentToSuap(doc: Pick<
   ImrCompetenciaDocumento,
   'anexar_no_suap' | 'file_name' | 'mime_type' | 'planilha_acao_suap' | 'review_status'
->): boolean {
+> & Partial<Pick<ImrCompetenciaDocumento, 'enviado_em_documento_id'>>): boolean {
   if (!doc.anexar_no_suap) return false;
+  if (doc.enviado_em_documento_id) return false;
   if (doc.review_status === 'nao_se_aplica') return false;
   if (doc.file_name && isSpreadsheetFile(doc.file_name, doc.mime_type) && doc.planilha_acao_suap === 'somente_conferencia') {
     return false;

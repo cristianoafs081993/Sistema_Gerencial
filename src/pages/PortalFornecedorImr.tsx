@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   FileText,
   KeyRound,
+  Link2,
   Loader2,
   Lock,
   Send,
@@ -25,6 +26,14 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -63,6 +72,7 @@ export default function PortalFornecedorImrPage() {
   const [verifying, setVerifying] = useState(false);
 
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null);
+  const [markingDocId, setMarkingDocId] = useState<string | null>(null);
   const [finalizing, setFinalizing] = useState(false);
 
   const loadPortal = useCallback(async () => {
@@ -94,15 +104,16 @@ export default function PortalFornecedorImrPage() {
   }, [loadPortal]);
 
   const docs = useMemo(() => portalData?.documentos || [], [portalData?.documentos]);
-  const requiredDocs = useMemo(() => docs.filter((d) => d.obrigatorio), [docs]);
-  const completedRequiredCount = useMemo(
-    () => requiredDocs.filter((d) => ['enviado', 'aprovado', 'nao_se_aplica'].includes(d.review_status)).length,
-    [requiredDocs],
+  // Todos os itens são obrigatórios: o fornecedor é avisado do que falta ao tentar concluir.
+  const missingDocs = useMemo(
+    () => docs.filter((d) => !['enviado', 'aprovado', 'nao_se_aplica'].includes(d.review_status)),
+    [docs],
   );
+  const completedCount = docs.length - missingDocs.length;
+  const docsById = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs]);
   const rejectedCount = useMemo(() => docs.filter((d) => d.review_status === 'rejeitado').length, [docs]);
   const canFinalize =
     docs.length > 0
-    && completedRequiredCount === requiredDocs.length
     && !['anexado_suap', 'concluido'].includes(portalData?.portal.status || '');
 
   const handleVerify = async (e: React.FormEvent) => {
@@ -171,7 +182,49 @@ export default function PortalFornecedorImrPage() {
     }
   };
 
+  const handleMarkSentInOther = async (doc: PortalFornecedorDoc, enviadoEmDocumentoId: string | null) => {
+    setMarkingDocId(doc.id);
+    try {
+      const result = await imrPortalFornecedorService.markSentInOther({
+        ...(isSuapCompetenciaMode ? { competenciaId } : { token }),
+        documentoId: doc.id,
+        enviadoEmDocumentoId,
+        senderName: senderName.trim(),
+        senderEmail: senderEmail.trim(),
+      });
+      setPortalData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          portal: { ...prev.portal, status: result.status },
+          documentos: prev.documentos.map((d) => (d.id === doc.id ? result.documento : d)),
+        };
+      });
+      if (enviadoEmDocumentoId) {
+        const target = docsById.get(enviadoEmDocumentoId);
+        toast.success(`"${doc.titulo}" marcado como enviado junto com "${target?.titulo || 'outro item'}".`);
+      } else {
+        toast.success(`"${doc.titulo}" voltou a aguardar arquivo.`);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível atualizar o item.');
+    } finally {
+      setMarkingDocId(null);
+    }
+  };
+
   const handleFinalize = async () => {
+    if (missingDocs.length > 0) {
+      toast.error(
+        missingDocs.length === 1
+          ? `Falta enviar 1 item: ${missingDocs[0].titulo}.`
+          : `Faltam ${missingDocs.length} itens: ${missingDocs.map((d) => d.titulo).join(', ')}.`,
+        {
+          description: 'Anexe o arquivo ou, se o documento já está em outro item, use "Já enviei em outro item".',
+        },
+      );
+      return;
+    }
     if (!senderName.trim() || !senderEmail.trim()) {
       toast.error('Informe o nome e o e-mail do responsável pelo envio.');
       return;
@@ -414,7 +467,13 @@ export default function PortalFornecedorImrPage() {
                   || doc.review_status === 'nao_se_aplica'
                   || ['anexado_suap', 'concluido'].includes(portal.status);
                 const isUploading = uploadingDocId === doc.id;
+                const isMarking = markingDocId === doc.id;
                 const isSheet = Boolean(doc.file_name && isSpreadsheetFile(doc.file_name, doc.mime_type));
+                const sentInDoc = doc.enviado_em_documento_id ? docsById.get(doc.enviado_em_documento_id) : undefined;
+                const usedByOthers = docs.some((d) => d.enviado_em_documento_id === doc.id);
+                const referenceOptions = docs.filter(
+                  (d) => d.id !== doc.id && Boolean(d.file_name) && !d.enviado_em_documento_id,
+                );
 
                 return (
                   <Card
@@ -426,17 +485,12 @@ export default function PortalFornecedorImrPage() {
                     }
                   >
                     <CardContent className="p-4 sm:p-5 space-y-3">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-muted-foreground">#{doc.sort_order}</span>
-                            <h3 className="text-base font-bold text-foreground">{doc.titulo}</h3>
-                            <Badge variant={doc.obrigatorio ? 'brand' : 'outline'} className="text-[11px]">
-                              {doc.obrigatorio ? 'Obrigatório' : 'Opcional'}
-                            </Badge>
-                          </div>
-                        </div>
-                        <Badge variant={reviewMeta.variant} className="shrink-0 self-start">
+                      <div className="flex items-start justify-between gap-3">
+                        <h3 className="min-w-0 text-base font-bold text-foreground">
+                          <span className="mr-2 font-mono text-xs font-bold text-muted-foreground">#{doc.sort_order}</span>
+                          <span>{doc.titulo}</span>
+                        </h3>
+                        <Badge variant={reviewMeta.variant} className="shrink-0">
                           {reviewMeta.label}
                         </Badge>
                       </div>
@@ -449,7 +503,26 @@ export default function PortalFornecedorImrPage() {
 
                       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
                         <div className="min-w-0">
-                          {doc.file_name ? (
+                          {sentInDoc ? (
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <Link2 className="h-4 w-4 text-primary shrink-0" />
+                              <span className="text-foreground">
+                                Enviado junto com <strong>#{sentInDoc.sort_order} {sentInDoc.titulo}</strong>
+                              </span>
+                              {!isLocked && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 px-2 text-xs text-primary"
+                                  disabled={isMarking}
+                                  onClick={() => void handleMarkSentInOther(doc, null)}
+                                >
+                                  Desfazer
+                                </Button>
+                              )}
+                            </div>
+                          ) : doc.file_name ? (
                             <div className="flex flex-wrap items-center gap-2 text-xs">
                               {isSheet ? (
                                 <FileSpreadsheet className="h-4 w-4 text-primary shrink-0" />
@@ -482,6 +555,34 @@ export default function PortalFornecedorImrPage() {
                             {doc.review_status === 'aprovado' ? 'Conferido e aprovado' : 'Bloqueado'}
                           </span>
                         ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                          {!sentInDoc && !usedByOthers && referenceOptions.length > 0 && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button type="button" variant="outline" size="sm" className="h-9 text-xs" disabled={isMarking || isUploading}>
+                                  {isMarking ? (
+                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Link2 className="mr-1.5 h-3.5 w-3.5" />
+                                  )}
+                                  Já enviei em outro item
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="max-w-[320px]">
+                                <DropdownMenuLabel className="text-xs">O documento deste item está no arquivo de:</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                {referenceOptions.map((option) => (
+                                  <DropdownMenuItem
+                                    key={option.id}
+                                    className="text-xs"
+                                    onSelect={() => void handleMarkSentInOther(doc, option.id)}
+                                  >
+                                    #{option.sort_order} {option.titulo}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
                           <label className="inline-flex cursor-pointer">
                             <input
                               type="file"
@@ -509,6 +610,7 @@ export default function PortalFornecedorImrPage() {
                               )}
                             </span>
                           </label>
+                          </div>
                         )}
                       </div>
                     </CardContent>
@@ -522,7 +624,7 @@ export default function PortalFornecedorImrPage() {
               <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-0.5">
                   <p className="text-sm font-bold text-foreground">
-                    Progresso: {completedRequiredCount} de {requiredDocs.length} obrigatórios enviados
+                    Progresso: {completedCount} de {docs.length} itens enviados
                   </p>
                   <p className="text-xs text-muted-foreground">
                     Ao concluir, o fiscal receberá os documentos para conferência e emissão do IMR.

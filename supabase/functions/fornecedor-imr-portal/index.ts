@@ -61,6 +61,17 @@ type PortalAction =
       documentoId?: string;
     }
   | {
+      action: 'mark_sent_in_other';
+      token?: string;
+      competenciaId?: string;
+      portalSession?: string;
+      supplierSession?: string;
+      documentoId?: string;
+      enviadoEmDocumentoId?: string | null;
+      senderName?: string;
+      senderEmail?: string;
+    }
+  | {
       action: 'finalize_submission';
       token?: string;
       competenciaId?: string;
@@ -269,11 +280,13 @@ function mapPublicDoc(doc: Record<string, unknown>) {
     uploaded_by_name: doc.uploaded_by_name,
     review_status: doc.review_status,
     review_note: doc.review_note,
+    enviado_em_documento_id: doc.enviado_em_documento_id ?? null,
   };
 }
 
 function shouldAttachDocToSuap(doc: Record<string, unknown>): boolean {
   if (!doc.anexar_no_suap) return false;
+  if (doc.enviado_em_documento_id) return false;
   if (doc.review_status === 'nao_se_aplica') return false;
   const ext = getExtension(String(doc.file_name || ''));
   if (SPREADSHEET_EXTS.has(ext) && doc.planilha_acao_suap === 'somente_conferencia') return false;
@@ -735,6 +748,17 @@ Deno.serve(async (request) => {
       return (docs || []) as Array<Record<string, unknown>>;
     };
 
+    // Ao desfazer "já enviado em outro item", volta a configuração de anexo do item padrão do contrato.
+    const resolveAnexarNoSuapOriginal = async (doc: Record<string, unknown>): Promise<boolean> => {
+      if (!doc.item_padrao_id) return true;
+      const { data } = await serviceClient
+        .from('imr_contrato_itens_padrao')
+        .select('anexar_no_suap')
+        .eq('id', doc.item_padrao_id)
+        .maybeSingle();
+      return data ? Boolean(data.anexar_no_suap) : true;
+    };
+
     if (body.action === 'get_portal') {
       if (accessViaSuap && suapSession) {
         const docs = await loadDocs();
@@ -938,7 +962,8 @@ Deno.serve(async (request) => {
       const finalByteSize = Math.min(MAX_FILE_BYTES, Math.max(1, measuredSize || Number(body.byteSize || 1)));
 
       const nextVersion = Number(doc.version_number || 0) + 1;
-      const nextSuapStatus = doc.anexar_no_suap ? 'pendente' : 'nao_aplicavel';
+      const anexarNoSuap = doc.enviado_em_documento_id ? await resolveAnexarNoSuapOriginal(doc) : Boolean(doc.anexar_no_suap);
+      const nextSuapStatus = anexarNoSuap ? 'pendente' : 'nao_aplicavel';
 
       const { data: updatedDoc, error: updateErr } = await serviceClient
         .from('imr_competencia_documentos')
@@ -957,6 +982,8 @@ Deno.serve(async (request) => {
           suap_pdf_byte_size: null,
           review_status: 'enviado',
           review_note: null,
+          enviado_em_documento_id: null,
+          anexar_no_suap: anexarNoSuap,
           suap_upload_status: nextSuapStatus,
           suap_upload_error: null,
         })
@@ -995,18 +1022,109 @@ Deno.serve(async (request) => {
       });
     }
 
+    if (body.action === 'mark_sent_in_other') {
+      const docId = String(body.documentoId || '').trim();
+      const targetId = body.enviadoEmDocumentoId ? String(body.enviadoEmDocumentoId).trim() : '';
+      const allDocs = await loadDocs();
+      const doc = allDocs.find((d) => d.id === docId);
+      if (!doc) return jsonResponse({ error: 'Documento não encontrado nesta competência.' }, 404);
+      if (doc.review_status === 'aprovado' || doc.review_status === 'nao_se_aplica') {
+        return jsonResponse({ error: 'Este item já foi aprovado pelo fiscal e não pode ser alterado.' }, 409);
+      }
+
+      let updatePatch: Record<string, unknown>;
+      if (targetId) {
+        if (targetId === docId) {
+          return jsonResponse({ error: 'Escolha um item diferente deste.' }, 400);
+        }
+        const target = allDocs.find((d) => d.id === targetId);
+        if (!target) return jsonResponse({ error: 'Item de referência não encontrado nesta competência.' }, 404);
+        if (target.enviado_em_documento_id || !target.storage_path) {
+          return jsonResponse({ error: 'O item escolhido precisa ter um arquivo anexado.' }, 400);
+        }
+        if (allDocs.some((d) => d.enviado_em_documento_id === docId)) {
+          return jsonResponse({ error: 'O arquivo deste item já é usado por outro item e não pode ser removido.' }, 409);
+        }
+        updatePatch = {
+          enviado_em_documento_id: targetId,
+          file_name: null,
+          mime_type: null,
+          byte_size: null,
+          storage_path: null,
+          sha256: null,
+          suap_pdf_storage_path: null,
+          suap_pdf_file_name: null,
+          suap_pdf_byte_size: null,
+          uploaded_at: new Date().toISOString(),
+          uploaded_by_name: activeSenderName || null,
+          uploaded_by_email: activeSenderEmail || null,
+          review_status: 'enviado',
+          review_note: null,
+          // Sem arquivo próprio: o anexo ao SUAP sai pelo item de referência.
+          anexar_no_suap: false,
+          suap_upload_status: 'nao_aplicavel',
+          suap_upload_error: null,
+        };
+      } else {
+        if (!doc.enviado_em_documento_id) {
+          return jsonResponse({ documento: mapPublicDoc(doc), status: comp.status });
+        }
+        const anexarOriginal = await resolveAnexarNoSuapOriginal(doc);
+        updatePatch = {
+          enviado_em_documento_id: null,
+          uploaded_at: null,
+          uploaded_by_name: null,
+          uploaded_by_email: null,
+          review_status: 'pendente',
+          review_note: null,
+          anexar_no_suap: anexarOriginal,
+          suap_upload_status: anexarOriginal ? 'pendente' : 'nao_aplicavel',
+        };
+      }
+
+      const { data: updatedDoc, error: updateErr } = await serviceClient
+        .from('imr_competencia_documentos')
+        .update(updatePatch)
+        .eq('id', docId)
+        .eq('competencia_id', comp.id)
+        .select('*')
+        .single();
+      if (updateErr) throw updateErr;
+
+      const refreshed = allDocs.map((d) => (d.id === docId ? (updatedDoc as Record<string, unknown>) : d));
+      const nextCompStatus = computeNextCompStatus(refreshed, comp.status);
+      if (nextCompStatus !== comp.status) {
+        await serviceClient.from('imr_competencias').update({ status: nextCompStatus }).eq('id', comp.id);
+      }
+
+      await serviceClient.from('imr_documento_eventos').insert({
+        competencia_id: comp.id,
+        documento_id: docId,
+        event_type: 'fornecedor_envio',
+        actor_type: 'fornecedor',
+        actor_name: activeSenderName || null,
+        actor_email: activeSenderEmail || null,
+        payload: targetId
+          ? { enviado_em_documento_id: targetId, enviado_em_titulo: allDocs.find((d) => d.id === targetId)?.titulo ?? null }
+          : { enviado_em_documento_id: null },
+      });
+
+      return jsonResponse({ documento: mapPublicDoc(updatedDoc as Record<string, unknown>), status: nextCompStatus });
+    }
+
     if (body.action === 'finalize_submission') {
       if (!activeSenderName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(activeSenderEmail)) {
         return jsonResponse({ error: 'Informe nome e e-mail do responsável antes de concluir.' }, 400);
       }
       const allDocs = await loadDocs();
       const pendingRequired = allDocs.filter(
-        (d) => d.obrigatorio && !['enviado', 'aprovado', 'nao_se_aplica'].includes(String(d.review_status)),
+        (d) => !['enviado', 'aprovado', 'nao_se_aplica'].includes(String(d.review_status)),
       );
       if (pendingRequired.length > 0) {
+        const titulos = pendingRequired.map((d) => String(d.titulo || '')).filter(Boolean).join(', ');
         return jsonResponse(
           {
-            error: `Ainda há ${pendingRequired.length} documento(s) obrigatório(s) pendente(s) ou com ajuste solicitado.`,
+            error: `Ainda falta enviar ${pendingRequired.length} item(ns): ${titulos}.`,
           },
           400,
         );

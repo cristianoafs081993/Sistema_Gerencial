@@ -227,7 +227,7 @@ export const imrDocumentacaoService = {
           instrucoes: String(item.instrucoes || '').trim(),
           // Toda linha aceita PDF ou planilha; planilha sempre vira PDF no SUAP.
           formatos_aceitos: 'ambos',
-          obrigatorio: item.obrigatorio,
+          obrigatorio: true,
           anexar_no_suap: item.anexar_no_suap,
           planilha_acao_suap: 'converter_pdf',
           suap_tipo_conferencia: item.suap_tipo_conferencia.trim() || 'Cópia Simples',
@@ -249,7 +249,7 @@ export const imrDocumentacaoService = {
             titulo: item.titulo.trim(),
             instrucoes: String(item.instrucoes || '').trim(),
             formatos_aceitos: 'ambos',
-            obrigatorio: item.obrigatorio,
+            obrigatorio: true,
             anexar_no_suap: item.anexar_no_suap,
             planilha_acao_suap: 'converter_pdf',
             suap_tipo_conferencia: item.suap_tipo_conferencia.trim() || 'Cópia Simples',
@@ -407,7 +407,7 @@ export const imrDocumentacaoService = {
             titulo: item.titulo,
             instrucoes: item.instrucoes,
             formatos_aceitos: 'ambos',
-            obrigatorio: item.obrigatorio,
+            obrigatorio: true,
             anexar_no_suap: item.anexar_no_suap,
             planilha_acao_suap: 'converter_pdf',
             suap_tipo_conferencia: item.suap_tipo_conferencia,
@@ -618,7 +618,6 @@ export const imrDocumentacaoService = {
   async updateDocumentoSuapConfig(
     documentoId: string,
     patch: {
-      obrigatorio?: boolean;
       anexar_no_suap?: boolean;
       planilha_acao_suap?: ImrPlanilhaAcaoSuap;
       suap_tipo_conferencia?: string;
@@ -654,7 +653,6 @@ export const imrDocumentacaoService = {
     const { error: updErr } = await supabase
       .from('imr_competencia_documentos')
       .update({
-        ...(typeof patch.obrigatorio === 'boolean' ? { obrigatorio: patch.obrigatorio } : {}),
         ...(typeof patch.anexar_no_suap === 'boolean' ? { anexar_no_suap: patch.anexar_no_suap } : {}),
         ...(patch.planilha_acao_suap ? { planilha_acao_suap: patch.planilha_acao_suap } : {}),
         ...(patch.suap_tipo_conferencia !== undefined ? { suap_tipo_conferencia: patch.suap_tipo_conferencia.trim() } : {}),
@@ -704,7 +702,7 @@ export const imrDocumentacaoService = {
       titulo: item.titulo.trim(),
       instrucoes: String(item.instrucoes || '').trim(),
       formatos_aceitos: item.formatos_aceitos ?? 'ambos',
-      obrigatorio: item.obrigatorio ?? true,
+      obrigatorio: true,
       anexar_no_suap: anexar,
       planilha_acao_suap: item.planilha_acao_suap ?? 'converter_pdf',
       suap_tipo_conferencia: item.suap_tipo_conferencia?.trim() || 'Cópia Simples',
