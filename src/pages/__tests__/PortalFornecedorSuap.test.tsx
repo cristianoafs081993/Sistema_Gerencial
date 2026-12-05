@@ -104,22 +104,13 @@ describe('PortalFornecedorSuapPage (/portal-fornecedor)', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/portal-fornecedor/imr/competencia/comp-1');
   });
 
-  it('mostra "Voltar ao SIAGES" só quando o portal foi aberto de dentro do app', () => {
-    const { unmount } = render(
-      <MemoryRouter initialEntries={[{ pathname: '/portal-fornecedor', state: { voltarPara: '/imr-documentacao' } }]}>
-        <PortalFornecedorSuapPage />
-      </MemoryRouter>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /voltar ao siages/i }));
-    expect(mockNavigate).toHaveBeenCalledWith('/imr-documentacao');
-    unmount();
-
+  it('não mostra botão de voltar ao SIAGES para o fornecedor', () => {
     render(
-      <MemoryRouter initialEntries={[{ pathname: '/portal-fornecedor', state: { voltarPara: '//evil.example' } }]}>
+      <MemoryRouter>
         <PortalFornecedorSuapPage />
       </MemoryRouter>,
     );
-    expect(screen.queryByRole('button', { name: /voltar ao siages/i })).not.toBeInTheDocument();
+
+    expect(screen.queryByRole('button', { name: /voltar/i })).not.toBeInTheDocument();
   });
 });

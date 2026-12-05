@@ -151,7 +151,6 @@ export function ImrLinkFornecedorDialog({
               </span>
               <Link
                 to="/portal-fornecedor"
-                state={{ voltarPara: '/imr-documentacao' }}
                 target={isMobile ? undefined : '_blank'}
                 rel={isMobile ? undefined : 'noopener noreferrer'}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
