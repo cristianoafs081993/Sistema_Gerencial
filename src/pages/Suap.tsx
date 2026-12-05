@@ -288,6 +288,12 @@ const getExtractionIssue = (processo: SuapProcesso) => {
   if (!job?.last_error_code) return null;
 
   if (job.last_error_code === 'provider_rate_limit') {
+    if (processo.status === 'queued_extraction') {
+      const nextRetry = job.next_retry_at ? new Date(job.next_retry_at) : null;
+      return nextRetry && !Number.isNaN(nextRetry.getTime())
+        ? `Limite de cota do Gemini; nova tentativa automatica as ${nextRetry.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+        : 'Limite de cota do Gemini; nova tentativa automatica em breve';
+    }
     return job.last_error_message?.includes('OpenAI/OpenRouter (fallback) falhou')
       ? 'Gemini indisponivel por limite de cota; o fallback tambem falhou'
       : 'Gemini indisponivel por limite de cota';

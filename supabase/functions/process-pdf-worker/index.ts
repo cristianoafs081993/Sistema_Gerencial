@@ -1,7 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import {
-  MAX_JOB_ATTEMPTS,
   WORKER_LEASE_SECONDS,
   INVOICE_VERIFICATION_PROMPT,
   assertInternalWorkerRequest,
@@ -22,6 +21,7 @@ import {
   isRetryableErrorCode,
   jsonResponse,
   mergeNotas,
+  planJobRetry,
   splitPdfIntoChunks,
   supabase,
   triggerWorker,
@@ -53,6 +53,7 @@ async function markJobCompleted(jobId: string, provider: string) {
     finished_at: new Date().toISOString(),
     last_error_code: null,
     last_error_message: null,
+    next_retry_at: null,
   });
 }
 
@@ -62,7 +63,8 @@ function usedFallbackProvider(job: ExtractionJobRow, provider: string) {
 }
 
 async function markJobFailed(job: ExtractionJobRow, processo: ProcessRecord, code: string, message: string, retryable = false) {
-  const shouldRetry = retryable && job.attempt_count < MAX_JOB_ATTEMPTS;
+  const retryPlan = planJobRetry(job, code, retryable);
+  const shouldRetry = retryPlan.retry;
   const processStatus = shouldRetry ? "queued_extraction" : "extraction_failed";
 
   await updateJob(job.id, {
@@ -71,6 +73,9 @@ async function markJobFailed(job: ExtractionJobRow, processo: ProcessRecord, cod
     finished_at: shouldRetry ? null : new Date().toISOString(),
     last_error_code: code,
     last_error_message: message,
+    attempt_count: retryPlan.attemptCount,
+    rate_limit_retries: retryPlan.rateLimitRetries,
+    next_retry_at: retryPlan.nextRetryAt,
   });
   await updateExtractionRun(job.current_run_id, {
     status: "failed",
@@ -103,6 +108,7 @@ async function markJobFailed(job: ExtractionJobRow, processo: ProcessRecord, cod
       input_strategy: job.input_strategy,
       last_error_code: code,
       last_error_message: message,
+      next_retry_at: retryPlan.nextRetryAt,
       updated_at: new Date().toISOString(),
     },
   };
@@ -113,6 +119,7 @@ async function markJobFailed(job: ExtractionJobRow, processo: ProcessRecord, cod
     .eq("tenant_id", job.tenant_id)
     .eq("suap_id", job.suap_id);
   if (error) throw new Error(error.message);
+  return retryPlan;
 }
 
 async function ensureInvoiceCompleteness(
@@ -530,7 +537,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    assertInternalWorkerRequest(req);
+    await assertInternalWorkerRequest(req);
     const body = await req.json();
     const jobId = cleanString(body?.job_id);
     if (!jobId) return jsonResponse({ error: "job_id required" }, 400);
@@ -562,13 +569,14 @@ Deno.serve(async (req: Request) => {
         : detectErrorCode({ error });
 
       const processo = await fetchProcessRecord(claimed.tenant_id, claimed.suap_id);
-      await markJobFailed(claimed, processo, code, message, isRetryableErrorCode(code));
+      const retryPlan = await markJobFailed(claimed, processo, code, message, isRetryableErrorCode(code));
 
       return jsonResponse({
         success: false,
         job_id: claimed.id,
         suap_id: claimed.suap_id,
-        status: isRetryableErrorCode(code) && claimed.attempt_count < MAX_JOB_ATTEMPTS ? "retryable" : "failed",
+        status: retryPlan.retry ? "retryable" : "failed",
+        next_retry_at: retryPlan.nextRetryAt,
         error: message,
         code,
       }, 500);
