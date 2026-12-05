@@ -265,7 +265,6 @@ export default function ImrDocumentacaoPage() {
               {/* No celular abre na mesma janela: nova aba tira o usuário do app instalado. */}
               <Link
                 to="/portal-fornecedor"
-                state={{ voltarPara: '/imr-documentacao' }}
                 target={isMobile ? undefined : '_blank'}
                 rel={isMobile ? undefined : 'noopener noreferrer'}
                 aria-label="Portal Fornecedor (SUAP)"
