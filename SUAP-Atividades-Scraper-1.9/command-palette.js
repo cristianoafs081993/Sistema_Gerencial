@@ -4758,7 +4758,6 @@
       matchingContratos.forEach((cont) => {
         const isSel = globalIndex === selectedIndex;
         const hasVigencia = Boolean(cont.vigenciaInicio || cont.vigenciaFim);
-        const isReitoria = cont.apiContrato && (cont.apiContrato.unidade_origem_codigo === '158155' || cont.apiContrato.unidade_codigo === '158155');
         let deadlineBadge = '<span class="suape-cp-badge badge-pago">Ativo</span>';
         if (cont.vigenciaFim) {
           const endStr = String(cont.vigenciaFim).slice(0, 10);
@@ -4781,7 +4780,6 @@
               <div class="suape-cp-item-title-row">
                 <span class="suape-cp-item-title-text">Contrato ${highlightMatch(cont.numero, query)}</span>
                 ${deadlineBadge}
-                ${isReitoria ? '<span class="suape-cp-badge">Origem Reitoria</span>' : ''}
               </div>
               <p class="suape-cp-item-subtitle">
                 <span class="suape-cp-subtitle-main">${highlightMatch(cont.fornecedorNome || 'Fornecedor não informado', query)}</span>

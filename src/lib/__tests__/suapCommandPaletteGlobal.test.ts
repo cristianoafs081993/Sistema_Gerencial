@@ -1364,7 +1364,7 @@ describe('paleta global da extensao Suape', () => {
     fireEvent.input(input, { target: { value: '11.222.333/0001-44' } });
     await waitFor(() => expect(document.body.textContent).toContain('Contrato 00045/2025'));
     expect(document.body.textContent).toContain('SOLUCOES DIGITAIS LTDA');
-    expect(document.body.textContent).toContain('Origem Reitoria');
+    expect(document.body.textContent).not.toContain('Origem Reitoria');
 
     // Seleciona o item do contrato (não a linha de consulta SUAP)
     const contractItem = Array.from(document.querySelectorAll<HTMLElement>('.suape-cp-item'))
