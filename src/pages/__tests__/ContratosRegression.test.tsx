@@ -529,10 +529,12 @@ describe('Contratos regressions', () => {
     expect(screen.getByRole('region', { name: 'Histórico do contrato' })).toBeVisible();
     expect(screen.queryByRole('button', { name: /Histórico do contrato/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'UG' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Retroativo' })).not.toBeInTheDocument();
     expect(screen.getByText(/Assinatura - 00158\/2021/i)).toBeVisible();
     fireEvent.mouseDown(screen.getByRole('tab', { name: /^Faturas/ }), { button: 0, ctrlKey: false });
     screen.getAllByRole('button', { name: /Expandir fatura/i }).forEach((toggle) => fireEvent.click(toggle));
-    expect(screen.getByText(/Sem item vinculado/i)).toBeVisible();
+    expect(screen.queryByText(/Sem item vinculado/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Gestão e fiscalização' })).not.toBeInTheDocument();
     expect(screen.getByText('48162')).toBeVisible();
   });
 

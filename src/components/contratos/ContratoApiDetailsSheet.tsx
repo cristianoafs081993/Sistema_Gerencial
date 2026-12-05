@@ -274,15 +274,6 @@ function buildFaturaEmpenhosMap(faturaEmpenhos: ContratoApiFaturaEmpenhoRow[]) {
   }, new Map<string, ContratoApiFaturaEmpenhoRow[]>());
 }
 
-function buildFaturaItensMap(faturaItens: ContratoApiFaturaItemRow[]) {
-  return faturaItens.reduce((map, row) => {
-    const current = map.get(row.contrato_api_fatura_id) ?? [];
-    current.push(row);
-    map.set(row.contrato_api_fatura_id, current);
-    return map;
-  }, new Map<string, ContratoApiFaturaItemRow[]>());
-}
-
 function ImrRouterShortcutButton({ contratoId, onBeforeNavigate }: { contratoId: string; onBeforeNavigate?: () => void }) {
   const navigate = useNavigate();
   return (
@@ -652,7 +643,6 @@ export function ContratoApiDetailsSheet({
   const itemById = new Map((details?.itens ?? []).map((item) => [item.id, item]));
   const faturaById = new Map(faturas.map((fatura) => [fatura.id, fatura]));
   const empenhosByFatura = buildFaturaEmpenhosMap(faturaEmpenhos);
-  const itensByFatura = buildFaturaItensMap(faturaItens);
   const itemLinkedFaturaIds = new Set(faturaItens.map((item) => item.contrato_api_fatura_id));
   const faturasSemItem = faturas.filter((fatura) => !itemLinkedFaturaIds.has(fatura.id));
 
@@ -1014,13 +1004,12 @@ export function ContratoApiDetailsSheet({
                           <TableHead>Termo</TableHead>
                           <TableHead className="text-right">Valor do termo</TableHead>
                           <TableHead className="text-right">Novo valor</TableHead>
-                          <TableHead className="text-right">Retroativo</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {historico.length === 0 ? (
                           <TableRow>
-                            <TableCell colSpan={4} className="h-20 text-center text-sm text-muted-foreground">
+                            <TableCell colSpan={3} className="h-20 text-center text-sm text-muted-foreground">
                               Nenhum histórico sincronizado.
                             </TableCell>
                           </TableRow>
@@ -1038,7 +1027,6 @@ export function ContratoApiDetailsSheet({
                               </TableCell>
                               <TableCell className="text-right">{formatCurrency(row.valor_inicial ?? 0)}</TableCell>
                               <TableCell className="text-right">{formatCurrency(row.novo_valor_global ?? 0)}</TableCell>
-                              <TableCell className="text-right">{formatCurrency(row.retroativo_valor ?? 0)}</TableCell>
                             </TableRow>
                           ))
                         )}
@@ -1047,7 +1035,7 @@ export function ContratoApiDetailsSheet({
                   </div>
                 </DetailSection>
 
-              <DetailSection card={tabbedMode} hidden={tabbedMode && detailTab !== 'documentos'} value="gestao-fiscalizacao" label="Gestão e fiscalização" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" title={
+              <DetailSection card={tabbedMode} hidden={tabbedMode} value="gestao-fiscalizacao" label="Gestão e fiscalização" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" title={
                   <AccordionSectionTitle
                     icon={<CalendarClock className="h-4 w-4" />}
                     title="Gestão e fiscalização"
@@ -1123,42 +1111,14 @@ export function ContratoApiDetailsSheet({
                   />
                 }>
                   <div className="space-y-3">
-                      {ordenarFaturasPendentesPrimeiro(faturas).map((fatura) => {
-                        const links = itensByFatura.get(fatura.id) ?? [];
-                        return (
-                            <FaturaLine
-                              key={fatura.id}
-                              fatura={fatura}
-                              empenhos={empenhosByFatura.get(fatura.id) ?? []}
-                                nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
-                            >
-                            {links.length > 0 ? (
-                              <div className="space-y-2">
-                                <p className="text-[11px] font-semibold uppercase text-muted-foreground">Itens vinculados</p>
-                                {links.map((link) => {
-                                  const item = link.contrato_api_item_id
-                                    ? itemById.get(link.contrato_api_item_id)
-                                    : undefined;
-                                  return (
-                                    <div key={link.id} className="flex flex-wrap justify-between gap-2 text-xs">
-                                      <span className="max-w-[28rem] text-foreground">
-                                        {item ? getItemDescription(item) : 'Item não identificado na API'}
-                                      </span>
-                                      <span className="text-muted-foreground">
-                                        Qtd. {formatNumber(link.quantidade_faturado)} | {formatCurrency(link.valor_total_faturado ?? 0)}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            ) : (
-                              <p className="text-xs text-muted-foreground">
-                                Sem item vinculado na API.
-                              </p>
-                            )}
-                            </FaturaLine>
-                        );
-                      })}
+                      {ordenarFaturasPendentesPrimeiro(faturas).map((fatura) => (
+                        <FaturaLine
+                          key={fatura.id}
+                          fatura={fatura}
+                          empenhos={empenhosByFatura.get(fatura.id) ?? []}
+                          nfe={nfeByChave.get(normalizarChave(fatura.chave_nfe))}
+                        />
+                      ))}
                   </div>
 
                     {faturas.length === 0 ? (
