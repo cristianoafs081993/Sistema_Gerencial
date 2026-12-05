@@ -9,6 +9,16 @@ const getPortalMock = vi.fn<(token: string) => Promise<PortalFornecedorResponse>
 const verifyAccessMock = vi.fn();
 const uploadDocumentMock = vi.fn();
 const finalizeSubmissionMock = vi.fn();
+const markSentInOtherMock = vi.fn();
+const toastErrorMock = vi.fn();
+const toastSuccessMock = vi.fn();
+
+vi.mock('sonner', () => ({
+  toast: {
+    error: (...args: unknown[]) => toastErrorMock(...args),
+    success: (...args: unknown[]) => toastSuccessMock(...args),
+  },
+}));
 
 vi.mock('@/services/imrPortalFornecedorService', () => ({
   imrPortalFornecedorService: {
@@ -16,6 +26,7 @@ vi.mock('@/services/imrPortalFornecedorService', () => ({
     verifyAccess: (...args: unknown[]) => verifyAccessMock(...args),
     uploadDocument: (...args: unknown[]) => uploadDocumentMock(...args),
     finalizeSubmission: (...args: unknown[]) => finalizeSubmissionMock(...args),
+    markSentInOther: (...args: unknown[]) => markSentInOtherMock(...args),
     getDownloadUrl: vi.fn(),
   },
 }));
@@ -137,5 +148,90 @@ describe('PortalFornecedorImrPage (/portal-fornecedor/imr/:token)', () => {
     renderPortal('tok-revoked');
 
     expect(await screen.findByText(/Este link foi revogado pelo fiscal do contrato/i)).toBeInTheDocument();
+  });
+
+  it('não mostra rótulo de obrigatório e avisa os itens faltando ao concluir', async () => {
+    const portal: PortalFornecedorResponse = {
+      ...baseUnverifiedPortal,
+      verified: true,
+      requiresCnpjVerification: false,
+      sender: { name: 'João Preposto', email: 'joao@alpha.com.br' },
+      documentos: [
+        { ...baseUnverifiedPortal.documentos[0] },
+        {
+          ...baseUnverifiedPortal.documentos[0],
+          id: 'doc-2',
+          sort_order: 2,
+          titulo: 'Comprovante de FGTS',
+          file_name: 'fgts.pdf',
+          mime_type: 'application/pdf',
+          byte_size: 2048,
+          version_number: 1,
+          review_status: 'enviado',
+        },
+      ],
+    };
+    getPortalMock.mockResolvedValueOnce(portal);
+
+    renderPortal();
+
+    expect(await screen.findByText('Folha de Pagamento Analítica')).toBeInTheDocument();
+    expect(screen.queryByText('Obrigatório')).not.toBeInTheDocument();
+    expect(screen.queryByText('Opcional')).not.toBeInTheDocument();
+    expect(screen.getByText(/Progresso: 1 de 2 itens enviados/i)).toBeInTheDocument();
+
+    const finalizeBtn = screen.getByRole('button', { name: /concluir envio para conferência/i });
+    expect(finalizeBtn).toBeEnabled();
+    fireEvent.click(finalizeBtn);
+
+    expect(toastErrorMock).toHaveBeenCalledWith(
+      'Falta enviar 1 item: Folha de Pagamento Analítica.',
+      expect.objectContaining({ description: expect.stringMatching(/Já enviei em outro item/) }),
+    );
+    expect(finalizeSubmissionMock).not.toHaveBeenCalled();
+  });
+
+  it('permite indicar que o documento já foi enviado em outro item', async () => {
+    const enviado = {
+      ...baseUnverifiedPortal.documentos[0],
+      id: 'doc-2',
+      sort_order: 2,
+      titulo: 'Comprovante de FGTS',
+      file_name: 'fgts.pdf',
+      mime_type: 'application/pdf',
+      byte_size: 2048,
+      version_number: 1,
+      review_status: 'enviado' as const,
+    };
+    const portal: PortalFornecedorResponse = {
+      ...baseUnverifiedPortal,
+      verified: true,
+      requiresCnpjVerification: false,
+      sender: { name: 'João Preposto', email: 'joao@alpha.com.br' },
+      documentos: [{ ...baseUnverifiedPortal.documentos[0] }, enviado],
+    };
+    getPortalMock.mockResolvedValueOnce(portal);
+    markSentInOtherMock.mockResolvedValueOnce({
+      status: 'em_conferencia',
+      documento: {
+        ...baseUnverifiedPortal.documentos[0],
+        review_status: 'enviado',
+        enviado_em_documento_id: 'doc-2',
+      },
+    });
+
+    renderPortal();
+
+    const trigger = await screen.findByRole('button', { name: /já enviei em outro item/i });
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /#2 Comprovante de FGTS/i }));
+
+    await waitFor(() => {
+      expect(markSentInOtherMock).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'tok-valid-123', documentoId: 'doc-1', enviadoEmDocumentoId: 'doc-2' }),
+      );
+    });
+    expect(await screen.findByText(/Enviado junto com/i)).toBeInTheDocument();
+    expect(screen.getByText(/Progresso: 2 de 2 itens enviados/i)).toBeInTheDocument();
   });
 });

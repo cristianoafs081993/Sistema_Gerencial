@@ -63,6 +63,7 @@ function makeDoc(overrides: Partial<ImrCompetenciaDocumento> = {}): ImrCompetenc
     suap_uploaded_by: null,
     suap_document_id: null,
     suap_upload_error: null,
+    enviado_em_documento_id: overrides.enviado_em_documento_id ?? null,
   };
 }
 
@@ -226,7 +227,20 @@ describe('imrDocumentacao (regras puras do módulo IMR)', () => {
       for (const item of preset.items) {
         expect(item.formatos_aceitos).toBe('ambos');
         expect(item.planilha_acao_suap).toBe('converter_pdf');
+        expect(item.obrigatorio).toBe(true);
       }
     }
+  });
+
+  it('item marcado como enviado em outro item não gera anexo próprio no SUAP', () => {
+    const coberto = makeDoc({
+      id: 'c-1',
+      sort_order: 1,
+      review_status: 'aprovado',
+      anexar_no_suap: true,
+      enviado_em_documento_id: 'p-2',
+    });
+    expect(shouldAttachDocumentToSuap(coberto)).toBe(false);
+    expect(buildSuapQueueDocumentIds([coberto])).toEqual([]);
   });
 });

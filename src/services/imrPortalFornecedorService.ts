@@ -18,6 +18,8 @@ export interface PortalFornecedorDoc {
   uploaded_by_name: string | null;
   review_status: ImrReviewStatus;
   review_note: string | null;
+  /** Quando preenchido, o fornecedor indicou que o documento deste item foi enviado no item informado. */
+  enviado_em_documento_id?: string | null;
 }
 
 export interface PortalFornecedorSummary {
@@ -317,6 +319,24 @@ export const imrPortalFornecedorService = {
       documentoId,
     });
     return signedUrl;
+  },
+
+  async markSentInOther(params: {
+    token?: string;
+    competenciaId?: string;
+    documentoId: string;
+    enviadoEmDocumentoId: string | null;
+    senderName: string;
+    senderEmail: string;
+  }): Promise<{ documento: PortalFornecedorDoc; status: ImrCompetenciaStatus }> {
+    return callPortalFunction<{ documento: PortalFornecedorDoc; status: ImrCompetenciaStatus }>({
+      action: 'mark_sent_in_other',
+      ...buildAuthFields({ token: params.token, competenciaId: params.competenciaId }),
+      documentoId: params.documentoId,
+      enviadoEmDocumentoId: params.enviadoEmDocumentoId,
+      senderName: params.senderName,
+      senderEmail: params.senderEmail,
+    });
   },
 
   async finalizeSubmission(params: {

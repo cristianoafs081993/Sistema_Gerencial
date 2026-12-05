@@ -103,7 +103,6 @@ export default function ImrCompetenciaDetalhePage() {
   const [newDocTipoSuap, setNewDocTipoSuap] = useState('Documentação Complementar');
   const [newDocConferenciaSuap, setNewDocConferenciaSuap] = useState('Cópia Simples');
   const [newDocAnexarSuap, setNewDocAnexarSuap] = useState(true);
-  const [newDocObrigatorio, setNewDocObrigatorio] = useState(true);
 
   const loadData = useCallback(async () => {
     if (!competenciaId) return;
@@ -227,7 +226,6 @@ export default function ImrCompetenciaDetalhePage() {
     if (!editingDoc) return;
     try {
       await imrDocumentacaoService.updateDocumentoSuapConfig(editingDoc.id, {
-        obrigatorio: editingDoc.obrigatorio,
         anexar_no_suap: editingDoc.anexar_no_suap,
         planilha_acao_suap: editingDoc.planilha_acao_suap,
         suap_tipo_conferencia: editingDoc.suap_tipo_conferencia,
@@ -250,7 +248,7 @@ export default function ImrCompetenciaDetalhePage() {
         titulo: newDocTitle,
         instrucoes: '',
         formatos_aceitos: 'ambos',
-        obrigatorio: newDocObrigatorio,
+        obrigatorio: true,
         anexar_no_suap: newDocAnexarSuap,
         suap_tipo_documento: newDocTipoSuap,
         suap_tipo_conferencia: newDocConferenciaSuap,
@@ -356,20 +354,27 @@ export default function ImrCompetenciaDetalhePage() {
             {docs.map((doc) => {
               const hasFile = Boolean(doc.storage_path && doc.file_name);
               const attachable = shouldAttachDocumentToSuap(doc);
+              const sentInDoc = doc.enviado_em_documento_id
+                ? docs.find((d) => d.id === doc.enviado_em_documento_id)
+                : undefined;
               const unifiedStatus = getUnifiedDocStatusMeta(doc, attachable);
 
               return (
                 <TableRow key={doc.id}>
                   <TableCell className="font-mono text-xs text-muted-foreground">{doc.sort_order}</TableCell>
                   <TableCell className="min-w-[220px]">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-foreground">
-                        {doc.titulo}
-                      </span>
-                      <Badge variant={doc.obrigatorio ? 'brand' : 'outline'} className="text-[10px]">
-                        {doc.obrigatorio ? 'Obrigatório' : 'Opcional'}
-                      </Badge>
-                    </div>
+                    <span className="font-semibold text-foreground">{doc.titulo}</span>
+                    {doc.enviado_em_documento_id && (
+                      <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                        <Link2 className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span>
+                          Fornecedor indicou que está no arquivo de{' '}
+                          <strong className="text-foreground">
+                            {sentInDoc ? `#${sentInDoc.sort_order} ${sentInDoc.titulo}` : 'outro item'}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
                     {doc.review_status === 'rejeitado' && doc.review_note && (
                       <div className="mt-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
                         <strong>Ajuste solicitado:</strong> {doc.review_note}
@@ -398,7 +403,7 @@ export default function ImrCompetenciaDetalhePage() {
                         size="sm"
                         variant={doc.review_status === 'aprovado' ? 'default' : 'outline'}
                         className="h-7 px-2.5 text-xs"
-                        disabled={!doc.storage_path || doc.review_status === 'aprovado'}
+                        disabled={(!doc.storage_path && !doc.enviado_em_documento_id) || doc.review_status === 'aprovado'}
                         onClick={() => void handleApproveDoc(doc)}
                       >
                         <Check className="mr-1 h-3.5 w-3.5" />
@@ -647,13 +652,6 @@ export default function ImrCompetenciaDetalhePage() {
               <div className="flex flex-wrap gap-6 pt-1 text-xs">
                 <label className="flex items-center gap-2 font-medium cursor-pointer">
                   <Checkbox
-                    checked={editingDoc.obrigatorio}
-                    onCheckedChange={(checked) => setEditingDoc({ ...editingDoc, obrigatorio: Boolean(checked) })}
-                  />
-                  Obrigatório
-                </label>
-                <label className="flex items-center gap-2 font-medium cursor-pointer">
-                  <Checkbox
                     checked={editingDoc.anexar_no_suap}
                     onCheckedChange={(checked) => setEditingDoc({ ...editingDoc, anexar_no_suap: Boolean(checked) })}
                   />
@@ -711,10 +709,6 @@ export default function ImrCompetenciaDetalhePage() {
             </div>
             <div className="flex flex-wrap gap-6 text-xs">
               <label className="flex items-center gap-2 font-medium cursor-pointer">
-                <Checkbox checked={newDocObrigatorio} onCheckedChange={(c) => setNewDocObrigatorio(Boolean(c))} />
-                Obrigatório
-              </label>
-              <label className="flex items-center gap-2 font-medium cursor-pointer">
                 <Checkbox checked={newDocAnexarSuap} onCheckedChange={(c) => setNewDocAnexarSuap(Boolean(c))} />
                 Anexar no SUAP
               </label>
@@ -744,7 +738,7 @@ export default function ImrCompetenciaDetalhePage() {
               <div className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-foreground flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                 <span>
-                  O envio ao SUAP só é liberado após todos os documentos obrigatórios receberem Check (OK) ou Não se aplica ({summary.obrigatoriosAprovados}/{summary.obrigatorios} concluídos).
+                  O envio ao SUAP só é liberado após todos os documentos receberem Check (OK) ou Não se aplica ({summary.obrigatoriosAprovados}/{summary.obrigatorios} concluídos).
                 </span>
               </div>
             )}

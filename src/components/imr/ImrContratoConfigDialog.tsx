@@ -529,13 +529,6 @@ export function ImrContratoConfigDialog({
                     <div className="flex flex-wrap items-center gap-6 pt-1 text-xs">
                       <label className="flex items-center gap-2 font-medium cursor-pointer">
                         <Checkbox
-                          checked={item.obrigatorio}
-                          onCheckedChange={(checked) => updateItem(idx, { obrigatorio: Boolean(checked) })}
-                        />
-                        Obrigatório para liberar IMR
-                      </label>
-                      <label className="flex items-center gap-2 font-medium cursor-pointer">
-                        <Checkbox
                           checked={item.anexar_no_suap}
                           onCheckedChange={(checked) => updateItem(idx, { anexar_no_suap: Boolean(checked) })}
                         />
