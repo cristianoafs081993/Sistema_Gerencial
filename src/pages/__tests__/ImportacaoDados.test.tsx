@@ -142,9 +142,6 @@ vi.mock('@/components/JsonImportDialog', () => ({
   },
 }));
 
-vi.mock('@/components/modals/ContratosSyncDialog', () => ({
-  ContratosSyncDialog: () => null,
-}));
 
 vi.mock('@/components/modals/PFImportDialog', () => ({
   PFImportDialog: () => null,
@@ -205,6 +202,13 @@ describe('ImportacaoDados', () => {
     expect(screen.getAllByText('Módulo Orçamentário').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Módulo Financeiro').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Contratos e Gestão Operacional').length).toBeGreaterThan(0);
+  });
+
+  it('não oferece mais sincronização manual de contratos (o sync é só o automático diário)', () => {
+    renderPage();
+
+    expect(screen.queryByText(/Sincronizar Contratos/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Contratos (Comprasnet)')).not.toBeInTheDocument();
   });
 
   it('indica os CSVs oficiais esperados nos importadores de Liquidações e Pagamentos', () => {

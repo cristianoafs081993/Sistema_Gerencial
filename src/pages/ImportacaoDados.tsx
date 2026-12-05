@@ -8,7 +8,6 @@ import {
   Calendar,
   Coins,
   FileSpreadsheet,
-  FileStack,
   FileText,
   FolderSync,
   History,
@@ -25,7 +24,6 @@ import { toast } from 'sonner';
 import { HeaderSubtitle } from '@/components/HeaderParts';
 import { JsonImportDialog } from '@/components/JsonImportDialog';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
-import { ContratosSyncDialog } from '@/components/modals/ContratosSyncDialog';
 import { PFImportDialog } from '@/components/modals/PFImportDialog';
 import { ObservabilityCenter } from '@/components/observabilidade/ObservabilityCenter';
 import { SuapPlanSyncCard } from '@/components/suap/SuapPlanSyncCard';
@@ -181,7 +179,6 @@ export default function ImportacaoDados() {
   const [isDescContaOpen, setIsDescContaOpen] = useState(false);
   const [isAtividadesOpen, setIsAtividadesOpen] = useState(false);
   const [isPFOpen, setIsPFOpen] = useState(false);
-  const [isContratosSyncOpen, setIsContratosSyncOpen] = useState(false);
   const [isDocHabeisOpen, setIsDocHabeisOpen] = useState(false);
   const [isLiquidacoesOpen, setIsLiquidacoesOpen] = useState(false);
   const [isOrdensBancariasOpen, setIsOrdensBancariasOpen] = useState(false);
@@ -1594,45 +1591,9 @@ export default function ImportacaoDados() {
           {/* SEÇÃO 3: CONTRATOS & GESTÃO */}
           <SectionPanel
             title="Contratos e Gestão Operacional"
-            description="Sincronização de contratos locais Comprasnet e gestão do consumo de energia do campus."
+            description="Gestão do consumo de energia do campus. Os contratos do Comprasnet são sincronizados automaticamente toda madrugada."
           >
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {/* Card: Contratos */}
-              <Card className="flex flex-col justify-between border-border-default shadow-sm transition-all hover:border-primary/40">
-                <CardHeader className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <FileStack className="h-4 w-4 text-primary" />
-                      <CardTitle className="text-base">Contratos (Comprasnet)</CardTitle>
-                    </div>
-                    <Badge variant="outline" className="font-mono text-[10px]">XLSX</Badge>
-                  </div>
-                  <CardDescription className="text-xs">
-                    Sincronização com planilhas `Relatorio.xlsx` e `Relatorio (1).xlsx` (ativos e vínculos com empenhos).
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-2 text-xs text-text-secondary">
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-text-muted">Status da Base:</span>
-                    {getDatasetBadge('contratos_comprasnet')}
-                  </div>
-                  <div className="flex items-center gap-1.5 text-text-muted">
-                    <Info className="h-3.5 w-3.5" />
-                    <span>Identifica automaticamente a ordem dos relatórios por cabeçalho</span>
-                  </div>
-                </CardContent>
-                <CardFooter className="pt-2">
-                  <Button
-                    type="button"
-                    className="w-full gap-2"
-                    onClick={() => setIsContratosSyncOpen(true)}
-                  >
-                    <Upload className="h-4 w-4" />
-                    Sincronizar Contratos (XLSX)
-                  </Button>
-                </CardFooter>
-              </Card>
-
               {/* Card: Energia Campus */}
               <Card className="flex flex-col justify-between border-border-default shadow-sm transition-all hover:border-primary/40">
                 <CardHeader className="space-y-2">
@@ -1746,15 +1707,6 @@ export default function ImportacaoDados() {
         isOpen={isPFOpen}
         onClose={() => setIsPFOpen(false)}
         onImportSuccess={() => {
-          void refreshData();
-          void loadDatasetsStatus();
-        }}
-      />
-
-      <ContratosSyncDialog
-        isOpen={isContratosSyncOpen}
-        onClose={() => setIsContratosSyncOpen(false)}
-        onSuccess={() => {
           void refreshData();
           void loadDatasetsStatus();
         }}
