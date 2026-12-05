@@ -126,3 +126,7 @@ CSV recomendado: `21 -Retenções por NP.csv`. O importador converte `Documento 
 ## Exibição no celular
 
 - Em `/liquidacoes-pagamentos`, abaixo de 768px, cada DH vira um card (emissão, situação, documento, favorecido, bruto e pago). A ordenação do celular usa as mesmas colunas da consulta paginada (`orderBy`/`orderDirection`), então não há mudança no contrato com `transparenciaService.getDocumentos`.
+
+## Cabeçalho da tela
+
+- A tela não tem mais o botão "Atualizar Dados" no cabeçalho. A lista recarrega pelas consultas do React Query (`['transparencia', ...]`) ao abrir a tela e ao mudar busca, datas, ordenação ou página.
