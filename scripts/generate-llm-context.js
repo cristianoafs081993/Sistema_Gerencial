@@ -9,7 +9,7 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 const OUTPUT_FILE = path.join(PROJECT_ROOT, 'docs', 'llm', 'FULL_CONTEXT.md');
 
 const IGNORE_DIRS = ['node_modules', '.git', 'dist', 'build', '.lovable', 'public'];
-const IGNORE_FILES = ['package-lock.json', 'bun.lockb', '.DS_Store', 'FULL_CONTEXT.md'];
+const IGNORE_FILES = ['package-lock.json', '.DS_Store', 'FULL_CONTEXT.md'];
 const ALLOWED_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.json', '.md', '.css', '.html'];
 
 function generateTree(dir, prefix = '') {
