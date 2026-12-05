@@ -31,9 +31,6 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 
-vi.mock('@/components/auth/InviteUserDialog', () => ({
-  InviteUserDialog: () => <button type="button">Convidar</button>,
-}));
 vi.mock('@/components/suap/SuapSyncPanel', () => ({
   SuapSyncPanel: () => <div>Painel de integração SUAP</div>,
 }));

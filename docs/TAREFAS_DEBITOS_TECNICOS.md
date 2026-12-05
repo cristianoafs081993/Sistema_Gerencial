@@ -16,7 +16,6 @@ Contexto:
 - O salto sugerido pelo `audit` e para `5.x`, entao isso precisa de validacao funcional.
 
 Arquivos impactados:
-- `src/pages/Consultor.tsx`
 - `src/services/bolsistasPdfService.ts`
 - `package.json`
 - `vite.config.ts` se for necessario ajustar chunking/import

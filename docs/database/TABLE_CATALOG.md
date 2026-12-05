@@ -1660,8 +1660,6 @@ RLS e índices:
 - Índices em `(campus_uasg, data_inicio)` e `status`.
 
 Consumido por:
-- [portariaEventosService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/portariaEventosService.ts)
-- [PortariaEventos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/PortariaEventos.tsx)
 - [mobile/src/services/api.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/services/api.ts)
 - [InfraestruturaScreen.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/screens/InfraestruturaScreen.tsx)
 
@@ -1685,8 +1683,6 @@ RLS e índices:
 - Índices em `evento_id`, `(evento_id, presente)` e `nome`.
 
 Consumido por:
-- [portariaEventosService.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/services/portariaEventosService.ts)
-- [PortariaEventos.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/src/pages/PortariaEventos.tsx)
 - [mobile/src/services/api.ts](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/services/api.ts)
 - [ParticipantesModal.tsx](/C:/Users/crist/OneDrive/Desktop/Obsidian/01%20-%20Projetos/Apps/Sistema_Gerencial/mobile/src/components/ParticipantesModal.tsx)
 
