@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ImrDocumentacaoPage from '@/pages/ImrDocumentacao';
 import type { ImrCompetencia, ImrContrato } from '@/lib/imrDocumentacao';
@@ -157,5 +157,38 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
       expect(screen.getByText('Contratos habilitados para coleta IMR')).toBeInTheDocument();
       expect(screen.getAllByText(/joao@alpha\.com\.br/i).length).toBeGreaterThan(0);
     });
+  });
+});
+
+describe('ImrDocumentacaoPage no celular', () => {
+  const originalWidth = window.innerWidth;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    listCompetenciasMock.mockResolvedValue([{ ...sampleCompetencia, status: 'pronto_suap' }]);
+    listContratosConfigMock.mockResolvedValue([sampleContrato]);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 360 });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: originalWidth });
+  });
+
+  it('mostra em cards as entregas contadas nos filtros de situação', async () => {
+    render(
+      <MemoryRouter>
+        <ImrDocumentacaoPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getAllByTestId('mobile-data-card')).toHaveLength(1));
+    expect(screen.getByText('Contrato 15/2025')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Prontas para SUAP (1)' }));
+    expect(screen.getAllByTestId('mobile-data-card')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anexadas no SUAP (0)' }));
+    expect(screen.queryByTestId('mobile-data-card')).not.toBeInTheDocument();
+    expect(screen.getByText('Nenhuma entrega encontrada para esta competência e filtros.')).toBeInTheDocument();
   });
 });

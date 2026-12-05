@@ -250,32 +250,47 @@ export default function ImrDocumentacaoPage() {
         eyebrow="Contratos"
         title="Documentação IMR"
         description="Coleta mensal de PDFs e planilhas pelos fornecedores, conferência com check do fiscal e anexação automática no processo SUAP."
+        // Abaixo de 1024px: abas e mês/ano em cima e ações numa linha própria (no celular, com rótulos curtos).
+        className="max-lg:flex-col max-lg:items-stretch max-lg:gap-3"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
             <Button
               type="button"
               variant="outline"
+              className="max-sm:px-3"
               asChild
             >
-              <a href="/portal-fornecedor" target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="mr-1.5 h-4 w-4" />
-                Portal Fornecedor (SUAP)
+              <a
+                href="/portal-fornecedor"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Portal Fornecedor (SUAP)"
+                title="Portal Fornecedor (SUAP)"
+              >
+                <ExternalLink className="mr-1.5 hidden h-4 w-4 sm:block" />
+                <span className="hidden sm:inline">Portal Fornecedor (SUAP)</span>
+                <span className="sm:hidden">Portal</span>
               </a>
             </Button>
             <Button
               type="button"
               variant="outline"
+              className="max-sm:px-3"
+              aria-label="Configurar contrato"
+              title="Configurar contrato"
               onClick={() => {
                 setEditingContrato(null);
                 setInitialContratoApiId(null);
                 setConfigDialogOpen(true);
               }}
             >
-              <Plus className="mr-1.5 h-4 w-4" />
-              Configurar contrato
+              <Plus className="mr-1 h-4 w-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">Configurar contrato</span>
+              <span className="sm:hidden">Contrato</span>
             </Button>
             <Button
               type="button"
+              className="max-sm:min-w-0 max-sm:flex-1 max-sm:px-3"
               onClick={handleOpenBatch}
               disabled={openingBatch || activeContractsWithoutComp.length === 0}
             >
@@ -289,19 +304,38 @@ export default function ImrDocumentacaoPage() {
           </div>
         }
         toolbar={
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
             <SegmentedControl<MainTab>
               aria-label="Visões do módulo IMR"
               value={mainTab}
               onChange={setMainTab}
+              className="max-sm:flex max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center"
               options={[
-                { value: 'competencias', label: 'Entregas do mês', count: competencias.length },
-                { value: 'contratos', label: 'Contratos configurados', count: contratos.length },
+                {
+                  value: 'competencias',
+                  label: (
+                    <>
+                      <span className="hidden sm:inline">Entregas do mês</span>
+                      <span className="sm:hidden">Entregas</span>
+                    </>
+                  ),
+                  count: competencias.length,
+                },
+                {
+                  value: 'contratos',
+                  label: (
+                    <>
+                      <span className="hidden sm:inline">Contratos configurados</span>
+                      <span className="sm:hidden">Contratos</span>
+                    </>
+                  ),
+                  count: contratos.length,
+                },
               ]}
             />
             <div className="flex items-center gap-2">
               <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
-                <SelectTrigger className="w-[140px]" aria-label="Mês de competência">
+                <SelectTrigger className="w-[140px] max-sm:min-w-0 max-sm:flex-1" aria-label="Mês de competência">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -377,13 +411,16 @@ export default function ImrDocumentacaoPage() {
             description="Clique em uma linha para visualizar arquivos, dar check e anexar no SUAP."
             mobile={
               <MobileCardList
-                items={filteredCompetencias}
-                emptyMessage={
+                isEmpty={filteredCompetencias.length === 0}
+                empty={
                   contratos.length === 0
-                    ? 'Nenhum contrato configurado ainda. Clique em "Configurar contrato" para começar.'
-                    : 'Nenhuma entrega encontrada para esta competência e filtros.'
+                    ? 'Nenhum contrato configurado ainda. Toque em "Configurar contrato" para começar.'
+                    : activeContractsWithoutComp.length > 0 && competencias.length === 0
+                      ? `Há ${activeContractsWithoutComp.length} contrato(s) ativo(s) sem competência aberta para ${formatCompetenciaLabel(ano, mes).short}. Toque em "Abrir mês".`
+                      : 'Nenhuma entrega encontrada para esta competência e filtros.'
                 }
-                renderItem={(comp) => {
+              >
+                {filteredCompetencias.map((comp) => {
                   const docs = comp.documentos || [];
                   const summary = computeCompetenciaSummary(docs);
                   const meta = COMPETENCIA_STATUS_META[comp.status];
@@ -415,8 +452,8 @@ export default function ImrDocumentacaoPage() {
                       onClick={() => navigate(`/imr-documentacao/${comp.id}`)}
                     />
                   );
-                }}
-              />
+                })}
+              </MobileCardList>
             }
           >
             <Table>
@@ -531,10 +568,8 @@ export default function ImrDocumentacaoPage() {
             title="Contratos habilitados para coleta IMR"
             description="Cada contrato define o checklist mensal padrão e os metadados de upload no SUAP."
             mobile={
-              <MobileCardList
-                items={filteredContratos}
-                emptyMessage="Nenhum contrato configurado."
-                renderItem={(c) => {
+              <MobileCardList isEmpty={filteredContratos.length === 0} empty="Nenhum contrato configurado.">
+                {filteredContratos.map((c) => {
                   const hasCompThisMonth = competencias.some((cp) => cp.imr_contrato_id === c.id);
                   return (
                     <MobileDataCard
@@ -571,8 +606,8 @@ export default function ImrDocumentacaoPage() {
                       }
                     />
                   );
-                }}
-              />
+                })}
+              </MobileCardList>
             }
           >
             <Table>
