@@ -279,6 +279,44 @@ export const imrDocumentacaoService = {
     if (error) throw error;
   },
 
+  /** Configuração IMR e medições mais recentes de um contrato (aba Documentos do detalhe do contrato). */
+  async getDocumentacaoDoContrato(
+    contratoApiId: string,
+    params: { campusUasg?: string; limit?: number } = {},
+  ): Promise<{ contrato: ImrContrato | null; competencias: ImrCompetencia[] }> {
+    let contratoQuery = supabase
+      .from('imr_contratos')
+      .select('*')
+      .eq('contrato_api_id', contratoApiId);
+    if (params.campusUasg) contratoQuery = contratoQuery.eq('campus_uasg', params.campusUasg);
+    const { data: contratoRows, error: contratoError } = await contratoQuery
+      .order('created_at', { ascending: true })
+      .limit(1);
+    if (contratoError) throw contratoError;
+    const contratoRow = (contratoRows || [])[0] as ImrContrato | undefined;
+    if (!contratoRow) return { contrato: null, competencias: [] };
+
+    const { data, error } = await supabase
+      .from('imr_competencias')
+      .select(`
+        *,
+        documentos:imr_competencia_documentos (*)
+      `)
+      .eq('imr_contrato_id', contratoRow.id)
+      .order('ano', { ascending: false })
+      .order('mes', { ascending: false })
+      .limit(params.limit ?? 12);
+    if (error) throw error;
+
+    return {
+      contrato: contratoRow,
+      competencias: ((data || []) as ImrCompetencia[]).map((comp) => ({
+        ...comp,
+        documentos: (comp.documentos || []).slice().sort((a, b) => a.sort_order - b.sort_order),
+      })),
+    };
+  },
+
   async listCompetencias(params: { ano: number; mes: number; campusUasg?: string }): Promise<ImrCompetencia[]> {
     let query = supabase
       .from('imr_competencias')
