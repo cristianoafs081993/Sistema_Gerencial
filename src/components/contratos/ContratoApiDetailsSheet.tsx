@@ -203,12 +203,6 @@ function DocumentosComprasTable({ documentos }: { documentos: ContratoApiCompras
   );
 }
 
-const normalizeDateValue = (value: unknown) => {
-  if (!value) return null;
-  const normalized = String(value).trim().slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : null;
-};
-
 const parseApiCurrency = (value: unknown) => {
   if (typeof value === 'number') return value;
   if (value == null) return 0;
@@ -226,14 +220,6 @@ const parseApiCurrency = (value: unknown) => {
 };
 
 const toCents = (value: number) => Math.round(value * 100);
-
-interface ContratoApiItemHistoricoEntry {
-  tipo: string;
-  dataTermo: string | null;
-  quantidade: number | null;
-  valorUnitario: number | null;
-  valorTotal: number | null;
-}
 
 const getItemContratadoTotal = (item: ContratoApiItemRow) => {
   const historico = item.historico_item ?? [];
@@ -267,15 +253,6 @@ const formatNumber = (value: number | null | undefined) => {
     maximumFractionDigits: 5,
   }).format(value);
 };
-
-const getItemHistoricoEntries = (item: ContratoApiItemRow): ContratoApiItemHistoricoEntry[] =>
-  (item.historico_item ?? []).map((row) => ({
-    tipo: String(row?.tipo_historico ?? row?.tipo ?? '').trim() || 'Histórico',
-    dataTermo: normalizeDateValue(row?.data_termo),
-    quantidade: row?.quantidade == null ? null : parseApiCurrency(row.quantidade),
-    valorUnitario: row?.valor_unitario == null ? null : parseApiCurrency(row.valor_unitario),
-    valorTotal: row?.valor_total == null ? null : parseApiCurrency(row.valor_total),
-  }));
 
 const getHistoricoTipoLabel = (historico: ContratoApiHistoricoRow) =>
   normalizeStatus(historico.tipo) === 'contrato' ? 'Assinatura' : historico.tipo || 'Histórico';
@@ -893,6 +870,7 @@ export function ContratoApiDetailsSheet({
 
             {tabbedMode ? (
               <>
+                <ContratoGestaoResumo contrato={contrato} recursos={recursos} />
                 <ContratoAlertas contrato={contrato} execution={execution} recursos={recursos} faturas={faturas} />
                 {execution ? (
                   <ContratoExecucaoResumo
@@ -901,7 +879,34 @@ export function ContratoApiDetailsSheet({
                     onVerFaturas={() => setDetailTab('faturas')}
                   />
                 ) : null}
-                <ContratoGestaoResumo contrato={contrato} recursos={recursos} />
+                <section aria-label="Itens do contrato" className="rounded-xl border border-border bg-card p-4 shadow-xs">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <p className="text-sm font-bold text-foreground">Itens</p>
+                    <p className="text-xs text-muted-foreground">{itemSummaries.length} {itemSummaries.length === 1 ? 'item' : 'itens'}</p>
+                  </div>
+                  {itemSummaries.length === 0 ? (
+                    <p className="mt-3 text-xs text-muted-foreground">Nenhum item sincronizado.</p>
+                  ) : (
+                    <ul className="mt-2 divide-y divide-border/70">
+                      {itemSummaries.map(({ item, valorContratado, quantidadeContratada, valorExecutado }) => (
+                        <li key={item.id} className="flex items-start justify-between gap-3 py-2.5">
+                          <div className="min-w-0">
+                            <p className="line-clamp-2 text-sm font-medium text-foreground">{getItemDescription(item)}</p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              Item {item.numero_item_compra || item.api_item_id} · Qtd. {formatNumber(quantidadeContratada)}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="whitespace-nowrap font-data text-sm font-semibold text-foreground">{formatCurrency(valorContratado)}</p>
+                            <p className="mt-0.5 whitespace-nowrap text-xs text-muted-foreground">
+                              Executado <span className="font-data font-semibold text-status-success">{formatCurrency(valorExecutado)}</span>
+                            </p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
               </>
             ) : (
             <>
@@ -1025,7 +1030,7 @@ export function ContratoApiDetailsSheet({
                 </AccordionContent>
               </AccordionItem>
 
-              <AccordionItem hidden={tabbedMode && detailTab !== 'resumo'} value="itens" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
+              <AccordionItem hidden={tabbedMode} value="itens" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
                 <AccordionTrigger className="gap-3 py-4 hover:no-underline">
                   <AccordionSectionTitle
                     icon={<Package className="h-4 w-4" />}
@@ -1053,7 +1058,6 @@ export function ContratoApiDetailsSheet({
                           </TableRow>
                         ) : (
                           itemSummaries.map(({ item, valorContratado, quantidadeContratada, valorExecutado, quantidadeExecutada }) => {
-                            const historicoItem = getItemHistoricoEntries(item);
                             return (
                               <TableRow key={item.id}>
                                 <TableCell>
@@ -1062,28 +1066,6 @@ export function ContratoApiDetailsSheet({
                                     <p className="text-xs text-muted-foreground">
                                       Item {item.numero_item_compra || item.api_item_id} | Qtd. {item.quantidade ?? 0}
                                     </p>
-                                    {historicoItem.length > 0 ? (
-                                      <div className="mt-3 border-l-2 border-border/60 pl-3">
-                                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                                          Histórico do item
-                                        </p>
-                                        <div className="mt-2 space-y-2">
-                                          {historicoItem.map((entry, index) => (
-                                            <div key={`${item.id}-historico-${index}`} className="text-xs">
-                                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                                <span className="font-medium text-foreground">{entry.tipo}</span>
-                                                <span className="text-muted-foreground">{formatDate(entry.dataTermo)}</span>
-                                              </div>
-                                              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
-                                                <span>Qtd. {formatNumber(entry.quantidade)}</span>
-                                                <span>Unitário {formatCurrency(entry.valorUnitario ?? 0)}</span>
-                                                <span>Total {formatCurrency(entry.valorTotal ?? 0)}</span>
-                                              </div>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      </div>
-                                    ) : null}
                                   </div>
                                 </TableCell>
                                 <TableCell className="text-right">

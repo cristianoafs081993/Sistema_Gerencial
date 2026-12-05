@@ -523,8 +523,8 @@ describe('Contratos regressions', () => {
     await waitFor(() => expect(mockedContratosApiService.getContratoApiDetails).toHaveBeenCalledWith('contrato-api-1', '158366'));
     expect(await screen.findByRole('heading', { name: /Contrato 00062\/2018/ })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Itens/i }));
-    expect(screen.getAllByText('PRESTACAO DE SERVICOS DE APOIO ADMINISTRATIVO').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^Itens/i })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Itens do contrato' })).getAllByText('PRESTACAO DE SERVICOS DE APOIO ADMINISTRATIVO').length).toBeGreaterThan(0);
     fireEvent.mouseDown(screen.getByRole('tab', { name: /^Termos/ }), { button: 0, ctrlKey: false });
     expect(screen.getByRole('button', { name: /Histórico do contrato/i })).toBeVisible();
     expect(screen.getByText(/Assinatura - 00158\/2021/i)).toBeVisible();
