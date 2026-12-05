@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 
 import { ContratoApiDetailsSheet } from '@/components/contratos/ContratoApiDetailsSheet';
 import * as pncpService from '@/services/pncpContratos';
@@ -355,17 +356,9 @@ describe('ContratoApiDetailsSheet', () => {
     expect(screen.queryByText('Empenhos da API')).not.toBeInTheDocument();
     expect(screen.getAllByText('PRESTAÇÃO DE SERVIÇOS DE APOIO ADMINISTRATIVO').length).toBeGreaterThan(0);
     expect(screen.getByText('APARELHO / ACESSÓRIO - ACONDICIONAMENTO FÍSICO')).toBeInTheDocument();
-    expect(screen.getAllByText('Histórico do item').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Contrato').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Termo Aditivo').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('10/12/2021').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('07/02/2023').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Qtd. 12').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Histórico do item')).not.toBeInTheDocument();
     expect(screen.queryByText('Periodicidade 12')).not.toBeInTheDocument();
     expect(screen.queryByText('Periodicidade 1')).not.toBeInTheDocument();
-    expect(screen.getByText('Unitário R$ 16.832,90')).toBeInTheDocument();
-    expect(screen.getAllByText('Unitário R$ 1.060,00').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Total R$ 12.720,00').length).toBeGreaterThan(0);
     expect(screen.getByText('R$ 228.994,80')).toBeInTheDocument();
     expect(screen.getByText('R$ 50.880,00')).toBeInTheDocument();
     expect(screen.getByText('R$ 13.368,06')).toBeInTheDocument();
@@ -597,6 +590,31 @@ describe('ContratoApiDetailsSheet', () => {
     expect(screen.queryByText(/Falha na consulta/i)).not.toBeInTheDocument();
     // A data da sincronização Comprasnet fica só no topo da lista de contratos.
     expect(screen.queryByText(/Última sincronização Comprasnet:/i)).not.toBeInTheDocument();
+  });
+
+  it('no resumo em página mostra origem logo abaixo do objeto e itens em card enxuto, sem histórico do item', () => {
+    render(
+      <MemoryRouter>
+        <ContratoApiDetailsSheet
+          open
+          presentation="page"
+          onOpenChange={vi.fn()}
+          contrato={contrato}
+          details={details}
+          lastSyncRun={lastSyncRun}
+        />
+      </MemoryRouter>,
+    );
+
+    const gestao = screen.getByRole('region', { name: 'Gestão do contrato' });
+    const itens = screen.getByRole('region', { name: 'Itens do contrato' });
+    const objeto = screen.getAllByText('Objeto', { selector: 'p' })[0];
+    expect(objeto.compareDocumentPosition(gestao) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gestao.compareDocumentPosition(itens) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(itens).getByText('APARELHO / ACESSÓRIO - ACONDICIONAMENTO FÍSICO')).toBeInTheDocument();
+    expect(within(itens).getByText('R$ 50.880,00')).toBeInTheDocument();
+    expect(screen.queryByText('Histórico do item')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Itens/ })).not.toBeInTheDocument();
   });
 
 });
