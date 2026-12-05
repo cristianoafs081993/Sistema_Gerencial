@@ -58,7 +58,7 @@ export default function ImrDocumentacaoPage() {
   const now = useMemo(() => new Date(), []);
   const [ano, setAno] = useState<number>(now.getFullYear());
   const [mes, setMes] = useState<number>(now.getMonth() + 1);
-  const [mainTab, setMainTab] = useState<MainTab>('competencias');
+  const [mainTab, setMainTab] = useState<MainTab>('contratos');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('todas');
   const [search, setSearch] = useState('');
 
@@ -316,16 +316,6 @@ export default function ImrDocumentacaoPage() {
               className="max-sm:flex max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center"
               options={[
                 {
-                  value: 'competencias',
-                  label: (
-                    <>
-                      <span className="hidden sm:inline">Entregas do mês</span>
-                      <span className="sm:hidden">Entregas</span>
-                    </>
-                  ),
-                  count: competencias.length,
-                },
-                {
                   value: 'contratos',
                   label: (
                     <>
@@ -334,6 +324,16 @@ export default function ImrDocumentacaoPage() {
                     </>
                   ),
                   count: contratos.length,
+                },
+                {
+                  value: 'competencias',
+                  label: (
+                    <>
+                      <span className="hidden sm:inline">Medições do mês</span>
+                      <span className="sm:hidden">Medições</span>
+                    </>
+                  ),
+                  count: competencias.length,
                 },
               ]}
             />
@@ -421,7 +421,7 @@ export default function ImrDocumentacaoPage() {
                     ? 'Nenhum contrato configurado ainda. Toque em "Configurar contrato" para começar.'
                     : activeContractsWithoutComp.length > 0 && competencias.length === 0
                       ? `Há ${activeContractsWithoutComp.length} contrato(s) ativo(s) sem competência aberta para ${formatCompetenciaLabel(ano, mes).short}. Toque em "Abrir mês".`
-                      : 'Nenhuma entrega encontrada para esta competência e filtros.'
+                      : 'Nenhuma medição encontrada para esta competência e filtros.'
                 }
               >
                 {filteredCompetencias.map((comp) => {

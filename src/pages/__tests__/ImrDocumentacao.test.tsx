@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -132,6 +132,7 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
     );
 
     expect(await screen.findByText('Documentação IMR')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /medições do mês/i }));
     expect(screen.getAllByText(/Contrato 15\/2025/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Alpha Serviços Ltda/i).length).toBeGreaterThan(0);
 
@@ -142,7 +143,7 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
     expect(screen.getByRole('link', { name: 'Portal Fornecedor (SUAP)' })).toHaveAttribute('target', '_blank');
   });
 
-  it('alterna para a aba Contratos configurados e exibe o contrato ativo', async () => {
+  it('abre em Contratos, a primeira aba, com Medições em segundo', async () => {
     render(
       <MemoryRouter>
         <ImrDocumentacaoPage />
@@ -151,8 +152,11 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
 
     await screen.findByText('Documentação IMR');
 
-    const tabButton = screen.getByRole('button', { name: /contratos configurados/i });
-    fireEvent.click(tabButton);
+    const tabs = within(screen.getByRole('group', { name: 'Visões do módulo IMR' })).getAllByRole('button');
+    expect(tabs[0]).toHaveTextContent(/contratos/i);
+    expect(tabs[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(tabs[1]).toHaveTextContent(/medições/i);
+    expect(tabs[1]).not.toHaveTextContent(/entregas/i);
 
     await waitFor(() => {
       expect(screen.getByText('Contratos habilitados para coleta IMR')).toBeInTheDocument();
@@ -175,13 +179,14 @@ describe('ImrDocumentacaoPage no celular', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: originalWidth });
   });
 
-  it('mostra em cards as entregas contadas nos filtros de situação', async () => {
+  it('mostra em cards as medições contadas nos filtros de situação', async () => {
     render(
       <MemoryRouter>
         <ImrDocumentacaoPage />
       </MemoryRouter>,
     );
 
+    fireEvent.click(await screen.findByRole('button', { name: /medições/i }));
     await waitFor(() => expect(screen.getAllByTestId('mobile-data-card')).toHaveLength(1));
     expect(screen.getByText('Contrato 15/2025')).toBeInTheDocument();
 
@@ -190,7 +195,7 @@ describe('ImrDocumentacaoPage no celular', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Anexadas no SUAP (0)' }));
     expect(screen.queryByTestId('mobile-data-card')).not.toBeInTheDocument();
-    expect(screen.getByText('Nenhuma entrega encontrada para esta competência e filtros.')).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma medição encontrada para esta competência e filtros.')).toBeInTheDocument();
   });
 
   it('abre o Portal Fornecedor na mesma janela, sem nova aba', async () => {
