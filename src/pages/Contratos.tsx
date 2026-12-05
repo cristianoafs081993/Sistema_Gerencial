@@ -1033,7 +1033,6 @@ export default function Contratos() {
                   return (
                     <MobileDataCard
                       key={c.id}
-                      className={hasOpenInvoice ? 'border-l-4 border-l-warning' : undefined}
                       onClick={() => void openContractDetails(c)}
                       ariaLabel={`Ver detalhes do contrato ${c.numero}`}
                       badges={
@@ -1163,12 +1162,8 @@ export default function Contratos() {
                 return (
                   <TableRow
                     key={c.id}
-                    className={cn(
-                      'border-b border-border-default/40 transition-all last:border-0',
-                      hasOpenInvoice
-                        ? 'bg-warning/[0.04] hover:bg-warning/[0.08] border-l-4 border-l-warning'
-                        : 'hover:bg-surface-subtle/60'
-                    )}
+                    // Fatura pendente aparece só no badge; a linha não recebe destaque de cor.
+                    className="border-b border-border-default/40 transition-all last:border-0 hover:bg-surface-subtle/60"
                   >
                     <TableCell className="py-3 px-6">
                       <div className="flex flex-wrap items-center gap-2">
