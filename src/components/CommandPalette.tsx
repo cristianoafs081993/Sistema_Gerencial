@@ -1312,11 +1312,6 @@ export function CommandPalette({
                           <Badge variant="outline" className={`text-[10px] px-2 py-0 font-bold uppercase tracking-wider rounded-md ${statusBadgeClass}`}>
                             {badgeText}
                           </Badge>
-                          {contrato.hasReitoriaOrigin ? (
-                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 rounded-md">
-                              Origem Reitoria
-                            </Badge>
-                          ) : null}
                           {contrato.openFaturasCount > 0 ? (
                             <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold rounded-md">
                               {contrato.openFaturasCount} {contrato.openFaturasCount === 1 ? 'fatura pendente' : 'faturas pendentes'}

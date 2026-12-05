@@ -1050,9 +1050,6 @@ export default function Contratos() {
                               Sem empenho em {ANO_ATUAL}
                             </Badge>
                           ) : null}
-                          {hasReitoriaOrigin ? (
-                            <Badge variant="secondary" className="h-5 rounded-md px-1.5 text-[10px]">Origem Reitoria</Badge>
-                          ) : null}
                         </>
                       }
                       actions={
@@ -1218,11 +1215,6 @@ export default function Contratos() {
                         {semEmpenhoNoAno ? (
                           <Badge variant="outline" className="whitespace-nowrap border-status-error/40 bg-status-error/10 text-xs text-status-error">
                             Sem empenho em {ANO_ATUAL}
-                          </Badge>
-                        ) : null}
-                        {hasReitoriaOrigin ? (
-                          <Badge variant="secondary" className="rounded-md text-[10px]" title="Contrato com unidade de origem 158155 (Reitoria).">
-                            Origem Reitoria
                           </Badge>
                         ) : null}
                       </div>
