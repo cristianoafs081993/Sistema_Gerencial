@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, AlertTriangle, Clock3, Download, Keyboard, RefreshCw, Timer, Users } from 'lucide-react';
+import { Activity, AlertTriangle, Clock3, Keyboard, Timer, Users } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -11,9 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { toast } from 'sonner';
 
-import { HeaderActions } from '@/components/HeaderParts';
 import { StatCard } from '@/components/StatCard';
 import { ChartPanel } from '@/components/design-system/ChartPanel';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
@@ -31,7 +29,6 @@ import {
   daysToFirstFeature,
   ERROR_KIND_LABELS,
   EXTENSION_CONTEXT_LABELS,
-  exportUsageReport,
   featureKindLabel,
   fetchUsageReport,
   formatDuration,
@@ -113,15 +110,6 @@ export default function UsoSistema() {
   );
   const pageLoad = useMemo(() => (report?.by_feature ?? []).find((row) => row.kind === 'page_load'), [report]);
 
-  const handleExport = () => {
-    if (!report) return;
-    try {
-      exportUsageReport(report);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Falha ao exportar o relatório.');
-    }
-  };
-
   if (!isSuperAdmin) {
     return (
       <div className="flex items-center justify-center py-24 text-sm text-slate-500">
@@ -132,17 +120,6 @@ export default function UsoSistema() {
 
   return (
     <div className="space-y-6">
-      <HeaderActions>
-        <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={isLoading}>
-          <RefreshCw className="h-4 w-4" />
-          Atualizar
-        </Button>
-        <Button type="button" size="sm" onClick={handleExport} disabled={!report || isLoading}>
-          <Download className="h-4 w-4" />
-          Exportar relatório (XLSX)
-        </Button>
-      </HeaderActions>
-
       <PageHeader
         title="Uso do Sistema"
         description="Quem usa o SIAGES e a extensão, por quanto tempo, em quais módulos e campi, e onde há erros. O tempo ativo só conta com a aba visível e interação nos últimos 5 minutos."

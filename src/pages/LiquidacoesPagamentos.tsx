@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { transparenciaService } from '@/services/transparencia';
 import { DocumentoDespesa } from '@/types';
 import { calculateDocumentoValorPago, formatCurrency, formatarDocumento, formatDocumentoId } from '@/lib/utils';
@@ -22,14 +22,11 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { 
     Search as SearchIcon, 
-    RefreshCcw as RefreshCcwIcon,
     ArrowUpDown,
     ArrowUp,
     ArrowDown
 } from 'lucide-react';
-import { toast } from 'sonner';
 import { DocumentoDetalhesDialog } from '@/components/DocumentoDetalhesDialog';
-import { HeaderActions } from '@/components/HeaderParts';
 import { TablePagination } from '@/components/design-system/TablePagination';
 import {
     MobileCardList,
@@ -72,7 +69,6 @@ function getCondhDocumentFromHash() {
 }
 
 export default function LiquidacoesPagamentos() {
-    const queryClient = useQueryClient();
     const [condhDocument] = useState(getCondhDocumentFromHash);
 
     // Filtros
@@ -156,11 +152,6 @@ export default function LiquidacoesPagamentos() {
         setIsDetailsOpen(true);
     };
 
-    const handleRefresh = () => {
-        queryClient.invalidateQueries({ queryKey: ['transparencia'] });
-        toast.success('Dados atualizados!');
-    };
-
     const activeFilterList = useMemo<ActiveFilterItem[]>(() => {
         const list: ActiveFilterItem[] = [];
 
@@ -194,20 +185,6 @@ export default function LiquidacoesPagamentos() {
 
     return (
         <div className="space-y-6 pb-10">
-            <HeaderActions>
-                <div className="flex items-center gap-3">
-                    <Button 
-                        variant="outline" 
-                        size="sm" 
-                        onClick={handleRefresh}
-                        className="h-9 gap-2 font-bold uppercase text-[10px] tracking-widest px-4 bg-white border-slate-200/60 shadow-sm hover:bg-slate-50 transition-all active:scale-95"
-                    >
-                        <RefreshCcwIcon className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                        Atualizar Dados
-                    </Button>
-                </div>
-            </HeaderActions>
-
             {/* Standard Filter Card */}
             <FilterPanel className="shadow-sm">
                 <CardContent className="p-0">
