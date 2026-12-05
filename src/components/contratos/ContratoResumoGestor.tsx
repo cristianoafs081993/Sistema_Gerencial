@@ -258,9 +258,8 @@ export function ContratoAlertas({
   if (execution) {
     const doAno = execution.rows.filter((row) => row.tipo !== 'RAP');
     const temEmpenhoNoAno = doAno.some((row) => row.numero.startsWith(String(ANO_ATUAL)));
-    if (!temEmpenhoNoAno) {
-      alertas.push({ id: 'sem-empenho', tom: 'perigo', texto: <>Contrato vigente <strong>sem empenho em {ANO_ATUAL}</strong>. Novas faturas ficam sem cobertura.</> });
-    } else {
+    // Sem empenho no ano não gera alerta no detalhe (a listagem já mostra o badge).
+    if (temEmpenhoNoAno) {
       const mensal = despesaMensal(recursos, faturas);
       const saldoAno = doAno.reduce((sum, row) => sum + row.saldo, 0);
       if (mensal && mensal.valor > 0) {

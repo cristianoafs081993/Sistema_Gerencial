@@ -64,9 +64,9 @@ informação que ajuda a decidir.
 - Pago no ano: no exercício é o pago da NE (`valorPagoOficial` local ou
   `valor_pago` da API); no RAP é o pago de restos no ano (`rapPago` local ou
   `rppago` da API).
-- Detalhe, aba Resumo: pontos de atenção (vigência em até 120 dias, contrato
-  sem empenho no ano, saldo do ano que não cobre a despesa mensal até o fim do
-  ano ou da vigência, garantia vencida ou vencendo antes do contrato), barra de
+- Detalhe, aba Resumo: pontos de atenção (vigência em até 120 dias, saldo do ano que não cobre a despesa mensal até o fim do
+  ano ou da vigência, garantia vencida ou vencendo antes do contrato; a falta de empenho no ano
+  não gera alerta no detalhe, só o badge **Sem empenho em AAAA** na listagem), barra de
   execução (Pago, Liquidado a pagar, Saldo a liquidar), origem com link para o
   pregão (`/licitacoes-pregoes?pncp=<número de controle>`; só modalidade
   pregão), garantia e gestores/fiscais ativos. Os quatro cards, a barra de %
