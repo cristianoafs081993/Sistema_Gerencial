@@ -379,6 +379,49 @@ function AccordionSectionTitle({
   );
 }
 
+function DetailSection({
+  card,
+  hidden,
+  value,
+  label,
+  title,
+  className,
+  contentClassName,
+  triggerClassName = 'gap-3 py-4 hover:no-underline',
+  children,
+}: {
+  card: boolean;
+  hidden?: boolean;
+  value: string;
+  label: string;
+  title: ReactNode;
+  className: string;
+  contentClassName?: string;
+  triggerClassName?: string;
+  children: ReactNode;
+}) {
+  if (card) {
+    if (hidden) return null;
+    return (
+      <section aria-label={label} className="rounded-xl border border-border bg-card p-4 shadow-xs">
+        <div className="mb-3 flex">{title}</div>
+        <div className={contentClassName}>{children}</div>
+      </section>
+    );
+  }
+  return (
+    <AccordionItem hidden={hidden} value={value} className={className}>
+      <AccordionTrigger className={triggerClassName}>{title}</AccordionTrigger>
+      <AccordionContent className={cn('pb-4 pt-0', contentClassName)}>{children}</AccordionContent>
+    </AccordionItem>
+  );
+}
+
+function DetailSectionsContainer({ card, children }: { card: boolean; children: ReactNode }) {
+  if (card) return <div className="space-y-4">{children}</div>;
+  return <Accordion type="multiple" className="space-y-3">{children}</Accordion>;
+}
+
 function FaturaField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
@@ -956,22 +999,19 @@ export function ContratoApiDetailsSheet({
             {tabbedMode && detailTab === 'empenhos' && execution && <ContratoEmpenhosLista execution={execution} onOpenEmpenho={onOpenEmpenho} />}
             {tabbedMode && detailTab === 'termos' && <ContratoTermosResumo contrato={contrato} historico={historico} />}
             {tabbedMode && detailTab === 'faturas' && <ContratoCronogramaAno recursos={recursos} faturas={faturas} />}
-            <Accordion defaultValue={tabbedMode ? ['historico', 'faturas', 'gestao-contratual', 'documentos'] : undefined} key={contrato?.id ?? 'sem-contrato'} type="multiple" className="space-y-3">
-              <AccordionItem hidden={tabbedMode && detailTab !== 'termos'} value="historico" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
-                <AccordionTrigger className="gap-3 py-4 hover:no-underline">
+            <DetailSectionsContainer card={tabbedMode} key={contrato?.id ?? 'sem-contrato'}>
+              <DetailSection card={tabbedMode} hidden={tabbedMode && detailTab !== 'termos'} value="historico" label="Histórico do contrato" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" title={
                   <AccordionSectionTitle
                     icon={<History className="h-4 w-4" />}
                     title="Histórico do contrato"
                     count={`${historico.length} registros`}
                   />
-                </AccordionTrigger>
-                <AccordionContent className="pb-4 pt-0">
+                }>
                   <div className="overflow-x-auto rounded-md border border-border/70">
                     <Table>
                       <TableHeader>
                         <TableRow>
                           <TableHead>Termo</TableHead>
-                          <TableHead>UG</TableHead>
                           <TableHead className="text-right">Valor do termo</TableHead>
                           <TableHead className="text-right">Novo valor</TableHead>
                           <TableHead className="text-right">Retroativo</TableHead>
@@ -980,7 +1020,7 @@ export function ContratoApiDetailsSheet({
                       <TableBody>
                         {historico.length === 0 ? (
                           <TableRow>
-                            <TableCell colSpan={5} className="h-20 text-center text-sm text-muted-foreground">
+                            <TableCell colSpan={4} className="h-20 text-center text-sm text-muted-foreground">
                               Nenhum histórico sincronizado.
                             </TableCell>
                           </TableRow>
@@ -996,14 +1036,6 @@ export function ContratoApiDetailsSheet({
                                   </p>
                                 </div>
                               </TableCell>
-                              <TableCell>
-                                <div className="text-xs">
-                                  <p>{row.ug || '-'}</p>
-                                  {row.codigo_unidade_origem ? (
-                                    <p className="text-muted-foreground">Origem {row.codigo_unidade_origem}</p>
-                                  ) : null}
-                                </div>
-                              </TableCell>
                               <TableCell className="text-right">{formatCurrency(row.valor_inicial ?? 0)}</TableCell>
                               <TableCell className="text-right">{formatCurrency(row.novo_valor_global ?? 0)}</TableCell>
                               <TableCell className="text-right">{formatCurrency(row.retroativo_valor ?? 0)}</TableCell>
@@ -1013,33 +1045,27 @@ export function ContratoApiDetailsSheet({
                       </TableBody>
                     </Table>
                   </div>
-                </AccordionContent>
-              </AccordionItem>
+                </DetailSection>
 
-              <AccordionItem hidden={tabbedMode && detailTab !== 'documentos'} value="gestao-fiscalizacao" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
-                <AccordionTrigger className="gap-3 py-4 hover:no-underline">
+              <DetailSection card={tabbedMode} hidden={tabbedMode && detailTab !== 'documentos'} value="gestao-fiscalizacao" label="Gestão e fiscalização" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" title={
                   <AccordionSectionTitle
                     icon={<CalendarClock className="h-4 w-4" />}
                     title="Gestão e fiscalização"
                     description="Gestores, fiscais, prepostos e garantias do contrato."
                     count={`${recursos.filter((r) => RECURSOS_FISCALIZACAO.includes(r.tipo_recurso)).length} registros`}
                   />
-                </AccordionTrigger>
-                <AccordionContent className="pb-4 pt-0">
+                }>
                   <ContratoGestaoRecursos recursos={recursos} tipos={RECURSOS_FISCALIZACAO} />
-                </AccordionContent>
-              </AccordionItem>
+                </DetailSection>
 
-              <AccordionItem hidden={tabbedMode} value="itens" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
-                <AccordionTrigger className="gap-3 py-4 hover:no-underline">
+              <DetailSection card={tabbedMode} hidden={tabbedMode} value="itens" label="Itens" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" title={
                   <AccordionSectionTitle
                     icon={<Package className="h-4 w-4" />}
                     title="Itens"
                     description="Execução soma faturas Pago ou Siafi Apropriado com item vinculado."
                     count={`${itemSummaries.length} itens`}
                   />
-                </AccordionTrigger>
-                <AccordionContent className="pb-4 pt-0">
+                }>
                   <div className="overflow-x-auto rounded-md border border-border/70">
                     <Table>
                       <TableHeader>
@@ -1087,18 +1113,15 @@ export function ContratoApiDetailsSheet({
                       </TableBody>
                     </Table>
                   </div>
-                </AccordionContent>
-              </AccordionItem>
+                </DetailSection>
 
-              <AccordionItem hidden={tabbedMode && detailTab !== 'faturas'} value="faturas" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
-                <AccordionTrigger className="gap-3 py-4 hover:no-underline">
+              <DetailSection card={tabbedMode} hidden={tabbedMode && detailTab !== 'faturas'} value="faturas" label="Faturas associadas" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" title={
                   <AccordionSectionTitle
                     icon={<ReceiptText className="h-4 w-4" />}
                     title="Faturas associadas"
                     count={`${faturas.length} faturas`}
                   />
-                </AccordionTrigger>
-                <AccordionContent className="pb-4 pt-0">
+                }>
                   <div className="space-y-3">
                       {ordenarFaturasPendentesPrimeiro(faturas).map((fatura) => {
                         const links = itensByFatura.get(fatura.id) ?? [];
@@ -1143,25 +1166,20 @@ export function ContratoApiDetailsSheet({
                         Nenhuma fatura sincronizada.
                       </div>
                     ) : null}
-                </AccordionContent>
-              </AccordionItem>
+                </DetailSection>
 
-              <AccordionItem hidden={tabbedMode && detailTab !== 'documentos'} value="gestao-contratual" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
-                <AccordionTrigger className="gap-3 py-4 hover:no-underline">
+              <DetailSection card={tabbedMode} hidden={tabbedMode && detailTab !== 'documentos'} value="gestao-contratual" label="Ocorrências e despesas" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" title={
                   <AccordionSectionTitle
                     icon={<CalendarClock className="h-4 w-4" />}
                     title="Ocorrências e despesas"
                     description="Ocorrências, despesas acessórias e terceirizados."
                     count={`${recursos.filter((r) => RECURSOS_COMPLEMENTARES.includes(r.tipo_recurso)).length} registros`}
                   />
-                </AccordionTrigger>
-                <AccordionContent className="pb-4 pt-0">
+                }>
                   <ContratoGestaoRecursos recursos={recursos} tipos={RECURSOS_COMPLEMENTARES} />
-                </AccordionContent>
-              </AccordionItem>
+                </DetailSection>
 
-              <AccordionItem hidden={tabbedMode && detailTab !== 'documentos'} value="documentos" className="rounded-md border border-border/70 bg-card px-4 shadow-sm">
-                <AccordionTrigger className="gap-3 py-4 hover:no-underline">
+              <DetailSection card={tabbedMode} hidden={tabbedMode && detailTab !== 'documentos'} value="documentos" label="Documentos e Anexos Oficiais" className="rounded-md border border-border/70 bg-card px-4 shadow-sm" contentClassName="space-y-3" title={
                   <AccordionSectionTitle
                     icon={<FileDown className="h-4 w-4" />}
                     title="Documentos e Anexos Oficiais"
@@ -1176,8 +1194,7 @@ export function ContratoApiDetailsSheet({
                             : 'Sem registro sincronizado'
                     }
                   />
-                </AccordionTrigger>
-                <AccordionContent className="pb-4 pt-0 space-y-3">
+                }>
                   {comprasDocuments.length > 0 ? (
                     <div className="space-y-2">
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -1323,11 +1340,9 @@ export function ContratoApiDetailsSheet({
                       </Button>
                     </div>
                   )}
-                </AccordionContent>
-              </AccordionItem>
+                </DetailSection>
 
-              <AccordionItem hidden={tabbedMode && (detailTab !== 'faturas' || (nfeSemFatura.length === 0 && !isLoadingPncpInstrumentos))} value="nfe-rastreabilidade" className="border border-border/80 rounded-xl px-4 py-1 bg-card shadow-xs">
-                <AccordionTrigger className="hover:no-underline py-3">
+              <DetailSection card={tabbedMode} hidden={tabbedMode && (detailTab !== 'faturas' || (nfeSemFatura.length === 0 && !isLoadingPncpInstrumentos))} value="nfe-rastreabilidade" label="NF-e sem fatura no Comprasnet" className="border border-border/80 rounded-xl px-4 py-1 bg-card shadow-xs" triggerClassName="hover:no-underline py-3" contentClassName="pt-2" title={
                   <div className="flex items-center gap-2 text-left">
                     <Receipt className="h-4 w-4 text-action-primary shrink-0" />
                     <span className="font-semibold text-sm text-foreground">
@@ -1343,17 +1358,15 @@ export function ContratoApiDetailsSheet({
                       </Badge>
                     )}
                   </div>
-                </AccordionTrigger>
-                <AccordionContent className="pt-2 pb-4">
+                }>
                   <ContratoNfeRastreabilidade
                     instrumentos={nfeSemFatura}
                     faturasApi={faturas}
                     isLoading={isLoadingPncpInstrumentos}
                     onRefresh={() => fetchPncpDocs(true)}
                   />
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
+                </DetailSection>
+            </DetailSectionsContainer>
             </TabsContent>
             </Tabs>
             </>
