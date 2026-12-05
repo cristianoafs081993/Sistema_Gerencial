@@ -375,8 +375,9 @@ describe('ContratoApiDetailsSheet', () => {
     expect(screen.queryByRole('tablist', { name: 'Agrupar faturas por' })).not.toBeInTheDocument();
     expect(screen.queryByText('Itens vinculados')).not.toBeInTheDocument();
     screen.getAllByRole('button', { name: /Expandir fatura/i }).forEach((toggle) => fireEvent.click(toggle));
-    expect(screen.getAllByText('Itens vinculados').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Sem item vinculado na API/i)).toBeInTheDocument();
+    expect(screen.queryByText('Itens vinculados')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sem item vinculado na API/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Retroativo' })).not.toBeInTheDocument();
   }, 15000);
 
   it('exibe documentos oficiais do PNCP e permite abrir o PDF', async () => {

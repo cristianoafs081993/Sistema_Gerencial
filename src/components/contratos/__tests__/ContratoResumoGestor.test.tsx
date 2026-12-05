@@ -59,7 +59,7 @@ describe('ContratoResumoGestor', () => {
     expect(onVerFaturas).toHaveBeenCalled();
   });
 
-  it('alerta contrato vigente sem empenho no ano e vigência perto do fim', () => {
+  it('não alerta falta de empenho no ano, mas alerta vigência perto do fim', () => {
     render(
       <ContratoAlertas
         contrato={contrato({ vigencia_fim: iso(45), prorrogavel: 'Sim' })}
@@ -69,7 +69,7 @@ describe('ContratoResumoGestor', () => {
       />,
     );
     const lista = screen.getByRole('list', { name: 'Pontos de atenção' });
-    expect(within(lista).getByText(/sem empenho em/)).toBeInTheDocument();
+    expect(within(lista).queryByText(/sem empenho em/)).not.toBeInTheDocument();
     expect(within(lista).getByText(/Vigência termina em/)).toHaveTextContent('prorrogável');
   });
 
