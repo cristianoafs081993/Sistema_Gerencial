@@ -33,8 +33,8 @@ describe('dataImportLogsService', () => {
     vi.clearAllMocks();
   });
 
-  it('possui o catálogo de datasets configurado com 17 bases de dados', () => {
-    expect(DATASET_CATALOG.length).toBe(17);
+  it('possui o catálogo de datasets configurado com 18 bases de dados', () => {
+    expect(DATASET_CATALOG.length).toBe(18);
     const keys = DATASET_CATALOG.map((d) => d.key);
     expect(keys).toContain('descentralizacoes');
     expect(keys).toContain('empenhos_siafi');
@@ -46,6 +46,7 @@ describe('dataImportLogsService', () => {
     expect(keys).toContain('energia_campus');
     expect(keys).toContain('licitacoes_pncp');
     expect(keys).toContain('atas_registro_precos');
+    expect(keys).toContain('contratos_pncp_documentos');
   });
 
   it('inicia o registro de importação e retorna o ID da execução', async () => {
@@ -178,5 +179,47 @@ describe('dataImportLogsService', () => {
     expect(unifiedLogs[0].pipelineKey).toBe('descentralizacoes');
     expect(unifiedLogs[1].sourceType).toBe('email_csv');
     expect(unifiedLogs[1].pipelineKey).toBe('financeiro');
+  });
+
+  it('registra na observabilidade as falhas do PNCP salvas nos contratos', async () => {
+    const notMock = vi.fn().mockReturnThis();
+    vi.mocked(supabase.from).mockImplementation((table: string) => {
+      if (table === 'contratos_api') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          not: notMock,
+          order: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue({
+            data: [
+              {
+                id: 'c-1',
+                numero: '00346/2024',
+                unidade_codigo: '158366',
+                pncp_sync_error: 'Tempo limite excedido ao consultar o PNCP.',
+                pncp_documentos_checked_at: '2026-12-05T03:00:00Z',
+                updated_at: '2026-12-05T03:00:00Z',
+              },
+            ],
+            error: null,
+          }),
+        } as any;
+      }
+      return {
+        select: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+      } as any;
+    });
+
+    const logs = await dataImportLogsService.fetchUnifiedObservabilityLogs();
+
+    expect(notMock).toHaveBeenCalledWith('pncp_sync_error', 'is', null);
+    const entry = logs.find((l) => l.pipelineKey === 'contratos_pncp_documentos');
+    expect(entry).toMatchObject({
+      status: 'failed',
+      sourceType: 'api_sync',
+      sourceName: 'Contrato 00346/2024 · UG 158366',
+      errorMessage: 'Tempo limite excedido ao consultar o PNCP.',
+    });
   });
 });
