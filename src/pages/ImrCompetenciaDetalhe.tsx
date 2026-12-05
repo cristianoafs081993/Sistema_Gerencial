@@ -396,8 +396,9 @@ export default function ImrCompetenciaDetalhePage() {
                     </div>
                   </TableCell>
 
-                  <TableCell className="min-w-[200px]">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <TableCell className="min-w-[200px] whitespace-nowrap">
+                    {/* OK, Ajuste e N/A ficam sempre na mesma linha, inclusive no celular. */}
+                    <div className="flex flex-nowrap items-center gap-1.5" data-testid="imr-conferencia-acoes">
                       <Button
                         type="button"
                         size="sm"
