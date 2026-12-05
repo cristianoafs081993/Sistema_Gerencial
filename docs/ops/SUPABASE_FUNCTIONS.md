@@ -269,7 +269,7 @@ Uso:
 Dependencias:
 
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY` (padrão das Edge Functions)
-- migration `20261128230000_mcp_access_tokens.sql`
+- migration `20261205200000_mcp_access_tokens.sql`
 
 Deploy: `supabase functions deploy mcp`.
 

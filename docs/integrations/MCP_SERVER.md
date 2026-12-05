@@ -26,10 +26,10 @@ Na fase 1 só o superadministrador cria tokens. Liberar para outros usuários ex
 |---|---|
 | `whoami` | Email, matrícula, vínculo e campus do SUAP, campus ativo, campi permitidos e grupos. |
 | `listar_campi` | UASGs do IFRN (`licitacoes_pncp_uasgs`). |
-| `listar_licitacoes` | Licitações de `licitacoes_pncp` por UASG (padrão: campus ativo), ano, situação, objeto, item, SRP, período; paginado, com link do PNCP. |
-| `detalhar_licitacao` | Licitação completa, itens já materializados em `raw_data.itens` e atas da mesma compra. |
+| `listar_licitacoes` | Licitações de `licitacoes_pncp` por UASG (padrão: campus ativo), ano, situação, objeto, item (`licitacoes_pncp_itens`), SRP, período; paginado, com link do PNCP. |
+| `detalhar_licitacao` | Licitação completa, itens (`licitacoes_pncp_itens`) com resultados (`licitacoes_pncp_resultados`), atas e contratos (`licitacao_pncp_desdobramentos`) e notas de empenho vinculadas (`licitacao_pncp_execucao`). |
 | `buscar_atas` | Atas de `atas_registro_precos_resumo` por texto, UASG e papel (gerenciadora/participante), vigentes e vencendo em N dias. |
-| `detalhar_ata` | Itens da ata com fornecedor e valores e saldo por item da UASG. |
+| `detalhar_ata` | Itens da ata com fornecedor e valores, saldo oficial da UASG por item (`atas_registro_precos_itens_saldo`) e notas de empenho ligadas (`ata_registro_precos_empenhos`). |
 | `resumo_orcamento` | Planejado (`atividades`), empenhado, liquidado e pago do exercício e restos a pagar do campus ativo, com agrupamento opcional. Resumo simplificado: o Dashboard separa despesas de pessoal e aplica outros filtros. |
 
 ## Como conectar

@@ -35,6 +35,18 @@ export type McpContext = {
 const IFRN_CNPJ = '10877412000168';
 const PAGE_SIZE = 1000;
 const MAX_ROWS_RESUMO = 20000;
+const MAX_ITENS_DETALHE = 200;
+
+function groupBy<T, K>(rows: T[], key: (row: T) => K) {
+  const map = new Map<K, T[]>();
+  for (const row of rows) {
+    const k = key(row);
+    const list = map.get(k);
+    if (list) list.push(row);
+    else map.set(k, [row]);
+  }
+  return map;
+}
 
 function dbError(context: string, error: { message?: string } | null) {
   console.error(`Erro de banco em ${context}:`, error);
@@ -141,7 +153,7 @@ const listarLicitacoes: McpToolDefinition<McpContext> = {
   description: [
     'Lista licitações (pregões) espelhadas do PNCP pelo SIAGES, mais recentes primeiro.',
     'Por padrão filtra pela UASG do campus ativo; use `todas_uasgs: true` para o IFRN inteiro ou informe `uasg`.',
-    '`objeto` busca no objeto da compra; `item` busca nos itens já trazidos do PNCP; `busca` procura em número, processo e nome da UASG.',
+    '`objeto` busca no objeto da compra; `item` busca na descrição dos itens; `busca` procura em número, processo e nome da UASG.',
   ].join(' '),
   inputSchema: {
     type: 'object',
@@ -151,7 +163,7 @@ const listarLicitacoes: McpToolDefinition<McpContext> = {
       ano: { type: 'integer', minimum: 2000, maximum: 2100, description: 'Ano da compra.' },
       situacao: { type: 'string', description: 'Parte do nome da situação, ex.: "Divulgada", "Homologada", "Encerrada".' },
       objeto: { type: 'string', description: 'Texto no objeto da compra.' },
-      item: { type: 'string', description: 'Texto nos itens (só para licitações cujos itens já foram baixados do PNCP).' },
+      item: { type: 'string', description: 'Texto na descrição dos itens da licitação.' },
       busca: { type: 'string', description: 'Número de controle, número da compra, processo ou UASG.' },
       srp: { type: 'boolean', description: 'Só registro de preços (true) ou só sem SRP (false).' },
       publicada_desde: { type: 'string', format: 'date', description: 'Data mínima de publicação no PNCP (AAAA-MM-DD).' },
@@ -178,7 +190,18 @@ const listarLicitacoes: McpToolDefinition<McpContext> = {
     if (ano) query = query.eq('ano_compra', ano);
     if (situacao) query = query.ilike('situacao_compra_nome', toIlikePattern(situacao));
     if (objeto) query = query.ilike('objeto_compra', toIlikePattern(objeto));
-    if (item) query = query.filter('raw_data->>itens', 'ilike', toIlikePattern(item));
+    if (item) {
+      // Itens gravados pela sincronização rotativa (licitacoes_pncp_itens).
+      const { data: itemRows, error: itemError } = await ctx.userDb
+        .from('licitacoes_pncp_itens')
+        .select('numero_controle_pncp')
+        .ilike('descricao', toIlikePattern(item))
+        .limit(500);
+      if (itemError) throw dbError('os itens das licitações', itemError);
+      const numeros = Array.from(new Set((itemRows || []).map((row) => row.numero_controle_pncp as string)));
+      if (!numeros.length) return { filtro_uasg: uasg ?? 'todas', total: 0, pagina, limite, licitacoes: [] };
+      query = query.in('numero_controle_pncp', numeros);
+    }
     if (srp !== null) query = query.eq('srp', srp);
     if (desde) query = query.gte('data_publicacao_pncp', `${desde}T00:00:00Z`);
     if (ate) query = query.lte('data_publicacao_pncp', `${ate}T23:59:59Z`);
@@ -205,44 +228,68 @@ const listarLicitacoes: McpToolDefinition<McpContext> = {
 const detalharLicitacao: McpToolDefinition<McpContext> = {
   name: 'detalhar_licitacao',
   title: 'Detalhar licitação',
-  description: 'Detalha uma licitação pelo número de controle PNCP: dados completos, itens já baixados do PNCP e atas de registro de preços da mesma compra.',
+  description: [
+    'Detalha uma licitação pelo número de controle PNCP: dados completos, itens com resultado (fornecedor vencedor e valor homologado),',
+    'o que saiu dela (atas e contratos) e a execução (notas de empenho vinculadas, com empenhado, liquidado e pago do SIAFI).',
+  ].join(' '),
   inputSchema: {
     type: 'object',
     properties: {
       numero_controle_pncp: { type: 'string', description: 'Ex.: 10877412000168-1-000123/2026' },
+      item: { type: 'string', description: 'Filtra os itens pela descrição.' },
     },
     required: ['numero_controle_pncp'],
     additionalProperties: false,
   },
   handler: async (args, ctx) => {
     const numero = readRequiredString(args, 'numero_controle_pncp', 60);
+    const itemBusca = readOptionalString(args, 'item', 120);
     const { data, error } = await ctx.userDb.from('licitacoes_pncp').select('*').eq('numero_controle_pncp', numero).maybeSingle();
     if (error) throw dbError('a licitação', error);
     if (!data) throw new McpToolError(`Licitação ${numero} não encontrada no SIAGES.`);
 
     const { raw_data: rawData, compras_gov_data: _comprasGov, sync_run_id: _syncRun, ...licitacao } = data as Record<string, unknown>;
-    const { itens, total } = extractLicitacaoItens(rawData);
 
-    let atas: unknown[] = [];
-    if (licitacao.uasg_codigo && licitacao.ano_compra && licitacao.numero_compra) {
-      const numeroCompra = String(licitacao.numero_compra);
-      const { data: atasData, error: atasError } = await ctx.userDb
-        .from('atas_registro_precos_resumo')
-        .select('ata_key,numero_ata,objeto,data_vigencia_inicial,data_vigencia_final,total_itens,total_unidades_participantes,total_adesoes')
-        .eq('unidade_gerenciadora_codigo', String(licitacao.uasg_codigo))
-        .eq('ano_compra', Number(licitacao.ano_compra))
-        .in('numero_compra', Array.from(new Set([numeroCompra, numeroCompra.replace(/^0+/, ''), numeroCompra.padStart(5, '0')])))
-        .limit(20);
-      if (atasError) console.error('Falha ao buscar atas da licitação:', atasError);
-      atas = atasData || [];
-    }
+    let itensQuery = ctx.userDb
+      .from('licitacoes_pncp_itens')
+      .select('numero_item,descricao,material_ou_servico,unidade_medida,quantidade,valor_unitario_estimado,valor_total_estimado,situacao_item,criterio_julgamento,tem_resultado', { count: 'exact' })
+      .eq('numero_controle_pncp', numero)
+      .order('numero_item')
+      .limit(MAX_ITENS_DETALHE);
+    if (itemBusca) itensQuery = itensQuery.ilike('descricao', toIlikePattern(itemBusca));
+
+    const [itensResult, resultadosResult, desdobramentos, execucao] = await Promise.all([
+      itensQuery,
+      ctx.userDb
+        .from('licitacoes_pncp_resultados')
+        .select('numero_item,fornecedor_ni,fornecedor_nome,porte_fornecedor,quantidade_homologada,valor_unitario_homologado,valor_total_homologado,percentual_desconto,data_resultado,situacao')
+        .eq('numero_controle_pncp', numero)
+        .order('numero_item')
+        .limit(1000),
+      ctx.userDb.rpc('licitacao_pncp_desdobramentos', { p_numero_controle: numero }),
+      ctx.userDb.rpc('licitacao_pncp_execucao', { p_numero_controle: numero }),
+    ]);
+    if (itensResult.error) throw dbError('os itens da licitação', itensResult.error);
+    if (resultadosResult.error) console.error('Falha ao ler resultados da licitação:', resultadosResult.error);
+    if (desdobramentos.error) console.error('Falha ao ler atas/contratos da licitação:', desdobramentos.error);
+    if (execucao.error) console.error('Falha ao ler a execução da licitação:', execucao.error);
+
+    const resultadosPorItem = groupBy((resultadosResult.data || []) as Record<string, unknown>[], (row) => Number(row.numero_item));
+    const itensRows = (itensResult.data || []) as Record<string, unknown>[];
+    // Licitações antigas, de antes da sincronização de itens, podem ter os itens só no raw_data.
+    const fallback = itensRows.length || itemBusca ? null : extractLicitacaoItens(rawData);
 
     return {
       licitacao: mapLicitacaoResumo(licitacao),
-      itens: total
-        ? { total, exibidos: itens.length, lista: itens }
-        : 'Itens ainda não baixados do PNCP para esta licitação. Faça a busca por item no SIAGES para materializá-los.',
-      atas_registro_precos: atas,
+      itens: fallback && fallback.total
+        ? { total: fallback.total, exibidos: fallback.itens.length, origem: 'raw_data', lista: fallback.itens }
+        : {
+          total: itensResult.count ?? itensRows.length,
+          exibidos: itensRows.length,
+          lista: itensRows.map((item) => ({ ...item, resultados: resultadosPorItem.get(Number(item.numero_item)) || [] })),
+        },
+      desdobramentos: desdobramentos.error ? 'indisponível' : desdobramentos.data,
+      execucao: execucao.error ? 'indisponível' : execucao.data,
     };
   },
 };
@@ -326,7 +373,11 @@ const buscarAtas: McpToolDefinition<McpContext> = {
 const detalharAta: McpToolDefinition<McpContext> = {
   name: 'detalhar_ata',
   title: 'Detalhar ata de registro de preços',
-  description: 'Detalha uma ata pelo `ata_key` (vindo de buscar_atas): itens com fornecedor e valores e, para a UASG informada (padrão: campus ativo), quantidade autorizada e saldo por item.',
+  description: [
+    'Detalha uma ata pelo `ata_key` (vindo de buscar_atas): itens com fornecedor e valores;',
+    'para a UASG informada (padrão: campus ativo), quantidade registrada, saldo para empenho e saldo para adesões (saldo oficial do Compras.gov);',
+    'e as notas de empenho já ligadas à ata.',
+  ].join(' '),
   inputSchema: {
     type: 'object',
     properties: {
@@ -345,42 +396,48 @@ const detalharAta: McpToolDefinition<McpContext> = {
     const { data: ata, error } = await ctx.userDb.from('atas_registro_precos_resumo').select('*').eq('ata_key', ataKey).maybeSingle();
     if (error) throw dbError('a ata', error);
     if (!ata) throw new McpToolError(`Ata ${ataKey} não encontrada no SIAGES.`);
-    const { raw_data: _raw, sync_run_id: _sync, itens_texto_pesquisa: _texto, ...ataResumo } = ata as Record<string, unknown>;
+    const { raw_data: rawAta, sync_run_id: _sync, itens_texto_pesquisa: _texto, ...ataResumo } = ata as Record<string, unknown>;
+    const raw = (rawAta && typeof rawAta === 'object' ? rawAta : {}) as Record<string, unknown>;
 
     let itensQuery = ctx.userDb
       .from('atas_registro_precos_itens')
       .select('item_key,numero_item,codigo_item,tipo_item,descricao_item,fornecedor_nome,fornecedor_ni,quantidade_homologada,valor_unitario,valor_total')
       .eq('ata_key', ataKey)
       .order('numero_item')
-      .limit(200);
+      .limit(MAX_ITENS_DETALHE);
     if (itemBusca) {
       const pattern = toIlikePattern(itemBusca);
       itensQuery = itensQuery.or(['descricao_item', 'codigo_item', 'fornecedor_nome', 'numero_item'].map((col) => `${col}.ilike.${pattern}`).join(','));
     }
-    const [{ data: itens, error: itensError }, { data: unidades, error: unidadesError }] = await Promise.all([
+    const [{ data: itens, error: itensError }, { data: saldos, error: saldosError }, empenhos] = await Promise.all([
       itensQuery,
       ctx.userDb
-        .from('atas_registro_precos_unidades')
-        .select('item_key,quantidade_autorizada,quantidade_utilizada,saldo_quantidade')
+        .from('atas_registro_precos_itens_saldo')
+        .select('item_key,tipo_unidade,quantidade_registrada,saldo_empenho,saldo_adesoes,aceita_adesao,maximo_adesao,percentual_saldo,valor_saldo')
         .eq('ata_key', ataKey)
         .eq('unidade_codigo', uasg),
+      ctx.userDb.rpc('ata_registro_precos_empenhos', { p_ata_key: ataKey }),
     ]);
     if (itensError) throw dbError('os itens da ata', itensError);
-    if (unidadesError) throw dbError('o saldo da ata', unidadesError);
+    if (saldosError) throw dbError('o saldo da ata', saldosError);
+    if (empenhos.error) console.error('Falha ao ler empenhos da ata:', empenhos.error);
 
-    const saldoPorItem = new Map((unidades || []).map((row) => [row.item_key as string, row]));
+    const saldoPorItem = new Map((saldos || []).map((row) => [row.item_key as string, row]));
     return {
-      ata: { ...ataResumo, dias_para_vencer: diasAteVencer(ataResumo.data_vigencia_final as string | null) },
+      ata: {
+        ...ataResumo,
+        link_ata_pncp: raw.linkAtaPNCP ?? null,
+        link_compra_pncp: raw.linkCompraPNCP ?? null,
+        dias_para_vencer: diasAteVencer(ataResumo.data_vigencia_final as string | null),
+      },
       uasg_saldo: uasg,
       itens: (itens || []).map((item) => {
         const saldo = saldoPorItem.get(item.item_key as string);
-        return {
-          ...item,
-          saldo_uasg: saldo
-            ? { autorizada: saldo.quantidade_autorizada, utilizada: saldo.quantidade_utilizada, saldo: saldo.saldo_quantidade }
-            : null,
-        };
+        if (!saldo) return { ...item, saldo_uasg: null };
+        const { item_key: _key, ...saldoUasg } = saldo as Record<string, unknown>;
+        return { ...item, saldo_uasg: saldoUasg };
       }),
+      empenhos: empenhos.error ? 'indisponível' : empenhos.data,
     };
   },
 };

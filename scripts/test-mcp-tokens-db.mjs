@@ -24,7 +24,7 @@ await db.exec(`
   grant usage on schema auth to authenticated, anon;
   grant execute on function auth.uid() to authenticated, anon;
 `);
-await db.exec(await readFile(new URL('../supabase/migrations/20261128230000_mcp_access_tokens.sql', import.meta.url), 'utf8'));
+await db.exec(await readFile(new URL('../supabase/migrations/20261205200000_mcp_access_tokens.sql', import.meta.url), 'utf8'));
 
 async function as(uid, isSuper) {
   await db.exec(`reset role; select set_config('test.uid', '${uid}', false), set_config('test.super', '${isSuper}', false); set role authenticated;`);

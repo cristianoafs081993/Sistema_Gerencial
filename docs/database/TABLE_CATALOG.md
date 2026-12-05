@@ -1730,7 +1730,7 @@ Consumido por:
 
 ## Servidor MCP
 
-Migration `20261128230000_mcp_access_tokens.sql` (aditiva). Usada pela Edge Function `mcp`; detalhes em [MCP_SERVER](../integrations/MCP_SERVER.md).
+Migration `20261205200000_mcp_access_tokens.sql` (aditiva). Usada pela Edge Function `mcp`; detalhes em [MCP_SERVER](../integrations/MCP_SERVER.md).
 
 | Objeto | Uso |
 | --- | --- |

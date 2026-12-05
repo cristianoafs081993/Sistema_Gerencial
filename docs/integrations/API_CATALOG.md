@@ -826,7 +826,7 @@ Desde a 1.9.57, `forceFull` booleano opcional no início dispensa a última apli
 
 O coletor aceita transições de pendentes durante o detalhe e reconfere mudanças posteriores antes de liberar a prévia, com limite de três rodadas e preservação dos cursores legados. `suapRdService.captureStatus` lê somente metadados das execuções via Supabase autenticado/RLS, com filtros de órgão/campus/unidade; informa coleta/aplicação nas telas sem acionar o endpoint nem carregar snapshots.
 
-## 15. Documentação Mensal IMR (Portal do Fornecedor e Notificações)
+## 16. Documentação Mensal IMR (Portal do Fornecedor e Notificações)
 
 ### Edge Function `fornecedor-imr-portal`
 
