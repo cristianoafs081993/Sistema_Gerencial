@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Building2,
   CalendarDays,
@@ -27,8 +28,22 @@ import {
   type SupplierSuapDashboardResponse,
 } from '@/services/imrPortalFornecedorService';
 
+/** Caminho interno para voltar ao SIAGES quando o portal foi aberto de dentro do app (mesma janela). */
+function readVoltarPara(state: unknown): string | null {
+  const value = (state as { voltarPara?: unknown } | null)?.voltarPara;
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : null;
+}
+
 export default function PortalFornecedorSuapPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const voltarPara = readVoltarPara(location.state);
+  const voltarButton = voltarPara ? (
+    <Button type="button" variant="ghost" size="sm" className="-ml-2 w-fit" onClick={() => navigate(voltarPara)}>
+      <ArrowLeft className="mr-1.5 h-4 w-4" />
+      Voltar ao SIAGES
+    </Button>
+  ) : null;
 
   const [dashboard, setDashboard] = useState<SupplierSuapDashboardResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(() => Boolean(loadSavedSupplierSession()));
@@ -91,7 +106,8 @@ export default function PortalFornecedorSuapPage() {
 
   if (!dashboard) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-6">
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3 p-4 sm:p-6">
+        {voltarButton ? <div className="w-full max-w-lg">{voltarButton}</div> : null}
         <Card className="w-full max-w-lg border-border bg-card shadow-card">
           <CardHeader className="space-y-3">
             <div className="inline-flex w-fit items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-primary">
@@ -137,6 +153,7 @@ export default function PortalFornecedorSuapPage() {
   return (
     <div className="min-h-screen bg-background py-8 px-4 sm:px-6">
       <div className="mx-auto max-w-5xl space-y-6">
+        {voltarButton}
         {/* Cabeçalho do fornecedor autenticado */}
         <Card className="border-border bg-card shadow-card">
           <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

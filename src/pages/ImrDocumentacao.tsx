@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CalendarPlus,
   CheckCircle2,
@@ -31,6 +31,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/contexts/AuthContext';
+import { useIsMobile } from '@/hooks/use-mobile';
 import {
   computeCompetenciaSummary,
   formatCnpj,
@@ -50,6 +51,7 @@ const MONTH_OPTIONS = Array.from({ length: 12 }, (_, idx) => ({
 
 export default function ImrDocumentacaoPage() {
   const { userCampus } = useAuth();
+  const isMobile = useIsMobile();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -260,17 +262,19 @@ export default function ImrDocumentacaoPage() {
               className="max-sm:px-3"
               asChild
             >
-              <a
-                href="/portal-fornecedor"
-                target="_blank"
-                rel="noopener noreferrer"
+              {/* No celular abre na mesma janela: nova aba tira o usuário do app instalado. */}
+              <Link
+                to="/portal-fornecedor"
+                state={{ voltarPara: '/imr-documentacao' }}
+                target={isMobile ? undefined : '_blank'}
+                rel={isMobile ? undefined : 'noopener noreferrer'}
                 aria-label="Portal Fornecedor (SUAP)"
                 title="Portal Fornecedor (SUAP)"
               >
                 <ExternalLink className="mr-1.5 hidden h-4 w-4 sm:block" />
                 <span className="hidden sm:inline">Portal Fornecedor (SUAP)</span>
                 <span className="sm:hidden">Portal</span>
-              </a>
+              </Link>
             </Button>
             <Button
               type="button"
