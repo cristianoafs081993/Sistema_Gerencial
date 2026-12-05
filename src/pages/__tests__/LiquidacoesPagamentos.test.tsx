@@ -69,7 +69,7 @@ describe('LiquidacoesPagamentos', () => {
     expect(await screen.findByText('Empresa Alpha Ltda')).toBeInTheDocument();
     expect(screen.getByText('2026NS000001')).toBeInTheDocument();
     expect(screen.getByText('REALIZADO')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Atualizar Dados/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Atualizar Dados/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Total de Documentos')).not.toBeInTheDocument();
     expect(screen.queryByText('Documentos Filtrados')).not.toBeInTheDocument();
     expect(screen.queryByText('Valor Total (Filtrado)')).not.toBeInTheDocument();
