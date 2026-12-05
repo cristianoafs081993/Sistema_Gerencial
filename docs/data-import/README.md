@@ -108,11 +108,12 @@ Arquivos reais de operacao presentes em [docs](/C:/Users/crist/OneDrive/Desktop/
 
 ## Central de Observabilidade e Logs de Ingestão
 
-A página `/importacao-dados` possui uma **Central de Observabilidade** integrada que unifica a visão de saúde de todas as 17 bases de dados do sistema:
+A página `/importacao-dados` possui uma **Central de Observabilidade** integrada que unifica a visão de saúde de todas as 18 bases de dados do sistema:
 
 - **Tabela de auditoria `data_import_runs`**: Registra cada upload manual no navegador com contadores de linhas detectadas, gravadas, reconciliadas/atualizadas, ignoradas, tempo de processamento e mensagens de erro completas.
 - **Integração com `email_csv_ingestion_runs`**: Exibe o status de cada anexo CSV processado pela Edge Function `ingest-email-csv`.
 - **Integração com jobs de API**: Consolida execuções de sincronização de Contratos Comprasnet (`contratos_api_sync_runs`), espelho SUAP Plano 8 (`suap_plan_sync_runs`), Licitações PNCP (`licitacoes_pncp_sync_runs`) e Catálogo de Atas (`atas_registro_precos_sync_runs`).
+- **Falhas da consulta PNCP por contrato**: contratos com `contratos_api.pncp_sync_error` preenchido aparecem como execuções com falha da base **Documentos e NF-e de Contratos (PNCP)** (`contratos_pncp_documentos`), uma linha por contrato. A tela do contrato não mostra mais aviso de falha do PNCP ao usuário: mantém os documentos já salvos e o erro fica visível só aqui.
 - **Matriz de Datasets**: Exibe a data/hora e tempo relativo da última atualização de cada base, os canais suportados (Manual, E-mail, API) e alerta visual caso haja falha recente ou falta de dados por mais de 7 dias.
 - **Exportação e Auditoria**: Permite filtrar execuções por canal, status, módulo ou termo de busca e exportar todo o histórico em formato CSV.
 
