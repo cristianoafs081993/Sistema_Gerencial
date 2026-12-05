@@ -6,6 +6,12 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Servidor MCP somente leitura (Edge Function `mcp`, fase 1):
+- `mcpProtocol.test.ts`: `initialize` com negociação de versão, notificações sem resposta, `tools/list` somente leitura, `tools/call` com auditoria, erro de uso como `isError`, erro interno sem vazar detalhes, auditoria que falha sem derrubar a resposta, formato do token `siages_mcp_`, token revogado/expirado, renovação da sessão em cache e validação/escape de argumentos.
+- `mcpSiages.test.ts`: resumo orçamentário (exercício sem cancelados, RAP separado, liquidado oficial, agrupamento), link PNCP, itens e vigência de atas.
+- `mcpTokens.test.ts` e `McpTokensPanel.test.tsx`: URL do servidor, comando do Claude Code, status do token, exibição única do token e revogação.
+- PGlite: `SIAFI_SQL_RUNTIME=<pasta com @electric-sql/pglite> node scripts/test-mcp-tokens-db.mjs` valida a migration `20261205200000_mcp_access_tokens.sql` (criação só por superadmin, hash igual ao da função, hash invisível ao navegador, revogação e cache protegido).
+
 Documentação Mensal IMR (extensão `1.9.117`, 04/12/2026):
 - `imrDocumentacao.test.ts`: normalização/máscara de CNPJ e número de processo SUAP, resolução de placeholders de assunto com limite de 200 caracteres, validação de extensão/MIME/tamanho por formato aceito (`pdf`, `planilha`, `ambos`), respeito a `planilha_acao_suap = 'somente_conferencia'` na fila SUAP, derivação de status da competência e geração de token 256-bit + SHA-256.
 - `spreadsheetToPdf.test.ts`: leitura tabular de múltiplas abas XLSX/CSV e geração de PDF 1.4 válido (`%PDF-1.4` ... `%%EOF`) sem dependências externas.

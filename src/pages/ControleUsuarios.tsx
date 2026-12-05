@@ -27,6 +27,7 @@ import { env } from '@/lib/env';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { MaintenanceAdminPanel } from '@/components/admin/MaintenanceAdminPanel';
 import { SuapAccessGrantsPanel } from '@/components/admin/SuapAccessGrantsPanel';
+import { McpTokensPanel } from '@/components/admin/McpTokensPanel';
 import {
   createDirectUser,
   deleteAdminUser,
@@ -398,6 +399,8 @@ export default function ControleUsuarios() {
           </div>
 
           <SuapAccessGrantsPanel groups={state.groups} onChanged={() => void loadState()} />
+
+          <McpTokensPanel />
 
           <DataTablePanel title="Usuários" description="Associação de usuários aos grupos de acesso.">
             <Table>

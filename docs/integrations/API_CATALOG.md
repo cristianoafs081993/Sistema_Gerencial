@@ -812,6 +812,10 @@ Camada determinística de domínio e ferramentas agênticas baseadas no Model Co
   - `mcp/tools.ts`: definições com JSON Schema das ferramentas agênticas (`conciliar_saldo_ptres`, `consultar_painel_orcamentario`, `consultar_ficha_empenho`, `pesquisar_empenhos`, `consultar_extrato_descentralizacoes`, `consultar_ficha_contrato`, `projetar_necessidade_contrato`, `conciliar_contrato_orcamento`, `rastrear_trilha_despesa`, `auditar_inconsistencias_orcamentarias`) e despachante universal `dispatchMcpTool`.
 - **Integração com Assistente Gerencial**: a Edge Function `assistente-gerencial` identifica menções a códigos de PTRES (ex: `231798`), executa a conciliação trilateral direta de dados do banco e fundamenta o diagnóstico do Gemini, eliminando alucinações sobre supostos déficits orçamentários quando se trata de mero descompasso com o cadastro de atividades no SUAP.
 
+## 15. Servidor MCP do SIAGES (Edge Function `mcp`)
+
+Servidor MCP remoto e somente leitura para assistentes de IA, com token pessoal (`siages_mcp_...`) e leitura pela RLS do próprio usuário. Tools de licitações (PNCP), atas de registro de preços e resumo orçamentário do campus ativo. Contrato, autenticação e como conectar: [MCP_SERVER.md](MCP_SERVER.md). Não confundir com o catálogo `src/sdk/mcp/tools.ts` (item 14), usado pelo frontend e ainda não exposto pelo servidor.
+
 ## sync-suap-rds
 
 `POST /functions/v1/sync-suap-rds`: ações `units`, `sync-extension`, `sync-html`, `status`, `apply`, `apply-partial`, `discard`, `revert`, `revert-partial` e `sync` (compatibilidade backend), com JWT SIAGES validado internamente e permissão superadmin. A extensão captura na aba SUAP autenticada; o backend determina a próxima URL (e anuncia até 10 páginas seguintes em `prefetchUrls`, para leitura paralela), aceita `sync-html` com uma página ou com `pages` (até 6, processadas em ordem, `consumedPages` na resposta), prioriza RDs novas em relação à base (`priorityTotal`/`priorityPublished`), valida HTML, campus e cursor e publica automaticamente os snapshots validados durante a coleta. O parser normaliza cabeçalhos de cadastro do inventário e datas locais/ISO no payload, expostos pela view como `suap_rd_movimentacoes.data_cadastro`; o horário de captura permanece separado. A conferência completa reconcilia toda a unidade. O lote da extensão percorre as 44 unidades, com aplicação por unidade e suporte de reversão parcial. A coleta por HTML dispensa `suap_connections`. Contrato, tipos e prévia: [SUAP_RD_SYNC](../ops/SUAP_RD_SYNC.md).
@@ -822,7 +826,7 @@ Desde a 1.9.57, `forceFull` booleano opcional no início dispensa a última apli
 
 O coletor aceita transições de pendentes durante o detalhe e reconfere mudanças posteriores antes de liberar a prévia, com limite de três rodadas e preservação dos cursores legados. `suapRdService.captureStatus` lê somente metadados das execuções via Supabase autenticado/RLS, com filtros de órgão/campus/unidade; informa coleta/aplicação nas telas sem acionar o endpoint nem carregar snapshots.
 
-## 15. Documentação Mensal IMR (Portal do Fornecedor e Notificações)
+## 16. Documentação Mensal IMR (Portal do Fornecedor e Notificações)
 
 ### Edge Function `fornecedor-imr-portal`
 
