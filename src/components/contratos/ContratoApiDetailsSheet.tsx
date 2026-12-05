@@ -832,7 +832,6 @@ export function ContratoApiDetailsSheet({
             {tabbedMode ? (
               <Badge variant="outline" className={cn('rounded-full text-xs font-bold', vigenciaBadge.className)}>{vigenciaBadge.label}</Badge>
             ) : null}
-            {hasReitoriaOrigin ? <Badge variant="secondary" className="rounded-md" title={`Contrato com origem na Reitoria. Valores globais podem representar o contrato central; as faturas mostradas são da UG ${campusUasg}.`}>Origem Reitoria</Badge> : null}
             {tabbedMode && hasUnlinkedFaturas ? <Badge variant="outline" className="rounded-md text-muted-foreground" title="Há faturas sem item vinculado na API. Elas não entram na execução por item.">Faturas sem item</Badge> : null}
             <div className="ml-auto order-2 flex flex-wrap items-center gap-2">
               <ImrContratoShortcut
