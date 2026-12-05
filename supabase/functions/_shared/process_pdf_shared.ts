@@ -1,6 +1,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import { dedupeInvoices, mergeInvoiceLists, normalizeInvoiceList, reconcileGrossValue, type InvoiceRecord } from "./invoice_utils.ts";
+import { planRetry } from "./process_pdf_retry.ts";
 
 export const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
 export const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
@@ -14,6 +15,8 @@ export const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 export const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 export const WORKER_LEASE_SECONDS = Number(Deno.env.get("PROCESS_PDF_WORKER_LEASE_SECONDS") ?? "180");
 export const MAX_JOB_ATTEMPTS = Number(Deno.env.get("PROCESS_PDF_MAX_ATTEMPTS") ?? "3");
+export const MAX_RATE_LIMIT_RETRIES = Number(Deno.env.get("PROCESS_PDF_MAX_RATE_LIMIT_RETRIES") ?? "16");
+const PROCESS_PDF_RETRY_SECRET = Deno.env.get("PROCESS_PDF_RETRY_SECRET") ?? "";
 export const HEAVY_PDF_MAX_BYTES = Number(Deno.env.get("HEAVY_PDF_MAX_BYTES") ?? "2097152");
 export const HEAVY_PDF_MAX_PAGES = Number(Deno.env.get("HEAVY_PDF_MAX_PAGES") ?? "10");
 export const CHUNK_PAGE_SIZE = Number(Deno.env.get("PROCESS_PDF_CHUNK_PAGE_SIZE") ?? "5");
@@ -153,6 +156,8 @@ export type ExtractionJobRow = {
   suap_id: string;
   status: JobStatus;
   attempt_count: number;
+  rate_limit_retries?: number;
+  next_retry_at?: string | null;
   lease_expires_at: string | null;
   context_text: string | null;
   provider_order: unknown;
@@ -767,11 +772,18 @@ export async function authenticateUserFromToken(token: string) {
   return userData.user;
 }
 
-export function assertInternalWorkerRequest(req: Request) {
+export async function assertInternalWorkerRequest(req: Request) {
   const workerSecret = req.headers.get("x-worker-secret");
-  if (!workerSecret || workerSecret !== PROCESS_PDF_WORKER_SECRET) {
-    throw new Error("Unauthorized worker request.");
+  if (workerSecret && workerSecret === PROCESS_PDF_WORKER_SECRET) return;
+
+  // The pg_cron retry dispatcher sends the Vault secret 'process_pdf_retry_secret'.
+  const retrySecret = req.headers.get("x-retry-secret");
+  if (retrySecret) {
+    if (PROCESS_PDF_RETRY_SECRET && retrySecret === PROCESS_PDF_RETRY_SECRET) return;
+    const { data, error } = await supabase.rpc("verify_process_pdf_retry_secret", { p_secret: retrySecret });
+    if (!error && data === true) return;
   }
+  throw new Error("Unauthorized worker request.");
 }
 
 export async function fetchProcessRecord(tenantId: string, suapId: string) {
@@ -921,6 +933,17 @@ export function isRetryableErrorCode(code: string): boolean {
     || code === "provider_timeout"
     || code === "provider_rate_limit"
     || code === "unknown";
+}
+
+export function planJobRetry(
+  job: Pick<ExtractionJobRow, "attempt_count" | "rate_limit_retries">,
+  code: string,
+  retryable: boolean,
+) {
+  return planRetry(job, code, retryable, {
+    maxAttempts: MAX_JOB_ATTEMPTS,
+    maxRateLimitRetries: MAX_RATE_LIMIT_RETRIES,
+  });
 }
 
 export async function triggerWorker(jobId: string) {

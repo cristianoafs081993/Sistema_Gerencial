@@ -936,7 +936,14 @@ Funcoes relacionadas:
 - `licitacoes_pncp_indicadores(p_unidade)`: sessoes nos proximos 15 dias, recebendo propostas, em julgamento, homologados em 12 meses e economia (estimado - homologado) somada so nos itens com resultado
 - `licitacao_pncp_desdobramentos(p_numero_controle)`: atas (`atas_registro_precos`, por UASG gerenciadora + numero e ano da compra) e contratos (`contratos_api`, por `raw_data.licitacao_numero` + UASG, modalidade pregao) que sairam do pregao
 
-### `ne_licitacao_vinculos` (view)
+### `ne_licitacao_vinculos` (tabela) e `ne_licitacao_vinculos_fonte` (view)
+
+Armazenamento (migration `20261205190000_ne_licitacao_vinculos_tabela.sql`):
+
+- `ne_licitacao_vinculos` e uma tabela com o resultado da view `ne_licitacao_vinculos_fonte`, recalculada por `refresh_ne_licitacao_vinculos()` (security definer, so service role/cron) no cron `refresh-ne-licitacao-vinculos-daily` as 08:00 UTC, depois do sync de contratos
+- motivo: a view varria todos os empenhos com regex e todos os contratos a cada chamada e passava do `statement_timeout` de 8 s do papel `authenticated` (HTTP 500 nas telas de pregao e ata). Com a tabela, as funcoes respondem em dezenas de ms
+- NEs importadas do SIAFI durante o dia so aparecem como vinculo `provavel` depois do proximo recalculo
+- leitura: `select` para `anon` e `authenticated` (mesma visibilidade que a view tinha); a view fonte nao e mais exposta
 
 Finalidade:
 
@@ -949,7 +956,7 @@ Finalidade:
 Funcoes relacionadas:
 
 - `ata_registro_precos_empenhos(p_ata_key)`: NEs da ata, pela compra da ata (UASG gerenciadora + numero + ano + modalidade), fornecedor da ata (CNPJ so digitos) e item, com valores da NE no SIAFI
-- `licitacao_pncp_execucao(p_numero_controle)` (migration `20261202100000_vinculo_ne_licitacao.sql`): passou a usar esta view; empenhado/liquidado/pago vem da NE no SIAFI (ou do valor do instrumento no Contratos.gov quando a NE nao esta na base)
+- `licitacao_pncp_execucao(p_numero_controle)` (migration `20261202100000_vinculo_ne_licitacao.sql`): passou a usar esta tabela; empenhado/liquidado/pago vem da NE no SIAFI (ou do valor do instrumento no Contratos.gov quando a NE nao esta na base)
 
 ### `licitacoes_pncp_empenhos`
 
@@ -1527,6 +1534,7 @@ Observações operacionais e RLS:
 
 - A RLS de leitura permite somente o próprio `tenant_id`.
 - `process_extraction_jobs.current_run_id` aponta para a execução ativa/mais recente, sem substituir os históricos anteriores.
+- `process_extraction_jobs.next_retry_at` guarda quando um job `retryable` volta a ser chamado pelo pg_cron `process-pdf-retry-dispatch`; `rate_limit_retries` conta as novas tentativas por cota do Gemini e volta a 0 quando o job é reenfileirado manualmente (trigger `process_extraction_jobs_reset_retry`).
 
 ### Storage Bucket: `suap-pdfs`
 

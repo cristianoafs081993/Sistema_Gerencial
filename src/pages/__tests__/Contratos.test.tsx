@@ -41,9 +41,6 @@ vi.mock('@/components/HeaderParts', () => ({
   HeaderActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
-vi.mock('@/components/modals/ContratosSyncDialog', () => ({
-  ContratosSyncDialog: () => null,
-}));
 
 vi.mock('@/services/contratosApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/contratosApi')>();

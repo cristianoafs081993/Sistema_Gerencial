@@ -166,7 +166,7 @@ Mostrar a linhagem operacional dos dados de forma curta:
     - `licitacoes_pncp_itens`
     - `licitacoes_pncp_resultados`
     - `licitacoes_pncp_empenhos` (legado)
-    - `ne_licitacao_vinculos` (view: `contratos_api`, `contratos_api_itens`, `empenhos`)
+    - `ne_licitacao_vinculos` (tabela recalculada diariamente as 08:00 UTC a partir da view `ne_licitacao_vinculos_fonte`: `contratos_api`, `contratos_api_itens`, `contratos_api_empenhos`, `empenhos`)
     - `licitacoes_pncp_sync_runs`
     - `licitacoes_pncp_uasgs`
   - pagina: [LicitacoesPregoes.tsx](../../src/pages/LicitacoesPregoes.tsx)

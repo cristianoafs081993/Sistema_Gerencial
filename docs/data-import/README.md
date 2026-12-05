@@ -34,7 +34,7 @@ Todos os botões de upload e importação de dados por arquivo (CSV, XLSX, JSON)
 A página central está organizada em três seções principais:
 1. **Módulo Orçamentário**: Descentralizações de Crédito (CSV principal, Devoluções, Conta Contábil), Crédito Disponível (CSV), Empenhos SIAFI (CSV + Saldo RAP), Histórico Anual de RAP (CSV), Atividades do Planejamento (JSON).
 2. **Módulo Financeiro**: Financeiro por Fontes (CSV/XLSX), Lista de Credores LC (CSV/XLSX), Retenções EFD-Reinf (CSV), Rastreabilidade de PFs (XLSX com `PFImportDialog`), Liquidações e Pagamentos (Doc. Hábeis, Fonte SOF, Ordens Bancárias, Situações).
-3. **Contratos e Gestão Operacional**: Contratos Comprasnet (XLSX via `ContratosSyncDialog`), Energia Campus (`Levantamento de Consumo - COSERN.xlsx`).
+3. **Contratos e Gestão Operacional**: Energia Campus (`Levantamento de Consumo - COSERN.xlsx`). Os contratos do Comprasnet não têm mais botão de sincronização manual; vêm só do sync automático diário (`sync-contratos-comprasnet`).
 
 ## Fixture files uteis
 

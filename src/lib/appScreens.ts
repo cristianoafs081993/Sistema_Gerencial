@@ -18,6 +18,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   Lightbulb,
+  ClipboardCheck,
   MessageSquare,
   Receipt,
   SearchCheck,
@@ -157,6 +158,15 @@ export const appScreens: AppScreen[] = [
     path: '/sugestoes/recebidas',
     icon: Lightbulb,
     sortOrder: 17,
+    isAdminOnly: true,
+  },
+  {
+    id: 'diagnostico-resultados',
+    groupId: 'administracao',
+    name: 'Diagnóstico da implantação',
+    path: '/diagnostico/resultados',
+    icon: ClipboardCheck,
+    sortOrder: 18,
     isAdminOnly: true,
   },
   {

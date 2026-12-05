@@ -63,7 +63,6 @@ Leia primeiro:
 Leia primeiro:
 
 - [Contratos.tsx](../../src/pages/Contratos.tsx)
-- [ContratosSyncDialog.tsx](../../src/components/modals/ContratosSyncDialog.tsx)
 - [contratos.ts](../../src/services/contratos.ts)
 - [contratos.test.ts](../../src/services/__tests__/contratos.test.ts)
 - [contratosApi.ts](../../src/services/contratosApi.ts)

@@ -706,16 +706,4 @@ export const contratosApiService = {
     if (error) throwMigrationRequired(error);
     return (data as ContratoApiSyncRun | null) ?? null;
   },
-
-  async runSync(unidadeCodigos?: string[]) {
-    const { data, error } = await supabase.functions.invoke('sync-contratos-comprasnet', {
-      body: {
-        unidadeCodigos,
-        source: 'frontend-manual',
-      },
-    });
-
-    if (error) throw error;
-    return data;
-  },
 };
