@@ -9,6 +9,7 @@ import {
   KeyRound,
   Lightbulb,
   ListChecks,
+  ClipboardCheck,
   ImageOff,
   Image as ImageIcon,
   Landmark,
@@ -725,6 +726,12 @@ export function Layout({ children }: LayoutProps) {
                       <Link to="/sugestoes">
                         <ListChecks className="h-4 w-4 text-primary" />
                         Minhas sugestões
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild className="gap-2">
+                      <Link to="/diagnostico">
+                        <ClipboardCheck className="h-4 w-4 text-primary" />
+                        Questionário de diagnóstico
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setIsPasswordDialogOpen(true)} className="gap-2">
