@@ -540,13 +540,14 @@ export function DashboardContractSpendPanel({ campusUasg, period, className }: D
   const contratoIds = useMemo(() => contratosApi.map((contrato) => contrato.id), [contratosApi]);
 
   const { data: faturas = EMPTY_FATURAS, isLoading: loadingFaturas } = useQuery({
-    queryKey: ['dashboard-contratos-api-faturas', campusUasg, contratoIds, period.startDate, period.endDate],
+    queryKey: ['dashboard-contratos-api-faturas-resumo', campusUasg, contratoIds, period.startDate, period.endDate],
     queryFn: async () => {
       try {
         return await contratosApiService.getFaturasApi(
           contratoIds,
           { dataEmissaoInicio: period.startDate, dataEmissaoFim: period.endDate },
           campusUasg,
+          { resumo: true },
         );
       } catch {
         return EMPTY_FATURAS;
