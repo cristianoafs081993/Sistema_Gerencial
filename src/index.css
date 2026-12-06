@@ -421,9 +421,54 @@
     100% { transform: translateX(300%); }
   }
 
+  /* Tela de abertura: anel girando, fontes de dados acendendo e frases que se revezam.
+     O estado sem animação (acesas, primeira frase) é o padrão; as animações partem dele. */
+  .splash-ring {
+    transform-origin: 50% 50%;
+    animation: splash-spin 1.4s linear infinite;
+  }
+  @keyframes splash-spin {
+    to { transform: rotate(360deg); }
+  }
+  .splash-source {
+    background-color: hsl(var(--brand-sky) / 0.12);
+    border-color: hsl(var(--brand-sky) / 0.3);
+    color: #1E7B34;
+    animation: splash-source 4.5s ease-in-out infinite;
+  }
+  .splash-source__dot {
+    background-color: hsl(var(--brand-sky));
+    animation: splash-source-dot 4.5s ease-in-out infinite;
+    animation-delay: inherit;
+  }
+  @keyframes splash-source {
+    0%, 8%, 100% { background-color: hsl(var(--card)); border-color: hsl(var(--border)); color: hsl(var(--muted-foreground)); }
+    18%, 82% { background-color: hsl(var(--brand-sky) / 0.12); border-color: hsl(var(--brand-sky) / 0.3); color: #1E7B34; }
+  }
+  @keyframes splash-source-dot {
+    0%, 8%, 100% { background-color: hsl(var(--border)); }
+    18%, 82% { background-color: hsl(var(--brand-sky)); }
+  }
+  .splash-message {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    animation: splash-message 7.5s infinite;
+  }
+  .splash-message:first-child { opacity: 1; }
+  @keyframes splash-message {
+    0% { opacity: 0; transform: translateY(6px); }
+    5%, 30% { opacity: 1; transform: none; }
+    35%, 100% { opacity: 0; transform: translateY(-6px); }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .skeleton { animation: none; }
     .loading-bar::after { animation: none; width: 100%; opacity: 0.5; }
+    .splash-ring,
+    .splash-source,
+    .splash-source__dot,
+    .splash-message { animation: none; }
   }
 }
 
