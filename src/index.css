@@ -2,7 +2,7 @@
    SIAGES — Design system institucional IFRN
    Paleta derivada da marca dos Institutos Federais (verde Pantone
    362 C, vermelho Pantone 187 C), com verde-escuro como ação, fundo
-   creme e tipografia Manrope (referência: site da Expotec 2026).
+   branco azulado e tipografia Manrope (referência: site da Expotec 2026).
    ============================================================ */
 
 /* 1. TYPOGRAPHY - Manrope (Interface) + IBM Plex Mono (Dados)
@@ -19,7 +19,7 @@
 @layer base {
   :root {
     /* === BASE / SURFACES === */
-    --background: 44 52% 96%;           /* #FAF7EF — creme */
+    --background: 214 64% 98%;          /* #F6F9FD — branco levemente azulado */
     --foreground: 159 57% 14%;          /* #0F3729 — verde-tinta */
 
     --card: 0 0% 100%;                  /* #FFFFFF */
@@ -32,10 +32,10 @@
     --input: 147 13% 87%;
     --ring: 130 54% 40%;                /* Verde IF #2F9E41 */
 
-    --muted: 45 30% 92%;                /* #F1EEE5 */
-    --muted-foreground: 153 9% 38%;     /* #596B63 (5,3:1 sobre o creme) */
+    --muted: 213 48% 95%;               /* #EEF3F9 */
+    --muted-foreground: 153 9% 38%;     /* #596B63 (5,4:1 sobre o fundo) */
 
-    --secondary: 45 30% 92%;            /* #F1EEE5 */
+    --secondary: 213 48% 95%;           /* #EEF3F9 */
     --secondary-foreground: 159 57% 14%;
 
     /* === AÇÃO / MARCA === */
@@ -91,7 +91,7 @@
     --gradient-primary: linear-gradient(135deg, #015F33 0%, #2F9E41 100%);
     --gradient-accent:  linear-gradient(135deg, #2F9E41 0%, #1565C0 100%);
     --gradient-warning: linear-gradient(135deg, #D08A1A 0%, #9A5C00 100%);
-    --gradient-card:    linear-gradient(180deg, #FFFFFF 0%, #FAF7EF 100%);
+    --gradient-card:    linear-gradient(180deg, #FFFFFF 0%, #F6F9FD 100%);
   }
 }
 
