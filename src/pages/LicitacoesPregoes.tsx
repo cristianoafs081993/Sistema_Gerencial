@@ -238,6 +238,8 @@ function MinutasAtaSection({ pregao, itens }: { pregao: LicitacaoPncpRow; itens:
     mutationFn: () => gerarMinutasAtaDoPregao(pregao, itens),
     onSuccess: (resultado) => {
       baixarArquivo(resultado.blob, resultado.nomeArquivo);
+      const semCadastro = resultado.minutas.filter((m) => !m.comCadastro).length;
+      if (semCadastro) toast.warning(`Não foi possível consultar a Receita para ${semCadastro} fornecedor(es); endereço e representante ficaram para preencher.`);
       toast.success(
         resultado.minutas.length === 1
           ? `Minuta da ata ${resultado.minutas[0].numeroAta} gerada.`
@@ -254,7 +256,7 @@ function MinutasAtaSection({ pregao, itens }: { pregao: LicitacaoPncpRow; itens:
         <div>
           <h3 className="text-sm font-semibold text-text-primary">Minutas de ata de registro de preços</h3>
           <p className="text-xs text-muted-foreground">
-            Modelo AGU (Lei 14.133, nov/2025), uma minuta por fornecedor vencedor ({fornecedores}). Azul veio do PNCP; amarelo é para preencher.
+            Modelo AGU (Lei 14.133, nov/2025), uma minuta por fornecedor vencedor ({fornecedores}). Endereço, contatos e representante vêm da Receita (BrasilAPI). Azul veio do sistema; amarelo é para preencher ou conferir.
           </p>
         </div>
         <Button size="sm" className="gap-2" onClick={() => gerar.mutate()} disabled={gerar.isPending}>

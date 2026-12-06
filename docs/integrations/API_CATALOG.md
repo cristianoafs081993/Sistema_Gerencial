@@ -844,3 +844,10 @@ O coletor aceita transições de pendentes durante o detalhe e reconfere mudanç
 
 - Bucket privado `imr-fornecedor-docs` (40 MB; PDF, XLSX, XLS, CSV, ODS), sem policies `anon`; arquivos originais e PDFs convertidos de planilhas ficam retidos para auditoria.
 - A página `/imr-documentacao/:competenciaId` cria o lote em `imr_suap_upload_batches` e dispara `siages:imr-start-suap-upload` (ouvido por `siages-portal-sync.js`). A extensão (`imr-upload-bridge.js`, `background.js`, `upload-document.js`, `command-palette.js`) faz claim condicional (`opened_at IS NULL`), baixa os arquivos via `/storage/v1/object/authenticated/imr-fornecedor-docs/...`, preenche `Tipo de Conferência`, `Tipo`, `Assunto` e `Arquivo` (via `DataTransfer`) em `documento_upload/<suapId>/`, oferece barra de fila (`#siages-imr-queue-bar`) com Pular/Pausar/Cancelar e, na Etapa 2 (`Assinar Documento`), foca a senha sem jamais lê-la ou preenchê-la.
+
+## BrasilAPI — CNPJ (Receita Federal)
+
+- Endpoint: `GET https://brasilapi.com.br/api/cnpj/v1/{cnpj}` (14 dígitos), público, sem chave, chamado direto do navegador.
+- Consumidores: [supplierCompliance.ts](../../src/services/supplierCompliance.ts) (razão social, município e UF no cadastro de fornecedores) e [minutasAtaRegistroPrecos.ts](../../src/services/minutasAtaRegistroPrecos.ts) (`consultarCadastroCnpj`: endereço, contatos, situação cadastral e representante sugerido pelo QSA nas minutas de ARP).
+- Campos usados: `descricao_tipo_de_logradouro`, `logradouro`, `numero`, `complemento`, `bairro`, `municipio`, `uf`, `cep`, `ddd_telefone_1/2`, `email`, `descricao_situacao_cadastral`, `qsa[].nome_socio`, `qsa[].qualificacao_socio`.
+- Falhas: nas minutas a consulta é best-effort (timeout de 8 s); erro ou 404 deixa os campos para preenchimento manual. Os dados são da Receita, não do SICAF.

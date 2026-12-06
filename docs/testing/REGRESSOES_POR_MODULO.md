@@ -214,7 +214,7 @@ Pregoes via PNCP:
 - a tela de Atas deve abrir direto o detalhe quando recebe `?ata=`
 - fase 3: helpers devem cobrir o numero NNNNNAAAA do Portal (`buildPortalLicitacaoNumero`), valores em formato brasileiro (`parsePortalValor`), o `EmpenhoComprasDTO` com UG emitente (`mapPortalEmpenhoLicitacao`), o empenhado das atas (`valorEmpenhadoDe`) e o a empenhar do pregao (`mapPregaoExecucao`); a UI deve mostrar empenhado, a empenhar e a origem do vinculo no painel do pregao homologado
 - a navegacao deve manter `/licitacoes-pregoes` como tela de producao acessivel ao grupo `Diretores`
-- minutas de ARP (`ataRegistroPrecosMinuta.test.ts`): agrupar itens pelo vencedor ignorando item sem resultado, CATMAT do `raw_data.itens`, proximo numero de ata da UASG no ano, preenchimento do modelo AGU real em `public/modelos` (redacao preservada, alternativas `OU` resolvidas, sem comentarios/partes de comentario, sem texto vermelho, rodape do modelo retirado) e zip com uma minuta por fornecedor; a UI deve testar o botao `Gerar minutas de ata` no painel do pregao SRP e o download do arquivo
+- minutas de ARP (`ataRegistroPrecosMinuta.test.ts`): agrupar itens pelo vencedor ignorando item sem resultado, CATMAT do `raw_data.itens`, proximo numero de ata da UASG no ano, preenchimento do modelo AGU real em `public/modelos` (redacao preservada, alternativas `OU` resolvidas, sem comentarios/partes de comentario, sem texto vermelho, rodape do modelo retirado) zip com uma minuta por fornecedor e qualificacao do fornecedor pela BrasilAPI (`mapCadastroBrasilApi`: endereco, contatos, representante pelo QSA, campos amarelos quando a consulta falha); a UI deve testar o botao `Gerar minutas de ata` no painel do pregao SRP e o download do arquivo
 
 Atas e ARP:
 
