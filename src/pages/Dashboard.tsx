@@ -5,7 +5,8 @@ import { format, isWithinInterval, parseISO, startOfDay, endOfDay, addMonths } f
 import { ptBR } from 'date-fns/locale';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { HeaderActions } from '@/components/HeaderParts';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { DashboardContractExecutionTab } from '@/components/dashboard/DashboardContractExecutionTab';
 import { CampusDataUnavailable } from '@/components/CampusDataUnavailable';
@@ -1110,7 +1111,19 @@ export const buildContractProjectionBullets = (
 
 const EMPTY_ARRAY: unknown[] = [];
 
-export default function Dashboard() {
+export type DashboardView = 'corrente' | 'contratos' | 'rap';
+
+const DASHBOARD_TITLES: Record<DashboardView, string> = {
+  corrente: 'Painel de execução',
+  rap: 'Painel de RAP',
+  contratos: 'Painel de contratos',
+};
+
+/**
+ * `view` escolhe a visão do painel. O Dashboard principal (/) mostra só o Orçamento; as visões de RAP e
+ * Contratos ficam em Administração › Painéis reservados, visíveis apenas ao superadministrador.
+ */
+export default function Dashboard({ view = 'corrente' }: { view?: DashboardView }) {
   const auth = useOptionalAuth();
   const userCampus = auth?.userCampus;
   const campusUasg = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
@@ -1132,7 +1145,7 @@ export default function Dashboard() {
   const [filterUnidade, setFilterUnidade] = useState('all');
   const [dateStart, setDateStart] = useState('');
   const [dateEnd, setDateEnd] = useState('');
-  const [activeTab, setActiveTab] = useState<'corrente' | 'contratos' | 'rap'>('corrente');
+  const activeTab = view;
   const [selectedContractExpenseIds, setSelectedContractExpenseIds] = useState<string[]>([]);
   const [contractExpenseSelectionTouched, setContractExpenseSelectionTouched] = useState(false);
   const [projectionTargetMonths, setProjectionTargetMonths] = useState(12);
@@ -1807,42 +1820,30 @@ export default function Dashboard() {
       {!isLoading && !hasCampusDashboardData ? (
         <CampusDataUnavailable campusUasg={campusUasg} moduleName="o Dashboard" />
       ) : null}
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => setActiveTab(value as 'corrente' | 'contratos' | 'rap')}
-      >
-        <PageHeader
-          compact
-          title="Painel de execução"
-          actions={
-            <DashboardFiltersSheet
-              buttonClassName="relative h-9 gap-2 border-border max-[399px]:w-9 max-[399px]:px-0 bg-card text-sm text-foreground shadow-xs hover:bg-muted"
-              filterOrigem={filterOrigem}
-              filterPlanoInterno={filterPlanoInterno}
-              dateStart={dateStart}
-              dateEnd={dateEnd}
-              origensDisponiveis={origensDisponiveis}
-              filterUnidade={filterUnidade}
-              unidadesDisponiveis={unidadesDisponiveis}
-              onFilterUnidadeChange={setFilterUnidade}
-              planosInternosDisponiveis={planosInternosDisponiveis}
-              hasActiveFilters={hasActiveFilters}
-              activeFiltersCount={activeFiltersCount}
-              onFilterOrigemChange={setFilterOrigem}
-              onFilterPlanoInternoChange={setFilterPlanoInterno}
-              onDateStartChange={setDateStart}
-              onDateEndChange={setDateEnd}
-              onClearFilters={clearFilters}
-            />
-          }
-          toolbar={
-            <TabsList aria-label="Visões do painel" className="shrink-0">
-              <TabsTrigger value="corrente" className="px-3 sm:px-4">Orçamento</TabsTrigger>
-              <TabsTrigger value="rap" className="px-3 sm:px-4">RAP</TabsTrigger>
-              <TabsTrigger value="contratos" className="px-3 sm:px-4">Contratos</TabsTrigger>
-            </TabsList>
-          }
-        />
+      <Tabs value={activeTab}>
+        <PageHeader compact title={DASHBOARD_TITLES[activeTab]} />
+        <HeaderActions>
+          <DashboardFiltersSheet
+            iconOnly
+            buttonClassName="relative h-9 w-9 rounded-lg border-0 bg-transparent p-0 text-foreground/70 shadow-none hover:bg-muted hover:text-foreground"
+            filterOrigem={filterOrigem}
+            filterPlanoInterno={filterPlanoInterno}
+            dateStart={dateStart}
+            dateEnd={dateEnd}
+            origensDisponiveis={origensDisponiveis}
+            filterUnidade={filterUnidade}
+            unidadesDisponiveis={unidadesDisponiveis}
+            onFilterUnidadeChange={setFilterUnidade}
+            planosInternosDisponiveis={planosInternosDisponiveis}
+            hasActiveFilters={hasActiveFilters}
+            activeFiltersCount={activeFiltersCount}
+            onFilterOrigemChange={setFilterOrigem}
+            onFilterPlanoInternoChange={setFilterPlanoInterno}
+            onDateStartChange={setDateStart}
+            onDateEndChange={setDateEnd}
+            onClearFilters={clearFilters}
+          />
+        </HeaderActions>
 
         {activeTab !== 'contratos' && filterPlanoInterno !== 'all' ? (
           <div className="mb-6 flex items-center gap-3">
