@@ -19,16 +19,16 @@ O sistema usa um **tema único**. Os antigos temas SUAP (Padrão, IFs, Aurora, D
 
 ## Paleta (identidade institucional IFRN)
 
-Derivada do Manual de Aplicação da Marca dos Institutos Federais (verde Pantone 362 C `#2F9E41`, vermelho Pantone 187 C `#CD191E`, Open Sans na marca) e do estilo do site da Expotec 2026 (verde-escuro, tinta verde, fundo creme, Manrope).
+Derivada do Manual de Aplicação da Marca dos Institutos Federais (verde Pantone 362 C `#2F9E41`, vermelho Pantone 187 C `#CD191E`, Open Sans na marca) e do estilo do site da Expotec 2026 (verde-escuro, tinta verde, Manrope); o fundo creme do site foi testado e descartado, mantendo o branco azulado anterior.
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| `--background` | `#FAF7EF` | fundo creme da aplicação e do login |
+| `--background` | `#F6F9FD` | fundo branco levemente azulado da aplicação e do login |
 | `--foreground` | `#0F3729` | texto principal (verde-tinta, 12:1 sobre o fundo) |
 | `--card` / `--popover` | `#FFFFFF` | superfícies |
 | `--border` / `--input` | `#D9E2DD` | divisores e contornos |
-| `--muted` / `--secondary` | `#F1EEE5` | superfícies de apoio, cabeçalho de tabela |
-| `--muted-foreground` | `#596B63` | texto secundário (5,3:1 sobre o fundo) |
+| `--muted` / `--secondary` | `#EEF3F9` | superfícies de apoio, cabeçalho de tabela |
+| `--muted-foreground` | `#596B63` | texto secundário (5,4:1 sobre o fundo) |
 | `--primary` | `#015F33` | botões, links, abas e paginação ativas (7,8:1 com texto branco) |
 | `--ring` / `--brand-sky` | `#2F9E41` | verde IF: foco, barras de progresso, indicadores, séries de gráfico e filete de marca |
 | `--accent` / `--accent-foreground` | `#E6F0EA` / `#015F33` | hover e seleção suaves, item ativo da sidebar |
@@ -74,5 +74,5 @@ Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `b
 - **Tabelas**: cabeçalhos em `bg-muted`, hover de linha em `accent`, números tabulares.
 - **Sidebar**: fundo branco, itens em `sidebar-foreground`, item ativo em `sidebar-accent` com ponto azul à direita; títulos de grupo capitalizados em `14px` (`font-semibold`) e itens/subitens em `13px` (`font-medium` / `font-normal`).
 - **Header**: 64px, fundo branco sólido, busca `rounded-lg` sobre `background`.
-- **Login**: fundo creme sem imagem, filete IF no topo, cartão central com e-mail e senha, divisor "ou" e "Entrar com SUAP" abaixo; rodapé com a assinatura do IFRN seguida da marca SIAGES e o nome por extenso em duas linhas.
+- **Login**: fundo claro sem imagem, filete IF no topo, cartão central com e-mail e senha, divisor "ou" e "Entrar com SUAP" abaixo; rodapé com a assinatura do IFRN seguida da marca SIAGES e o nome por extenso em duas linhas.
 - **Marca**: logotipo do SIAGES + selo "Beta" em `accent` no topo da sidebar; assinatura do IFRN no rodapé da sidebar (símbolo IF no modo recolhido).
