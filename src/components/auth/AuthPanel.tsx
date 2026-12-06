@@ -3,6 +3,7 @@ import { Eye, EyeOff, GraduationCap, Loader2, LockKeyhole, Mail } from 'lucide-r
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { AppSplash } from '@/components/design-system/AppSplash';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -58,92 +59,96 @@ export function AuthPanel({ title, description }: AuthPanelProps) {
   };
 
   return (
-    <Card className="rounded-2xl border-border bg-card shadow-[0_24px_60px_-28px_rgba(15,55,41,0.28)]">
-      {title ? (
-        <CardHeader className="space-y-2 pb-2">
-          <CardTitle className="text-2xl font-extrabold tracking-tight text-foreground">{title}</CardTitle>
-          {description ? <CardDescription className="text-sm font-medium text-muted-foreground">{description}</CardDescription> : null}
-        </CardHeader>
-      ) : null}
-      <CardContent className={title ? 'space-y-4' : 'space-y-4 pt-6 sm:p-8'}>
-        <div className="space-y-2">
-          <label htmlFor="auth-email" className="text-sm font-semibold text-foreground">
-            E-mail
-          </label>
-          <div className="relative">
-            <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
-            <Input
-              id="auth-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="nome@ifrn.edu.br"
-              autoComplete="email"
-              className="h-11 pl-9"
-            />
+    <>
+      {/* Depois de clicar em Entrar, a mesma tela de abertura do app cobre o formulário (que segue montado para manter os campos se o login falhar). */}
+      {isSubmitting ? <AppSplash label="Entrando" className="fixed inset-0 z-50" /> : null}
+      <Card className="rounded-2xl border-border bg-card shadow-[0_24px_60px_-28px_rgba(15,55,41,0.28)]">
+        {title ? (
+          <CardHeader className="space-y-2 pb-2">
+            <CardTitle className="text-2xl font-extrabold tracking-tight text-foreground">{title}</CardTitle>
+            {description ? <CardDescription className="text-sm font-medium text-muted-foreground">{description}</CardDescription> : null}
+          </CardHeader>
+        ) : null}
+        <CardContent className={title ? 'space-y-4' : 'space-y-4 pt-6 sm:p-8'}>
+          <div className="space-y-2">
+            <label htmlFor="auth-email" className="text-sm font-semibold text-foreground">
+              E-mail
+            </label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
+              <Input
+                id="auth-email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="nome@ifrn.edu.br"
+                autoComplete="email"
+                className="h-11 pl-9"
+              />
+            </div>
           </div>
-        </div>
 
-        <div className="space-y-2">
-          <label htmlFor="auth-password" className="text-sm font-semibold text-foreground">
-            Senha
-          </label>
-          <div className="relative">
-            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
-            <Input
-              id="auth-password"
-              type={isPasswordVisible ? 'text' : 'password'}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Sua senha"
-              autoComplete="current-password"
-              className="h-11 pl-9 pr-12"
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  void handleLogin();
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'}
-              aria-controls="auth-password"
-              aria-pressed={isPasswordVisible}
-              disabled={isSubmitting}
-              onClick={() => setIsPasswordVisible((current) => !current)}
-            >
-              {isPasswordVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
+          <div className="space-y-2">
+            <label htmlFor="auth-password" className="text-sm font-semibold text-foreground">
+              Senha
+            </label>
+            <div className="relative">
+              <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
+              <Input
+                id="auth-password"
+                type={isPasswordVisible ? 'text' : 'password'}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Sua senha"
+                autoComplete="current-password"
+                className="h-11 pl-9 pr-12"
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    void handleLogin();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'}
+                aria-controls="auth-password"
+                aria-pressed={isPasswordVisible}
+                disabled={isSubmitting}
+                onClick={() => setIsPasswordVisible((current) => !current)}
+              >
+                {isPasswordVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
-        </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          className="h-12 w-full rounded-xl text-[15px] font-extrabold"
-          disabled={isSubmitting}
-          onClick={() => void handleLogin()}
-        >
-          {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {isSubmitting ? 'Entrando...' : 'Entrar'}
-        </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12 w-full rounded-xl text-[15px] font-extrabold"
+            disabled={isSubmitting}
+            onClick={() => void handleLogin()}
+          >
+            {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {isSubmitting ? 'Entrando...' : 'Entrar'}
+          </Button>
 
-        <div className="flex items-center gap-3 py-1" role="separator" aria-label="ou">
-          <div className="h-px flex-1 bg-border" />
-          <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">ou</span>
-          <div className="h-px flex-1 bg-border" />
-        </div>
+          <div className="flex items-center gap-3 py-1" role="separator" aria-label="ou">
+            <div className="h-px flex-1 bg-border" />
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">ou</span>
+            <div className="h-px flex-1 bg-border" />
+          </div>
 
-        <Button
-          type="button"
-          onClick={handleSuapLogin}
-          className="h-12 w-full gap-2 rounded-xl text-[15px] font-extrabold shadow-[0_16px_45px_-18px_rgba(15,55,41,0.6)]"
-        >
-          <GraduationCap className="h-5 w-5" />
-          Entrar com SUAP
-        </Button>
-      </CardContent>
-    </Card>
+          <Button
+            type="button"
+            onClick={handleSuapLogin}
+            className="h-12 w-full gap-2 rounded-xl text-[15px] font-extrabold shadow-[0_16px_45px_-18px_rgba(15,55,41,0.6)]"
+          >
+            <GraduationCap className="h-5 w-5" />
+            Entrar com SUAP
+          </Button>
+        </CardContent>
+      </Card>
+    </>
   );
 }
