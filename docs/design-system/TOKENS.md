@@ -51,6 +51,7 @@ Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `b
 - `IfrnSignature` / `IfrnSymbol` (`src/components/brand/IfrnSignature.tsx`): assinatura horizontal do IFRN desenhada conforme o manual da marca IF (grade 3x4, círculo vermelho, Open Sans). Substituir pelo arquivo oficial da ASCE/IFRN quando disponível.
 - Filete de marca: faixa de 3–4px verde `#2F9E41` com 12% final em vermelho `#CD191E`, no topo do login e da marca da sidebar.
 - Open Sans é carregada só para a assinatura do IFRN; a interface segue em Manrope.
+- Item ativo do menu lateral: fundo cinza neutro `--sidebar-accent` (#E8ECF0), texto escuro e marcador cinza, sem verde.
 - Na sidebar a assinatura fica discreta no rodapé (`cell={5}`, 60% de opacidade, 100% no hover).
 - Barras de dados do dashboard (cards do funil) mantêm a gradação azul: Planejado e Descentralizado `brand-600` (#1976D2), Empenhado `brand-500` (#1E88E5), Liquidado `chart-cyan` (#00B7DC), Pago `brand-green`.
 

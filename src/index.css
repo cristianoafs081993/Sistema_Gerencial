@@ -69,8 +69,8 @@
     --sidebar-foreground: 153 9% 38%;
     --sidebar-primary: 152 98% 19%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 144 25% 92%;      /* #E6F0EA */
-    --sidebar-accent-foreground: 152 98% 19%;
+    --sidebar-accent: 214 16% 92%;      /* #E8ECF0 — cinza neutro do item ativo */
+    --sidebar-accent-foreground: 159 57% 14%;
     --sidebar-border: 140 12% 91%;      /* #E4EAE6 */
     --sidebar-ring: 130 54% 40%;
 
