@@ -267,7 +267,7 @@ describe('Layout', () => {
     expect(screen.getByText('Controle de usuários')).toBeInTheDocument();
   });
 
-  it('mantem a busca visual no header e expande submenus da sidebar', () => {
+  it('troca a barra de busca do header por uma lupa que abre a central de comandos', () => {
     renderWithProviders(
       <MemoryRouter>
         <Layout>
@@ -276,7 +276,9 @@ describe('Layout', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.change(screen.getByLabelText('Buscar módulo'), { target: { value: 'a' } });
+    expect(screen.queryByLabelText('Buscar módulo')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir busca e comandos' })).toBeInTheDocument();
+
     fireEvent.click(screen.getByText('Planejamento'));
 
     expect(screen.getByText('Campus')).toBeInTheDocument();

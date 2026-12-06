@@ -30,7 +30,6 @@ import { AIAssistantWidget } from '@/components/ai/AIAssistantWidget';
 import { useOptionalData } from '@/contexts/DataContext';
 import {
   buildNavigationSections,
-  filterNavigationSections,
   findActiveItemIds,
   findActiveSectionId,
   isChildPathActive,
@@ -99,24 +98,18 @@ export function Layout({ children }: LayoutProps) {
   const [newPasswordConfirmation, setNewPasswordConfirmation] = useState('');
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [isUpdatingCampus, setIsUpdatingCampus] = useState(false);
-  const [navigationSearch, setNavigationSearch] = useState('');
   const isTerceirizado = userGroups.some((group) => group.slug === 'terceirizado');
   const activeCampus = userCampus ?? { codigo: DEFAULT_IFRN_CAMPUS_UASG, nome: 'Currais Novos' };
 
-  const allNavigationSections = useMemo(() => buildNavigationSections(canAccessScreen), [canAccessScreen]);
-  const navigationSections = useMemo(
-    () => filterNavigationSections(allNavigationSections, navigationSearch),
-    [allNavigationSections, navigationSearch],
-  );
-  const isSearchingNavigation = navigationSearch.trim().length > 0;
+  const navigationSections = useMemo(() => buildNavigationSections(canAccessScreen), [canAccessScreen]);
 
   const defaultPasswordToastRef = useRef<string | null>(null);
   // O menu abre só a seção (e o submenu) da tela atual. Abrir outra seção fecha a anterior.
   const [expandedSectionId, setExpandedSectionId] = useState<string | null>(() =>
-    findActiveSectionId(allNavigationSections, location.pathname),
+    findActiveSectionId(navigationSections, location.pathname),
   );
   const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>(() =>
-    findActiveItemIds(allNavigationSections, location.pathname),
+    findActiveItemIds(navigationSections, location.pathname),
   );
 
 
@@ -152,8 +145,8 @@ export function Layout({ children }: LayoutProps) {
   }, [session?.user?.id, session?.user?.user_metadata?.uses_default_password]);
 
   const resetNavigationToCurrentScreen = () => {
-    setExpandedSectionId(findActiveSectionId(allNavigationSections, location.pathname));
-    setExpandedSubmenus(findActiveItemIds(allNavigationSections, location.pathname));
+    setExpandedSectionId(findActiveSectionId(navigationSections, location.pathname));
+    setExpandedSubmenus(findActiveItemIds(navigationSections, location.pathname));
   };
 
   useEffect(() => {
@@ -292,12 +285,9 @@ export function Layout({ children }: LayoutProps) {
               isSidebarCollapsed ? 'px-2 py-3 space-y-3' : 'px-3 py-3 space-y-1',
             )}
           >
-            {!isSidebarCollapsed && isSearchingNavigation && navigationSections.length === 0 && (
-              <p className="px-2.5 py-6 text-center text-sm text-muted-foreground">Nenhum módulo encontrado.</p>
-            )}
 
             {navigationSections.map((section) => {
-              const sectionExpanded = isSearchingNavigation || expandedSectionId === section.id;
+              const sectionExpanded = expandedSectionId === section.id;
               const sectionActive = section.items.some((item) => isItemActive(location.pathname, item));
               const SectionIcon = section.icon;
 
@@ -372,7 +362,7 @@ export function Layout({ children }: LayoutProps) {
                       const parentDirectlyActive = item.children?.length
                         ? location.pathname === item.href && !item.children.some(child => isChildPathActive(location.pathname, child.href))
                         : active;
-                      const submenuExpanded = isSearchingNavigation || (expandedSubmenus[item.screenId] ?? false);
+                      const submenuExpanded = expandedSubmenus[item.screenId] ?? false;
                       const ItemIcon = item.icon;
 
                       if (item.children?.length) {
@@ -568,39 +558,6 @@ export function Layout({ children }: LayoutProps) {
                 <Menu className="h-5 w-5" />
               </Button>
 
-              {/* Search input with Command Palette Trigger */}
-              <label className="hidden min-w-[240px] max-w-[380px] flex-1 items-center justify-between gap-2 rounded-lg border border-border bg-background px-3.5 py-2 text-xs text-foreground sm:flex transition-all hover:bg-card hover:border-primary/50 focus-within:bg-card focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 cursor-pointer shadow-2xs">
-                <span className="flex items-center gap-2 min-w-0 flex-1">
-                  <Search className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
-                  <input
-                    aria-label="Buscar módulo"
-
-                    type="search"
-                    value={navigationSearch}
-                    onChange={(event) => setNavigationSearch(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        setIsCommandPaletteOpen(true);
-                      }
-                    }}
-                    placeholder="Pesquisar no SIAGES..."
-                    className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-medium text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
-                  />
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setIsCommandPaletteOpen(true);
-                  }}
-                  className="kbd-shortcut cursor-pointer hover:bg-muted/80"
-                  title="Abrir central de comandos (Ctrl+K)"
-                  aria-label="Abrir busca e comandos"
-                >
-                  Ctrl K
-                </button>
-              </label>
 
 
               <div className="min-w-0">
@@ -611,6 +568,23 @@ export function Layout({ children }: LayoutProps) {
             <div className="flex items-center gap-2 md:gap-3">
               {/* dynamic page action buttons (eg sync) */}
               <div id="header-actions" className="flex items-center gap-2" />
+
+              {/* Busca: só a lupa no cabeçalho; abre a central de comandos (Ctrl K) */}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setIsCommandPaletteOpen(true)}
+                    className="h-9 w-9 shrink-0 rounded-lg text-foreground/70 hover:bg-muted hover:text-foreground"
+                    aria-label="Abrir busca e comandos"
+                  >
+                    <Search className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Pesquisar no SIAGES (Ctrl K)</TooltipContent>
+              </Tooltip>
 
               {/* Notification Center */}
               <NotificationCenter
