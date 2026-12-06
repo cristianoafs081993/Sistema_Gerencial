@@ -27,12 +27,14 @@ import {
   getOrigensDoPlano,
   isAtividadeDePessoal,
   isEmpenhoDePessoal,
+  isOrigemRecursoIgnoradaNoEmpenhado,
   splitEmpenhosPorPlano,
   summarizeEmpenhosForaDoPlano,
   summarizePessoal,
 } from '@/utils/empenhosForaDoPlano';
 import { DEFAULT_SUAP_PLAN_UNIT, getSuapPlanUnitsForCampus } from '@/lib/suapPlanUnits';
 import { isReitoriaUasg, scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
+import { DashboardCampiHeatmap } from '@/components/dashboard/DashboardCampiHeatmap';
 import { useData } from '@/contexts/DataContext';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
@@ -205,11 +207,7 @@ const getContractExpenseStatus = (situacao?: string | null): ContractExpenseStat
 const getContractExpenseValue = (fatura: Pick<ContratoApiFaturaRow, 'valor_liquido' | 'valor_bruto'>) =>
   Number(fatura.valor_liquido ?? fatura.valor_bruto ?? 0) || 0;
 
-export const isOrigemRecursoIgnoradaNoEmpenhado = (origem?: string | null) => {
-  if (!origem) return false;
-  const trimmed = origem.trim();
-  return /\b230446\b/.test(trimmed) || trimmed.startsWith('230446');
-};
+export { isOrigemRecursoIgnoradaNoEmpenhado };
 
 // Unidade SUAP de cada atividade do Plano 8; atividades manuais não têm unidade e ficam sempre visíveis.
 const getAtividadeUnidade = (atividade: { suapUnitCode?: string; suapPlanId?: number }) =>
@@ -1903,6 +1901,7 @@ export default function Dashboard() {
             resumoForaDoPlano={resumoForaDoPlano}
             resumoPessoal={resumoPessoal}
             semDescentralizacao={escopoProad}
+            campiHeatmap={escopoProad ? <DashboardCampiHeatmap /> : undefined}
             dadosPorOrigem={dadosPorOrigem}
             dadosMensais={dadosMensais}
             contractSpendPanel={<DashboardContractSpendPanel campusUasg={campusUasg} period={contractExpensePeriod} />}

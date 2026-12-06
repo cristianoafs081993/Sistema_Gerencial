@@ -78,6 +78,7 @@ vi.mock('@/components/dashboard/DashboardFiltersSheet', () => ({
 
 vi.mock('@/components/dashboard/DashboardCurrentTab', () => ({
   DashboardCurrentTab: ({
+    campiHeatmap,
     filteredData,
     totalPlanejado,
     totalEmpenhado,
@@ -91,6 +92,7 @@ vi.mock('@/components/dashboard/DashboardCurrentTab', () => ({
     activeBudgetDimension,
     onSelectBudgetDimension,
   }: {
+    campiHeatmap?: ReactNode;
     filteredData: { empenhosCorrente: unknown[]; empenhosRap: unknown[] };
     totalPlanejado: number;
     totalEmpenhado: number;
@@ -105,6 +107,7 @@ vi.mock('@/components/dashboard/DashboardCurrentTab', () => ({
     onSelectBudgetDimension: (value?: string | null) => void;
   }) => (
     <div data-testid="current-tab">
+      {campiHeatmap ? <span data-testid="current-campi-heatmap" /> : null}
       <span data-testid="current-planejado">{totalPlanejado}</span>
       <span data-testid="current-empenhado">{totalEmpenhado}</span>
       <span data-testid="current-descentralizado">{totalDescentralizado}</span>
@@ -1708,6 +1711,7 @@ describe('Dashboard', () => {
     expect(screen.getByTestId('current-fora-do-plano')).toHaveTextContent(/^0$/);
     expect(screen.getByTestId('unidades-disponiveis')).toHaveTextContent(/^$/);
     expect(screen.getByTestId('dashboard-escopo-proad')).toHaveTextContent('PROAD');
+    expect(screen.getByTestId('current-campi-heatmap')).toBeInTheDocument();
   });
 
   it('separa a folha da DIGPE do Empenhado x Planejado', () => {

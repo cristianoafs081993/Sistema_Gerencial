@@ -68,10 +68,12 @@ type DashboardCurrentTabProps = {
   resumoForaDoPlano?: EmpenhosForaDoPlanoResumo;
   resumoPessoal?: PessoalResumo;
   /**
-   * Esconde o card "Descentralizado" e mede os velocímetros contra o planejado. Na Reitoria o escopo
-   * é a PROAD, que é quem descentraliza; o crédito recebido pela UG não é uma etapa do plano dela.
+   * Esconde o card "Descentralizado" e os velocímetros (que medem contra o descentralizado). Na Reitoria
+   * o escopo é a PROAD, que é quem descentraliza; o crédito recebido pela UG não é uma etapa do plano dela.
    */
   semDescentralizacao?: boolean;
+  /** Na visão da PROAD, o mapa de calor dos campi ocupa o lugar dos velocímetros. */
+  campiHeatmap?: ReactNode;
   dadosPorOrigem: OrigemResumo[];
   /**
    * Série mensal de planejado/empenhado/liquidado. O gráfico "Evolução da execução" saiu do
@@ -103,6 +105,7 @@ export function DashboardCurrentTab({
   resumoForaDoPlano,
   resumoPessoal,
   semDescentralizacao = false,
+  campiHeatmap,
   dadosPorOrigem,
   contractSpendPanel,
   rapOrigemPanel,
@@ -240,9 +243,6 @@ export function DashboardCurrentTab({
   const funnelCards = semDescentralizacao
     ? allFunnelCards.filter((card) => card.title !== 'Descentralizado')
     : allFunnelCards;
-  const gaugeBase = semDescentralizacao
-    ? { label: 'Planejado', total: totalPlanejado }
-    : { label: 'Descentralizado', total: totalDescentralizado };
 
   return (
     <div className="space-y-6">
@@ -392,10 +392,11 @@ export function DashboardCurrentTab({
         </section>
       ) : null}
 
+      {semDescentralizacao ? (campiHeatmap ?? null) : (
       <section aria-label="Velocímetros de execução" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {[
-          { title: `Empenhado / ${gaugeBase.label}`, value: totalEmpenhado, label: 'Empenhado' },
-          { title: `Liquidado / ${gaugeBase.label}`, value: totalLiquidado, label: 'Liquidado' },
+          { title: 'Empenhado / Descentralizado', value: totalEmpenhado, label: 'Empenhado' },
+          { title: 'Liquidado / Descentralizado', value: totalLiquidado, label: 'Liquidado' },
         ].map((gauge) => (
           <div
             key={gauge.title}
@@ -405,15 +406,16 @@ export function DashboardCurrentTab({
               <p className="mb-1 text-center text-xs font-semibold text-muted-foreground">{gauge.title}</p>
               <GaugeChart
                 value={gauge.value}
-                total={gaugeBase.total}
+                total={totalDescentralizado}
                 label={gauge.label}
-                sublabel={`sobre ${gaugeBase.label}`}
+                sublabel="sobre Descentralizado"
                 isLoading={isLoading}
               />
             </div>
           </div>
         ))}
       </section>
+      )}
 
       {contractSpendPanel ? <div className="min-w-0">{contractSpendPanel}</div> : null}
 
