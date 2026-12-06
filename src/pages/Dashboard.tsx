@@ -32,7 +32,7 @@ import {
   summarizePessoal,
 } from '@/utils/empenhosForaDoPlano';
 import { DEFAULT_SUAP_PLAN_UNIT, getSuapPlanUnitsForCampus } from '@/lib/suapPlanUnits';
-import { isReitoriaUasg } from '@/lib/reitoriaProadScope';
+import { isReitoriaUasg, scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
 import { useData } from '@/contexts/DataContext';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
@@ -1118,7 +1118,7 @@ export default function Dashboard() {
   const campusUasg = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
   const {
     atividades,
-    empenhos,
+    empenhos: empenhosDaUg,
     contratos,
     contratosEmpenhos,
     descentralizacoes,
@@ -1140,13 +1140,19 @@ export default function Dashboard() {
   const [projectionTargetMonths, setProjectionTargetMonths] = useState(12);
   const [contractsWithRenewalAllowed, setContractsWithRenewalAllowed] = useState<string[]>([]);
   const isContractExecutionTabActive = activeTab === 'contratos';
+  const escopoProad = isReitoriaUasg(campusUasg);
+  // Na Reitoria os cálculos do painel (exercício e RAP) consideram só os empenhos da PROAD; a lista
+  // de Empenhos e o painel de contratos continuam com todas as NEs da UG.
+  const empenhos = useMemo(() => scopeEmpenhosToCampus(empenhosDaUg, campusUasg), [empenhosDaUg, campusUasg]);
 
   const unidadesDisponiveis = useMemo(() => {
+    // Na Reitoria o plano já é só o da PROAD: não há outra unidade para recortar.
+    if (escopoProad) return [];
     const presentes = new Set(atividades.map(getAtividadeUnidade).filter(Boolean));
     return getSuapPlanUnitsForCampus(campusUasg)
       .filter((unit) => presentes.has(unit.value))
       .map((unit) => ({ value: unit.value, label: `${unit.code} — ${unit.label}` }));
-  }, [atividades, campusUasg]);
+  }, [atividades, campusUasg, escopoProad]);
   const unidadeSelecionada = unidadesDisponiveis.find((unit) => unit.value === filterUnidade) ?? null;
 
   useEffect(() => {
@@ -1596,7 +1602,7 @@ export default function Dashboard() {
           historico: contratosApiHistorico,
         },
         {
-          empenhos,
+          empenhos: empenhosDaUg,
           contratos,
           contratosEmpenhos,
         },
@@ -1607,7 +1613,7 @@ export default function Dashboard() {
       contratosApiEmpenhos,
       selectedContractExpenseIds,
       contractExpensePeriod,
-      empenhos,
+      empenhosDaUg,
       contratos,
       contratosEmpenhos,
       projectionTargetMonths,
@@ -1634,7 +1640,7 @@ export default function Dashboard() {
           historico: contratosApiHistorico,
         },
         {
-          empenhos,
+          empenhos: empenhosDaUg,
           contratos,
           contratosEmpenhos,
         },
@@ -1645,7 +1651,7 @@ export default function Dashboard() {
       contratosApiEmpenhos,
       contratosApiAtivosIds,
       contractExpensePeriod,
-      empenhos,
+      empenhosDaUg,
       contratos,
       contratosEmpenhos,
       projectionTargetMonths,
@@ -1857,6 +1863,17 @@ export default function Dashboard() {
           </div>
         ) : null}
 
+        {escopoProad && !isContractExecutionTabActive ? (
+          <div
+            role="note"
+            data-testid="dashboard-escopo-proad"
+            className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+          >
+            <strong>PROAD · Pró-Reitoria de Administração.</strong> Os indicadores consideram só o plano da PROAD e os
+            empenhos dos Planos Internos dela (área AD). A lista de Empenhos continua com todas as NEs da Reitoria.
+          </div>
+        ) : null}
+
         <TabsContent value="corrente" className="mt-0 space-y-6 border-none p-0">
           {unidadeSelecionada ? (
             <div
@@ -1885,7 +1902,7 @@ export default function Dashboard() {
             totalPago={totalPago}
             resumoForaDoPlano={resumoForaDoPlano}
             resumoPessoal={resumoPessoal}
-            semDescentralizacao={isReitoriaUasg(campusUasg)}
+            semDescentralizacao={escopoProad}
             dadosPorOrigem={dadosPorOrigem}
             dadosMensais={dadosMensais}
             contractSpendPanel={<DashboardContractSpendPanel campusUasg={campusUasg} period={contractExpensePeriod} />}

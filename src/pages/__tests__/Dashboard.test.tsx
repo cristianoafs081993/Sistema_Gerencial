@@ -17,6 +17,12 @@ vi.mock('@tanstack/react-query', () => ({
   useQuery: vi.fn(),
 }));
 
+let mockAuth: { userCampus: { codigo: string; nome: string } } | null = null;
+vi.mock('@/contexts/AuthContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/AuthContext')>()),
+  useOptionalAuth: () => mockAuth,
+}));
+
 vi.mock('@/components/HeaderParts', () => ({
   HeaderActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
@@ -270,6 +276,7 @@ function baseDescentralizacao() {
 
 describe('Dashboard', () => {
   beforeEach(() => {
+    mockAuth = null;
     vi.spyOn(Math, 'random').mockReturnValue(0);
     liquidacoesQueryData = [];
     contratosApiEmpenhosQueryData = [];
@@ -1651,6 +1658,56 @@ describe('Dashboard', () => {
     expect(screen.getByTestId('current-planejado')).toHaveTextContent(/^210$/);
     expect(screen.getByTestId('current-empenhado')).toHaveTextContent(/^300$/);
     expect(screen.getByTestId('dashboard-unidade-aviso')).toHaveTextContent('DG/JUC');
+  });
+
+  // Escopo de 06/12/2026: na Reitoria o painel calcula só com a PROAD; a lista de Empenhos (fora do
+  // painel) continua com a UG inteira.
+  it('na Reitoria calcula só com os empenhos da PROAD e esconde o recorte por unidade', () => {
+    mockAuth = { userCampus: { codigo: '158155', nome: 'Reitoria' } };
+    mockedUseData.mockReturnValue({
+      atividades: [
+        makeAtividade({ id: 'ativ-proad', origemRecurso: '231796', valorTotal: 500, suapUnitCode: '5', suapPlanId: 8, planoInterno: 'L20RLP01ADN' }),
+      ],
+      empenhos: [
+        makeEmpenho({ id: 'emp-proad', numero: '2026NE000001', origemRecurso: '231796', planoInterno: 'L20RLP01ADN', valor: 300 }),
+        makeEmpenho({ id: 'emp-proad-rap', numero: '2025NE000009', origemRecurso: '231796', planoInterno: 'L20RGP60ADN', tipo: 'rap', valor: 80 }),
+        makeEmpenho({ id: 'emp-proen', numero: '2026NE000002', origemRecurso: '231796', planoInterno: 'L20RLP19ENN', valor: 900 }),
+        makeEmpenho({ id: 'emp-folha', numero: '2026NE000003', origemRecurso: '171158', planoInterno: 'L20TPP99GPN', naturezaDespesa: '319011', valor: 5000 }),
+      ],
+      descentralizacoes: [],
+      contaDescentralizacoes: [],
+      contratos: [],
+      contratosEmpenhos: [],
+      creditosDisponiveis: [],
+      isLoading: false,
+      addAtividade: vi.fn(),
+      updateAtividade: vi.fn(),
+      deleteAtividade: vi.fn(),
+      addEmpenho: vi.fn(),
+      updateEmpenho: vi.fn(),
+      deleteEmpenho: vi.fn(),
+      addDescentralizacao: vi.fn(),
+      updateDescentralizacao: vi.fn(),
+      deleteDescentralizacao: vi.fn(),
+      getResumoOrcamentario: vi.fn(),
+      getTotalPlanejado: vi.fn(),
+      getTotalEmpenhado: vi.fn(),
+      getTotalDescentralizado: vi.fn(),
+      getADescentralizar: vi.fn(),
+      getSaldoTotal: vi.fn(),
+      refreshData: vi.fn(),
+    });
+
+    render(<Dashboard />);
+
+    expect(screen.getByTestId('current-planejado')).toHaveTextContent(/^500$/);
+    expect(screen.getByTestId('current-empenhado')).toHaveTextContent(/^300$/);
+    expect(screen.getByTestId('current-empenhos-corrente')).toHaveTextContent(/^1$/);
+    expect(screen.getByTestId('current-empenhos-rap')).toHaveTextContent(/^1$/);
+    expect(screen.getByTestId('current-pessoal')).toHaveTextContent(/^0\/0$/);
+    expect(screen.getByTestId('current-fora-do-plano')).toHaveTextContent(/^0$/);
+    expect(screen.getByTestId('unidades-disponiveis')).toHaveTextContent(/^$/);
+    expect(screen.getByTestId('dashboard-escopo-proad')).toHaveTextContent('PROAD');
   });
 
   it('separa a folha da DIGPE do Empenhado x Planejado', () => {

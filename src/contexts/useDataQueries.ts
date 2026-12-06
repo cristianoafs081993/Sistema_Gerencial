@@ -9,7 +9,6 @@ import { dataQueryKeys } from '@/contexts/dataQueryKeys';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
 import { ALL_SUAP_PLAN_UNITS } from '@/lib/suapPlanUnits';
-import { scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
 
 export function useDataQueries() {
   const auth = useOptionalAuth();
@@ -27,8 +26,7 @@ export function useDataQueries() {
   const empenhosQuery = useQuery({
     ...readOptions,
     queryKey: [...dataQueryKeys.empenhos, campusUasg],
-    // Na Reitoria só entram os empenhos da PROAD (Plano Interno da área AD).
-    queryFn: async () => scopeEmpenhosToCampus(await empenhosService.getAll(campusUasg), campusUasg),
+    queryFn: () => empenhosService.getAll(campusUasg),
   });
 
   const descentralizacoesQuery = useQuery({
