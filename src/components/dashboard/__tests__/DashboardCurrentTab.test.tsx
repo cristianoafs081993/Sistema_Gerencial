@@ -225,6 +225,25 @@ describe('DashboardCurrentTab', () => {
     expect(barras.map((barra) => barra.getAttribute('aria-valuenow'))).toEqual(['100', '80', '73', '37', '29']);
   });
 
+  // Reitoria (escopo PROAD): quem descentraliza é a própria PROAD, então o card sai e os
+  // velocímetros passam a medir contra o planejado.
+  it('sem descentralização, tira o card Descentralizado e mede os velocímetros contra o planejado', () => {
+    renderDashboardCurrentTab({ semDescentralizacao: true, totalDescentralizado: 120000 });
+
+    const funil = screen.getByRole('list', { name: 'Funil de execução' });
+    const cards = within(funil).getAllByRole('listitem');
+    expect(cards.map((card) => card.querySelector('span')?.textContent)).toEqual([
+      'Planejado',
+      'Empenhado',
+      'Liquidado / Pago',
+    ]);
+    expect(within(cards[1]).getByText('73,3% do planejado')).toBeInTheDocument();
+    expect(screen.queryByText(/do descentralizado/)).not.toBeInTheDocument();
+    expect(screen.getByText('Empenhado / Planejado')).toBeInTheDocument();
+    expect(screen.getByText('Liquidado / Planejado')).toBeInTheDocument();
+    expect(screen.queryByText('Empenhado / Descentralizado')).not.toBeInTheDocument();
+  });
+
   it('não exibe mais o gráfico separado de funil nem a evolução da execução', () => {
     renderDashboardCurrentTab({ contractSpendPanel: <div>painel de contratos</div> });
 

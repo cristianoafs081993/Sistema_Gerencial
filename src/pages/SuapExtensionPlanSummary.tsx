@@ -19,6 +19,7 @@ import { buildSuapPlanSummary } from '@/services/suapPlanSummary';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
 import { getSuapPlanUnitForCampus } from '@/lib/suapPlanUnits';
+import { scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
 
 type PlanData = {
   atividades: Atividade[];
@@ -51,7 +52,7 @@ export default function SuapExtensionPlanSummary() {
       empenhosService.getAll(campusUasg),
     ])
       .then(([atividades, descentralizacoes, empenhos]) => {
-        if (active) setData({ atividades, descentralizacoes, empenhos });
+        if (active) setData({ atividades, descentralizacoes, empenhos: scopeEmpenhosToCampus(empenhos, campusUasg) });
       })
       .catch(() => {
         if (active) setLoadError(true);

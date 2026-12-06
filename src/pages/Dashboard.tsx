@@ -32,6 +32,7 @@ import {
   summarizePessoal,
 } from '@/utils/empenhosForaDoPlano';
 import { DEFAULT_SUAP_PLAN_UNIT, getSuapPlanUnitsForCampus } from '@/lib/suapPlanUnits';
+import { isReitoriaUasg } from '@/lib/reitoriaProadScope';
 import { useData } from '@/contexts/DataContext';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
@@ -1884,6 +1885,7 @@ export default function Dashboard() {
             totalPago={totalPago}
             resumoForaDoPlano={resumoForaDoPlano}
             resumoPessoal={resumoPessoal}
+            semDescentralizacao={isReitoriaUasg(campusUasg)}
             dadosPorOrigem={dadosPorOrigem}
             dadosMensais={dadosMensais}
             contractSpendPanel={<DashboardContractSpendPanel campusUasg={campusUasg} period={contractExpensePeriod} />}

@@ -67,6 +67,11 @@ type DashboardCurrentTabProps = {
   totalPago: number;
   resumoForaDoPlano?: EmpenhosForaDoPlanoResumo;
   resumoPessoal?: PessoalResumo;
+  /**
+   * Esconde o card "Descentralizado" e mede os velocímetros contra o planejado. Na Reitoria o escopo
+   * é a PROAD, que é quem descentraliza; o crédito recebido pela UG não é uma etapa do plano dela.
+   */
+  semDescentralizacao?: boolean;
   dadosPorOrigem: OrigemResumo[];
   /**
    * Série mensal de planejado/empenhado/liquidado. O gráfico "Evolução da execução" saiu do
@@ -97,6 +102,7 @@ export function DashboardCurrentTab({
   totalPago,
   resumoForaDoPlano,
   resumoPessoal,
+  semDescentralizacao = false,
   dadosPorOrigem,
   contractSpendPanel,
   rapOrigemPanel,
@@ -136,7 +142,7 @@ export function DashboardCurrentTab({
     : null;
   const totalOrigemPercentual = totalOrigemPlanejado > 0 ? (totalOrigemEmpenhado / totalOrigemPlanejado) * 100 : 0;
 
-  const funnelCards: Array<{
+  const allFunnelCards: Array<{
     title: string;
     to: string;
     linkLabel: string;
@@ -197,7 +203,9 @@ export function DashboardCurrentTab({
           label: 'Empenhado',
           value: totalEmpenhado,
           ratio: percent(totalEmpenhado, totalPlanejado),
-          ratioLabel: `${formatPercent(percent(totalEmpenhado, totalPlanejado))} do planejado · ${formatPercent(percent(totalEmpenhado, totalDescentralizado))} do descentralizado`,
+          ratioLabel: semDescentralizacao
+            ? `${formatPercent(percent(totalEmpenhado, totalPlanejado))} do planejado`
+            : `${formatPercent(percent(totalEmpenhado, totalPlanejado))} do planejado · ${formatPercent(percent(totalEmpenhado, totalDescentralizado))} do descentralizado`,
           barClassName: 'bg-brand-500',
           textClassName: 'text-brand-500',
         },
@@ -229,11 +237,18 @@ export function DashboardCurrentTab({
     },
   ];
 
+  const funnelCards = semDescentralizacao
+    ? allFunnelCards.filter((card) => card.title !== 'Descentralizado')
+    : allFunnelCards;
+  const gaugeBase = semDescentralizacao
+    ? { label: 'Planejado', total: totalPlanejado }
+    : { label: 'Descentralizado', total: totalDescentralizado };
+
   return (
     <div className="space-y-6">
       {/* Cards iniciais em forma de funil: toda barra mede a etapa contra o Planejado
           (mesma régua do antigo gráfico "Funil de execução", que saiu da tela). */}
-      <ol aria-label="Funil de execução" className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+      <ol aria-label="Funil de execução" className={`grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 ${semDescentralizacao ? 'xl:grid-cols-3' : 'xl:grid-cols-4'}`}>
         {funnelCards.map((card) => {
           const canNavigate = auth ? auth.canAccessPath(card.to) : true;
           const cardClassName = `block h-full rounded-xl border border-border bg-card p-4 shadow-xs transition-all duration-200 sm:p-5${
@@ -379,8 +394,8 @@ export function DashboardCurrentTab({
 
       <section aria-label="Velocímetros de execução" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {[
-          { title: 'Empenhado / Descentralizado', value: totalEmpenhado, label: 'Empenhado' },
-          { title: 'Liquidado / Descentralizado', value: totalLiquidado, label: 'Liquidado' },
+          { title: `Empenhado / ${gaugeBase.label}`, value: totalEmpenhado, label: 'Empenhado' },
+          { title: `Liquidado / ${gaugeBase.label}`, value: totalLiquidado, label: 'Liquidado' },
         ].map((gauge) => (
           <div
             key={gauge.title}
@@ -390,9 +405,9 @@ export function DashboardCurrentTab({
               <p className="mb-1 text-center text-xs font-semibold text-muted-foreground">{gauge.title}</p>
               <GaugeChart
                 value={gauge.value}
-                total={totalDescentralizado}
+                total={gaugeBase.total}
                 label={gauge.label}
-                sublabel="sobre Descentralizado"
+                sublabel={`sobre ${gaugeBase.label}`}
                 isLoading={isLoading}
               />
             </div>
