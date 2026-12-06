@@ -501,9 +501,9 @@ export function Layout({ children }: LayoutProps) {
               )
             ) : null}
             {!isSidebarCollapsed ? (
-              <IfrnSignature cell={8} className="px-0.5 pt-1" />
+              <IfrnSignature cell={5} className="px-0.5 pt-1 opacity-60 transition-opacity hover:opacity-100" />
             ) : (
-              <IfrnSymbol cell={6} className="mx-auto" />
+              <IfrnSymbol cell={4} className="mx-auto opacity-60" />
             )}
             <div className="flex items-center justify-end w-full">
 
