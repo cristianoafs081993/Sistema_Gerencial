@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { CheckCircle2, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import { CheckCircle2, Loader2 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AuthPanel } from '@/components/auth/AuthPanel';
@@ -9,6 +9,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/contexts/AuthContext';
 import { AUTH_INVITE_MODE, AUTH_RECOVERY_MODE, normalizeAuthMode, normalizeNextPath } from '@/lib/auth';
 import { LogoIcon } from '@/components/Logo';
+import { IfrnSignature } from '@/components/brand/IfrnSignature';
 
 export default function Auth() {
   const { isLoading, session } = useAuth();
@@ -67,92 +68,16 @@ export default function Auth() {
   };
 
   return (
-    <main className="grid grid-cols-1 md:grid-cols-12 min-h-screen bg-background text-foreground font-ui">
-      {/* Left Column: Visual Brand side for Desktop */}
-      <div className="md:col-span-5 lg:col-span-6 xl:col-span-7 hidden md:flex flex-col justify-between p-12 bg-brand-navy text-white relative overflow-hidden">
-        <img
-          src="/login-finance-background.jpg"
-          alt=""
-          aria-hidden="true"
-          data-testid="auth-visual-background"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-30 pointer-events-none"
-        />
-        <div className="absolute inset-0 bg-gradient-to-br from-brand-navy/95 via-brand-navy/85 to-primary/40 pointer-events-none" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.06),transparent_45%)] pointer-events-none" />
-        <div className="absolute -left-16 -top-16 w-96 h-96 rounded-full bg-primary/15 blur-3xl pointer-events-none" />
-        <div className="absolute -right-16 -bottom-16 w-96 h-96 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
-        
-        {/* Top Branding Logo */}
-        <div className="flex items-center gap-3 z-10 select-none">
-          <LogoIcon size={34} />
-          <div>
-            <h1 className="font-bold text-lg tracking-tight leading-none text-white flex items-center gap-1.5 m-0">
-              SIAGES <span className="text-[9px] tracking-[0.08em] uppercase bg-brand-cyan text-brand-navy px-1.5 py-0.5 rounded-md font-bold">Beta</span>
-            </h1>
-            <p className="text-[10px] text-slate-300 tracking-wider m-0 mt-0.5">Sistema Integrado de Administração e Gestão Estratégica</p>
-          </div>
-        </div>
+    <main className="relative flex min-h-screen flex-col bg-background font-ui text-foreground">
+      {/* Filete institucional: verde e vermelho da marca IF */}
+      <div
+        aria-hidden="true"
+        data-testid="auth-brand-stripe"
+        className="h-1 w-full shrink-0 bg-[linear-gradient(90deg,hsl(var(--brand-sky))_0_88%,hsl(var(--brand-red))_88%)]"
+      />
 
-        {/* Hero message & metrics */}
-        <div className="space-y-10 max-w-lg z-10">
-          <div className="space-y-4">
-            <h2 className="text-4xl lg:text-5xl font-black tracking-tight leading-tight text-white drop-shadow-sm">
-              Administração & Gestão Estratégica
-            </h2>
-            <p className="text-slate-300/90 text-sm lg:text-base leading-relaxed font-medium">
-              Plataforma integrada para planejamento, conformidade regulatória e otimização dos fluxos de gestão pública.
-            </p>
-          </div>
-
-          {/* Refined Minimalist Feature Highlight Bullets */}
-          <div className="space-y-6">
-            <div className="flex items-start gap-4 group">
-              <div className="flex-shrink-0 flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-primary-foreground transition-all duration-300 group-hover:bg-white/15">
-                <RefreshCw className="h-5 w-5 animate-[spin_12s_linear_infinite]" />
-              </div>
-              <div className="space-y-0.5">
-                <h3 className="text-xs font-bold text-white uppercase tracking-wider">Integração de Sistemas Administrativos</h3>
-                <p className="text-xs text-slate-300/80 leading-relaxed">
-                  Centralização de registros provenientes do PNCP, SUAP e faturas de consumo em uma única interface, garantindo a integridade da informação.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-4 group">
-              <div className="flex-shrink-0 flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-primary-foreground transition-all duration-300 group-hover:bg-white/15">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div className="space-y-0.5">
-                <h3 className="text-xs font-bold text-white uppercase tracking-wider">Automação e Padronização Documental</h3>
-                <p className="text-xs text-slate-300/80 leading-relaxed">
-                  Geração automatizada de Estudos Técnicos Preliminares (ETP), Termos de Referência e despachos oficiais, reduzindo o tempo de tramitação processual.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer brand info */}
-        <div className="text-xs text-slate-400 font-medium z-10">
-          SIAGES • IFRN Campus Currais Novos
-        </div>
-      </div>
-
-      {/* Right Column: Authentication Card form */}
-      <div className="md:col-span-7 lg:col-span-6 xl:col-span-5 flex flex-col justify-center px-4 py-12 sm:px-6 lg:px-16 bg-background relative">
-        <div className="mx-auto w-full max-w-md space-y-8">
-          
-          {/* Mobile-only branding logo */}
-          <div className="flex md:hidden items-center justify-center gap-3 mb-6 select-none">
-            <LogoIcon size={38} />
-            <div>
-              <h1 className="font-bold text-xl tracking-tight leading-none text-foreground flex items-center gap-1.5 m-0">
-                SIAGES <span className="text-[9px] tracking-[0.08em] uppercase bg-accent text-accent-foreground px-1.5 py-0.5 rounded-md font-bold">Beta</span>
-              </h1>
-              <p className="text-[10px] text-muted-foreground tracking-wider m-0 mt-0.5">Sistema Integrado de Administração e Gestão Estratégica</p>
-            </div>
-          </div>
-
+      <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
+        <div className="w-full max-w-[440px]">
           <div className="relative">
             {isLoading ? (
               <Card className="border-border-default/70 shadow-lg bg-card">
@@ -197,11 +122,11 @@ export default function Auth() {
               )
             ) : (
               <div className="space-y-4">
-                <AuthPanel title={panelTitle} description={panelDescription} />
-                <p className="text-center text-xs text-muted-foreground">
+                <AuthPanel />
+                <p className="text-center text-[13px] text-muted-foreground">
                   É fornecedor contratado?{' '}
-                  <Link to="/portal-fornecedor" className="font-semibold text-primary hover:underline">
-                    Acessar Portal do Fornecedor (IMR)
+                  <Link to="/portal-fornecedor" className="font-bold text-primary hover:underline">
+                    Portal do Fornecedor
                   </Link>
                 </p>
               </div>
@@ -209,6 +134,26 @@ export default function Auth() {
           </div>
         </div>
       </div>
+
+      <footer
+        data-testid="auth-brand-footer"
+        className="flex items-center justify-center gap-3 px-3 pb-6 pt-2 sm:gap-5 sm:pb-8"
+      >
+        <IfrnSignature cell={7} className="sm:hidden" />
+        <IfrnSignature cell={8} className="hidden sm:inline-flex" />
+        <span aria-hidden="true" className="h-8 w-px bg-border sm:h-9" />
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          <LogoIcon size={36} className="hover:scale-100" />
+          <div className="leading-tight">
+            <p className="m-0 text-[13px] font-extrabold tracking-[-0.03em] text-foreground sm:text-[15px]">SIAGES</p>
+            <p className="m-0 mt-0.5 text-[9.5px] leading-[1.3] text-muted-foreground sm:text-[11px]">
+              Sistema Integrado de Administração
+              <br />
+              e Gestão Estratégica
+            </p>
+          </div>
+        </div>
+      </footer>
     </main>
   );
 }

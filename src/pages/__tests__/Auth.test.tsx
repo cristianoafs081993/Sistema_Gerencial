@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import AuthPage from '@/pages/Auth';
@@ -9,7 +9,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 
 vi.mock('@/components/auth/AuthPanel', () => ({
-  AuthPanel: ({ title }: { title: string }) => <div>login-panel:{title}</div>,
+  AuthPanel: ({ title }: { title?: string }) => <div>login-panel:{title ?? ''}</div>,
 }));
 
 vi.mock('@/components/auth/SetupPasswordPanel', () => ({
@@ -82,10 +82,14 @@ describe('Auth page', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('login-panel:Entrar')).toBeInTheDocument();
-    expect(screen.getByTestId('auth-visual-background')).toHaveAttribute(
-      'src',
-      '/login-finance-background.jpg',
-    );
+    expect(await screen.findByText('login-panel:')).toBeInTheDocument();
+    expect(screen.queryByTestId('auth-visual-background')).not.toBeInTheDocument();
+
+    // Rodapé institucional: assinatura do IFRN antes da marca do SIAGES
+    const footer = screen.getByTestId('auth-brand-footer');
+    const ifrn = within(footer).getAllByRole('img', { name: 'Instituto Federal do Rio Grande do Norte' })[0];
+    const siages = within(footer).getByText('SIAGES');
+    expect(ifrn.compareDocumentPosition(siages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(footer).getByText(/Sistema Integrado de Administração/)).toBeInTheDocument();
   });
 });

@@ -11,7 +11,8 @@ import { normalizeNextPath } from '@/lib/auth';
 import { buildSuapAuthorizeUrl, createSuapLoginState } from '@/lib/suapAuth';
 
 type AuthPanelProps = {
-  title: string;
+  /** Quando omitido, o cartão mostra só as ações de login (tela de login enxuta). */
+  title?: string;
   description?: string;
 };
 
@@ -57,36 +58,38 @@ export function AuthPanel({ title, description }: AuthPanelProps) {
   };
 
   return (
-    <Card className="border-border-default/70 shadow-[0_22px_60px_rgba(26,43,102,0.06)] bg-white/80 backdrop-blur-sm">
-      <CardHeader className="space-y-2 pb-2">
-        <CardTitle className="text-2xl font-black tracking-tight text-foreground">{title}</CardTitle>
-        {description ? <CardDescription className="text-sm font-medium text-muted-foreground">{description}</CardDescription> : null}
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <Card className="rounded-2xl border-border bg-card shadow-[0_24px_60px_-28px_rgba(15,55,41,0.28)]">
+      {title ? (
+        <CardHeader className="space-y-2 pb-2">
+          <CardTitle className="text-2xl font-extrabold tracking-tight text-foreground">{title}</CardTitle>
+          {description ? <CardDescription className="text-sm font-medium text-muted-foreground">{description}</CardDescription> : null}
+        </CardHeader>
+      ) : null}
+      <CardContent className={title ? 'space-y-4' : 'space-y-4 pt-6 sm:p-8'}>
         <div className="space-y-2">
-          <label htmlFor="auth-email" className="text-sm font-medium text-foreground">
+          <label htmlFor="auth-email" className="text-sm font-semibold text-foreground">
             E-mail
           </label>
           <div className="relative">
-            <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
             <Input
               id="auth-email"
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="nome@exemplo.com"
+              placeholder="nome@ifrn.edu.br"
               autoComplete="email"
-              className="pl-9"
+              className="h-11 pl-9"
             />
           </div>
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="auth-password" className="text-sm font-medium text-foreground">
+          <label htmlFor="auth-password" className="text-sm font-semibold text-foreground">
             Senha
           </label>
           <div className="relative">
-            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
             <Input
               id="auth-password"
               type={isPasswordVisible ? 'text' : 'password'}
@@ -94,7 +97,7 @@ export function AuthPanel({ title, description }: AuthPanelProps) {
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Sua senha"
               autoComplete="current-password"
-              className="pl-9 pr-12"
+              className="h-11 pl-9 pr-12"
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   void handleLogin();
@@ -103,7 +106,7 @@ export function AuthPanel({ title, description }: AuthPanelProps) {
             />
             <button
               type="button"
-              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
+              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
               aria-label={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'}
               aria-controls="auth-password"
               aria-pressed={isPasswordVisible}
@@ -115,28 +118,31 @@ export function AuthPanel({ title, description }: AuthPanelProps) {
           </div>
         </div>
 
-        <Button type="button" className="h-11 w-full" disabled={isSubmitting} onClick={() => void handleLogin()}>
-          {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockKeyhole className="h-4 w-4" />}
+        <Button
+          type="button"
+          variant="outline"
+          className="h-12 w-full rounded-xl text-[15px] font-extrabold"
+          disabled={isSubmitting}
+          onClick={() => void handleLogin()}
+        >
+          {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {isSubmitting ? 'Entrando...' : 'Entrar'}
         </Button>
 
-        <div className="relative flex py-2 items-center">
-          <div className="flex-grow border-t border-border"></div>
-          <span className="flex-shrink mx-4 text-xs text-muted-foreground uppercase font-bold tracking-wider">
-            ou acesse com
-          </span>
-          <div className="flex-grow border-t border-border"></div>
+        <div className="flex items-center gap-3 py-1" role="separator" aria-label="ou">
+          <div className="h-px flex-1 bg-border" />
+          <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">ou</span>
+          <div className="h-px flex-1 bg-border" />
         </div>
 
         <Button
           type="button"
           onClick={handleSuapLogin}
-          className="w-full bg-primary hover:bg-primary/90 text-primary-foreground h-11 shadow-sm rounded-xl font-bold gap-2 flex items-center justify-center transition-all"
+          className="h-12 w-full gap-2 rounded-xl text-[15px] font-extrabold shadow-[0_16px_45px_-18px_rgba(15,55,41,0.6)]"
         >
           <GraduationCap className="h-5 w-5" />
           Entrar com SUAP
         </Button>
-
       </CardContent>
     </Card>
   );

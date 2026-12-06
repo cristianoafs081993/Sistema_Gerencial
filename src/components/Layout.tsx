@@ -55,6 +55,7 @@ import { CommandPalette } from '@/components/CommandPalette';
 import { SugerirMelhoriaDialog } from '@/components/sugestoes/SugerirMelhoriaDialog';
 import { NotificationCenter } from '@/components/notifications/NotificationCenter';
 import { LogoIcon } from './Logo';
+import { IfrnSignature, IfrnSymbol } from './brand/IfrnSignature';
 import { AutoPageHeader, usePageHeaderRegistry } from '@/components/design-system/PageHeader';
 import { DataAvailabilityBoundary } from '@/components/DataAvailabilityBoundary';
 
@@ -249,6 +250,8 @@ export function Layout({ children }: LayoutProps) {
           {/* Brand Header */}
           <div className={cn(
             'h-16 border-b border-sidebar-border flex items-center transition-all duration-200 relative bg-sidebar',
+            // Filete institucional IF (verde + vermelho) no topo da marca
+            "before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:content-[''] before:bg-[linear-gradient(90deg,hsl(var(--brand-sky))_0_88%,hsl(var(--brand-red))_88%)]",
             isSidebarCollapsed ? 'px-3 justify-center' : 'px-4 justify-between'
           )}>
             <Link
@@ -495,6 +498,11 @@ export function Layout({ children }: LayoutProps) {
                 </Button>
               )
             ) : null}
+            {!isSidebarCollapsed ? (
+              <IfrnSignature cell={8} className="px-0.5 pt-1" />
+            ) : (
+              <IfrnSymbol cell={6} className="mx-auto" />
+            )}
             <div className="flex items-center justify-between w-full">
               {!isSidebarCollapsed ? (
                 <div className="flex items-center justify-between flex-1 text-[11px] text-muted-foreground pr-2">
