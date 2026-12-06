@@ -240,15 +240,20 @@ export function DashboardCurrentTab({
     },
   ];
 
+  // Na PROAD o card "Descentralizado" sai e "Liquidado / Pago" vira dois cards, mantendo quatro na linha.
   const funnelCards = semDescentralizacao
-    ? allFunnelCards.filter((card) => card.title !== 'Descentralizado')
+    ? allFunnelCards
+      .filter((card) => card.title !== 'Descentralizado')
+      .flatMap((card) => (card.steps.length > 1
+        ? card.steps.map((step) => ({ ...card, title: step.label, steps: [step] }))
+        : [card]))
     : allFunnelCards;
 
   return (
     <div className="space-y-6">
       {/* Cards iniciais em forma de funil: toda barra mede a etapa contra o Planejado
           (mesma régua do antigo gráfico "Funil de execução", que saiu da tela). */}
-      <ol aria-label="Funil de execução" className={`grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 ${semDescentralizacao ? 'xl:grid-cols-3' : 'xl:grid-cols-4'}`}>
+      <ol aria-label="Funil de execução" className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         {funnelCards.map((card) => {
           const canNavigate = auth ? auth.canAccessPath(card.to) : true;
           const cardClassName = `block h-full rounded-xl border border-border bg-card p-4 shadow-xs transition-all duration-200 sm:p-5${

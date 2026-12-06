@@ -1862,17 +1862,6 @@ export default function Dashboard({ view = 'corrente' }: { view?: DashboardView 
           </div>
         ) : null}
 
-        {escopoProad && !isContractExecutionTabActive ? (
-          <div
-            role="note"
-            data-testid="dashboard-escopo-proad"
-            className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
-          >
-            <strong>PROAD · Pró-Reitoria de Administração.</strong> Os indicadores consideram só o plano da PROAD e os
-            empenhos dos Planos Internos dela (área AD). A lista de Empenhos continua com todas as NEs da Reitoria.
-          </div>
-        ) : null}
-
         <TabsContent value="corrente" className="mt-0 space-y-6 border-none p-0">
           {unidadeSelecionada ? (
             <div

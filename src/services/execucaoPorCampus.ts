@@ -4,6 +4,12 @@ import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { ALL_SUAP_PLAN_UNITS } from '@/lib/suapPlanUnits';
 import { isReitoriaUasg, scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
 import { filterAtividadeRowsForRead } from '@/services/atividades';
+import { normalizeEmpenhoNumero } from '@/services/transparencia';
+import type { ContaDescentralizacaoSaldo, Descentralizacao } from '@/types';
+import {
+  buildDescentralizacaoSummaryRows,
+  getFilteredDescentralizacaoSummaryTotal,
+} from '@/utils/descentralizacoesContaSaldos';
 import {
   getOrigensDePessoal,
   getOrigensDoPlano,
@@ -24,6 +30,7 @@ export type AtividadeExecucaoRow = {
 
 export type EmpenhoExecucaoRow = {
   campus_uasg: string | null;
+  numero: string | null;
   valor: number | string | null;
   valor_liquidado: number | string | null;
   valor_liquidado_oficial: number | string | null;
@@ -33,20 +40,49 @@ export type EmpenhoExecucaoRow = {
   status: string | null;
 };
 
+export type DescentralizacaoExecucaoRow = {
+  campus_uasg: string | null;
+  dimensao: string | null;
+  origem_recurso: string | null;
+  plano_interno: string | null;
+  descricao: string | null;
+  valor: number | string | null;
+};
+
+export type ContaSaldoExecucaoRow = {
+  campus_uasg: string | null;
+  ptres: string | null;
+  valor: number | string | null;
+};
+
+export type DocumentoHabilExecucaoRow = {
+  id: string | null;
+  empenho_numero: string | null;
+  data_emissao: string | null;
+  valor_original: number | string | null;
+};
+
 export type ExecucaoCampus = {
   campusUasg: string;
   nome: string;
-  planejado: number;
+  descentralizado: number;
   empenhado: number;
   liquidado: number;
-  /** Empenhado sobre o planejado (0–100+). `null` quando o campus não tem plano. */
+  /** Empenhado sobre o descentralizado, limitado a 100% como no velocímetro. `null` sem descentralização. */
   percentualEmpenhado: number | null;
-  /** Liquidado sobre o empenhado (0–100). `null` quando não há empenho. */
+  /** Liquidado sobre o descentralizado, limitado a 100% como no velocímetro. `null` sem descentralização. */
   percentualLiquidado: number | null;
 };
 
+/** Mesma origem que o painel exclui das descentralizações e do empenhado. */
+const PTRES_EXCLUIDO = '230446';
+
 const ATIVIDADES_SELECT = 'campus_uasg,suap_unit_code,sync_source,sync_active,valor_total,origem_recurso';
-const EMPENHOS_SELECT = 'campus_uasg,valor,valor_liquidado,valor_liquidado_oficial,origem_recurso,natureza_despesa,plano_interno,status';
+const EMPENHOS_SELECT = 'campus_uasg,numero,valor,valor_liquidado,valor_liquidado_oficial,origem_recurso,natureza_despesa,plano_interno,status';
+
+const DESCENTRALIZACOES_SELECT = 'campus_uasg,dimensao,origem_recurso,plano_interno,descricao,valor';
+const CONTA_SALDOS_SELECT = 'campus_uasg,ptres,valor';
+const DOCUMENTOS_HABEIS_SELECT = 'id,empenho_numero,data_emissao,valor_original';
 
 const toNumber = (value: number | string | null | undefined) => Number(value ?? 0) || 0;
 
@@ -55,15 +91,43 @@ export function nomeCampusExecucao(campusUasg: string) {
   return IFRN_CAMPUSES.find((campus) => campus.codigo === campusUasg)?.nome ?? campusUasg;
 }
 
+/** Percentual do velocímetro: valor sobre o total, limitado a 100% (`GaugeChart`). */
+const percentualVelocimetro = (value: number, total: number) =>
+  total > 0 ? Math.min(value / total, 1) * 100 : null;
+
+const groupByCampus = <T extends { campus_uasg: string | null }>(rows: T[]) => {
+  const map = new Map<string, T[]>();
+  rows.forEach((row) => {
+    const campus = row.campus_uasg ?? '';
+    if (!campus) return;
+    const list = map.get(campus) ?? [];
+    list.push(row);
+    map.set(campus, list);
+  });
+  return map;
+};
+
 /**
- * Mesmas regras do card "Empenhado x Planejado" de cada campus: plano consolidado da UG
- * (na Reitoria, só a PROAD), sem folha/benefícios, sem NE cancelada, sem PTRES fora do plano
- * (TED) e sem a origem 230446. O liquidado usa a coluna oficial do SIAFI quando existe.
+ * Reproduz os velocímetros "Empenhado / Descentralizado" e "Liquidado / Descentralizado" do painel de
+ * cada campus. Descentralizado: saldo das contas quando importado, senão a soma das descentralizações,
+ * sem o PTRES 230446 (`buildDescentralizacaoSummaryRows`). Empenhado: o do card de execução (plano
+ * consolidado, na Reitoria só a PROAD; sem folha, NE cancelada, PTRES fora do plano e 230446). Liquidado:
+ * documento hábil vinculado à NE quando existe, senão a coluna oficial do SIAFI, senão o liquidado local,
+ * na mesma ordem de `calculateDashboardLiquidadoTotal`.
  */
-export function buildExecucaoPorCampus(
-  atividadesRows: AtividadeExecucaoRow[],
-  empenhosRows: EmpenhoExecucaoRow[],
-): ExecucaoCampus[] {
+export function buildExecucaoPorCampus({
+  atividades: atividadesRows,
+  empenhos: empenhosRows,
+  descentralizacoes: descentralizacoesRows = [],
+  contaSaldos: contaSaldosRows = [],
+  documentosHabeis = [],
+}: {
+  atividades: AtividadeExecucaoRow[];
+  empenhos: EmpenhoExecucaoRow[];
+  descentralizacoes?: DescentralizacaoExecucaoRow[];
+  contaSaldos?: ContaSaldoExecucaoRow[];
+  documentosHabeis?: DocumentoHabilExecucaoRow[];
+}): ExecucaoCampus[] {
   const atividadesPorCampus = new Map<string, { origemRecurso: string; suapUnitCode?: string; valorTotal: number }[]>();
   filterAtividadeRowsForRead(atividadesRows, ALL_SUAP_PLAN_UNITS).forEach((row) => {
     const campus = row.campus_uasg ?? '';
@@ -77,31 +141,45 @@ export function buildExecucaoPorCampus(
     atividadesPorCampus.set(campus, list);
   });
 
-  const empenhosPorCampus = new Map<string, EmpenhoExecucaoRow[]>();
-  empenhosRows.forEach((row) => {
-    const campus = row.campus_uasg ?? '';
-    if (!campus || row.status === 'cancelado') return;
-    if (isOrigemRecursoIgnoradaNoEmpenhado(row.origem_recurso)) return;
-    const list = empenhosPorCampus.get(campus) ?? [];
-    list.push(row);
-    empenhosPorCampus.set(campus, list);
+  const empenhosPorCampus = groupByCampus(empenhosRows.filter((row) =>
+    row.status !== 'cancelado' && !isOrigemRecursoIgnoradaNoEmpenhado(row.origem_recurso)));
+  const descentralizacoesPorCampus = groupByCampus(descentralizacoesRows.filter((row) =>
+    String(row.origem_recurso ?? '').trim() !== PTRES_EXCLUIDO));
+  const contaSaldosPorCampus = groupByCampus(contaSaldosRows.filter((row) =>
+    String(row.ptres ?? '').trim() !== PTRES_EXCLUIDO));
+
+  const liquidadoDhPorNumero = new Map<string, number>();
+  const dhVistos = new Set<string>();
+  documentosHabeis.forEach((row) => {
+    const numero = normalizeEmpenhoNumero(row.empenho_numero);
+    const valor = toNumber(row.valor_original);
+    if (!row.id || !numero || !row.data_emissao || valor <= 0) return;
+    const chave = `${row.id}:${numero}`;
+    if (dhVistos.has(chave)) return;
+    dhVistos.add(chave);
+    liquidadoDhPorNumero.set(numero, (liquidadoDhPorNumero.get(numero) ?? 0) + valor);
   });
 
   return IFRN_CAMPUSES.map(({ codigo }) => {
     const atividades = atividadesPorCampus.get(codigo) ?? [];
     const origensDePessoal = getOrigensDePessoal(atividades);
-    const planejado = atividades
-      .filter((atividade) => !isAtividadeDePessoal(atividade, origensDePessoal))
-      .reduce((sum, atividade) => sum + atividade.valorTotal, 0);
 
     const empenhos = scopeEmpenhosToCampus(
-      (empenhosPorCampus.get(codigo) ?? []).map((row) => ({
-        origemRecurso: row.origem_recurso ?? '',
-        naturezaDespesa: row.natureza_despesa ?? '',
-        planoInterno: row.plano_interno ?? '',
-        valor: toNumber(row.valor),
-        liquidado: row.valor_liquidado_oficial != null ? toNumber(row.valor_liquidado_oficial) : toNumber(row.valor_liquidado),
-      })),
+      (empenhosPorCampus.get(codigo) ?? []).map((row) => {
+        const numero = normalizeEmpenhoNumero(row.numero);
+        const liquidado = liquidadoDhPorNumero.has(numero)
+          ? liquidadoDhPorNumero.get(numero) ?? 0
+          : row.valor_liquidado_oficial != null
+            ? toNumber(row.valor_liquidado_oficial)
+            : toNumber(row.valor_liquidado);
+        return {
+          origemRecurso: row.origem_recurso ?? '',
+          naturezaDespesa: row.natureza_despesa ?? '',
+          planoInterno: row.plano_interno ?? '',
+          valor: toNumber(row.valor),
+          liquidado,
+        };
+      }),
       codigo,
     );
     const { noPlano } = splitEmpenhosPorPlano(empenhos, getOrigensDoPlano(atividades));
@@ -109,21 +187,42 @@ export function buildExecucaoPorCampus(
     const empenhado = paraSoma.reduce((sum, empenho) => sum + empenho.valor, 0);
     const liquidado = paraSoma.reduce((sum, empenho) => sum + empenho.liquidado, 0);
 
+    const descentralizado = getFilteredDescentralizacaoSummaryTotal({
+      rows: buildDescentralizacaoSummaryRows({
+        descentralizacoes: (descentralizacoesPorCampus.get(codigo) ?? []).map((row) => ({
+          dimensao: row.dimensao ?? '',
+          origemRecurso: row.origem_recurso ?? '',
+          planoInterno: row.plano_interno ?? undefined,
+          descricao: row.descricao ?? undefined,
+          valor: toNumber(row.valor),
+        }) as Descentralizacao),
+        contaSaldos: (contaSaldosPorCampus.get(codigo) ?? []).map((row) => ({
+          ptres: String(row.ptres ?? ''),
+          valor: toNumber(row.valor),
+        }) as ContaDescentralizacaoSaldo),
+      }),
+      filterDimensao: 'all',
+      filterOrigem: 'all',
+    });
+
     return {
       campusUasg: codigo,
       nome: nomeCampusExecucao(codigo),
-      planejado,
+      descentralizado,
       empenhado,
       liquidado,
-      percentualEmpenhado: planejado > 0 ? (empenhado / planejado) * 100 : null,
-      percentualLiquidado: empenhado > 0 ? (liquidado / empenhado) * 100 : null,
+      percentualEmpenhado: percentualVelocimetro(empenhado, descentralizado),
+      percentualLiquidado: percentualVelocimetro(liquidado, descentralizado),
     };
-  }).filter((item) => item.planejado > 0 || item.empenhado > 0);
+  })
+    // A PROAD é quem descentraliza: sem velocímetro no painel dela, também não entra no mapa.
+    .filter((item) => !isReitoriaUasg(item.campusUasg))
+    .filter((item) => item.descentralizado > 0 || item.empenhado > 0);
 }
 
 export const execucaoPorCampusService = {
   async getAll(): Promise<ExecucaoCampus[]> {
-    const [atividades, empenhos] = await Promise.all([
+    const [atividades, empenhos, descentralizacoes, contaSaldos, documentosHabeis] = await Promise.all([
       fetchAllSupabasePages<AtividadeExecucaoRow>((from, to) => supabase
         .from('atividades')
         .select(ATIVIDADES_SELECT)
@@ -135,9 +234,32 @@ export const execucaoPorCampusService = {
         .eq('tipo', 'exercicio')
         .order('id', { ascending: true })
         .range(from, to)),
+      fetchAllSupabasePages<DescentralizacaoExecucaoRow>((from, to) => supabase
+        .from('descentralizacoes')
+        .select(DESCENTRALIZACOES_SELECT)
+        .order('id', { ascending: true })
+        .range(from, to)),
+      fetchAllSupabasePages<ContaSaldoExecucaoRow>((from, to) => supabase
+        .from('descentralizacoes_conta_saldos')
+        .select(CONTA_SALDOS_SELECT)
+        .order('id', { ascending: true })
+        .range(from, to)),
+      fetchAllSupabasePages<DocumentoHabilExecucaoRow>((from, to) => supabase
+        .from('documentos_habeis')
+        .select(DOCUMENTOS_HABEIS_SELECT)
+        .not('empenho_numero', 'is', null)
+        .order('id', { ascending: true })
+        .range(from, to)),
     ]);
-    if (atividades.error) throw atividades.error;
-    if (empenhos.error) throw empenhos.error;
-    return buildExecucaoPorCampus(atividades.data, empenhos.data);
+    for (const result of [atividades, empenhos, descentralizacoes, contaSaldos, documentosHabeis]) {
+      if (result.error) throw result.error;
+    }
+    return buildExecucaoPorCampus({
+      atividades: atividades.data ?? [],
+      empenhos: empenhos.data ?? [],
+      descentralizacoes: descentralizacoes.data ?? [],
+      contaSaldos: contaSaldos.data ?? [],
+      documentosHabeis: documentosHabeis.data ?? [],
+    });
   },
 };

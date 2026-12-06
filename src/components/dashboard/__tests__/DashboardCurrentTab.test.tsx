@@ -227,7 +227,7 @@ describe('DashboardCurrentTab', () => {
 
   // Reitoria (escopo PROAD): quem descentraliza é a própria PROAD, então o card sai e os
   // velocímetros passam a medir contra o planejado.
-  it('sem descentralização, tira o card Descentralizado e troca os velocímetros pelo mapa de calor dos campi', () => {
+  it('sem descentralização (PROAD), tira o card Descentralizado, separa Liquidado e Pago e troca os velocímetros pelo mapa', () => {
     renderDashboardCurrentTab({
       semDescentralizacao: true,
       totalDescentralizado: 120000,
@@ -239,7 +239,8 @@ describe('DashboardCurrentTab', () => {
     expect(cards.map((card) => card.querySelector('span')?.textContent)).toEqual([
       'Planejado',
       'Empenhado',
-      'Liquidado / Pago',
+      'Liquidado',
+      'Pago',
     ]);
     expect(within(cards[1]).getByText('73,3% do planejado')).toBeInTheDocument();
     expect(screen.queryByText(/do descentralizado/)).not.toBeInTheDocument();
