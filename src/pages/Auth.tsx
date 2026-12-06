@@ -1,11 +1,9 @@
 import { useEffect } from 'react';
-import { CheckCircle2, Loader2 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AuthPanel } from '@/components/auth/AuthPanel';
 import { SetupPasswordPanel } from '@/components/auth/SetupPasswordPanel';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { AppSplash } from '@/components/design-system/AppSplash';
 import { useAuth } from '@/contexts/AuthContext';
 import { AUTH_INVITE_MODE, AUTH_RECOVERY_MODE, normalizeAuthMode, normalizeNextPath } from '@/lib/auth';
 import { LogoIcon } from '@/components/Logo';
@@ -26,11 +24,7 @@ export default function Auth() {
       return;
     }
 
-    const redirectTimer = window.setTimeout(() => {
-      navigate(nextPath, { replace: true });
-    }, 900);
-
-    return () => window.clearTimeout(redirectTimer);
+    navigate(nextPath, { replace: true });
   }, [isLoading, navigate, nextPath, requiresPasswordSetup, session]);
 
   const authTitle = isInviteMode
@@ -67,6 +61,20 @@ export default function Auth() {
     navigate(nextPath, { replace: true });
   };
 
+  // Validação da sessão e login confirmado (aguardando o redirecionamento) usam a mesma tela de abertura do app.
+  if (isLoading) {
+    return <AppSplash label="Validando sessão" />;
+  }
+
+  if (session && !requiresPasswordSetup) {
+    return (
+      <AppSplash
+        label="Login confirmado"
+        description={session.user.email ? `Sessão ativa para ${session.user.email}. Redirecionando...` : 'Redirecionando...'}
+      />
+    );
+  }
+
   return (
     <main className="relative flex min-h-screen flex-col bg-background font-ui text-foreground">
       {/* Filete institucional: verde e vermelho da marca IF */}
@@ -79,47 +87,14 @@ export default function Auth() {
       <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
         <div className="w-full max-w-[440px]">
           <div className="relative">
-            {isLoading ? (
-              <Card className="border-border-default/70 shadow-lg bg-card">
-                <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-base font-semibold text-foreground">Validando sessão</p>
-                    <p className="text-sm text-muted-foreground">Aguarde um instante.</p>
-                  </div>
-                </CardContent>
-              </Card>
-            ) : session ? (
-              requiresPasswordSetup ? (
-                <SetupPasswordPanel
-                  title={panelTitle}
-                  description={panelDescription}
-                  submitLabel={isInviteMode ? 'Concluir cadastro' : 'Atualizar senha'}
-                  statusMessage={passwordSetupStatus}
-                  onSuccess={handlePasswordSetupSuccess}
-                />
-              ) : (
-                <Card className="border-border-default/70 shadow-lg bg-card">
-                  <CardContent className="space-y-5 py-10 text-center">
-                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-foreground">
-                      <CheckCircle2 className="h-6 w-6" />
-                    </div>
-                    <div className="space-y-2">
-                      <p className="text-xl font-semibold text-foreground">Login confirmado</p>
-                      <p className="text-sm leading-6 text-muted-foreground">
-                        {session.user.email ? `Sessão ativa para ${session.user.email}.` : 'Sessão ativa.'}
-                      </p>
-                      <p className="text-sm font-medium text-primary">Redirecionando...</p>
-                    </div>
-
-                    <Button asChild className="w-full">
-                      <Link to={nextPath}>Continuar</Link>
-                    </Button>
-                  </CardContent>
-                </Card>
-              )
+            {session ? (
+              <SetupPasswordPanel
+                title={panelTitle}
+                description={panelDescription}
+                submitLabel={isInviteMode ? 'Concluir cadastro' : 'Atualizar senha'}
+                statusMessage={passwordSetupStatus}
+                onSuccess={handlePasswordSetupSuccess}
+              />
             ) : (
               <div className="space-y-4">
                 <AuthPanel />
