@@ -176,6 +176,10 @@ const App = () => {
                   <Route path="/mapeamentos" element={<SuapProcessMapping />} />
                   <Route path="/mapeamentos/:mappingId" element={<SuapProcessMapping />} />
                   <Route path="/" element={<Dashboard />} />
+                  {/* Visões de RAP e Contratos do painel: reservadas ao superadministrador (Administração) */}
+                  <Route path="/paineis-reservados" element={<Navigate replace to="/paineis-reservados/rap" />} />
+                  <Route path="/paineis-reservados/rap" element={<Dashboard view="rap" />} />
+                  <Route path="/paineis-reservados/contratos" element={<Dashboard view="contratos" />} />
                   <Route path="/atividades/*" element={<Navigate replace to="/planejamento/campus" />} />
                   <Route path="/planejamento" element={<Navigate replace to="/planejamento/campus" />} />
                   <Route path="/planejamento/:scope" element={<Atividades />} />

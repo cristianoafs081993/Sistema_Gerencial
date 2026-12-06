@@ -390,19 +390,27 @@ describe('Dashboard', () => {
     vi.restoreAllMocks();
   });
 
-  it('exibe o grafico de contratos em uma aba dedicada', () => {
+  it('mostra só o orçamento no painel principal, sem seletor de abas, e filtros no cabeçalho', () => {
     render(<Dashboard />);
 
-    expect(screen.getAllByRole('button', { name: 'Orçamento' })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: 'RAP' })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: 'Contratos' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Orçamento' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'RAP' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Contratos' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'filter-pi-en' })).toHaveLength(1);
-    expect(screen.getByTestId('contract-execution-tab')).toBeInTheDocument();
     expect(within(screen.getByTestId('current-tab')).queryByTestId('contract-expense-period')).not.toBeInTheDocument();
-    expect(within(screen.getByTestId('contract-execution-tab')).queryByTestId('contract-expense-period')).not.toBeInTheDocument();
     expect(
       mockedUseQuery.mock.calls.find(([options]) => options.queryKey[0] === 'dashboard-contratos-api-ativos')?.[0].enabled,
     ).toBe(false);
+  });
+
+  it('abre a visão de contratos pela rota reservada e liga a consulta de contratos', () => {
+    render(<Dashboard view="contratos" />);
+
+    expect(screen.getByTestId('contract-execution-tab')).toBeInTheDocument();
+    expect(within(screen.getByTestId('contract-execution-tab')).queryByTestId('contract-expense-period')).not.toBeInTheDocument();
+    expect(
+      mockedUseQuery.mock.calls.find(([options]) => options.queryKey[0] === 'dashboard-contratos-api-ativos')?.[0].enabled,
+    ).toBe(true);
   });
 
   it('agrega faturas de contratos por mes, status e valor liquido com fallback para bruto', () => {
