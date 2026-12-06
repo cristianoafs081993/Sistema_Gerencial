@@ -34,7 +34,7 @@ import {
   summarizePessoal,
 } from '@/utils/empenhosForaDoPlano';
 import { DEFAULT_SUAP_PLAN_UNIT, getSuapPlanUnitsForCampus } from '@/lib/suapPlanUnits';
-import { isReitoriaUasg, scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
+import { isReitoriaUasg, scopeAtividadesToCampus, scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
 import { DashboardCampiHeatmap } from '@/components/dashboard/DashboardCampiHeatmap';
 import { useData } from '@/contexts/DataContext';
 import { useOptionalAuth } from '@/contexts/AuthContext';
@@ -1128,7 +1128,7 @@ export default function Dashboard({ view = 'corrente' }: { view?: DashboardView 
   const userCampus = auth?.userCampus;
   const campusUasg = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
   const {
-    atividades,
+    atividades: atividadesDaUg,
     empenhos: empenhosDaUg,
     contratos,
     contratosEmpenhos,
@@ -1155,6 +1155,9 @@ export default function Dashboard({ view = 'corrente' }: { view?: DashboardView 
   // Na Reitoria os cálculos do painel (exercício e RAP) consideram só os empenhos da PROAD; a lista
   // de Empenhos e o painel de contratos continuam com todas as NEs da UG.
   const empenhos = useMemo(() => scopeEmpenhosToCampus(empenhosDaUg, campusUasg), [empenhosDaUg, campusUasg]);
+  // O planejado segue o mesmo recorte por Plano Interno, para não mostrar PTRES planejados pela PROAD
+  // em PIs de outras unidades (DIAE) sem nenhuma execução possível no escopo.
+  const atividades = useMemo(() => scopeAtividadesToCampus(atividadesDaUg, campusUasg), [atividadesDaUg, campusUasg]);
 
   const unidadesDisponiveis = useMemo(() => {
     // Na Reitoria o plano já é só o da PROAD: não há outra unidade para recortar.

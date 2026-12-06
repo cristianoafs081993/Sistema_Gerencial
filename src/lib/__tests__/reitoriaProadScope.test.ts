@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { isPlanoInternoProad, isReitoriaUasg, scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
+import { isPlanoInternoProad, isReitoriaUasg, scopeAtividadesToCampus, scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
 
 describe('escopo PROAD na Reitoria', () => {
   it.each([
@@ -42,5 +42,18 @@ describe('escopo PROAD na Reitoria', () => {
     expect(isReitoriaUasg('158155')).toBe(true);
     expect(scopeEmpenhosToCampus(empenhos, '158155').map((e) => e.numero)).toEqual(['1']);
     expect(scopeEmpenhosToCampus(empenhos, '158366')).toBe(empenhos);
+  });
+
+  // Regressão de 06/12/2026: 261941 (R$ 769 mil) e 231802 (R$ 155 mil) apareciam no detalhamento por
+  // origem da PROAD sem nenhum empenho, porque o planejado usa PIs da DIAE.
+  it('na Reitoria tira do planejado as atividades da PROAD em PIs de outras unidades', () => {
+    const atividades = [
+      { id: 'proad', planoInterno: 'L20RGP60ADN - PROAD-Material permanente - Administração' },
+      { id: 'diae-alimentacao', planoInterno: 'L21IVP23AEN - DIAE-Ações de assistência estudantil' },
+      { id: 'diae-bolsas', planoInterno: 'L2994P23AEN - DIAE-Ações de assistência estudantil' },
+    ];
+
+    expect(scopeAtividadesToCampus(atividades, '158155').map((a) => a.id)).toEqual(['proad']);
+    expect(scopeAtividadesToCampus(atividades, '158366')).toBe(atividades);
   });
 });

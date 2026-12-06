@@ -1678,6 +1678,7 @@ describe('Dashboard', () => {
     mockedUseData.mockReturnValue({
       atividades: [
         makeAtividade({ id: 'ativ-proad', origemRecurso: '231796', valorTotal: 500, suapUnitCode: '5', suapPlanId: 8, planoInterno: 'L20RLP01ADN' }),
+        makeAtividade({ id: 'ativ-proad-pi-diae', origemRecurso: '261941', valorTotal: 769, suapUnitCode: '5', suapPlanId: 8, planoInterno: 'L21IVP23AEN' }),
       ],
       empenhos: [
         makeEmpenho({ id: 'emp-proad', numero: '2026NE000001', origemRecurso: '231796', planoInterno: 'L20RLP01ADN', valor: 300 }),
