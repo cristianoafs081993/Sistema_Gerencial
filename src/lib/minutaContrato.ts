@@ -43,6 +43,8 @@ export type MinutaContratoModelo = {
   id: string;
   nome: string;
   texto: string;
+  /** Documento do SUAP clonado por "Criar no SUAP". */
+  suapModeloId?: string | null;
   padrao?: boolean;
 };
 

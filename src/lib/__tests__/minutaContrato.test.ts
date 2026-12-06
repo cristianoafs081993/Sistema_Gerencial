@@ -142,7 +142,7 @@ describe('espelho na extensão (minuta-modelos.js)', () => {
   it('valida nome e texto e aponta variáveis desconhecidas', () => {
     expect(() => api.normalizeModelo({ nome: ' ', texto: 'x' })).toThrow('Dê um nome');
     expect(() => api.normalizeModelo({ nome: 'A', texto: '  ' })).toThrow('Escreva o texto');
-    expect(api.normalizeModelo({ nome: '  Meu   modelo ', texto: 'a\r\nb' })).toEqual({ nome: 'Meu modelo', texto: 'a\nb' });
+    expect(api.normalizeModelo({ nome: '  Meu   modelo ', texto: 'a\r\nb' })).toEqual({ nome: 'Meu modelo', texto: 'a\nb', suap_modelo_id: null });
     expect(api.unknownVariables('{cnpj} {cnpjj} {cnpjj}')).toEqual(['cnpjj']);
   });
 
@@ -154,9 +154,9 @@ describe('espelho na extensão (minuta-modelos.js)', () => {
     await client.update('m1', { nome: 'A', texto: 'C' });
     await client.remove('m1');
     const calls = fetchRest.mock.calls as unknown as Array<[string, RequestInit | undefined]>;
-    expect(calls[0][0]).toBe('extension_minuta_modelos?select=id,nome,texto,updated_at&tipo=eq.contrato&order=nome.asc');
+    expect(calls[0][0]).toBe('extension_minuta_modelos?select=id,nome,texto,suap_modelo_id,updated_at&tipo=eq.contrato&order=nome.asc');
     expect(calls[1][1]?.method).toBe('POST');
-    expect(JSON.parse(String(calls[1][1]?.body))).toEqual({ tipo: 'contrato', nome: 'A', texto: 'B' });
+    expect(JSON.parse(String(calls[1][1]?.body))).toEqual({ tipo: 'contrato', nome: 'A', texto: 'B', suap_modelo_id: null });
     expect(calls[2][0]).toBe('extension_minuta_modelos?id=eq.m1');
     expect(calls[2][1]?.method).toBe('PATCH');
     expect(calls[3][1]?.method).toBe('DELETE');

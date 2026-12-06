@@ -77,14 +77,21 @@ it('lista, cria, edita e exclui modelos de minuta de contrato na conta do SIAGES
   chip.click();
   expect(texto.value).toBe('Empresa: {cnpj}');
   byId<HTMLInputElement>('minuta-nome').value = 'Serviço continuado';
+  byId<HTMLInputElement>('minuta-suap-id').value = '1234567';
   byId<HTMLFormElement>('minuta-form').dispatchEvent(new Event('submit', { cancelable: true }));
   await waitFor(() => expect(names()).toEqual(['Contrato CN', 'Serviço continuado']));
-  expect(rows()[1]).toMatchObject({ tipo: 'contrato', nome: 'Serviço continuado', texto: 'Empresa: {cnpj}' });
+  expect(rows()[1]).toMatchObject({ tipo: 'contrato', nome: 'Serviço continuado', texto: 'Empresa: {cnpj}', suap_modelo_id: '1234567' });
+  expect(document.querySelectorAll('#minuta-list .shortcut-meta')[1].textContent).toContain('SUAP #1234567');
   expect(byId('minuta-editor').hidden).toBe(true);
 
   // Editar avisa sobre variável desconhecida.
   (document.querySelector('[aria-label="Editar contrato"]') as HTMLButtonElement).click();
   expect(byId<HTMLInputElement>('minuta-nome').value).toBe('Contrato CN');
+  expect(byId<HTMLInputElement>('minuta-suap-id').value).toBe('');
+  byId<HTMLInputElement>('minuta-suap-id').value = '12a';
+  byId<HTMLFormElement>('minuta-form').dispatchEvent(new Event('submit', { cancelable: true }));
+  await waitFor(() => expect(byId('minuta-form-message').textContent).toContain('só números'));
+  byId<HTMLInputElement>('minuta-suap-id').value = '';
   byId<HTMLTextAreaElement>('minuta-texto').value = 'Contrato com {contratadaa}';
   byId<HTMLFormElement>('minuta-form').dispatchEvent(new Event('submit', { cancelable: true }));
   await waitFor(() => expect(byId('minuta-message').textContent).toContain('{contratadaa} não é variável'));

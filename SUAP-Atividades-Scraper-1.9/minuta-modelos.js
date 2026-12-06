@@ -40,14 +40,16 @@
   }
 
   /** Valida e limpa nome e texto antes de gravar; lança erro com a mensagem para o formulário. */
-  function normalizeModelo({ nome, texto }) {
+  function normalizeModelo({ nome, texto, suapModeloId }) {
     const cleanName = String(nome || '').replace(/\s+/g, ' ').trim();
+    const cleanSuapId = String(suapModeloId || '').trim();
     const cleanText = String(texto || '').replace(/\r\n?/g, '\n');
     if (!cleanName) throw new Error('Dê um nome ao modelo.');
     if (cleanName.length > MAX_NAME_LENGTH) throw new Error(`O nome passa de ${MAX_NAME_LENGTH} caracteres.`);
     if (!cleanText.trim()) throw new Error('Escreva o texto do modelo.');
     if (textBytes(cleanText) > MAX_TEXT_BYTES) throw new Error('O texto passa do limite de 256 KB.');
-    return { nome: cleanName, texto: cleanText };
+    if (cleanSuapId && !/^\d{1,12}$/.test(cleanSuapId)) throw new Error('O ID do documento modelo no SUAP deve ter só números.');
+    return { nome: cleanName, texto: cleanText, suap_modelo_id: cleanSuapId || null };
   }
 
   /** Variáveis {nome} do texto que o SIAGES não conhece (provável erro de digitação). */
@@ -61,7 +63,7 @@
   function createClient({ fetchRest }) {
     return {
       async list() {
-        const rows = await fetchRest(`${TABLE}?select=id,nome,texto,updated_at&tipo=eq.contrato&order=nome.asc`);
+        const rows = await fetchRest(`${TABLE}?select=id,nome,texto,suap_modelo_id,updated_at&tipo=eq.contrato&order=nome.asc`);
         return Array.isArray(rows) ? rows : [];
       },
       async create(modelo) {

@@ -19,7 +19,7 @@
       if (
         payload.source !== 'siages' ||
         payload.version !== 1 ||
-        (payload.documentType !== 'despacho' && payload.documentType !== 'cdo') ||
+        !['despacho', 'cdo', 'contrato'].includes(payload.documentType) ||
         (payload.mode !== 'review' && payload.mode !== 'save-after-confirmation') ||
         typeof payload.subject !== 'string' ||
         !cleanText(payload.subject) ||

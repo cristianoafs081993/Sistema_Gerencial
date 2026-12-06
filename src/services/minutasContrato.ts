@@ -16,7 +16,7 @@ const TABELA = 'extension_minuta_modelos';
 export async function listarModelosMinutaContrato(): Promise<MinutaContratoModelo[]> {
   const { data, error } = await supabase
     .from(TABELA)
-    .select('id, nome, texto')
+    .select('id, nome, texto, suap_modelo_id')
     .eq('tipo', 'contrato')
     .order('nome', { ascending: true });
   if (error) {
@@ -24,9 +24,14 @@ export async function listarModelosMinutaContrato(): Promise<MinutaContratoModel
     return [MINUTA_CONTRATO_PADRAO];
   }
   const proprios = (data ?? [])
-    .map((row) => row as { id: string; nome: string | null; texto: string | null })
+    .map((row) => row as { id: string; nome: string | null; texto: string | null; suap_modelo_id?: string | null })
     .filter((row) => row.texto?.trim())
-    .map((row) => ({ id: row.id, nome: row.nome?.trim() || 'Modelo sem nome', texto: row.texto as string }));
+    .map((row) => ({
+      id: row.id,
+      nome: row.nome?.trim() || 'Modelo sem nome',
+      texto: row.texto as string,
+      suapModeloId: row.suap_modelo_id?.trim() || null,
+    }));
   return [...proprios, MINUTA_CONTRATO_PADRAO];
 }
 

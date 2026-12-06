@@ -3353,6 +3353,7 @@ const minutaFormMessage = document.getElementById('minuta-form-message');
 const minutaVariablesEl = document.getElementById('minuta-variables');
 const minutaNomeInput = document.getElementById('minuta-nome');
 const minutaTextoInput = document.getElementById('minuta-texto');
+const minutaSuapIdInput = document.getElementById('minuta-suap-id');
 let minutaModels = [];
 let minutaEditing = null; // null: fechado; '': novo; id: editando
 let minutaLoaded = false;
@@ -3387,7 +3388,7 @@ function renderMinutaModels() {
   const rows = minutaModels.map((modelo) => createShortcutRow({
     shortcut: 'contrato',
     name: modelo.nome,
-    meta: String(modelo.texto || '').replace(/\s+/g, ' ').slice(0, 160),
+    meta: `${modelo.suap_modelo_id ? `SUAP #${modelo.suap_modelo_id} · ` : ''}${String(modelo.texto || '').replace(/\s+/g, ' ').slice(0, 160)}`,
     editing: editorOpen && minutaEditing === modelo.id,
     onEdit: () => openMinutaEditor(modelo.id),
     onRemove: () => { void removeMinutaModel(modelo.id); },
@@ -3462,6 +3463,7 @@ function openMinutaEditor(id) {
   renderMinutaVariables();
   minutaNomeInput.value = modelo?.nome || '';
   minutaTextoInput.value = modelo?.texto || minutaApi.PADRAO_TEXTO;
+  if (minutaSuapIdInput) minutaSuapIdInput.value = modelo?.suap_modelo_id || '';
   minutaEditorTitle.textContent = modelo ? `Minuta de contrato — ${modelo.nome}` : 'Novo modelo de minuta de contrato';
   setFormMessage(minutaFormMessage, modelo ? '' : 'Começa com o texto padrão do SIAGES. Substitua pelo seu modelo ou ajuste as cláusulas.');
   minutaEditor.hidden = false;
@@ -3480,7 +3482,7 @@ function closeMinutaEditor() {
 async function saveMinutaModel(event) {
   event.preventDefault();
   if (!minutaClient || minutaEditing === null) return;
-  const modelo = { nome: minutaNomeInput.value, texto: minutaTextoInput.value };
+  const modelo = { nome: minutaNomeInput.value, texto: minutaTextoInput.value, suapModeloId: minutaSuapIdInput?.value || '' };
   try {
     const desconhecidas = minutaApi.unknownVariables(modelo.texto);
     const saved = minutaEditing
@@ -3511,6 +3513,22 @@ async function removeMinutaModel(id) {
 if (!minutaApi) document.getElementById('minuta-panel')?.setAttribute('hidden', '');
 document.getElementById('btn-minuta-new')?.addEventListener('click', () => openMinutaEditor(''));
 document.getElementById('btn-minuta-cancel')?.addEventListener('click', closeMinutaEditor);
+document.getElementById('btn-minuta-suap-capture')?.addEventListener('click', () => {
+  void (async () => {
+    try {
+      const tab = await getTargetTab();
+      const match = String(tab?.url || '').match(SUAP_DOCUMENT_PAGE_REGEX);
+      if (!match) {
+        setFormMessage(minutaFormMessage, 'Abra no SUAP o documento que servirá de modelo e tente de novo.', true);
+        return;
+      }
+      minutaSuapIdInput.value = match[1];
+      setFormMessage(minutaFormMessage, `Documento #${match[1]} copiado da aba aberta.`);
+    } catch (error) {
+      setFormMessage(minutaFormMessage, formatExtensionAuthError(error), true);
+    }
+  })();
+});
 document.getElementById('btn-minuta-base')?.addEventListener('click', () => {
   if (minutaTextoInput && minutaApi) minutaTextoInput.value = minutaApi.PADRAO_TEXTO;
 });

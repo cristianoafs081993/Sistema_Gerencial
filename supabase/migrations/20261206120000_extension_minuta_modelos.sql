@@ -7,6 +7,8 @@ CREATE TABLE public.extension_minuta_modelos (
   tipo text NOT NULL DEFAULT 'contrato' CHECK (tipo IN ('contrato')),
   nome text NOT NULL CHECK (char_length(btrim(nome)) BETWEEN 1 AND 120),
   texto text NOT NULL CHECK (char_length(btrim(texto)) > 0 AND octet_length(texto) <= 262144),
+  -- Documento do SUAP clonado pelo botão "Criar no SUAP" (opcional; o SIAGES pede o número se faltar).
+  suap_modelo_id text CHECK (suap_modelo_id IS NULL OR suap_modelo_id ~ '^[0-9]{1,12}$'),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );

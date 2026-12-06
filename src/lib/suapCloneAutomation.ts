@@ -1,6 +1,6 @@
 import { buildSuapClipboardHtml, htmlToPlainText } from '@/lib/suapClipboard';
 
-export type SuapCloneDocumentType = 'despacho' | 'cdo';
+export type SuapCloneDocumentType = 'despacho' | 'cdo' | 'contrato';
 
 export type SuapCloneAutomationMode = 'review' | 'save-after-confirmation';
 
@@ -15,20 +15,31 @@ export interface SuapCloneAutomationPayload {
 }
 
 interface BuildSuapCloneUrlOptions {
-  documentType: SuapCloneDocumentType;
+  documentType: Exclude<SuapCloneDocumentType, 'contrato'>;
   html?: string;
   mode?: SuapCloneAutomationMode;
 }
 
 export const SUAP_CLONE_FRAGMENT_PARAM = 'siagesClone';
 
-const SUAP_CLONE_TEMPLATE_IDS: Record<SuapCloneDocumentType, string> = {
+const SUAP_CLONE_TEMPLATE_IDS: Record<Exclude<SuapCloneDocumentType, 'contrato'>, string> = {
   despacho: '1026154',
   cdo: '1016427',
 };
 
-export function getSuapCloneBaseUrl(documentType: SuapCloneDocumentType): string {
+export function getSuapCloneBaseUrl(documentType: Exclude<SuapCloneDocumentType, 'contrato'>): string {
   return `https://suap.ifrn.edu.br/documento_eletronico/clonar_documento/${SUAP_CLONE_TEMPLATE_IDS[documentType]}/`;
+}
+
+/**
+ * Minuta de contrato: clona o documento modelo do SUAP escolhido pelo servidor e a extensão
+ * (clone-document.js) preenche o assunto e cola o texto no editor, para revisão antes de salvar.
+ */
+export function buildSuapContratoCloneUrl({ templateId, subject, html }: { templateId: string; subject: string; html: string }): string {
+  const id = templateId.trim();
+  if (!/^\d{1,12}$/.test(id)) throw new Error('Informe o ID numérico do documento modelo no SUAP.');
+  const payload = createSuapCloneAutomationPayload('contrato', subject, 'review', html);
+  return `https://suap.ifrn.edu.br/documento_eletronico/clonar_documento/${id}/#${encodeSuapClonePayload(payload)}`;
 }
 
 export function extractSuapSubjectFromHtml(html: string): string | null {
@@ -87,7 +98,7 @@ export function parseSuapClonePayloadFromFragment(fragment: string): SuapCloneAu
     if (
       payload.source !== 'siages' ||
       payload.version !== 1 ||
-      (payload.documentType !== 'despacho' && payload.documentType !== 'cdo') ||
+      (payload.documentType !== 'despacho' && payload.documentType !== 'cdo' && payload.documentType !== 'contrato') ||
       (payload.mode !== 'review' && payload.mode !== 'save-after-confirmation') ||
       typeof payload.subject !== 'string' ||
       !payload.subject.trim() ||

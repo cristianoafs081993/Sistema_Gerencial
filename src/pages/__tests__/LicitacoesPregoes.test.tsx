@@ -292,7 +292,7 @@ describe('LicitacoesPregoes', () => {
 
   it('gera a minuta de contrato pelo modelo escolhido, abre o editor e baixa o .doc', async () => {
     const { MINUTA_CONTRATO_PADRAO } = await import('@/lib/minutaContrato');
-    const meuModelo = { id: 'm1', nome: 'Meu contrato', texto: 'Contrato com {contratada}' };
+    const meuModelo = { id: 'm1', nome: 'Meu contrato', texto: 'Contrato com {contratada}', suapModeloId: '1234567' };
     vi.mocked(listarModelosMinutaContrato).mockResolvedValue([meuModelo, MINUTA_CONTRATO_PADRAO]);
     vi.mocked(gerarMinutaContratoHtml).mockImplementation(async (pregao, fornecedor) => ({
       html: '<p>Contrato com ZONA OESTE COMERCIO LTDA [Número do contrato]</p>',
@@ -312,6 +312,17 @@ describe('LicitacoesPregoes', () => {
     expect(await screen.findByTestId('editor-minuta')).toHaveTextContent('Contrato com ZONA OESTE COMERCIO LTDA');
     fireEvent.click(screen.getByRole('button', { name: /Baixar .doc/i }));
     expect(baixarArquivo).toHaveBeenCalledWith(expect.any(Blob), 'Minuta_Contrato_Pregao_90003-2026_ZONA_OESTE_COMERCIO_LTDA.doc');
+
+    // Criar no SUAP: clona o documento modelo do próprio modelo de minuta, com assunto e texto.
+    expect(screen.getByLabelText('Documento modelo no SUAP (ID)')).toHaveValue('1234567');
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    fireEvent.click(screen.getByRole('button', { name: /Criar no SUAP/i }));
+    const url = String(open.mock.calls[0][0]);
+    expect(url).toContain('/documento_eletronico/clonar_documento/1234567/#siagesClone=');
+    const payload = JSON.parse(new URLSearchParams(url.split('#')[1]).get('siagesClone') ?? '{}');
+    expect(payload).toMatchObject({ documentType: 'contrato', subject: 'Minuta de Contrato - Pregão 90003/2026 - ZONA OESTE COMERCIO LTDA' });
+    expect(payload.contentHtml).toContain('Contrato com ZONA OESTE COMERCIO LTDA');
+    open.mockRestore();
   });
 
   it('abre direto o pregão de origem quando vem do contrato (?pncp=)', async () => {

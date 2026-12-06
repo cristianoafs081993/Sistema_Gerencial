@@ -564,6 +564,11 @@
       <h3 id="minuta-editor-title">Novo modelo de minuta</h3>
       <form id="minuta-form" style="margin-top: 12px" novalidate>
         <label>Nome do modelo<input id="minuta-nome" maxlength="120" placeholder="Contrato de fornecimento — Campus"></label>
+        <div class="template-field-row">
+          <label>ID do documento modelo no SUAP (opcional)<input id="minuta-suap-id" inputmode="numeric" placeholder="1026154" maxlength="12"></label>
+          <button id="btn-minuta-suap-capture" type="button" class="secondary">Usar documento aberto</button>
+        </div>
+        <p class="helper">Documento clonado pelo botão "Criar no SUAP" da minuta, com o texto já colado no editor.</p>
         <div id="minuta-variables" class="variable-bar" role="group" aria-label="Variáveis da minuta"></div>
         <p class="helper variable-help">Clique numa variável para inserir no cursor, ou arraste-a para o ponto do texto. Para mover uma variável, recorte e cole <code>{variavel}</code> onde quiser. <code>**texto**</code> fica em negrito; um trecho entre <code>[[ ]]</code> some quando a variável dentro dele está vazia; linha com <code>#</code> vira título centralizado e com <code>##</code>, título de cláusula; <code>{itens}</code> sozinho numa linha vira a tabela de itens. Trechos entre <code>[ ]</code> aparecem em amarelo para preencher.</p>
         <label>Texto<textarea id="minuta-texto" class="minuta-texto" spellcheck="true"></textarea></label>
