@@ -11,7 +11,9 @@ import {
   type MinutaAtaDados,
   type MinutaAtaItemFonte,
 } from '@/lib/ataRegistroPrecosMinuta';
+import { cidadeCampus, enderecoCampus, type CampusCadastro } from '@/lib/campiCadastro';
 import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
+import { cadastroDoCampus } from '@/services/campiCadastro';
 import { supabase } from '@/lib/supabase';
 import type { LicitacaoPncpRow } from '@/services/licitacoesPncp';
 
@@ -61,11 +63,11 @@ async function numerosAtaDaUasg(uasg: string, ano: number) {
   return (data ?? []).map((row) => String((row as { numero_ata: string | null }).numero_ata ?? ''));
 }
 
-export function campusDaUasg(pregao: LicitacaoPncpRow) {
+export function campusDaUasg(pregao: LicitacaoPncpRow, cadastro?: CampusCadastro | null) {
   const campus = IFRN_CAMPUSES.find((c) => c.codigo === pregao.uasgCodigo);
-  const nome = campus ? (campus.nome === 'Reitoria' ? 'Reitoria' : `Campus ${campus.nome}`) : (pregao.uasgNome ?? 'IFRN');
-  const cidade = [pregao.unidadeMunicipio, pregao.unidadeUf].filter(Boolean).join('/');
-  return { nome, cidade: cidade || 'Natal/RN' };
+  const nome = cadastro?.nome ?? (campus ? (campus.nome === 'Reitoria' ? 'Reitoria' : `Campus ${campus.nome}`) : (pregao.uasgNome ?? 'IFRN'));
+  const cidade = cidadeCampus(cadastro) ?? [pregao.unidadeMunicipio, pregao.unidadeUf].filter(Boolean).join('/');
+  return { nome, cidade: cidade || 'Natal/RN', cnpj: cadastro?.cnpj ?? null, endereco: enderecoCampus(cadastro) };
 }
 
 export function podeGerarMinutasAta(pregao: Pick<LicitacaoPncpRow, 'srp'>, itens: MinutaAtaItemFonte[]) {
@@ -83,14 +85,15 @@ export async function gerarMinutasAtaDoPregao(pregao: LicitacaoPncpRow, itens: M
 
   // A ata é numerada no ano em que é assinada, não no ano do pregão.
   const anoAta = new Date().getFullYear();
-  const [modelo, existentes, cadastros] = await Promise.all([
+  const [modelo, existentes, cadastros, cadastroCampus] = await Promise.all([
     carregarModelo(),
     numerosAtaDaUasg(pregao.uasgCodigo, anoAta),
     Promise.all(fornecedores.map((f) => consultarCadastroCnpj(f.ni))),
+    cadastroDoCampus(pregao.uasgCodigo),
   ]);
   fornecedores.forEach((f, i) => { f.cadastro = cadastros[i]; });
   const numeros = sugerirNumerosAta(existentes, anoAta, fornecedores.length);
-  const campus = campusDaUasg(pregao);
+  const campus = campusDaUasg(pregao, cadastroCampus);
 
   const arquivos = fornecedores.map((fornecedor, i) => {
     const dados: MinutaAtaDados = {
@@ -103,6 +106,8 @@ export async function gerarMinutasAtaDoPregao(pregao: LicitacaoPncpRow, itens: M
         uasgCodigo: pregao.uasgCodigo ?? '',
         campusNome: campus.nome,
         cidade: campus.cidade,
+        campusCnpj: campus.cnpj,
+        campusEndereco: campus.endereco,
       },
       fornecedor,
       numeroAta: numeros[i],

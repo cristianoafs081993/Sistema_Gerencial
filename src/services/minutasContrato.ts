@@ -8,6 +8,8 @@ import {
 } from '@/lib/minutaContrato';
 import { supabase } from '@/lib/supabase';
 import type { LicitacaoPncpRow } from '@/services/licitacoesPncp';
+import type { CampusCadastro } from '@/lib/campiCadastro';
+import { cadastroDoCampus } from '@/services/campiCadastro';
 import { campusDaUasg, consultarCadastroCnpj } from '@/services/minutasAtaRegistroPrecos';
 
 const TABELA = 'extension_minuta_modelos';
@@ -44,8 +46,8 @@ export function podeGerarMinutaContrato(itens: MinutaAtaItemFonte[]) {
   return itens.some((item) => item.resultados.length > 0);
 }
 
-export function dadosMinutaContrato(pregao: LicitacaoPncpRow, fornecedor: MinutaAtaFornecedor): MinutaContratoDados {
-  const campus = campusDaUasg(pregao);
+export function dadosMinutaContrato(pregao: LicitacaoPncpRow, fornecedor: MinutaAtaFornecedor, cadastroCampus?: CampusCadastro | null): MinutaContratoDados {
+  const campus = campusDaUasg(pregao, cadastroCampus);
   return {
     pregao: {
       numeroControlePncp: pregao.numeroControlePncp,
@@ -56,6 +58,8 @@ export function dadosMinutaContrato(pregao: LicitacaoPncpRow, fornecedor: Minuta
       uasgCodigo: pregao.uasgCodigo ?? '',
       campusNome: campus.nome,
       cidade: campus.cidade,
+      campusCnpj: campus.cnpj,
+      campusEndereco: campus.endereco,
     },
     fornecedor,
   };
@@ -66,9 +70,12 @@ export function dadosMinutaContrato(pregao: LicitacaoPncpRow, fornecedor: Minuta
  * quando a BrasilAPI responde, endereço, contatos e representante da Receita.
  */
 export async function gerarMinutaContratoHtml(pregao: LicitacaoPncpRow, fornecedor: MinutaAtaFornecedor, modelo: MinutaContratoModelo) {
-  const cadastro = fornecedor.cadastro !== undefined ? fornecedor.cadastro : await consultarCadastroCnpj(fornecedor.ni);
+  const [cadastro, cadastroCampus] = await Promise.all([
+    fornecedor.cadastro !== undefined ? fornecedor.cadastro : consultarCadastroCnpj(fornecedor.ni),
+    cadastroDoCampus(pregao.uasgCodigo),
+  ]);
   const comCadastro = { ...fornecedor, cadastro };
-  const dados = dadosMinutaContrato(pregao, comCadastro);
+  const dados = dadosMinutaContrato(pregao, comCadastro, cadastroCampus);
   return {
     html: renderMinutaContrato(modelo.texto, variaveisMinutaContrato(dados), comCadastro.itens),
     dados,

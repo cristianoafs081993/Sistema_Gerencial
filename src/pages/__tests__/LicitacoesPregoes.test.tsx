@@ -42,6 +42,15 @@ vi.mock('@/services/minutasContrato', async () => {
   return { ...actual, listarModelosMinutaContrato: vi.fn(), gerarMinutaContratoHtml: vi.fn() };
 });
 
+vi.mock('@/services/campiCadastro', () => ({
+  cadastroDoCampus: vi.fn(async () => ({
+    codigoUasg: '158366', nome: 'Campus Currais Novos', cnpj: '10877412001130', nomeReceita: null,
+    logradouro: 'RUA MANOEL LOPES FILHO', numero: '773', complemento: null, bairro: 'VALFREDO GALVAO',
+    municipio: 'CURRAIS NOVOS', uf: 'RN', cep: '59380000', telefone: null, email: null, situacaoCadastral: 'ATIVA', atualizadoReceitaEm: null,
+  })),
+  atualizarCampiPelaReceita: vi.fn(),
+}));
+
 vi.mock('@/components/Editor/RichTextEditor', () => ({
   default: ({ content, toolbarRight }: { content: string; toolbarRight?: ReactNode }) => (
     <div>
@@ -302,6 +311,7 @@ describe('LicitacoesPregoes', () => {
     renderPage();
     fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
     const sheet = await screen.findByRole('dialog');
+    expect(await within(sheet).findByText(/CNPJ 10\.877\.412\/0011-30/)).toBeInTheDocument();
     const botao = await within(sheet).findByRole('button', { name: /Gerar minuta de contrato/i });
     await waitFor(() => expect(botao).not.toBeDisabled());
     fireEvent.click(botao);
