@@ -749,7 +749,7 @@ export function Layout({ children }: LayoutProps) {
             {!isFullScreenPage ? (
               <footer
                 data-testid="app-institutional-footer"
-                className="mt-6 shrink-0 border-t border-border bg-[#E9EEF4] px-4 py-4 sm:px-6 lg:px-8"
+                className="mt-6 shrink-0 border-t border-border bg-card px-4 py-4 sm:px-6 lg:px-8"
               >
                 <div className="mx-auto flex max-w-[1600px] items-center justify-center gap-3">
                   <IfrnSignature height={40} />
