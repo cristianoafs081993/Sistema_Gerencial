@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import LicitacoesPregoes from '@/pages/LicitacoesPregoes';
 import { useAuth } from '@/contexts/AuthContext';
 import { licitacoesPncpService, mapLicitacaoPncpRow } from '@/services/licitacoesPncp';
+import { baixarArquivo, gerarMinutasAtaDoPregao } from '@/services/minutasAtaRegistroPrecos';
 
 vi.mock('@/components/HeaderParts', () => ({
   HeaderActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -28,6 +29,11 @@ vi.mock('@/services/licitacoesPncp', async () => {
       getExecucao: vi.fn(),
     },
   };
+});
+
+vi.mock('@/services/minutasAtaRegistroPrecos', async () => {
+  const actual = await vi.importActual<typeof import('@/services/minutasAtaRegistroPrecos')>('@/services/minutasAtaRegistroPrecos');
+  return { ...actual, gerarMinutasAtaDoPregao: vi.fn(), baixarArquivo: vi.fn() };
 });
 
 const mockedService = vi.mocked(licitacoesPncpService);
@@ -251,6 +257,21 @@ describe('LicitacoesPregoes', () => {
     expect(await within(sheet).findByText('ZONA OESTE COMERCIO LTDA')).toBeInTheDocument();
     expect(within(sheet).getByText('Ata 00002/2026')).toBeInTheDocument();
     expect(within(sheet).getByRole('link', { name: 'Ver saldo' })).toHaveAttribute('href', '/atas-registro-precos?ata=158366-00002%2F2026');
+  });
+
+  it('gera as minutas de ata do pregão SRP homologado e baixa o arquivo', async () => {
+    const blob = new Blob(['docx']);
+    vi.mocked(gerarMinutasAtaDoPregao).mockResolvedValue({
+      nomeArquivo: 'Minuta_ARP_00003-2026_Pregao_90003-2026_ZONA.docx',
+      blob,
+      minutas: [{ fornecedor: 'ZONA OESTE COMERCIO LTDA', numeroAta: '00003/2026', total: 4992, itens: 1 }],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(await within(sheet).findByRole('button', { name: /Gerar minutas de ata/i }));
+    await waitFor(() => expect(baixarArquivo).toHaveBeenCalledWith(blob, 'Minuta_ARP_00003-2026_Pregao_90003-2026_ZONA.docx'));
+    expect(vi.mocked(gerarMinutasAtaDoPregao).mock.calls[0][0].numeroControlePncp).toBe('10877412000168-1-000077/2026');
   });
 
   it('abre direto o pregão de origem quando vem do contrato (?pncp=)', async () => {
