@@ -35,7 +35,7 @@ O arquivo fica no bucket privado `siafi-capturas` (somente `application/pdf`, 40
 ### `extension_minuta_modelos`
 
 - Modelos de minuta de contrato criados pelo servidor nas configurações da extensão SIAGES: `id uuid`, `tenant_id` (`auth.uid()`), `tipo` (`contrato`), `nome` (1 a 120 caracteres), `texto` (máx. 256 KiB), `suap_modelo_id` (opcional, só dígitos: documento do SUAP clonado por "Criar no SUAP"), `created_at` e `updated_at` (trigger `stamp_extension_minuta_modelos`).
-- RLS: SELECT/INSERT/UPDATE/DELETE apenas do próprio `tenant_id`; `anon` sem acesso. Migration `20261206120000_extension_minuta_modelos.sql`.
+- RLS: SELECT/INSERT/UPDATE/DELETE apenas do próprio `tenant_id`; `anon` sem acesso. Migration `20261206113745_extension_minuta_modelos.sql`.
 - Escrita: `popup.js` + `minuta-modelos.js` (REST com a sessão da extensão). Leitura: também `listarModelosMinutaContrato` na tela de Pregões do SIAGES.
 
 ### `extension_snippets`
