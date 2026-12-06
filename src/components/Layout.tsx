@@ -13,7 +13,6 @@ import {
   ClipboardCheck,
   ImageOff,
   Image as ImageIcon,
-  Landmark,
   Loader2,
   LogOut,
   Menu,
@@ -613,14 +612,6 @@ export function Layout({ children }: LayoutProps) {
               {/* dynamic page action buttons (eg sync) */}
               <div id="header-actions" className="flex items-center gap-2" />
 
-              <div
-                className="hidden max-w-[220px] items-center gap-1.5 rounded-md border border-border/80 bg-muted/40 px-2 py-1 text-[10px] font-semibold text-foreground sm:flex"
-                title={`Campus ativo: ${activeCampus.nome} — UASG ${activeCampus.codigo}`}
-              >
-                <Landmark className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span className="truncate">{activeCampus.nome}</span>
-              </div>
-
               {/* Notification Center */}
               <NotificationCenter
                 empenhos={dataContext?.empenhos}
@@ -787,7 +778,7 @@ export function Layout({ children }: LayoutProps) {
                 className="mt-6 shrink-0 border-t border-border bg-[#E9EEF4] px-4 py-4 sm:px-6 lg:px-8"
               >
                 <div className="mx-auto flex max-w-[1600px] items-center justify-center gap-3">
-                  <IfrnSignature cell={6} className="opacity-80" />
+                  <IfrnSignature height={40} />
                   <span aria-hidden="true" className="h-5 w-px bg-border" />
                   <span className="text-[11px] font-medium text-muted-foreground">SIAGES · Versão 3.0</span>
                 </div>
