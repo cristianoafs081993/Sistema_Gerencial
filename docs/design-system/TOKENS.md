@@ -52,7 +52,7 @@ Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `b
 - Filete de marca: faixa de 3–4px verde `#2F9E41` com 12% final em vermelho `#CD191E`, no topo do login e da marca da sidebar.
 - Open Sans é carregada só para a assinatura do IFRN; a interface segue em Manrope.
 - Item ativo do menu lateral: fundo cinza neutro `--sidebar-accent` (#F0F2F5), texto escuro e marcador cinza, sem verde.
-- Dentro do sistema a assinatura do IFRN fica num rodapé suave ao fim de cada página (`app-institutional-footer`: filete fino, `cell={6}`, 70% de opacidade, com "SIAGES · Versão 3.0"); a sidebar não traz mais a assinatura. Páginas de tela cheia não exibem o rodapé.
+- Dentro do sistema a assinatura do IFRN fica num rodapé suave ao fim de cada página (`app-institutional-footer`: faixa de largura total em cinza-azulado `#E9EEF4` com borda superior, `cell={6}`, com "SIAGES · Versão 3.0"); a sidebar não traz mais a assinatura. Páginas de tela cheia não exibem o rodapé.
 - Barras de dados do dashboard (cards do funil) mantêm a gradação azul: Planejado e Descentralizado `brand-600` (#1976D2), Empenhado `brand-500` (#1E88E5), Liquidado `chart-cyan` (#00B7DC), Pago `brand-green`.
 
 ## Forma e elevação
