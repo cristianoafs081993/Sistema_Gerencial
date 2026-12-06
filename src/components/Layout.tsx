@@ -759,13 +759,13 @@ export function Layout({ children }: LayoutProps) {
           <main
             className={cn(
               'min-h-0 flex-1 app-bg-soft animate-fade-in',
-              isFullScreenPage ? 'p-0 overflow-hidden flex flex-col' : 'p-4 sm:p-6 lg:p-8 overflow-y-auto'
+              isFullScreenPage ? 'p-0 overflow-hidden flex flex-col' : 'flex flex-col overflow-y-auto'
             )}
           >
             <div
               className={cn(
                 'mx-auto w-full',
-                isFullScreenPage ? 'max-w-none flex-1 flex flex-col min-h-0' : 'flex min-h-full max-w-[1600px] flex-col'
+                isFullScreenPage ? 'max-w-none flex-1 flex flex-col min-h-0' : 'max-w-[1600px] flex-1 p-4 sm:p-6 lg:p-8'
               )}
             >
               <PageHeaderProvider value={pageHeaderRegistry}>
@@ -780,16 +780,19 @@ export function Layout({ children }: LayoutProps) {
                   {children}
                 </DataAvailabilityBoundary>
               </PageHeaderProvider>
-              {!isFullScreenPage ? (
-                <footer data-testid="app-institutional-footer" className="mt-auto pt-10">
-                  <div className="flex items-center justify-center gap-3 border-t border-border/60 pt-5 pb-1 opacity-70">
-                    <IfrnSignature cell={6} />
-                    <span aria-hidden="true" className="h-5 w-px bg-border" />
-                    <span className="text-[11px] font-medium text-muted-foreground">SIAGES · Versão 3.0</span>
-                  </div>
-                </footer>
-              ) : null}
             </div>
+            {!isFullScreenPage ? (
+              <footer
+                data-testid="app-institutional-footer"
+                className="mt-6 shrink-0 border-t border-border bg-[#E9EEF4] px-4 py-4 sm:px-6 lg:px-8"
+              >
+                <div className="mx-auto flex max-w-[1600px] items-center justify-center gap-3">
+                  <IfrnSignature cell={6} className="opacity-80" />
+                  <span aria-hidden="true" className="h-5 w-px bg-border" />
+                  <span className="text-[11px] font-medium text-muted-foreground">SIAGES · Versão 3.0</span>
+                </div>
+              </footer>
+            ) : null}
           </main>
         </div>
 
