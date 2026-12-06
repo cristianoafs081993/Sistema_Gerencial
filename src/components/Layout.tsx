@@ -267,7 +267,7 @@ export function Layout({ children }: LayoutProps) {
                   <h1 className="font-extrabold text-lg tracking-[-0.04em] leading-none text-foreground flex items-center gap-1.5 m-0">
                     SIAGES <span className="text-[9px] tracking-[0.08em] uppercase bg-accent text-accent-foreground px-1.5 py-0.5 rounded-md font-bold">Beta</span>
                   </h1>
-                  <p className="m-0 mt-1 truncate text-[11px] font-medium text-muted-foreground">Versão 3.0</p>
+                  <p className="m-0 mt-0.5 truncate text-[11px] leading-tight font-medium text-muted-foreground">Versão 3.0</p>
                 </div>
               )}
             </Link>
