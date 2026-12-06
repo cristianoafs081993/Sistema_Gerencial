@@ -56,7 +56,7 @@ import { CommandPalette } from '@/components/CommandPalette';
 import { SugerirMelhoriaDialog } from '@/components/sugestoes/SugerirMelhoriaDialog';
 import { NotificationCenter } from '@/components/notifications/NotificationCenter';
 import { LogoIcon } from './Logo';
-import { IfrnSignature, IfrnSymbol } from './brand/IfrnSignature';
+import { IfrnSignature } from './brand/IfrnSignature';
 import { AutoPageHeader, usePageHeaderRegistry } from '@/components/design-system/PageHeader';
 import { DataAvailabilityBoundary } from '@/components/DataAvailabilityBoundary';
 
@@ -500,11 +500,6 @@ export function Layout({ children }: LayoutProps) {
                 </Button>
               )
             ) : null}
-            {!isSidebarCollapsed ? (
-              <IfrnSignature cell={5} className="px-0.5 pt-1 opacity-60 transition-opacity hover:opacity-100" />
-            ) : (
-              <IfrnSymbol cell={4} className="mx-auto opacity-60" />
-            )}
             <div className="flex items-center justify-end w-full">
 
               {/* Desktop Rail Mode Toggle Button */}
@@ -770,7 +765,7 @@ export function Layout({ children }: LayoutProps) {
             <div
               className={cn(
                 'mx-auto w-full',
-                isFullScreenPage ? 'max-w-none flex-1 flex flex-col min-h-0' : 'max-w-[1600px]'
+                isFullScreenPage ? 'max-w-none flex-1 flex flex-col min-h-0' : 'flex min-h-full max-w-[1600px] flex-col'
               )}
             >
               <PageHeaderProvider value={pageHeaderRegistry}>
@@ -785,6 +780,15 @@ export function Layout({ children }: LayoutProps) {
                   {children}
                 </DataAvailabilityBoundary>
               </PageHeaderProvider>
+              {!isFullScreenPage ? (
+                <footer data-testid="app-institutional-footer" className="mt-auto pt-10">
+                  <div className="flex items-center justify-center gap-3 border-t border-border/60 pt-5 pb-1 opacity-70">
+                    <IfrnSignature cell={6} />
+                    <span aria-hidden="true" className="h-5 w-px bg-border" />
+                    <span className="text-[11px] font-medium text-muted-foreground">SIAGES · Versão 3.0</span>
+                  </div>
+                </footer>
+              ) : null}
             </div>
           </main>
         </div>
