@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -189,6 +189,8 @@ describe('Layout', () => {
     );
 
     expect(screen.getByText('Versão 3.0')).toBeInTheDocument();
+    const footer = screen.getByTestId('app-institutional-footer');
+    expect(within(footer).getByRole('img', { name: 'Instituto Federal do Rio Grande do Norte' })).toBeInTheDocument();
   });
 
   it('abre a configuração da integração SUAP pelo menu do usuário', () => {
