@@ -12,3 +12,4 @@ outputs
 tmp*
 scratch
 docs
+!public/modelos/*.docx
