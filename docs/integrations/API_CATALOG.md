@@ -195,6 +195,8 @@ Leitura de faturas sincronizadas (`contratosApiService.getFaturasApi`):
 - antes da mudanca, campi com mais de 100 contratos (Reitoria, Natal Central) consultavam todas as faturas do periodo sem filtro de contrato e o PostgREST devolvia so as primeiras 1000 linhas, sem erro
 - o filtro de unidade contratante (`raw_data.contratante`) continua no cliente, como antes; o fallback para o select legado (coluna ausente) tambem foi mantido
 - consumidores: tela de Contratos, abas Orcamento e Contratos do Dashboard e a paleta de comandos
+- os lotes de ids rodam em paralelo (`Promise.all`); em serie, cada lote somava uma ida e volta ao banco
+- modo resumo (`getFaturasApi(ids, periodo, uasg, { resumo: true })`): em vez do `raw_data` inteiro, seleciona so `raw_data->contratante`, `->contratante_codigo`, `->unidade_contrato`, `->numero`, `->tipolistafatura`, `->tipo_lista_fatura`, `->tipo_documento`, `->tipo` e `->dados_empenho` (aliases `rd_<chave>`) e remonta o `raw_data` no cliente; usado pelo card "Gasto mensal por contrato", onde o JSON completo era ~85% do download (Reitoria 2026: ~3,1 MB contra ~0,4 MB)
 
 Liquidações por empenho no modal de empenho:
 
