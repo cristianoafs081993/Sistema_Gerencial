@@ -264,7 +264,7 @@ describe('LicitacoesPregoes', () => {
     vi.mocked(gerarMinutasAtaDoPregao).mockResolvedValue({
       nomeArquivo: 'Minuta_ARP_00003-2026_Pregao_90003-2026_ZONA.docx',
       blob,
-      minutas: [{ fornecedor: 'ZONA OESTE COMERCIO LTDA', numeroAta: '00003/2026', total: 4992, itens: 1 }],
+      minutas: [{ fornecedor: 'ZONA OESTE COMERCIO LTDA', numeroAta: '00003/2026', total: 4992, itens: 1, comCadastro: true }],
     });
     renderPage();
     fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));

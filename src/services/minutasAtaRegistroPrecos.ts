@@ -4,8 +4,10 @@ import {
   empacotarMinutasZip,
   extrairCatmatPorItem,
   gerarMinutaAtaDocx,
+  mapCadastroBrasilApi,
   nomeArquivoMinuta,
   sugerirNumerosAta,
+  type MinutaAtaCadastroFornecedor,
   type MinutaAtaDados,
   type MinutaAtaItemFonte,
 } from '@/lib/ataRegistroPrecosMinuta';
@@ -16,7 +18,7 @@ import type { LicitacaoPncpRow } from '@/services/licitacoesPncp';
 export type MinutasGeradas = {
   nomeArquivo: string;
   blob: Blob;
-  minutas: Array<{ fornecedor: string; numeroAta: string; total: number; itens: number }>;
+  minutas: Array<{ fornecedor: string; numeroAta: string; total: number; itens: number; comCadastro: boolean }>;
 };
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -25,6 +27,27 @@ async function carregarModelo() {
   const resposta = await fetch(MODELO_ATA_AGU_URL);
   if (!resposta.ok) throw new Error('Não foi possível carregar o modelo de ata da AGU.');
   return new Uint8Array(await resposta.arrayBuffer());
+}
+
+/**
+ * Dados cadastrais da Receita Federal pela BrasilAPI (a mesma usada no cadastro de fornecedores).
+ * Best-effort: se a API falhar ou demorar, a minuta sai com os campos em amarelo.
+ */
+export async function consultarCadastroCnpj(cnpj: string, timeoutMs = 8000): Promise<MinutaAtaCadastroFornecedor | null> {
+  const digitos = cnpj.replace(/\D/g, '');
+  if (digitos.length !== 14) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resposta = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digitos}`, { signal: controller.signal });
+    if (!resposta.ok) return null;
+    return mapCadastroBrasilApi((await resposta.json()) as Record<string, unknown>);
+  } catch (erro) {
+    console.warn('BrasilAPI indisponível para o CNPJ do fornecedor; a minuta segue sem os dados cadastrais.', erro);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Números de ata já usados pela UASG no ano (atas espelhadas do Compras.gov). */
@@ -60,7 +83,12 @@ export async function gerarMinutasAtaDoPregao(pregao: LicitacaoPncpRow, itens: M
 
   // A ata é numerada no ano em que é assinada, não no ano do pregão.
   const anoAta = new Date().getFullYear();
-  const [modelo, existentes] = await Promise.all([carregarModelo(), numerosAtaDaUasg(pregao.uasgCodigo, anoAta)]);
+  const [modelo, existentes, cadastros] = await Promise.all([
+    carregarModelo(),
+    numerosAtaDaUasg(pregao.uasgCodigo, anoAta),
+    Promise.all(fornecedores.map((f) => consultarCadastroCnpj(f.ni))),
+  ]);
+  fornecedores.forEach((f, i) => { f.cadastro = cadastros[i]; });
   const numeros = sugerirNumerosAta(existentes, anoAta, fornecedores.length);
   const campus = campusDaUasg(pregao);
 
@@ -87,6 +115,7 @@ export async function gerarMinutasAtaDoPregao(pregao: LicitacaoPncpRow, itens: M
     numeroAta: dados.numeroAta,
     total: dados.fornecedor.total,
     itens: dados.fornecedor.itens.length,
+    comCadastro: Boolean(dados.fornecedor.cadastro),
   }));
 
   if (arquivos.length === 1) {

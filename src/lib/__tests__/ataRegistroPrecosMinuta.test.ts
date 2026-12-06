@@ -10,6 +10,7 @@ import {
   extrairCatmatPorItem,
   formatProcessoSei,
   gerarMinutaAtaDocx,
+  mapCadastroBrasilApi,
   nomeArquivoMinuta,
   sugerirNumerosAta,
   type MinutaAtaItemFonte,
@@ -104,6 +105,44 @@ describe('ataRegistroPrecosMinuta', () => {
     expect(lerEntrada(bytes, 'word/footer1.xml')).not.toContain('Câmara Nacional');
 
     expect(nomeArquivoMinuta(dados)).toBe('Minuta_ARP_00003-2026_Pregao_00029-2026_ATEC.docx');
+  });
+
+  it('qualifica o fornecedor com os dados da Receita (BrasilAPI) e sugere o representante pelo QSA', () => {
+    const cadastro = mapCadastroBrasilApi({
+      descricao_tipo_de_logradouro: 'RUA',
+      logradouro: 'DAS FLORES',
+      numero: '120',
+      complemento: 'SALA 2',
+      bairro: 'CENTRO',
+      municipio: 'NATAL',
+      uf: 'RN',
+      cep: '59010000',
+      ddd_telefone_1: '8432221111',
+      ddd_telefone_2: '',
+      email: 'Contato@Empresa.com.br',
+      descricao_situacao_cadastral: 'ATIVA',
+      qsa: [
+        { nome_socio: 'JOAO SOCIO', qualificacao_socio: 'Sócio' },
+        { nome_socio: 'MARIA GESTORA', qualificacao_socio: 'Sócio-Administrador' },
+      ],
+    });
+    expect(cadastro).toEqual({
+      endereco: 'RUA DAS FLORES, nº 120, SALA 2, CENTRO, NATAL/RN, CEP 59010-000',
+      telefone: '(84) 3222-1111',
+      email: 'contato@empresa.com.br',
+      representante: 'MARIA GESTORA — Sócio-Administrador',
+      situacaoCadastral: 'ATIVA',
+    });
+    expect(mapCadastroBrasilApi({ qsa: [] })?.representante).toBeNull();
+
+    const [fornecedor] = agruparItensPorFornecedor(ITENS);
+    fornecedor.cadastro = cadastro;
+    const texto = textoDocumento(gerarMinutaAtaDocx(MODELO, { pregao: PREGAO, fornecedor, numeroAta: '00003/2026' }));
+    expect(texto).toContain('Endereço: RUA DAS FLORES, nº 120');
+    expect(texto).toContain('Contatos: contato@empresa.com.br / (84) 3222-1111');
+    expect(texto).toContain('Representante: MARIA GESTORA — Sócio-Administrador [conferir no SICAF/procuração e informar CPF]');
+    expect(texto).toContain('MARIA GESTORA [confirmar quem assina] — ATEC');
+    expect(texto).not.toContain('[SICAF]');
   });
 
   it('empacota várias minutas num zip', () => {

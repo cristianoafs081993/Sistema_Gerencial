@@ -31,12 +31,23 @@ export type MinutaAtaItem = {
   valorTotal: number;
 };
 
+/** Dados da Receita Federal (via BrasilAPI) usados para qualificar o fornecedor na ata. */
+export type MinutaAtaCadastroFornecedor = {
+  endereco: string | null;
+  telefone: string | null;
+  email: string | null;
+  /** Sugestão a partir do QSA (sócio-administrador); precisa ser conferida, pois pode assinar um procurador. */
+  representante: string | null;
+  situacaoCadastral: string | null;
+};
+
 export type MinutaAtaFornecedor = {
   ni: string;
   nome: string;
   porte: string | null;
   itens: MinutaAtaItem[];
   total: number;
+  cadastro?: MinutaAtaCadastroFornecedor | null;
 };
 
 export type MinutaAtaPregao = {
@@ -139,6 +150,46 @@ export function agruparItensPorFornecedor(
     porFornecedor.set(ni, atual);
   }
   return [...porFornecedor.values()];
+}
+
+function texto(value: unknown) {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : typeof value === 'number' ? String(value) : '';
+}
+
+function formatTelefone(value: unknown) {
+  const d = soDigitos(texto(value));
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  return d || null;
+}
+
+/** Converte a resposta de `brasilapi.com.br/api/cnpj/v1/{cnpj}` nos campos que a ata usa. */
+export function mapCadastroBrasilApi(data: Record<string, unknown> | null | undefined): MinutaAtaCadastroFornecedor | null {
+  if (!data || typeof data !== 'object') return null;
+  const logradouro = [texto(data.descricao_tipo_de_logradouro), texto(data.logradouro)].filter(Boolean).join(' ');
+  const numero = texto(data.numero);
+  const cep = soDigitos(texto(data.cep));
+  const partes = [
+    [logradouro, numero ? `nº ${numero}` : ''].filter(Boolean).join(', '),
+    texto(data.complemento),
+    texto(data.bairro),
+    [texto(data.municipio), texto(data.uf)].filter(Boolean).join('/'),
+    cep.length === 8 ? `CEP ${cep.slice(0, 5)}-${cep.slice(5)}` : '',
+  ].filter(Boolean);
+  const telefones = [formatTelefone(data.ddd_telefone_1), formatTelefone(data.ddd_telefone_2)].filter(Boolean);
+  const qsa = Array.isArray(data.qsa) ? (data.qsa as Array<Record<string, unknown>>) : [];
+  const socio = qsa.find((s) => /administrador|diretor|presidente|titular/i.test(texto(s.qualificacao_socio))) ?? qsa[0];
+  const representante = socio
+    ? [texto(socio.nome_socio), texto(socio.qualificacao_socio)].filter(Boolean).join(' — ')
+    : null;
+  const email = texto(data.email).toLowerCase();
+  return {
+    endereco: partes.length ? partes.join(', ') : null,
+    telefone: telefones.length ? telefones.join(' / ') : null,
+    email: email || null,
+    representante: representante || null,
+    situacaoCadastral: texto(data.descricao_situacao_cadastral) || null,
+  };
 }
 
 /** Lê o código CATMAT/CATSER de cada item no payload PNCP do pregão (raw_data.itens). */
@@ -301,6 +352,22 @@ function textoCelula(tc: Element, partes: Parte[], molde?: Element, alinharEsque
 
 // ---------------------------------------------------------------- preenchimento
 
+/** Endereço, contatos e representante: da Receita (azul) quando houver; senão, campo a preencher. */
+function qualificacaoFornecedor(cadastro: MinutaAtaCadastroFornecedor | null | undefined): Parte[] {
+  const contatos = [cadastro?.email, cadastro?.telefone].filter(Boolean).join(' / ');
+  const partes: Parte[] = [
+    '\nEndereço: ', cadastro?.endereco ? banco(cadastro.endereco) : manual('SICAF'),
+    '  Contatos: ', contatos ? banco(contatos) : manual('e-mail/telefone'),
+    '  Representante: ',
+  ];
+  if (cadastro?.representante) partes.push(banco(cadastro.representante), ' ', manual('conferir no SICAF/procuração e informar CPF'));
+  else partes.push(manual('nome e CPF'));
+  if (cadastro?.situacaoCadastral && !/ativa/i.test(cadastro.situacaoCadastral)) {
+    partes.push('  Situação na Receita: ', banco(cadastro.situacaoCadastral), ' ', manual('verificar antes de assinar'));
+  }
+  return partes;
+}
+
 function preencherDocumento(doc: Document, dados: MinutaAtaDados) {
   const body = descendentes(doc, 'body')[0];
   if (!body) throw new Error('O modelo de ata não possui word/document.xml válido.');
@@ -359,7 +426,7 @@ function preencherDocumento(doc: Document, dados: MinutaAtaDados) {
   textoCelula(filhos(linhas[0], 'tc')[1], [
     'Fornecedor: ', banco(fornecedor.nome), ' — CNPJ ', banco(formatCnpjCpf(fornecedor.ni)),
     ...(fornecedor.porte ? [' — porte ', banco(fornecedor.porte)] : []),
-    '\nEndereço: ', manual('SICAF'), '  Contatos: ', manual('e-mail/telefone'), '  Representante: ', manual('nome e CPF'),
+    ...qualificacaoFornecedor(fornecedor.cadastro),
   ]);
   // Especificação mais larga (o modelo divide a largura igualmente entre as colunas).
   const larguras = [497, 2800, 1000, 1000, 800, 800, 700, 1000, 795];
@@ -433,7 +500,11 @@ function preencherDocumento(doc: Document, dados: MinutaAtaDados) {
   reescrever(achar(body, 'Local e data'), [banco(pregao.cidade), ', ', manual('data'), '.']);
   reescrever(achar(body, 'Representante legal do órgão gerenciador'), [
     manual('nome do(a) Diretor(a)-Geral'), ' — representante legal do órgão gerenciador\n\n',
-    manual('nome do representante legal'), ' — ', banco(fornecedor.nome), ', fornecedor registrado',
+    fornecedor.cadastro?.representante
+      ? banco(fornecedor.cadastro.representante.split(' — ')[0])
+      : manual('nome do representante legal'),
+    fornecedor.cadastro?.representante ? ' ' : '', fornecedor.cadastro?.representante ? manual('confirmar quem assina') : '',
+    ' — ', banco(fornecedor.nome), ', fornecedor registrado',
   ]);
 
   // Anexo: cadastro de reserva. O PNCP traz só o vencedor de cada item.
