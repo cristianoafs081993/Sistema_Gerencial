@@ -43,11 +43,12 @@ describe('ContractSpendView', () => {
 
     const legend = screen.getByRole('list', { name: 'Legenda do gráfico' });
     const items = within(legend).getAllByRole('listitem');
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(7);
     expect(items[0]).toHaveTextContent('EMPRESA NUMERO1');
     expect(items[0]).toHaveTextContent('00001/2025');
     expect(within(items[5]).getByRole('link')).toHaveAttribute('href', '/contratos');
     expect(items[5]).toHaveTextContent('Outros2 contratos');
+    expect(items[6]).toHaveTextContent(/Faturas emitidas em/);
     expect(screen.getByRole('button', { name: '5 maiores' })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -93,6 +94,10 @@ describe('ContractSpendView', () => {
     expect(detalhar).not.toHaveTextContent('Detalhar');
     expect(favoritar).toHaveTextContent('1');
     expect(verTodos).toHaveAttribute('href', '/contratos');
+
+    const total = screen.getByTestId('contract-spend-total');
+    expect(total).toHaveTextContent(/Faturas emitidas em \d{4}/);
+    expect(total.parentElement?.lastElementChild).toBe(total);
   });
 
   it('orienta o usuario quando nao ha favoritos', () => {

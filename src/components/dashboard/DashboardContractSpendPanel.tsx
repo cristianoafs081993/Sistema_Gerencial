@@ -225,7 +225,7 @@ export function ContractSpendView({
     <ChartPanel
       className={cn('h-full', className)}
       title="Gasto mensal por contrato"
-      description={hasData ? `Faturas emitidas em ${year} · ${formatCurrency(chart.total)}` : `Faturas emitidas em ${year}`}
+      description={hasData ? undefined : `Faturas emitidas em ${year}`}
       loading={loading}
       heightClassName="h-[320px]"
       actions={
@@ -430,6 +430,13 @@ export function ContractSpendView({
                 </Link>
               </li>
             ) : null}
+            <li
+              className="flex items-center gap-2.5 bg-muted/40 px-3 py-2"
+              data-testid="contract-spend-total"
+            >
+              <span className="min-w-0 flex-1 text-xs font-semibold text-foreground">Faturas emitidas em {year}</span>
+              <span className="shrink-0 text-xs font-bold tabular-nums text-foreground">{formatCurrency(chart.total)}</span>
+            </li>
           </ul>
 
           {overflowMessage ? <p className="text-[11px] text-muted-foreground">{overflowMessage}</p> : null}
