@@ -609,3 +609,14 @@ Os PTRES planejados exclusivamente pela DIGPE (unidade SUAP `6`, UG `158155`) e 
 - Rotas públicas controladas do fornecedor:
   - `/portal-fornecedor` (`PortalFornecedorSuap.tsx`) e `/portal-fornecedor/imr/competencia/:competenciaId`: login OAuth SUAP (`state = imr-fornecedor:*` tratado em `SuapCallback.tsx` sem alterar a sessão interna do SIAGES), lista contratos e competências liberadas pelo CPF ou matrícula SUAP cadastrados em `imr_contratos.fornecedor_cpfs_autorizados` e permite envio direto via `supplierSession`.
   - `/portal-fornecedor/imr/:token` (`PortalFornecedorImr.tsx`): consulta `fornecedor-imr-portal` via `imrPortalFornecedorService`, aceita login SUAP autorizado ou confirmação de CNPJ + remetente, envia arquivos direto ao bucket privado `imr-fornecedor-docs` por `uploadToSignedUrl` + `confirm_upload` e emite protocolo `IMR-AAAAMM-XXXXXX`.
+
+## Minutas de Ata de Registro de Preços (tela de Pregões)
+
+No painel lateral de `/licitacoes-pregoes`, pregões SRP com pelo menos um item com vencedor mostram o botão **Gerar minutas de ata**. O fluxo roda todo no navegador e não grava nada no banco:
+
+1. `PregaoDetalheSheet` já tem os itens e resultados de `licitacoesPncpService.getDetalhe` (`licitacoes_pncp_itens` + `licitacoes_pncp_resultados`).
+2. [minutasAtaRegistroPrecos.ts](../../src/services/minutasAtaRegistroPrecos.ts) baixa o modelo oficial da AGU (Lei 14.133, nov/2025) de `public/modelos/modelo-ata-registro-precos-agu-nov25.docx` e lê `atas_registro_precos.numero_ata` da UASG no ano corrente para sugerir os próximos números.
+3. [ataRegistroPrecosMinuta.ts](../../src/lib/ataRegistroPrecosMinuta.ts) agrupa os itens pelo vencedor (primeiro resultado de cada item), pega o CATMAT/CATSER de `raw_data.itens` e preenche o próprio `.docx`: preâmbulo, objeto, tabela de preços, gerenciador, adesão (versão que admite adesão), fecho e assinaturas. Retira os comentários e o rodapé do modelo AGU e passa para preto o texto opcional que vinha em vermelho.
+4. Um fornecedor baixa um `.docx`; vários baixam um `.zip` com uma minuta por fornecedor.
+
+Convenção no documento: azul veio do PNCP, `[amarelo]` deve ser preenchido à mão (endereço/CNPJ/signatário do campus, marca/modelo, quantidade mínima, garantia, dados SICAF do fornecedor, participantes da IRP, cadastro de reserva). Para trocar o modelo, substitua o arquivo em `public/modelos` mantendo os trechos-âncora que o gerador procura (ex.: `O(A) [órgão`, `Além do gerenciador, não há`); se o modelo mudar, o gerador falha com mensagem indicando o trecho ausente.

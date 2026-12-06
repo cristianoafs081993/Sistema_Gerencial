@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
   AlertTriangle,
   ExternalLink,
+  FileText,
   Loader2,
   Search,
 } from 'lucide-react';
@@ -27,6 +29,7 @@ import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { formatDataCurta, formatMoeda, formatQuantidade, formatTempoDecorrido } from '@/lib/atasSaldoView';
 import { FASE_PREGAO_LABEL, calcularEconomia, formatSessaoPregao, getFasePregao, type FasePregao } from '@/lib/licitacoesPncp';
 import { cn } from '@/lib/utils';
+import { baixarArquivo, gerarMinutasAtaDoPregao, podeGerarMinutasAta } from '@/services/minutasAtaRegistroPrecos';
 import {
   getLicitacaoLinks,
   licitacoesPncpService,
@@ -230,6 +233,39 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
   );
 }
 
+function MinutasAtaSection({ pregao, itens }: { pregao: LicitacaoPncpRow; itens: PregaoItem[] }) {
+  const gerar = useMutation({
+    mutationFn: () => gerarMinutasAtaDoPregao(pregao, itens),
+    onSuccess: (resultado) => {
+      baixarArquivo(resultado.blob, resultado.nomeArquivo);
+      toast.success(
+        resultado.minutas.length === 1
+          ? `Minuta da ata ${resultado.minutas[0].numeroAta} gerada.`
+          : `${resultado.minutas.length} minutas geradas (atas ${resultado.minutas[0].numeroAta} a ${resultado.minutas[resultado.minutas.length - 1].numeroAta}).`,
+      );
+    },
+    onError: (erro) => toast.error(erro instanceof Error ? erro.message : 'Não foi possível gerar as minutas.'),
+  });
+  if (!podeGerarMinutasAta(pregao, itens)) return null;
+  const fornecedores = new Set(itens.map((item) => item.resultados[0]?.fornecedorNi).filter(Boolean)).size;
+  return (
+    <section className="space-y-2 rounded-lg border border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary">Minutas de ata de registro de preços</h3>
+          <p className="text-xs text-muted-foreground">
+            Modelo AGU (Lei 14.133, nov/2025), uma minuta por fornecedor vencedor ({fornecedores}). Azul veio do PNCP; amarelo é para preencher.
+          </p>
+        </div>
+        <Button size="sm" className="gap-2" onClick={() => gerar.mutate()} disabled={gerar.isPending}>
+          {gerar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+          Gerar minutas de ata
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow | null; onOpenChange: (open: boolean) => void }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['pregao-detalhe', pregao?.numeroControlePncp],
@@ -329,6 +365,8 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
                 </ul>
               )}
             </section>
+
+            {isLoading ? null : <MinutasAtaSection pregao={pregao} itens={itens} />}
 
             <ExecucaoSection pregao={pregao} />
 

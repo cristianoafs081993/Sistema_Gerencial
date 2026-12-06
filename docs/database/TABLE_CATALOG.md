@@ -1024,6 +1024,10 @@ Campos-chave:
 - `data_vigencia_final`
 - `raw_data`
 
+Consumido tambem por:
+
+- [minutasAtaRegistroPrecos.ts](../../src/services/minutasAtaRegistroPrecos.ts): le `numero_ata` da UASG no ano para sugerir o numero das novas minutas de ARP
+
 Observacoes operacionais:
 
 - a chave unica e `ata_key`, derivada de unidade gerenciadora e numero da ata

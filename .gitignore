@@ -74,3 +74,6 @@ SUAP-Atividades-Scraper-*.zip
 # Saidas de terminal salvas
 *_output.txt
 build_log.txt
+
+# Modelos oficiais usados pelo gerador de minutas
+!public/modelos/*.docx
