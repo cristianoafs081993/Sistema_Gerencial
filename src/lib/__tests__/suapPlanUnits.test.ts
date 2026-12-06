@@ -8,6 +8,7 @@ import {
   getSuapPlanUnit,
   getSuapPlanUnitForCampus,
   getSuapPlanUnitsForCampus,
+  PROAD_SUAP_UNIT,
   parseSuapPlanUnitFromSourceUrl,
   SUAP_PLAN_UNITS,
 } from '@/lib/suapPlanUnits';
@@ -84,10 +85,14 @@ describe('unidades por UG', () => {
 
   it('consolida só a unidade principal e as sistêmicas da UG no planejado do painel', () => {
     expect(getConsolidatedSuapPlanUnitsForCampus('158366').map((unit) => unit.value)).toEqual(['19']);
-    const reitoria = getConsolidatedSuapPlanUnitsForCampus('158155').map((unit) => unit.value);
-    expect(reitoria).toHaveLength(19);
-    expect(reitoria).toContain('12');
     expect(getConsolidatedSuapPlanUnitsForCampus('158882').map((unit) => unit.value)).toEqual(['29']);
+  });
+
+  // Escopo de 06/12/2026: na Reitoria o SIAGES cobre só a PROAD. Somar as 19 unidades trazia
+  // a folha da DIGPE (R$ 891 mi) e o plano das demais pró-reitorias para o painel.
+  it('na Reitoria o planejado e a unidade padrão são só os da PROAD', () => {
+    expect(getConsolidatedSuapPlanUnitsForCampus('158155').map((unit) => unit.code)).toEqual(['PROAD/RE']);
+    expect(getSuapPlanUnitForCampus('158155').value).toBe(PROAD_SUAP_UNIT);
   });
 
   // Regressão de 27/11/2026: o painel somou Jucurutu e o Polo ao planejado de Currais Novos

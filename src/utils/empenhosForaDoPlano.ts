@@ -10,6 +10,13 @@ import type { Atividade, Empenho } from '@/types';
  */
 const normalizeOrigem = (origem?: string | null) => String(origem ?? '').trim();
 
+/** PTRES 230446 fica fora do "Empenhado" do painel (origem externa mantida só no detalhamento). */
+export const isOrigemRecursoIgnoradaNoEmpenhado = (origem?: string | null) => {
+  if (!origem) return false;
+  const trimmed = origem.trim();
+  return /\b230446\b/.test(trimmed) || trimmed.startsWith('230446');
+};
+
 export function getOrigensDoPlano(atividades: Pick<Atividade, 'origemRecurso'>[]) {
   return new Set(atividades.map((atividade) => normalizeOrigem(atividade.origemRecurso)).filter(Boolean));
 }

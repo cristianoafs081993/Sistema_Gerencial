@@ -52,10 +52,12 @@ type AtividadeRow = {
  * Registros manuais continuam visíveis e registros arquivados nunca entram
  * nos indicadores atuais.
  */
-export function filterAtividadeRowsForRead(
-    rows: AtividadeRow[],
+export function filterAtividadeRowsForRead<
+    T extends Pick<AtividadeRow, 'sync_active' | 'sync_source' | 'suap_unit_code' | 'campus_uasg'>,
+>(
+    rows: T[],
     suapUnitCode: string = DEFAULT_SUAP_PLAN_UNIT,
-): AtividadeRow[] {
+): T[] {
     return rows.filter((item) => {
         if (item.sync_active === false) return false;
         if (item.sync_source !== SUAP_PLAN_SYNC_SOURCE) return true;

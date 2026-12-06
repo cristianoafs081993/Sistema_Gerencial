@@ -67,6 +67,13 @@ type DashboardCurrentTabProps = {
   totalPago: number;
   resumoForaDoPlano?: EmpenhosForaDoPlanoResumo;
   resumoPessoal?: PessoalResumo;
+  /**
+   * Esconde o card "Descentralizado" e os velocímetros (que medem contra o descentralizado). Na Reitoria
+   * o escopo é a PROAD, que é quem descentraliza; o crédito recebido pela UG não é uma etapa do plano dela.
+   */
+  semDescentralizacao?: boolean;
+  /** Na visão da PROAD, o mapa de calor dos campi ocupa o lugar dos velocímetros. */
+  campiHeatmap?: ReactNode;
   dadosPorOrigem: OrigemResumo[];
   /**
    * Série mensal de planejado/empenhado/liquidado. O gráfico "Evolução da execução" saiu do
@@ -97,6 +104,8 @@ export function DashboardCurrentTab({
   totalPago,
   resumoForaDoPlano,
   resumoPessoal,
+  semDescentralizacao = false,
+  campiHeatmap,
   dadosPorOrigem,
   contractSpendPanel,
   rapOrigemPanel,
@@ -136,7 +145,7 @@ export function DashboardCurrentTab({
     : null;
   const totalOrigemPercentual = totalOrigemPlanejado > 0 ? (totalOrigemEmpenhado / totalOrigemPlanejado) * 100 : 0;
 
-  const funnelCards: Array<{
+  const allFunnelCards: Array<{
     title: string;
     to: string;
     linkLabel: string;
@@ -197,7 +206,9 @@ export function DashboardCurrentTab({
           label: 'Empenhado',
           value: totalEmpenhado,
           ratio: percent(totalEmpenhado, totalPlanejado),
-          ratioLabel: `${formatPercent(percent(totalEmpenhado, totalPlanejado))} do planejado · ${formatPercent(percent(totalEmpenhado, totalDescentralizado))} do descentralizado`,
+          ratioLabel: semDescentralizacao
+            ? `${formatPercent(percent(totalEmpenhado, totalPlanejado))} do planejado`
+            : `${formatPercent(percent(totalEmpenhado, totalPlanejado))} do planejado · ${formatPercent(percent(totalEmpenhado, totalDescentralizado))} do descentralizado`,
           barClassName: 'bg-brand-500',
           textClassName: 'text-brand-500',
         },
@@ -229,11 +240,15 @@ export function DashboardCurrentTab({
     },
   ];
 
+  const funnelCards = semDescentralizacao
+    ? allFunnelCards.filter((card) => card.title !== 'Descentralizado')
+    : allFunnelCards;
+
   return (
     <div className="space-y-6">
       {/* Cards iniciais em forma de funil: toda barra mede a etapa contra o Planejado
           (mesma régua do antigo gráfico "Funil de execução", que saiu da tela). */}
-      <ol aria-label="Funil de execução" className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+      <ol aria-label="Funil de execução" className={`grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 ${semDescentralizacao ? 'xl:grid-cols-3' : 'xl:grid-cols-4'}`}>
         {funnelCards.map((card) => {
           const canNavigate = auth ? auth.canAccessPath(card.to) : true;
           const cardClassName = `block h-full rounded-xl border border-border bg-card p-4 shadow-xs transition-all duration-200 sm:p-5${
@@ -377,6 +392,7 @@ export function DashboardCurrentTab({
         </section>
       ) : null}
 
+      {semDescentralizacao ? (campiHeatmap ?? null) : (
       <section aria-label="Velocímetros de execução" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {[
           { title: 'Empenhado / Descentralizado', value: totalEmpenhado, label: 'Empenhado' },
@@ -399,6 +415,7 @@ export function DashboardCurrentTab({
           </div>
         ))}
       </section>
+      )}
 
       {contractSpendPanel ? <div className="min-w-0">{contractSpendPanel}</div> : null}
 

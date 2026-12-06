@@ -141,14 +141,16 @@ describe('isolamento do planejamento SUAP na leitura', () => {
     expect(mocks.rangeMock).toHaveBeenNthCalledWith(2, 1000, 1999);
   });
 
-  it('consolida todas as unidades da UG quando o painel pede o plano completo', () => {
+  it('na Reitoria o plano completo do painel é só o da PROAD', () => {
     const visible = filterAtividadeRowsForRead([
       row({ id: 'zona-leste', suap_unit_code: '12', campus_uasg: '158155' }),
       row({ id: 'proen', suap_unit_code: '2', campus_uasg: '158155' }),
-      row({ id: 'arquivada', suap_unit_code: '2', sync_active: false }),
+      row({ id: 'digpe', suap_unit_code: '6', campus_uasg: '158155' }),
+      row({ id: 'proad', suap_unit_code: '5', campus_uasg: '158155' }),
+      row({ id: 'arquivada', suap_unit_code: '5', campus_uasg: '158155', sync_active: false }),
     ], 'all');
 
-    expect(visible.map((item) => item.id)).toEqual(['zona-leste', 'proen']);
+    expect(visible.map((item) => item.id)).toEqual(['proad']);
   });
 
   it('não soma Jucurutu nem o Polo ao planejado consolidado de Currais Novos', () => {
