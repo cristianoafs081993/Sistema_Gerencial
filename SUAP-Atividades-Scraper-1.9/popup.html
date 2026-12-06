@@ -220,6 +220,8 @@
     #despacho-encaminhamento { min-height: 72px; }
     .variable-bar { display: flex; flex-wrap: wrap; gap: 6px; }
     .variable-chip { min-height: 26px; padding: 2px 9px; border: 1px solid #b9d4f1; border-radius: 999px; background: var(--accent); color: var(--primary-strong); font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 11.5px; font-weight: 700; }
+    .variable-chip[draggable="true"] { cursor: grab; }
+    .minuta-texto { min-height: 360px; font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 12px; line-height: 1.5; }
     .variable-chip:hover { border-color: var(--primary); background: var(--accent); color: var(--primary); }
     .variable-help { margin: 8px 0 12px; }
     .block-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; border: 0; }
@@ -546,6 +548,34 @@
       </form>
     </div>
 
+    <div class="panel" id="minuta-panel">
+      <div class="panel-heading">
+        <h3 id="minuta-list-title">Minutas de contrato do SIAGES</h3>
+        <button id="btn-minuta-new" type="button" class="icon-button add-button" title="Novo modelo de minuta" aria-label="Novo modelo de minuta"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <p class="helper">Usados no botão "Gerar minuta de contrato" da tela do pregão no SIAGES. Ficam guardados na sua conta do SIAGES.</p>
+      <div id="minuta-list" class="shortcut-list" aria-labelledby="minuta-list-title"></div>
+      <div class="undo-row">
+        <p id="minuta-message" class="helper form-message" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="panel" id="minuta-editor" hidden>
+      <h3 id="minuta-editor-title">Novo modelo de minuta</h3>
+      <form id="minuta-form" style="margin-top: 12px" novalidate>
+        <label>Nome do modelo<input id="minuta-nome" maxlength="120" placeholder="Contrato de fornecimento — Campus"></label>
+        <div id="minuta-variables" class="variable-bar" role="group" aria-label="Variáveis da minuta"></div>
+        <p class="helper variable-help">Clique numa variável para inserir no cursor, ou arraste-a para o ponto do texto. Para mover uma variável, recorte e cole <code>{variavel}</code> onde quiser. <code>**texto**</code> fica em negrito; um trecho entre <code>[[ ]]</code> some quando a variável dentro dele está vazia; linha com <code>#</code> vira título centralizado e com <code>##</code>, título de cláusula; <code>{itens}</code> sozinho numa linha vira a tabela de itens. Trechos entre <code>[ ]</code> aparecem em amarelo para preencher.</p>
+        <label>Texto<textarea id="minuta-texto" class="minuta-texto" spellcheck="true"></textarea></label>
+        <div class="actions actions-end">
+          <button id="btn-minuta-base" type="button" class="secondary">Copiar texto padrão</button>
+          <button id="btn-minuta-cancel" type="button" class="secondary">Cancelar</button>
+          <button id="btn-minuta-save" type="submit">Salvar modelo</button>
+        </div>
+        <p id="minuta-form-message" class="helper form-message" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+
     <div class="panel">
       <div class="panel-heading">
         <h3 id="document-list-title">Atalhos de documento</h3>
@@ -751,6 +781,7 @@
   </div>
   <script src="extension-auth-client.js"></script>
   <script src="user-preferences.js"></script>
+  <script src="minuta-modelos.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

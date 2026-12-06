@@ -32,6 +32,12 @@ O arquivo fica no bucket privado `siafi-capturas` (somente `application/pdf`, 40
 
 `extension_process_registry` guarda, por usuário (`tenant_id=auth.uid()`) e perfil do Chrome (`profile_id`, UUID gerado pela extensão), o último resumo de cada processo SUAP aberto: `process_key` (SUAP ID ou número), `suap_id`, `process_number` e `payload` (`process`, `fields`, `title`, `url`; até 256 KB, objeto JSON). Única por `(tenant_id, profile_id, process_key)`; `updated_at` é carimbado pelo servidor em insert/update. RLS permite ao usuário ler, inserir, atualizar e apagar somente os próprios registros; `anon` não tem acesso. A extensão lê só registros de outros perfis das últimas 12 h, apaga o registro ao fechar a aba e remove do próprio perfil o que tiver mais de 24 h. Migration `20261014150000`. Fluxo: [DATA_FLOW](../frontend/DATA_FLOW.md).
 
+### `extension_minuta_modelos`
+
+- Modelos de minuta de contrato criados pelo servidor nas configurações da extensão SIAGES: `id uuid`, `tenant_id` (`auth.uid()`), `tipo` (`contrato`), `nome` (1 a 120 caracteres), `texto` (máx. 256 KiB), `created_at` e `updated_at` (trigger `stamp_extension_minuta_modelos`).
+- RLS: SELECT/INSERT/UPDATE/DELETE apenas do próprio `tenant_id`; `anon` sem acesso. Migration `20261206120000_extension_minuta_modelos.sql`.
+- Escrita: `popup.js` + `minuta-modelos.js` (REST com a sessão da extensão). Leitura: também `listarModelosMinutaContrato` na tela de Pregões do SIAGES.
+
 ### `extension_snippets`
 
 - Atalhos de texto da extensão SIAGES por usuário: `tenant_id` (PK, `auth.uid()`), `snippets jsonb` (objeto `{"/gatilho": "texto"}`, máx. 256 KiB) e `updated_at` (trigger `stamp_extension_snippets`).
