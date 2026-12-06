@@ -465,7 +465,7 @@ export function Layout({ children }: LayoutProps) {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-10 w-10 rounded-[9px] text-primary hover:bg-muted"
+                      className="h-10 w-10 rounded-[9px] text-muted-foreground hover:bg-muted hover:text-foreground"
                       onClick={() => setIsSugestaoDialogOpen(true)}
                       aria-label="Sugerir melhoria"
                     >
@@ -477,14 +477,14 @@ export function Layout({ children }: LayoutProps) {
               ) : (
                 <Button
                   type="button"
-                  variant="outline"
-                  className="h-10 w-full justify-start gap-2.5 rounded-[9px] border-primary/30 bg-primary/5 text-sm font-semibold text-foreground hover:bg-primary/10"
+                  variant="ghost"
+                  className="h-9 w-full justify-start gap-2.5 rounded-[9px] px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={() => {
                     setSidebarOpen(false);
                     setIsSugestaoDialogOpen(true);
                   }}
                 >
-                  <Lightbulb className="h-4 w-4 shrink-0 text-primary" />
+                  <Lightbulb className="h-4 w-4 shrink-0" />
                   Sugerir melhoria
                 </Button>
               )
