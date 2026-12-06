@@ -351,7 +351,7 @@ export function Layout({ children }: LayoutProps) {
                     onClick={() => toggleSection(section.id)}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <SectionIcon className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-colors duration-150', sectionActive && 'text-primary')} />
+                      <SectionIcon className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-colors duration-150', sectionActive && 'text-foreground')} />
                       <span className="truncate">{section.title}</span>
                     </span>
                     <ChevronRight
@@ -392,7 +392,7 @@ export function Layout({ children }: LayoutProps) {
                                 <ItemIcon
                                   className={cn(
                                     'h-4 w-4 shrink-0',
-                                    parentDirectlyActive ? 'text-sidebar-accent-foreground' : active ? 'text-primary' : 'text-sidebar-foreground',
+                                    parentDirectlyActive ? 'text-sidebar-accent-foreground' : active ? 'text-foreground' : 'text-sidebar-foreground',
                                   )}
                                 />
                               )}
@@ -424,7 +424,7 @@ export function Layout({ children }: LayoutProps) {
                                       childActive && 'bg-sidebar-accent font-bold text-sidebar-accent-foreground',
                                     )}
                                   >
-                                    <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full bg-border transition-colors duration-150', childActive && 'bg-primary')} />
+                                    <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full bg-border transition-colors duration-150', childActive && 'bg-muted-foreground')} />
                                     <span className="truncate">{child.name}</span>
                                   </Link>
                                 );
@@ -453,7 +453,7 @@ export function Layout({ children }: LayoutProps) {
                             />
                           )}
                           <span className="truncate">{item.name}</span>
-                          {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />}
+                          {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />}
                         </Link>
                       );
                     })}
