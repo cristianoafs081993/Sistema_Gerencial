@@ -198,6 +198,15 @@ export const appScreens: AppScreen[] = [
     isAdminOnly: true,
   },
   {
+    id: 'paineis-reservados',
+    groupId: 'administracao',
+    name: 'Painéis reservados',
+    path: '/paineis-reservados',
+    icon: LayoutDashboard,
+    sortOrder: 38,
+    isAdminOnly: true,
+  },
+  {
     id: 'manutencao',
     groupId: 'administracao',
     name: 'Limpeza e Manutenção',

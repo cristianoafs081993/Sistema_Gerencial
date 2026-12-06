@@ -23,6 +23,8 @@ import {
 
 type DashboardFiltersSheetProps = {
   buttonClassName: string;
+  /** Só o ícone (com rótulo acessível), para o cabeçalho do sistema. */
+  iconOnly?: boolean;
   filterOrigem: string;
   filterPlanoInterno: string;
   dateStart: string;
@@ -43,6 +45,7 @@ type DashboardFiltersSheetProps = {
 
 export function DashboardFiltersSheet({
   buttonClassName,
+  iconOnly = false,
   filterOrigem,
   filterPlanoInterno,
   dateStart,
@@ -63,10 +66,10 @@ export function DashboardFiltersSheet({
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="outline" className={buttonClassName}>
+        <Button variant="outline" className={buttonClassName} aria-label={iconOnly ? 'Filtros' : undefined} title={iconOnly ? 'Filtros' : undefined}>
           <SlidersHorizontal className="h-4 w-4" />
           {/* Em telas muito estreitas o botão fica só com o ícone para caber na linha das abas. */}
-          <span className="max-[399px]:sr-only">Filtros</span>
+          <span className={iconOnly ? 'sr-only' : 'max-[399px]:sr-only'}>Filtros</span>
           {activeFiltersCount > 0 && (
             <Badge variant="secondary" className="ml-1 absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary p-0 text-primary-foreground">
               {activeFiltersCount}

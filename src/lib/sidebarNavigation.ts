@@ -48,6 +48,10 @@ const groupIcons: Record<AppScreenGroupId, IconComponent> = {
 };
 
 const nestedNavigation: Record<string, NavigationLeaf[]> = {
+  'paineis-reservados': [
+    { name: 'RAP', href: '/paineis-reservados/rap', screenId: 'paineis-reservados-rap' },
+    { name: 'Contratos', href: '/paineis-reservados/contratos', screenId: 'paineis-reservados-contratos' },
+  ],
   planejamento: [
     { name: 'Campus', href: '/planejamento/campus', screenId: 'planejamento-campus' },
     { name: 'Sistêmico', href: '/planejamento/sistemico', screenId: 'planejamento-sistemico' },
