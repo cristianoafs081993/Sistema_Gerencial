@@ -32,6 +32,13 @@ O arquivo fica no bucket privado `siafi-capturas` (somente `application/pdf`, 40
 
 `extension_process_registry` guarda, por usuário (`tenant_id=auth.uid()`) e perfil do Chrome (`profile_id`, UUID gerado pela extensão), o último resumo de cada processo SUAP aberto: `process_key` (SUAP ID ou número), `suap_id`, `process_number` e `payload` (`process`, `fields`, `title`, `url`; até 256 KB, objeto JSON). Única por `(tenant_id, profile_id, process_key)`; `updated_at` é carimbado pelo servidor em insert/update. RLS permite ao usuário ler, inserir, atualizar e apagar somente os próprios registros; `anon` não tem acesso. A extensão lê só registros de outros perfis das últimas 12 h, apaga o registro ao fechar a aba e remove do próprio perfil o que tiver mais de 24 h. Migration `20261014150000`. Fluxo: [DATA_FLOW](../frontend/DATA_FLOW.md).
 
+### `campi_cadastro`
+
+- Cadastro dos campi do IFRN para documentos: `codigo_uasg` (PK, FK `licitacoes_pncp_uasgs`), `nome`, `cnpj` da filial (14 dígitos, único), `nome_receita`, endereço (`logradouro`, `numero`, `complemento`, `bairro`, `municipio`, `uf`, `cep`), `telefone`, `email`, `situacao_cadastral`, `fonte`, `atualizado_receita_em`, `updated_at` (trigger `stamp_campi_cadastro`).
+- Semeada com as 24 UASGs da lista interna; 19 CNPJs confirmados em consulta pública (Reitoria = matriz `10.877.412/0001-68`). Sem CNPJ: João Câmara, Parelhas, Touros, São Miguel e Umarizal.
+- RLS: SELECT para `authenticated`; escrita só `is_superadmin_jwt()`. Endereço gravado por **Atualizar campi pela Receita** (tela de Pregões), que consulta as filiais 0001–0030 na BrasilAPI e casa cada uma ao campus pelo nome fantasia. Migration `20261206174553_campi_cadastro.sql`.
+- Consumidores: minutas de ata e de contrato (`cadastroDoCampus`).
+
 ### `extension_minuta_modelos`
 
 - Modelos de minuta de contrato criados pelo servidor nas configurações da extensão SIAGES: `id uuid`, `tenant_id` (`auth.uid()`), `tipo` (`contrato`), `nome` (1 a 120 caracteres), `texto` (máx. 256 KiB), `suap_modelo_id` (opcional, só dígitos: documento do SUAP clonado por "Criar no SUAP"), `created_at` e `updated_at` (trigger `stamp_extension_minuta_modelos`).

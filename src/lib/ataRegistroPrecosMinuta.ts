@@ -59,6 +59,9 @@ export type MinutaAtaPregao = {
   uasgCodigo: string;
   campusNome: string;
   cidade: string;
+  /** Do cadastro dos campi (`campi_cadastro`); sem ele, os campos ficam em amarelo. */
+  campusCnpj?: string | null;
+  campusEndereco?: string | null;
 };
 
 export type MinutaAtaDados = {
@@ -394,8 +397,8 @@ function preencherDocumento(doc: Document, dados: MinutaAtaDados) {
   // Preâmbulo
   reescrever(achar(body, 'O(A) [órgão'), [
     'O ', banco(`INSTITUTO FEDERAL DE EDUCAÇÃO, CIÊNCIA E TECNOLOGIA DO RIO GRANDE DO NORTE — ${pregao.campusNome} (UASG ${pregao.uasgCodigo})`),
-    ', com sede no(a) ', manual('endereço do campus'), ', na cidade de ', banco(pregao.cidade),
-    ', inscrito(a) no CNPJ sob o nº ', manual('CNPJ da filial do campus'),
+    ', com sede no(a) ', pregao.campusEndereco ? banco(pregao.campusEndereco) : manual('endereço do campus'), ', na cidade de ', banco(pregao.cidade),
+    ', inscrito(a) no CNPJ sob o nº ', pregao.campusCnpj ? banco(formatCnpjCpf(pregao.campusCnpj)) : manual('CNPJ da filial do campus'),
     ', neste ato representado(a) pelo(a) ', manual('cargo e nome, ex.: Diretor(a)-Geral'),
     ', nomeado(a) pela Portaria nº ', manual('nº'), ', de ', manual('data'), ', publicada no DOU de ', manual('data'),
     ', portador da Matrícula Funcional nº ', manual('matrícula SIAPE'),

@@ -14,6 +14,8 @@ export const MINUTA_CONTRATO_VARIABLES = {
   numero_contrato: 'Número do contrato',
   campus: 'Campus contratante',
   cidade: 'Cidade do campus',
+  cnpj_campus: 'CNPJ do campus',
+  endereco_campus: 'Endereço do campus',
   uasg: 'UASG',
   processo: 'Número do processo',
   pregao: 'Número do pregão',
@@ -54,7 +56,7 @@ export const MINUTA_CONTRATO_PADRAO_TEXTO = `# TERMO DE CONTRATO Nº {numero_con
 
 # CONTRATO ADMINISTRATIVO DE FORNECIMENTO QUE CELEBRAM ENTRE SI O INSTITUTO FEDERAL DE EDUCAÇÃO, CIÊNCIA E TECNOLOGIA DO RIO GRANDE DO NORTE – {campus} E A EMPRESA {contratada}
 
-O **INSTITUTO FEDERAL DE EDUCAÇÃO, CIÊNCIA E TECNOLOGIA DO RIO GRANDE DO NORTE – {campus}**, UASG {uasg}, com sede em {cidade}, inscrito no CNPJ sob o nº [CNPJ do campus], neste ato representado por [nome e cargo da autoridade], nomeado(a) pela Portaria nº [número/ano], doravante denominado CONTRATANTE, e a empresa **{contratada}**, inscrita no CNPJ sob o nº {cnpj}, com sede em {endereco}[[, telefone {telefone}]][[, e-mail {email}]], neste ato representada por {representante}, doravante denominada CONTRATADA, tendo em vista o que consta no Processo nº {processo} e em observância às disposições da Lei nº 14.133, de 1º de abril de 2021, e demais legislação aplicável, resolvem celebrar o presente Termo de Contrato, decorrente do Pregão Eletrônico nº {pregao}, mediante as cláusulas e condições a seguir enunciadas.
+O **INSTITUTO FEDERAL DE EDUCAÇÃO, CIÊNCIA E TECNOLOGIA DO RIO GRANDE DO NORTE – {campus}**, UASG {uasg}, com sede em {endereco_campus}, inscrito no CNPJ sob o nº {cnpj_campus}, neste ato representado por [nome e cargo da autoridade], nomeado(a) pela Portaria nº [número/ano], doravante denominado CONTRATANTE, e a empresa **{contratada}**, inscrita no CNPJ sob o nº {cnpj}, com sede em {endereco}[[, telefone {telefone}]][[, e-mail {email}]], neste ato representada por {representante}, doravante denominada CONTRATADA, tendo em vista o que consta no Processo nº {processo} e em observância às disposições da Lei nº 14.133, de 1º de abril de 2021, e demais legislação aplicável, resolvem celebrar o presente Termo de Contrato, decorrente do Pregão Eletrônico nº {pregao}, mediante as cláusulas e condições a seguir enunciadas.
 
 ## CLÁUSULA PRIMEIRA – OBJETO
 
@@ -268,6 +270,9 @@ export type MinutaContratoDados = {
     uasgCodigo: string;
     campusNome: string;
     cidade: string;
+    /** Do cadastro dos campi (`campi_cadastro`); sem ele, os campos ficam para preencher. */
+    campusCnpj?: string | null;
+    campusEndereco?: string | null;
   };
   fornecedor: MinutaAtaFornecedor;
   hoje?: Date;
@@ -286,6 +291,8 @@ export function variaveisMinutaContrato({ pregao, fornecedor, hoje = new Date() 
     numero_contrato: '',
     campus: pregao.campusNome,
     cidade: pregao.cidade,
+    cnpj_campus: pregao.campusCnpj ? formatCnpjCpf(pregao.campusCnpj) : '',
+    endereco_campus: pregao.campusEndereco ?? '',
     uasg: pregao.uasgCodigo,
     processo: formatProcessoSei(pregao.processo),
     pregao: `${String(pregao.numeroCompra).replace(/\D/g, '').padStart(5, '0')}/${pregao.anoCompra}`,

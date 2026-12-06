@@ -107,6 +107,20 @@ describe('ataRegistroPrecosMinuta', () => {
     expect(nomeArquivoMinuta(dados)).toBe('Minuta_ARP_00003-2026_Pregao_00029-2026_ATEC.docx');
   });
 
+  it('qualifica o campus com CNPJ e endereço do cadastro dos campi', () => {
+    const [fornecedor] = agruparItensPorFornecedor(ITENS);
+    const sem = textoDocumento(gerarMinutaAtaDocx(MODELO, { pregao: PREGAO, fornecedor, numeroAta: '00003/2026' }));
+    expect(sem).toContain('[CNPJ da filial do campus]');
+    const com = textoDocumento(gerarMinutaAtaDocx(MODELO, {
+      pregao: { ...PREGAO, campusCnpj: '10877412001130', campusEndereco: 'RUA MANOEL LOPES FILHO, nº 773, Currais Novos/RN, CEP 59380-000' },
+      fornecedor,
+      numeroAta: '00003/2026',
+    }));
+    expect(com).toContain('com sede no(a) RUA MANOEL LOPES FILHO, nº 773, Currais Novos/RN, CEP 59380-000');
+    expect(com).toContain('inscrito(a) no CNPJ sob o nº 10.877.412/0011-30');
+    expect(com).not.toContain('[CNPJ da filial do campus]');
+  });
+
   it('qualifica o fornecedor com os dados da Receita (BrasilAPI) e sugere o representante pelo QSA', () => {
     const cadastro = mapCadastroBrasilApi({
       descricao_tipo_de_logradouro: 'RUA',

@@ -41,6 +41,8 @@ const dados: MinutaContratoDados = {
     uasgCodigo: '158366',
     campusNome: 'Campus Currais Novos',
     cidade: 'Currais Novos/RN',
+    campusCnpj: '10877412001130',
+    campusEndereco: 'Rua Manoel Lopes Filho, nº 773, Currais Novos/RN',
   },
   fornecedor: {
     ni: '12345678000199',
@@ -86,6 +88,8 @@ describe('variaveisMinutaContrato', () => {
       objeto: 'material de expediente',
       contratada: 'PAPELARIA EXEMPLO LTDA',
       cnpj: '12.345.678/0001-99',
+      cnpj_campus: '10.877.412/0011-30',
+      endereco_campus: 'Rua Manoel Lopes Filho, nº 773, Currais Novos/RN',
       endereco: 'Rua A, nº 1, Centro, Natal/RN',
       email: '',
       valor_total: 'R$ 1.250,50',
@@ -122,6 +126,7 @@ describe('renderMinutaContrato', () => {
     const html = renderMinutaContrato(MINUTA_CONTRATO_PADRAO_TEXTO, v, dados.fornecedor.itens);
     expect(html).not.toMatch(/\{\w+\}/);
     expect(html).toContain('Pregão Eletrônico nº 00029/2026');
+    expect(html).toContain('com sede em Rua Manoel Lopes Filho, nº 773, Currais Novos/RN, inscrito no CNPJ sob o nº 10.877.412/0011-30');
     expect(html).toContain('[Número do contrato]');
     expect(html).toContain('6 de dezembro de 2026');
   });
