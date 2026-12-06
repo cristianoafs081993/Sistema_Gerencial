@@ -139,8 +139,8 @@ export default function Auth() {
         data-testid="auth-brand-footer"
         className="flex items-center justify-center gap-3 px-3 pb-6 pt-2 sm:gap-5 sm:pb-8"
       >
-        <IfrnSignature cell={7} className="sm:hidden" />
-        <IfrnSignature cell={8} className="hidden sm:inline-flex" />
+        <IfrnSignature height={50} className="sm:hidden" />
+        <IfrnSignature height={58} className="hidden sm:block" />
         <span aria-hidden="true" className="h-8 w-px bg-border sm:h-9" />
         <div className="flex items-center gap-2 sm:gap-2.5">
           <LogoIcon size={36} className="hover:scale-100" />

@@ -787,7 +787,7 @@ export function Layout({ children }: LayoutProps) {
                 className="mt-6 shrink-0 border-t border-border bg-[#E9EEF4] px-4 py-4 sm:px-6 lg:px-8"
               >
                 <div className="mx-auto flex max-w-[1600px] items-center justify-center gap-3">
-                  <IfrnSignature cell={6} className="opacity-80" />
+                  <IfrnSignature height={40} />
                   <span aria-hidden="true" className="h-5 w-px bg-border" />
                   <span className="text-[11px] font-medium text-muted-foreground">SIAGES · Versão 3.0</span>
                 </div>
