@@ -384,4 +384,5 @@ Extensão 1.9.59: `suapRdExtension.test.ts` confirma que o worker reconhece a un
 - `src/components/auth/__tests__/AuthPanel.test.tsx`: sem título no cartão, o login por e-mail e senha vem primeiro, seguido do divisor `ou` e do botão `Entrar com SUAP`; a alternância de visibilidade da senha continua coberta.
 - `src/components/__tests__/Layout.test.tsx` segue cobrindo a sidebar, agora com o filete IF no topo da marca e a assinatura do IFRN no rodapé.
 - `Layout.test.tsx` cobre o Assistente Gerencial IA aberto pelo menu do usuário, sem botão flutuante (`hideLauncher`), e a versão abaixo do nome do sistema; `AIAssistantWidget.test.tsx` cobre o modo controlado sem lançador.
+- `Layout.test.tsx` cobre o rodapé institucional da página (`app-institutional-footer`, logo oficial do IFRN) e a busca do cabeçalho reduzida a uma lupa (`Abrir busca e comandos`) que abre a central de comandos; o campus fica só no menu do usuário.
 - Validar manualmente o login em 360px (rodapé com as duas marcas numa linha) e em desktop.
