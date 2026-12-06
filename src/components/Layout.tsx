@@ -13,7 +13,6 @@ import {
   ClipboardCheck,
   ImageOff,
   Image as ImageIcon,
-  Landmark,
   Loader2,
   LogOut,
   Menu,
@@ -612,14 +611,6 @@ export function Layout({ children }: LayoutProps) {
             <div className="flex items-center gap-2 md:gap-3">
               {/* dynamic page action buttons (eg sync) */}
               <div id="header-actions" className="flex items-center gap-2" />
-
-              <div
-                className="hidden max-w-[220px] items-center gap-1.5 rounded-md border border-border/80 bg-muted/40 px-2 py-1 text-[10px] font-semibold text-foreground sm:flex"
-                title={`Campus ativo: ${activeCampus.nome} — UASG ${activeCampus.codigo}`}
-              >
-                <Landmark className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span className="truncate">{activeCampus.nome}</span>
-              </div>
 
               {/* Notification Center */}
               <NotificationCenter
