@@ -524,12 +524,6 @@ export function DashboardCurrentTab({
                 </TableFooter>
               ) : null}
             </Table>
-            {hasSaldoSuap ? (
-              <p className="border-t border-border px-6 py-2.5 text-[11px] text-muted-foreground" data-testid="origem-saldo-nota">
-                <strong className="font-semibold text-text-secondary">A empenhar</strong> é o planejado menos o empenhado no SIAFI.{' '}
-                <strong className="font-semibold text-text-secondary">Livre no SUAP</strong> é o saldo disponível das atividades, que já desconta requisições ainda sem empenho. A diferença entre os dois está em requisição.
-              </p>
-            ) : null}
           </div>
             }
           />

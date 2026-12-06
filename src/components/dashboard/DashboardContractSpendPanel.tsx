@@ -216,11 +216,6 @@ export function ContractSpendView({
   const year = period.startDate.slice(0, 4);
   const hasData = chart.total > 0;
 
-  const oneOffMessage =
-    criterion === 'maiores' && chart.excludedOneOff > 0
-      ? `${chart.excludedOneOff} ${chart.excludedOneOff === 1 ? 'gasto pontual maior (ex.: repasse único) ficou' : 'gastos pontuais maiores (ex.: repasses únicos) ficaram'} em Outros para não achatar o gráfico.`
-      : null;
-
   const overflowMessage =
     chart.criterionMatches > chart.series.length && criterion === 'favoritos'
       ? `Mostrando os ${chart.series.length} de maior gasto entre ${chart.criterionMatches} favoritos.`
@@ -432,7 +427,6 @@ export function ContractSpendView({
           </ul>
 
           {overflowMessage ? <p className="text-[11px] text-muted-foreground">{overflowMessage}</p> : null}
-          {oneOffMessage ? <p className="text-[11px] text-muted-foreground">{oneOffMessage}</p> : null}
         </div>
       )}
 
