@@ -75,4 +75,5 @@ Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `b
 - **Sidebar**: fundo branco, itens em `sidebar-foreground`, item ativo em `sidebar-accent` com ponto azul à direita; títulos de grupo capitalizados em `14px` (`font-semibold`) e itens/subitens em `13px` (`font-medium` / `font-normal`).
 - **Header**: 64px, fundo branco sólido, busca `rounded-lg` sobre `background`.
 - **Login**: fundo claro sem imagem, filete IF no topo, cartão central com e-mail e senha, divisor "ou" e "Entrar com SUAP" abaixo; rodapé com a assinatura do IFRN seguida da marca SIAGES e o nome por extenso em duas linhas.
-- **Marca**: logotipo do SIAGES + selo "Beta" em `accent` no topo da sidebar; assinatura do IFRN no rodapé da sidebar (símbolo IF no modo recolhido).
+- **Marca**: logotipo do SIAGES + selo "Beta" em `accent` no topo da sidebar, com a versão ("Versão 3.0") logo abaixo do nome; assinatura do IFRN no rodapé da sidebar (símbolo IF no modo recolhido).
+- **Assistente Gerencial IA**: sem botão flutuante; abre pelo item "Assistente Gerencial IA" do menu do usuário (avatar no cabeçalho).

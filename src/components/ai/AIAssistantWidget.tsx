@@ -72,14 +72,27 @@ function createMessage(role: AssistenteGerencialMessage['role'], content: string
   return { id, role, content };
 }
 
-export function AIAssistantWidget() {
+type AIAssistantWidgetProps = {
+  /** Controle externo de abertura (ex.: botão no cabeçalho). Sem ele, o widget controla o próprio estado. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Oculta o botão flutuante; o acesso fica por conta de quem controla `open`. */
+  hideLauncher?: boolean;
+};
+
+export function AIAssistantWidget({ open, onOpenChange, hideLauncher = false }: AIAssistantWidgetProps = {}) {
   const { user } = useAuth();
   const storageKey = useMemo(
     () => getAssistenteGerencialStorageKey(user?.id, user?.email),
     [user?.email, user?.id],
   );
   const [session, setSession] = useState<AssistenteGerencialSession>(() => createAssistenteGerencialSession());
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = open ?? internalOpen;
+  const setIsOpen = (next: boolean) => {
+    if (open === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [isExpanded, setIsExpanded] = useState(false);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -392,18 +405,20 @@ export function AIAssistantWidget() {
           </form>
         </section>
 
-        <button
-          type="button"
-          className={cn(
-            'pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xl transition duration-200 hover:scale-105 hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 border border-primary-foreground/20 cursor-pointer',
-            isOpen && 'scale-95 opacity-0 pointer-events-none',
-          )}
-          onClick={() => setIsOpen(true)}
-          aria-label="Abrir Assistente Gerencial"
-          title="Abrir Assistente Gerencial"
-        >
-          <Bot className="h-6 w-6" />
-        </button>
+        {hideLauncher ? null : (
+          <button
+            type="button"
+            className={cn(
+              'pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xl transition duration-200 hover:scale-105 hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 border border-primary-foreground/20 cursor-pointer',
+              isOpen && 'scale-95 opacity-0 pointer-events-none',
+            )}
+            onClick={() => setIsOpen(true)}
+            aria-label="Abrir Assistente Gerencial"
+            title="Abrir Assistente Gerencial"
+          >
+            <Bot className="h-6 w-6" />
+          </button>
+        )}
       </div>
     </>
   );
