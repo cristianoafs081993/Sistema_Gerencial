@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
+import { MinutaContratoSection } from '@/components/licitacoes/MinutaContratoSection';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
@@ -369,6 +370,7 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
             </section>
 
             {isLoading ? null : <MinutasAtaSection pregao={pregao} itens={itens} />}
+            {isLoading ? null : <MinutaContratoSection pregao={pregao} itens={itens} />}
 
             <ExecucaoSection pregao={pregao} />
 

@@ -61,7 +61,7 @@ async function numerosAtaDaUasg(uasg: string, ano: number) {
   return (data ?? []).map((row) => String((row as { numero_ata: string | null }).numero_ata ?? ''));
 }
 
-function campusDaUasg(pregao: LicitacaoPncpRow) {
+export function campusDaUasg(pregao: LicitacaoPncpRow) {
   const campus = IFRN_CAMPUSES.find((c) => c.codigo === pregao.uasgCodigo);
   const nome = campus ? (campus.nome === 'Reitoria' ? 'Reitoria' : `Campus ${campus.nome}`) : (pregao.uasgNome ?? 'IFRN');
   const cidade = [pregao.unidadeMunicipio, pregao.unidadeUf].filter(Boolean).join('/');

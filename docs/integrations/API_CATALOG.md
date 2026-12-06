@@ -848,6 +848,6 @@ O coletor aceita transições de pendentes durante o detalhe e reconfere mudanç
 ## BrasilAPI — CNPJ (Receita Federal)
 
 - Endpoint: `GET https://brasilapi.com.br/api/cnpj/v1/{cnpj}` (14 dígitos), público, sem chave, chamado direto do navegador.
-- Consumidores: [supplierCompliance.ts](../../src/services/supplierCompliance.ts) (razão social, município e UF no cadastro de fornecedores) e [minutasAtaRegistroPrecos.ts](../../src/services/minutasAtaRegistroPrecos.ts) (`consultarCadastroCnpj`: endereço, contatos, situação cadastral e representante sugerido pelo QSA nas minutas de ARP).
+- Consumidores: [supplierCompliance.ts](../../src/services/supplierCompliance.ts) (razão social, município e UF no cadastro de fornecedores) e [minutasAtaRegistroPrecos.ts](../../src/services/minutasAtaRegistroPrecos.ts) (`consultarCadastroCnpj`: endereço, contatos, situação cadastral e representante sugerido pelo QSA nas minutas de ARP) e [minutasContrato.ts](../../src/services/minutasContrato.ts) (mesma consulta para as variáveis da minuta de contrato).
 - Campos usados: `descricao_tipo_de_logradouro`, `logradouro`, `numero`, `complemento`, `bairro`, `municipio`, `uf`, `cep`, `ddd_telefone_1/2`, `email`, `descricao_situacao_cadastral`, `qsa[].nome_socio`, `qsa[].qualificacao_socio`.
 - Falhas: nas minutas a consulta é best-effort (timeout de 8 s); erro ou 404 deixa os campos para preenchimento manual. Os dados são da Receita, não do SICAF.

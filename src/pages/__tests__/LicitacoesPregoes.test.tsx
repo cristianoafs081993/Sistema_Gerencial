@@ -8,6 +8,7 @@ import LicitacoesPregoes from '@/pages/LicitacoesPregoes';
 import { useAuth } from '@/contexts/AuthContext';
 import { licitacoesPncpService, mapLicitacaoPncpRow } from '@/services/licitacoesPncp';
 import { baixarArquivo, gerarMinutasAtaDoPregao } from '@/services/minutasAtaRegistroPrecos';
+import { gerarMinutaContratoHtml, listarModelosMinutaContrato } from '@/services/minutasContrato';
 
 vi.mock('@/components/HeaderParts', () => ({
   HeaderActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -35,6 +36,20 @@ vi.mock('@/services/minutasAtaRegistroPrecos', async () => {
   const actual = await vi.importActual<typeof import('@/services/minutasAtaRegistroPrecos')>('@/services/minutasAtaRegistroPrecos');
   return { ...actual, gerarMinutasAtaDoPregao: vi.fn(), baixarArquivo: vi.fn() };
 });
+
+vi.mock('@/services/minutasContrato', async () => {
+  const actual = await vi.importActual<typeof import('@/services/minutasContrato')>('@/services/minutasContrato');
+  return { ...actual, listarModelosMinutaContrato: vi.fn(), gerarMinutaContratoHtml: vi.fn() };
+});
+
+vi.mock('@/components/Editor/RichTextEditor', () => ({
+  default: ({ content, toolbarRight }: { content: string; toolbarRight?: ReactNode }) => (
+    <div>
+      {toolbarRight}
+      <div data-testid="editor-minuta" dangerouslySetInnerHTML={{ __html: content }} />
+    </div>
+  ),
+}));
 
 const mockedService = vi.mocked(licitacoesPncpService);
 const mockedAuth = vi.mocked(useAuth);
@@ -93,6 +108,7 @@ function renderPage() {
 
 describe('LicitacoesPregoes', () => {
   beforeEach(() => {
+    vi.mocked(listarModelosMinutaContrato).mockResolvedValue([]);
     vi.clearAllMocks();
     mockedAuth.mockReturnValue({ userCampus: { codigo: '158366', nome: 'Currais Novos' } } as ReturnType<typeof useAuth>);
     mockedService.listPregoes.mockResolvedValue({ rows: [pregaoHomologado], count: 1 });
@@ -272,6 +288,41 @@ describe('LicitacoesPregoes', () => {
     fireEvent.click(await within(sheet).findByRole('button', { name: /Gerar minutas de ata/i }));
     await waitFor(() => expect(baixarArquivo).toHaveBeenCalledWith(blob, 'Minuta_ARP_00003-2026_Pregao_90003-2026_ZONA.docx'));
     expect(vi.mocked(gerarMinutasAtaDoPregao).mock.calls[0][0].numeroControlePncp).toBe('10877412000168-1-000077/2026');
+  });
+
+  it('gera a minuta de contrato pelo modelo escolhido, abre o editor e baixa o .doc', async () => {
+    const { MINUTA_CONTRATO_PADRAO } = await import('@/lib/minutaContrato');
+    const meuModelo = { id: 'm1', nome: 'Meu contrato', texto: 'Contrato com {contratada}', suapModeloId: '1234567' };
+    vi.mocked(listarModelosMinutaContrato).mockResolvedValue([meuModelo, MINUTA_CONTRATO_PADRAO]);
+    vi.mocked(gerarMinutaContratoHtml).mockImplementation(async (pregao, fornecedor) => ({
+      html: '<p>Contrato com ZONA OESTE COMERCIO LTDA [Número do contrato]</p>',
+      dados: { pregao: { numeroControlePncp: pregao.numeroControlePncp, numeroCompra: '90003', anoCompra: 2026, processo: null, objeto: null, uasgCodigo: '158366', campusNome: 'Campus Currais Novos', cidade: 'Currais Novos/RN' }, fornecedor },
+      comCadastro: true,
+    }));
+    renderPage();
+    fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
+    const sheet = await screen.findByRole('dialog');
+    const botao = await within(sheet).findByRole('button', { name: /Gerar minuta de contrato/i });
+    await waitFor(() => expect(botao).not.toBeDisabled());
+    fireEvent.click(botao);
+    await waitFor(() => expect(gerarMinutaContratoHtml).toHaveBeenCalled());
+    const [, fornecedor, modelo] = vi.mocked(gerarMinutaContratoHtml).mock.calls[0];
+    expect(fornecedor.nome).toBe('ZONA OESTE COMERCIO LTDA');
+    expect(modelo).toEqual(meuModelo);
+    expect(await screen.findByTestId('editor-minuta')).toHaveTextContent('Contrato com ZONA OESTE COMERCIO LTDA');
+    fireEvent.click(screen.getByRole('button', { name: /Baixar .doc/i }));
+    expect(baixarArquivo).toHaveBeenCalledWith(expect.any(Blob), 'Minuta_Contrato_Pregao_90003-2026_ZONA_OESTE_COMERCIO_LTDA.doc');
+
+    // Criar no SUAP: clona o documento modelo do próprio modelo de minuta, com assunto e texto.
+    expect(screen.getByLabelText('Documento modelo no SUAP (ID)')).toHaveValue('1234567');
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    fireEvent.click(screen.getByRole('button', { name: /Criar no SUAP/i }));
+    const url = String(open.mock.calls[0][0]);
+    expect(url).toContain('/documento_eletronico/clonar_documento/1234567/#siagesClone=');
+    const payload = JSON.parse(new URLSearchParams(url.split('#')[1]).get('siagesClone') ?? '{}');
+    expect(payload).toMatchObject({ documentType: 'contrato', subject: 'Minuta de Contrato - Pregão 90003/2026 - ZONA OESTE COMERCIO LTDA' });
+    expect(payload.contentHtml).toContain('Contrato com ZONA OESTE COMERCIO LTDA');
+    open.mockRestore();
   });
 
   it('abre direto o pregão de origem quando vem do contrato (?pncp=)', async () => {
