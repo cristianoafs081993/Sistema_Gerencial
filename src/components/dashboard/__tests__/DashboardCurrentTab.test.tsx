@@ -291,7 +291,7 @@ describe('DashboardCurrentTab', () => {
     );
     expect(linhaSuap.slice(3, 5)).toEqual(['R$ 200,00', 'R$ 20,00']);
     expect(linhaSemSuap.slice(3, 5)).toEqual(['-R$ 100,00', '—']);
-    expect(within(region).getByTestId('origem-saldo-nota')).toHaveTextContent(/Livre no SUAP/);
+    expect(within(region).queryByTestId('origem-saldo-nota')).not.toBeInTheDocument();
   });
 
   it('ordena do maior saldo para o menor e exibe linha de Total com a soma', () => {
