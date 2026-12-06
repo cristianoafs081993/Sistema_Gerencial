@@ -229,13 +229,52 @@ export function ContractSpendView({
       loading={loading}
       heightClassName="h-[320px]"
       actions={
-        <Link
-          to={CONTRATOS_LINK[criterion]}
-          className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline"
-        >
-          Ver todos
-          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-        </Link>
+        <div className="flex items-center gap-1" role="group" aria-label="Ações do gasto por contrato" data-testid="contract-spend-actions">
+          {hasData ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Detalhar faturas"
+              title="Detalhar faturas"
+              onClick={() => openDetailForMonth(defaultDetailMonth)}
+              className="h-8 w-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <FileText className="h-4 w-4" aria-hidden />
+            </Button>
+          ) : null}
+          {hasData && onToggleFavorite ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={favoriteIds.size > 0 ? `Favoritar contratos (${favoriteIds.size} favoritos)` : 'Favoritar contratos'}
+              title="Favoritar contratos"
+              onClick={openFavoritesDialog}
+              className="relative h-8 w-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Star className={cn('h-4 w-4', favoriteIds.size > 0 && 'fill-current text-warning')} aria-hidden />
+              {favoriteIds.size > 0 ? (
+                <span
+                  aria-hidden
+                  className="absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-foreground px-1 text-[9px] font-bold leading-4 tabular-nums text-background"
+                >
+                  {favoriteIds.size}
+                </span>
+              ) : null}
+            </Button>
+          ) : null}
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Link to={CONTRATOS_LINK[criterion]} aria-label="Ver todos os contratos" title="Ver todos os contratos">
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </Link>
+          </Button>
+        </div>
       }
     >
       {!hasData ? (
@@ -250,47 +289,14 @@ export function ContractSpendView({
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center">
             <SegmentedControl
               aria-label="Critério dos contratos em destaque"
               options={CRITERION_OPTIONS}
               value={criterion}
               onChange={changeCriterion}
-              className="flex w-full [&>button]:flex-1 [&>button]:justify-center sm:inline-flex sm:w-auto"
+              className="inline-flex"
             />
-            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-label="Detalhar faturas"
-                onClick={() => openDetailForMonth(defaultDetailMonth)}
-                className="h-8 min-w-0 gap-1.5 text-xs font-semibold"
-              >
-                <FileText className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
-                <span className="sm:hidden">Faturas</span>
-                <span className="hidden sm:inline">Detalhar faturas</span>
-              </Button>
-              {onToggleFavorite ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-label={favoriteIds.size > 0 ? `Favoritar contratos (${favoriteIds.size} favoritos)` : 'Favoritar contratos'}
-                  onClick={openFavoritesDialog}
-                  className="h-8 min-w-0 gap-1.5 text-xs font-semibold"
-                >
-                  <Star className={cn('h-3.5 w-3.5 shrink-0 text-warning', favoriteIds.size > 0 && 'fill-current')} aria-hidden />
-                  <span className="sm:hidden">Favoritar</span>
-                  <span className="hidden sm:inline">Favoritar contratos</span>
-                  {favoriteIds.size > 0 ? (
-                    <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-foreground">
-                      {favoriteIds.size}
-                    </span>
-                  ) : null}
-                </Button>
-              ) : null}
-            </div>
           </div>
 
           <div className="h-[220px] cursor-pointer sm:h-[260px]" data-testid="contract-spend-chart">

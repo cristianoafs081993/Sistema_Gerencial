@@ -69,10 +69,10 @@ describe('ContractSpendView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Favoritos' }));
     const legend = screen.getByRole('list', { name: 'Legenda do gráfico' });
     expect(within(legend).getAllByRole('listitem')[0]).toHaveTextContent('EMPRESA NUMERO6');
-    expect(screen.getByRole('link', { name: /Ver todos/ })).toHaveAttribute('href', '/contratos?visao=favorites');
+    expect(screen.getByRole('link', { name: 'Ver todos os contratos' })).toHaveAttribute('href', '/contratos?visao=favorites');
   });
 
-  it('no celular deixa Detalhar faturas e Favoritar contratos lado a lado, com rotulos curtos', () => {
+  it('agrupa Detalhar faturas, Favoritar contratos e Ver todos como icones no topo do card', () => {
     render(
       <MemoryRouter>
         <ContractSpendView
@@ -86,12 +86,13 @@ describe('ContractSpendView', () => {
       </MemoryRouter>,
     );
 
-    const detalhar = screen.getByRole('button', { name: 'Detalhar faturas' });
-    const favoritar = screen.getByRole('button', { name: /Favoritar contratos/ });
-    expect(detalhar.parentElement).toBe(favoritar.parentElement);
-    expect(detalhar.parentElement).toHaveClass('grid', 'grid-cols-2');
-    expect(within(detalhar).getByText('Faturas')).toHaveClass('sm:hidden');
-    expect(within(favoritar).getByText('Favoritar')).toHaveClass('sm:hidden');
+    const grupo = screen.getByTestId('contract-spend-actions');
+    const detalhar = within(grupo).getByRole('button', { name: 'Detalhar faturas' });
+    const favoritar = within(grupo).getByRole('button', { name: 'Favoritar contratos (1 favoritos)' });
+    const verTodos = within(grupo).getByRole('link', { name: 'Ver todos os contratos' });
+    expect(detalhar).not.toHaveTextContent('Detalhar');
+    expect(favoritar).toHaveTextContent('1');
+    expect(verTodos).toHaveAttribute('href', '/contratos');
   });
 
   it('orienta o usuario quando nao ha favoritos', () => {
