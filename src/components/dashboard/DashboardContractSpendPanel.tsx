@@ -178,11 +178,6 @@ export function ContractSpendView({
     }
   };
 
-  const contratosById = useMemo(
-    () => new Map(contratos.map((contrato) => [contrato.id, contrato])),
-    [contratos],
-  );
-
   const dialogContracts = useMemo(() => {
     const query = normalizeSearchText(favoriteSearch);
     return [...contratos]
@@ -364,8 +359,6 @@ export function ContractSpendView({
           <ul className="divide-y divide-border rounded-xl border border-border" aria-label="Legenda do gráfico">
             {chart.series.map((serie) => {
               const active = activeId === serie.contratoId;
-              const contratoRow = contratosById.get(serie.contratoId);
-              const isFav = favoriteIds.has(serie.contratoId);
               return (
                 <li key={serie.contratoId} className="flex items-center">
                   <button
@@ -384,29 +377,10 @@ export function ContractSpendView({
                       <span className="block truncate text-xs font-semibold text-foreground">{serie.shortName}</span>
                       <span className="block truncate text-[11px] text-muted-foreground">{serie.numero}</span>
                     </span>
-                    {!onToggleFavorite && criterion === 'favoritos' ? (
-                      <Star className="h-3 w-3 shrink-0 fill-current text-warning" aria-label="Favorito" />
-                    ) : null}
                     <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">
-                      {formatCompactCurrency(serie.total)}
+                      {formatCurrency(serie.total)}
                     </span>
                   </button>
-                  {onToggleFavorite && contratoRow ? (
-                    <button
-                      type="button"
-                      aria-pressed={isFav}
-                      aria-label={isFav ? `Remover contrato ${serie.numero} dos favoritos` : `Favoritar contrato ${serie.numero}`}
-                      title={isFav ? 'Remover dos favoritos' : 'Favoritar contrato'}
-                      disabled={isFavoritePending}
-                      onClick={() => void onToggleFavorite(contratoRow)}
-                      className={cn(
-                        'mr-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-warning/10 disabled:opacity-50',
-                        isFav ? 'text-warning hover:text-warning/80' : 'text-muted-foreground hover:text-warning',
-                      )}
-                    >
-                      <Star className={cn('h-3.5 w-3.5', isFav && 'fill-current')} aria-hidden />
-                    </button>
-                  ) : null}
                 </li>
               );
             })}
@@ -424,7 +398,7 @@ export function ContractSpendView({
                     </span>
                   </span>
                   <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">
-                    {formatCompactCurrency(chart.others.total)}
+                    {formatCurrency(chart.others.total)}
                   </span>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
