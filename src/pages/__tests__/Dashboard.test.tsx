@@ -1710,7 +1710,7 @@ describe('Dashboard', () => {
     expect(screen.getByTestId('current-pessoal')).toHaveTextContent(/^0\/0$/);
     expect(screen.getByTestId('current-fora-do-plano')).toHaveTextContent(/^0$/);
     expect(screen.getByTestId('unidades-disponiveis')).toHaveTextContent(/^$/);
-    expect(screen.getByTestId('dashboard-escopo-proad')).toHaveTextContent('PROAD');
+    expect(screen.queryByTestId('dashboard-escopo-proad')).not.toBeInTheDocument();
     expect(screen.getByTestId('current-campi-heatmap')).toBeInTheDocument();
   });
 
