@@ -43,7 +43,7 @@ vi.mock('@/lib/supabase', () => {
 
 // Linhas semeadas pela migration (nome e município de cada UASG).
 const sementes = Array.from(
-  readFileSync('supabase/migrations/20261206180000_campi_cadastro.sql', 'utf8').matchAll(/\('(\d{6})', '([^']+)', (?:'(\d{14})'|NULL), '([^']+)'\)/g),
+  readFileSync('supabase/migrations/20261206174553_campi_cadastro.sql', 'utf8').matchAll(/\('(\d{6})', '([^']+)', (?:'(\d{14})'|NULL), '([^']+)'\)/g),
   ([, codigoUasg, nome, cnpj, municipio]) => ({ codigoUasg, nome, cnpj: cnpj ?? null, municipio }),
 );
 

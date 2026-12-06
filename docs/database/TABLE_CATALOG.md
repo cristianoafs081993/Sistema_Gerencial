@@ -36,7 +36,7 @@ O arquivo fica no bucket privado `siafi-capturas` (somente `application/pdf`, 40
 
 - Cadastro dos campi do IFRN para documentos: `codigo_uasg` (PK, FK `licitacoes_pncp_uasgs`), `nome`, `cnpj` da filial (14 dígitos, único), `nome_receita`, endereço (`logradouro`, `numero`, `complemento`, `bairro`, `municipio`, `uf`, `cep`), `telefone`, `email`, `situacao_cadastral`, `fonte`, `atualizado_receita_em`, `updated_at` (trigger `stamp_campi_cadastro`).
 - Semeada com as 24 UASGs da lista interna; 19 CNPJs confirmados em consulta pública (Reitoria = matriz `10.877.412/0001-68`). Sem CNPJ: João Câmara, Parelhas, Touros, São Miguel e Umarizal.
-- RLS: SELECT para `authenticated`; escrita só `is_superadmin_jwt()`. Endereço gravado por **Atualizar campi pela Receita** (tela de Pregões), que consulta as filiais 0001–0030 na BrasilAPI e casa cada uma ao campus pelo nome fantasia. Migration `20261206180000_campi_cadastro.sql`.
+- RLS: SELECT para `authenticated`; escrita só `is_superadmin_jwt()`. Endereço gravado por **Atualizar campi pela Receita** (tela de Pregões), que consulta as filiais 0001–0030 na BrasilAPI e casa cada uma ao campus pelo nome fantasia. Migration `20261206174553_campi_cadastro.sql`.
 - Consumidores: minutas de ata e de contrato (`cadastroDoCampus`).
 
 ### `extension_minuta_modelos`
