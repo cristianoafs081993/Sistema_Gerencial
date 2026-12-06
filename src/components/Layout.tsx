@@ -3,6 +3,7 @@ import { useMyProfilePhoto } from '@/services/userProfile';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Bell,
+  Bot,
   ChevronDown,
   ChevronRight,
   FolderSync,
@@ -90,6 +91,7 @@ export function Layout({ children }: LayoutProps) {
     }
   });
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isPasswordDialogOpen, setIsPasswordDialogOpen] = useState(false);
   const [isSuapSettingsDialogOpen, setIsSuapSettingsDialogOpen] = useState(false);
@@ -265,7 +267,7 @@ export function Layout({ children }: LayoutProps) {
                   <h1 className="font-extrabold text-lg tracking-[-0.04em] leading-none text-foreground flex items-center gap-1.5 m-0">
                     SIAGES <span className="text-[9px] tracking-[0.08em] uppercase bg-accent text-accent-foreground px-1.5 py-0.5 rounded-md font-bold">Beta</span>
                   </h1>
-                  <p className="hidden text-[9px] font-semibold uppercase text-muted-foreground tracking-[0.2em] m-0 mt-1 truncate lg:block">Administração e Gestão Estratégica</p>
+                  <p className="m-0 mt-1 truncate text-[11px] font-medium text-muted-foreground">Versão 3.0</p>
                 </div>
               )}
             </Link>
@@ -503,13 +505,7 @@ export function Layout({ children }: LayoutProps) {
             ) : (
               <IfrnSymbol cell={6} className="mx-auto" />
             )}
-            <div className="flex items-center justify-between w-full">
-              {!isSidebarCollapsed ? (
-                <div className="flex items-center justify-between flex-1 text-[11px] text-muted-foreground pr-2">
-                  <span>Versão <strong className="text-foreground">v3.0</strong></span>
-                  <span className="font-mono text-[10px] text-muted-foreground">Beta</span>
-                </div>
-              ) : null}
+            <div className="flex items-center justify-end w-full">
 
               {/* Desktop Rail Mode Toggle Button */}
               <Tooltip>
@@ -707,6 +703,10 @@ export function Layout({ children }: LayoutProps) {
                       </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setIsAssistantOpen(true)} className="gap-2">
+                      <Bot className="h-4 w-4 text-primary" />
+                      Assistente Gerencial IA
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setIsCommandPaletteOpen(true)} className="gap-2">
                       <Search className="h-4 w-4 text-primary" />
                       Buscar comandos (Ctrl+K)
@@ -889,7 +889,7 @@ export function Layout({ children }: LayoutProps) {
             </div>
           </DialogContent>
         </Dialog>
-        <AIAssistantWidget />
+        <AIAssistantWidget open={isAssistantOpen} onOpenChange={setIsAssistantOpen} hideLauncher />
       </div>
     </TooltipProvider>
   );

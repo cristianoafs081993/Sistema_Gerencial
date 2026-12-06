@@ -35,7 +35,9 @@ vi.mock('@/components/suap/SuapSyncPanel', () => ({
   SuapSyncPanel: () => <div>Painel de integração SUAP</div>,
 }));
 vi.mock('@/components/ai/AIAssistantWidget', () => ({
-  AIAssistantWidget: () => <div>assistente-gerencial-widget</div>,
+  AIAssistantWidget: ({ open, hideLauncher }: { open?: boolean; hideLauncher?: boolean }) => (
+    <div>assistente-gerencial-widget:{open ? 'aberto' : 'fechado'}:{hideLauncher ? 'sem-botao' : 'com-botao'}</div>
+  ),
 }));
 
 
@@ -132,7 +134,7 @@ describe('Layout', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('assistente-gerencial-widget')).toBeInTheDocument();
+    expect(screen.getByText(/^assistente-gerencial-widget/)).toBeInTheDocument();
   });
 
   it('mostra o orgao do usuario autenticado no menu do perfil', () => {
@@ -158,6 +160,35 @@ describe('Layout', () => {
 
     expect(screen.getByText('IFRN Reitoria')).toBeInTheDocument();
     expect(screen.queryByText('IFRN Campus Currais Novos')).not.toBeInTheDocument();
+  });
+
+  it('abre o Assistente Gerencial pelo menu do usuário, sem botão flutuante', () => {
+    renderWithProviders(
+      <MemoryRouter>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('assistente-gerencial-widget:fechado:sem-botao')).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Abrir configurações do usuário' }), { key: 'ArrowDown' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Assistente Gerencial IA/ }));
+
+    expect(screen.getByText('assistente-gerencial-widget:aberto:sem-botao')).toBeInTheDocument();
+  });
+
+  it('mostra a versão abaixo do nome do sistema na sidebar', () => {
+    renderWithProviders(
+      <MemoryRouter>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Versão 3.0')).toBeInTheDocument();
   });
 
   it('abre a configuração da integração SUAP pelo menu do usuário', () => {

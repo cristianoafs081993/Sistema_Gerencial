@@ -34,6 +34,16 @@ describe('AIAssistantWidget', () => {
     } as never);
   });
 
+  it('sem botao flutuante quando o acesso vem do menu do usuario', () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(<AIAssistantWidget open={false} onOpenChange={onOpenChange} hideLauncher />);
+
+    expect(screen.queryByLabelText('Abrir Assistente Gerencial')).not.toBeInTheDocument();
+
+    rerender(<AIAssistantWidget open onOpenChange={onOpenChange} hideLauncher />);
+    expect(screen.getByLabelText('Pergunta para o Assistente Gerencial')).toBeInTheDocument();
+  });
+
   it('abre o painel global e exibe sugestoes iniciais', () => {
     render(<AIAssistantWidget />);
 
