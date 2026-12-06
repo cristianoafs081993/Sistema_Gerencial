@@ -107,8 +107,7 @@ describe('ContractSpendView', () => {
     expect(screen.getByText(/Marque a estrela na tela de Contratos/)).toBeInTheDocument();
   });
 
-  it('permite favoritar e desfavoritar pela estrela da legenda sem destacar a linha', () => {
-    const onToggleFavorite = vi.fn();
+  it('legenda sem estrelas de favoritar e com o valor completo em cada linha', () => {
     render(
       <MemoryRouter>
         <ContractSpendView
@@ -117,26 +116,16 @@ describe('ContractSpendView', () => {
           favoriteIds={new Set(['c2'])}
           period={period}
           today={today}
-          onToggleFavorite={onToggleFavorite}
+          onToggleFavorite={vi.fn()}
         />
       </MemoryRouter>,
     );
 
-    const favoritarButton = screen.getByRole('button', { name: 'Favoritar contrato 00001/2025' });
-    const desfavoritarButton = screen.getByRole('button', { name: 'Remover contrato 00002/2025 dos favoritos' });
-    expect(favoritarButton).toHaveAttribute('aria-pressed', 'false');
-    expect(desfavoritarButton).toHaveAttribute('aria-pressed', 'true');
-
-    fireEvent.click(favoritarButton);
-    expect(onToggleFavorite).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1', numero: '00001/2025' }));
-
-    const highlightButton = screen.getByRole('button', { name: /EMPRESA NUMERO1/ });
-    expect(highlightButton).toHaveAttribute('aria-pressed', 'false');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Favoritos' }));
-    const legendStarInFavoritos = screen.getByRole('button', { name: 'Remover contrato 00002/2025 dos favoritos' });
-    fireEvent.click(legendStarInFavoritos);
-    expect(onToggleFavorite).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c2', numero: '00002/2025' }));
+    const legend = screen.getByRole('list', { name: 'Legenda do gráfico' });
+    expect(within(legend).queryByRole('button', { name: /Favoritar contrato|dos favoritos/ })).not.toBeInTheDocument();
+    for (const item of within(legend).getAllByRole('listitem')) {
+      expect(item.textContent).toMatch(/R\$\s?[\d.]+,\d{2}/);
+    }
   });
 
   it('abre modal para buscar, filtrar e favoritar qualquer contrato inclusive de Outros', () => {
