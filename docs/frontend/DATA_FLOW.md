@@ -595,7 +595,7 @@ Os PTRES planejados exclusivamente pela DIGPE (unidade SUAP `6`, UG `158155`) e 
 
 - `/diagnostico` (`src/pages/DiagnosticoImplantacao.tsx`, link "Questionário de diagnóstico" no menu do usuário): questionário respondido antes das capacitações. Carrega a resposta anterior do usuário e reenviar atualiza a mesma (upsert por `user_id`).
 - `/diagnostico/resultados` (`src/pages/DiagnosticoResultados.tsx`, tela `diagnostico-resultados`, só superadmin): lê todas as respostas, filtra por campus e setor no cliente, exporta CSV e tem modo de dados de exemplo gerados na tela (nunca salvos).
-- Perguntas e cálculos em `src/lib/diagnosticoImplantacao.ts`; leitura e gravação em `src/services/diagnosticoImplantacao.ts` (tabela `diagnostico_implantacao_respostas`, migration ainda não aplicada). Detalhes em [DIAGNOSTICO_IMPLANTACAO](../product/DIAGNOSTICO_IMPLANTACAO.md).
+- Perguntas e cálculos em `src/lib/diagnosticoImplantacao.ts`; leitura e gravação em `src/services/diagnosticoImplantacao.ts` (tabela `diagnostico_implantacao_respostas`). Detalhes em [DIAGNOSTICO_IMPLANTACAO](../product/DIAGNOSTICO_IMPLANTACAO.md).
 
 ## Projetos (ProTAD)
 
