@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
-import { MinutaContratoButton } from '@/components/licitacoes/MinutaContratoButton';
+import { BOTAO_MINUTA_CLASSE, MinutaContratoButton } from '@/components/licitacoes/MinutaContratoButton';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
@@ -251,9 +251,9 @@ function MinutasAtaButton({ pregao, itens }: { pregao: LicitacaoPncpRow; itens: 
   });
   if (!podeGerarMinutasAta(pregao, itens)) return null;
   return (
-    <Button size="sm" className="gap-2" onClick={() => gerar.mutate()} disabled={gerar.isPending} title="Modelo AGU, uma minuta por fornecedor vencedor">
+    <Button size="sm" variant="outline" className={`gap-2 ${BOTAO_MINUTA_CLASSE}`} onClick={() => gerar.mutate()} disabled={gerar.isPending} title="Gera as minutas de ata (modelo AGU), uma por fornecedor vencedor">
       {gerar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-      Gerar minutas de ata
+      Minutas de ata
     </Button>
   );
 }
@@ -288,19 +288,20 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
               {pregao.processo ? <span className="text-xs text-muted-foreground">· Processo {pregao.processo}</span> : null}
             </div>
             {pregao.objetoCompra ? <p className="text-sm leading-6 text-text-primary">{pregao.objetoCompra}</p> : null}
-            <div className="flex flex-wrap gap-2">
+            {/* Ações (verde) na primeira linha e links (branco) na segunda; no celular, duas colunas iguais. */}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              {isLoading ? null : <MinutasAtaButton pregao={pregao} itens={itens} />}
+              {isLoading ? null : <MinutaContratoButton pregao={pregao} itens={itens} />}
               {links?.pncpUrl ? (
-                <Button asChild variant="outline" size="sm" className="gap-2">
+                <Button asChild variant="outline" size="sm" className="gap-2 sm:order-last">
                   <a href={links.pncpUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" />Edital no PNCP</a>
                 </Button>
               ) : null}
               {links?.comprasGovUrl ? (
-                <Button asChild variant="outline" size="sm" className="gap-2">
+                <Button asChild variant="outline" size="sm" className="gap-2 sm:order-last">
                   <a href={links.comprasGovUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" />Compras.gov</a>
                 </Button>
               ) : null}
-              {isLoading ? null : <MinutasAtaButton pregao={pregao} itens={itens} />}
-              {isLoading ? null : <MinutaContratoButton pregao={pregao} itens={itens} />}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">

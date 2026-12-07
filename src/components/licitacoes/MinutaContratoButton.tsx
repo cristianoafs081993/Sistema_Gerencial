@@ -24,6 +24,9 @@ import {
   podeGerarMinutaContrato,
 } from '@/services/minutasContrato';
 
+/** Botões de minuta do painel do pregão: contorno com tom verde, no mesmo peso dos links ao lado. */
+export const BOTAO_MINUTA_CLASSE = 'border-primary/40 bg-primary/5 text-primary hover:bg-primary/10';
+
 type Props = { pregao: LicitacaoPncpRow; itens: MinutaAtaItemFonte[] };
 
 type EditorState = { html: string; titulo: string; nomeArquivo: string; assunto: string; suapModeloId: string };
@@ -114,9 +117,9 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
 
   return (
     <>
-      <Button size="sm" className="gap-2" onClick={() => setEscolhendo(true)}>
+      <Button size="sm" variant="outline" className={`gap-2 ${BOTAO_MINUTA_CLASSE}`} onClick={() => setEscolhendo(true)} title="Gera a minuta de contrato de um fornecedor">
         <FileSignature className="h-4 w-4" />
-        Gerar minuta de contrato
+        Minuta de contrato
       </Button>
 
       <Dialog open={escolhendo} onOpenChange={setEscolhendo}>
