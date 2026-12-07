@@ -24,6 +24,10 @@ function isPackage(packageName: string, candidates: string[]) {
 }
 
 function getManualChunk(id: string) {
+  // Ajudantes de CommonJS do Rollup: sem isto caem no chunk do pdfjs e o react-vendor
+  // passa a depender dele, baixando ~330 kB de PDF na abertura de qualquer tela.
+  if (id.includes("commonjsHelpers")) return "react-vendor";
+
   const packageName = getPackageName(id);
   if (!packageName) return undefined;
 

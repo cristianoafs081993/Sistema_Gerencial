@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useMyProfilePhoto } from '@/services/userProfile';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -26,7 +26,6 @@ import { toast } from 'sonner';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useMaintenance } from '@/contexts/MaintenanceContext';
-import { AIAssistantWidget } from '@/components/ai/AIAssistantWidget';
 import { useOptionalData } from '@/contexts/DataContext';
 import {
   buildNavigationSections,
@@ -36,6 +35,7 @@ import {
   isItemActive,
 } from '@/lib/sidebarNavigation';
 import { cn } from '@/lib/utils';
+import { lazyWithReload } from '@/lib/chunkReload';
 import { DEFAULT_IFRN_CAMPUS_UASG, IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -57,6 +57,11 @@ import { LogoIcon } from './Logo';
 import { IfrnSignature } from './brand/IfrnSignature';
 import { AutoPageHeader, usePageHeaderRegistry } from '@/components/design-system/PageHeader';
 import { DataAvailabilityBoundary } from '@/components/DataAvailabilityBoundary';
+
+// O assistente puxa as bibliotecas de planilha e PDF (~750 kB): só baixa quando for aberto.
+const AIAssistantWidget = lazyWithReload(() =>
+  import('@/components/ai/AIAssistantWidget').then((module) => ({ default: module.AIAssistantWidget })),
+);
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -90,6 +95,10 @@ export function Layout({ children }: LayoutProps) {
   });
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+  const [hasOpenedAssistant, setHasOpenedAssistant] = useState(false);
+  useEffect(() => {
+    if (isAssistantOpen) setHasOpenedAssistant(true);
+  }, [isAssistantOpen]);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isPasswordDialogOpen, setIsPasswordDialogOpen] = useState(false);
   const [isSuapSettingsDialogOpen, setIsSuapSettingsDialogOpen] = useState(false);
@@ -861,7 +870,11 @@ export function Layout({ children }: LayoutProps) {
             </div>
           </DialogContent>
         </Dialog>
-        <AIAssistantWidget open={isAssistantOpen} onOpenChange={setIsAssistantOpen} hideLauncher />
+        {hasOpenedAssistant ? (
+          <Suspense fallback={null}>
+            <AIAssistantWidget open={isAssistantOpen} onOpenChange={setIsAssistantOpen} hideLauncher />
+          </Suspense>
+        ) : null}
       </div>
     </TooltipProvider>
   );

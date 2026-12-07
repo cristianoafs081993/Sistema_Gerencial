@@ -32,6 +32,10 @@ Cada rota cai em uma pagina em `src/pages`.
 
 Os limites `Suspense` usam `RouteLoadingFallback` em vez de fallback vazio. Rotas publicas exibem o carregamento em tela cheia; rotas dentro do `Layout` preservam o shell e mostram o feedback somente na area de conteudo.
 
+As paginas usam `lazyWithReload` ([chunkReload.ts](../../src/lib/chunkReload.ts)) no lugar de `React.lazy`. A cada deploy os arquivos JS antigos deixam de existir; uma aba aberta antes do deploy, ao abrir outra tela, recebia erro de importacao e so voltava com refresh. Agora a pagina recarrega sozinha uma vez (protecao de 30 s em `sessionStorage` contra laco), e o evento `vite:preloadError` faz o mesmo em `main.tsx`. Outros erros de tela caem no `RouteErrorBoundary`, que mantem menu e cabecalho e oferece **Recarregar pagina**; o erro e limpo ao trocar de rota.
+
+A carga inicial nao deve puxar `xlsx` nem `pdfjs-dist`: o Assistente Gerencial (no `Layout`) e a ficha do contrato aberta pela busca (`CommandPalette`) sao carregados sob demanda, e os ajudantes CommonJS do Rollup ficam no `react-vendor` (`vite.config.ts`). Os arquivos em `/assets/` tem nome com hash e sao servidos com cache `immutable` (`vercel.json`).
+
 ## Camada 0: sessao e autenticacao
 
 Antes das paginas protegidas ou autenticadas, o app passa por:

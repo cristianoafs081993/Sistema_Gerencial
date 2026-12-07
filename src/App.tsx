@@ -1,15 +1,17 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { RouteLoadingFallback } from '@/components/design-system/RouteLoadingFallback';
 import { Layout } from '@/components/Layout';
+import { RouteErrorBoundary } from '@/components/RouteErrorBoundary';
 import { Toaster as Sonner } from '@/components/ui/sonner';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { UsageTelemetry } from '@/components/UsageTelemetry';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { DataProvider } from '@/contexts/DataContext';
+import { lazyWithReload as lazy } from '@/lib/chunkReload';
 
 import { MaintenanceProvider, useMaintenance } from '@/contexts/MaintenanceContext';
 
@@ -77,15 +79,20 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 
 const queryClient = new QueryClient();
 
-const AppShell = () => (
-  <DataProvider>
-    <Layout>
-      <Suspense fallback={<RouteLoadingFallback mode="content" />}>
-        <Outlet />
-      </Suspense>
-    </Layout>
-  </DataProvider>
-);
+const AppShell = () => {
+  const location = useLocation();
+  return (
+    <DataProvider>
+      <Layout>
+        <RouteErrorBoundary resetKey={location.pathname}>
+          <Suspense fallback={<RouteLoadingFallback mode="content" />}>
+            <Outlet />
+          </Suspense>
+        </RouteErrorBoundary>
+      </Layout>
+    </DataProvider>
+  );
+};
 
 const SuapExtensionShell = () => (
   <DataProvider>
@@ -149,6 +156,7 @@ const App = () => {
             >
               <UsageTelemetry />
               <MaintenanceGate>
+                <RouteErrorBoundary mode="screen">
                 <Suspense fallback={<RouteLoadingFallback mode="screen" />}>
               <Routes>
                 <Route path="/manutencao-sistema" element={<Maintenance />} />
@@ -244,6 +252,7 @@ const App = () => {
               </Route>
             </Routes>
           </Suspense>
+                </RouteErrorBoundary>
         </MaintenanceGate>
       </BrowserRouter>
     </MaintenanceProvider>
