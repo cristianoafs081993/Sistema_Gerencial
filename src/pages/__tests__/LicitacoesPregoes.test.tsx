@@ -317,7 +317,7 @@ describe('LicitacoesPregoes', () => {
     // A escolha de fornecedor e modelo vem na janela seguinte, com o CNPJ do campus (sem endereço).
     const escolha = await screen.findByRole('dialog', { name: 'Minuta de contrato' });
     expect(await within(escolha).findByText(/CNPJ 10\.877\.412\/0011-30/)).toBeInTheDocument();
-    expect(within(escolha).getByLabelText('Fornecedor da minuta de contrato')).toBeInTheDocument();
+    expect(within(escolha).getByRole('checkbox', { name: /ZONA OESTE COMERCIO LTDA/ })).toBeChecked();
     const botao = within(escolha).getByRole('button', { name: /^Gerar$/ });
     await waitFor(() => expect(botao).not.toBeDisabled());
     fireEvent.click(botao);
@@ -339,6 +339,49 @@ describe('LicitacoesPregoes', () => {
     expect(payload).toMatchObject({ documentType: 'contrato', subject: 'Minuta de Contrato - Pregão 90003/2026 - ZONA OESTE COMERCIO LTDA' });
     expect(payload.contentHtml).toContain('Contrato com ZONA OESTE COMERCIO LTDA');
     open.mockRestore();
+  });
+
+  it('gera uma minuta de contrato para cada fornecedor marcado na lista', async () => {
+    const { MINUTA_CONTRATO_PADRAO } = await import('@/lib/minutaContrato');
+    vi.mocked(listarModelosMinutaContrato).mockResolvedValue([MINUTA_CONTRATO_PADRAO]);
+    const detalhe = await mockedService.getDetalhe('');
+    const item = detalhe.itens[0];
+    const resultado = (ni: string, nome: string) => ({ ...item.resultados[0], fornecedorNi: ni, fornecedorNome: nome });
+    mockedService.getDetalhe.mockResolvedValue({
+      ...detalhe,
+      itens: [
+        item,
+        { ...item, numeroItem: 2, resultados: [resultado('11222333000181', 'ALFA GAS LTDA')] },
+        { ...item, numeroItem: 3, resultados: [resultado('44555666000199', 'BETA DISTRIBUIDORA LTDA')] },
+      ],
+    });
+    vi.mocked(gerarMinutaContratoHtml).mockImplementation(async (pregao, fornecedor) => ({
+      html: `<p>Contrato com ${fornecedor.nome}</p>`,
+      dados: { pregao: { numeroControlePncp: pregao.numeroControlePncp, numeroCompra: '90003', anoCompra: 2026, processo: null, objeto: null, uasgCodigo: '158366', campusNome: 'Campus Currais Novos', cidade: 'Currais Novos/RN' }, fornecedor },
+      comCadastro: true,
+    }));
+    renderPage();
+    fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Minuta de contrato$/i }));
+    const escolha = await screen.findByRole('dialog', { name: 'Minuta de contrato' });
+    const checkboxes = within(escolha).getAllByRole('checkbox');
+    expect(checkboxes).toHaveLength(3);
+    checkboxes.forEach((c) => expect(c).toBeChecked());
+    fireEvent.click(within(escolha).getByRole('checkbox', { name: /ALFA GAS LTDA/ }));
+    const botao = within(escolha).getByRole('button', { name: 'Gerar 2 minutas' });
+    await waitFor(() => expect(botao).not.toBeDisabled());
+    fireEvent.click(botao);
+    await waitFor(() => expect(gerarMinutaContratoHtml).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(gerarMinutaContratoHtml).mock.calls.map((c) => c[1].nome).sort()).toEqual(['BETA DISTRIBUIDORA LTDA', 'ZONA OESTE COMERCIO LTDA']);
+    const abas = await screen.findAllByRole('tab');
+    expect(abas).toHaveLength(2);
+    const editor = await screen.findByTestId('editor-minuta');
+    const primeiro = editor.textContent;
+    fireEvent.click(abas[1]);
+    await waitFor(() => expect(screen.getByTestId('editor-minuta').textContent).not.toBe(primeiro));
+    fireEvent.click(screen.getByRole('button', { name: /Baixar todas/i }));
+    expect(baixarArquivo).toHaveBeenCalledTimes(2);
   });
 
   it('abre direto o pregão de origem quando vem do contrato (?pncp=)', async () => {
