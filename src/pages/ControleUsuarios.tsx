@@ -1,10 +1,9 @@
 import { LoadingState } from '@/components/design-system/LoadingState';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { useEffect, useMemo, useState } from 'react';
-import { KeyRound, Loader2, MailPlus, Plus, RefreshCw, Save, Trash2, UserPlus } from 'lucide-react';
+import { KeyRound, Loader2, MailPlus, Plus, Save, Trash2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { HeaderActions } from '@/components/HeaderParts';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
@@ -298,12 +297,6 @@ export default function ControleUsuarios() {
 
   return (
     <div className="space-y-6">
-      <HeaderActions>
-        <Button type="button" variant="outline" size="sm" onClick={() => void loadState()} disabled={isLoading}>
-          <RefreshCw className="h-4 w-4" />
-          Atualizar
-        </Button>
-      </HeaderActions>
 
       <PageHeader
         title="Controle de usuários"

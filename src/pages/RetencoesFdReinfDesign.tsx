@@ -1,10 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, FileUp, RefreshCw, Search, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, FileUp, Search, ShieldAlert } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
 
-import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
+import { HeaderSubtitle } from '@/components/HeaderParts';
 import { StatCard } from '@/components/StatCard';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
@@ -237,14 +237,6 @@ export default function RetencoesFdReinfDesign() {
     <div className="space-y-6 pb-10">
       <HeaderSubtitle>Auditoria das retencoes FDReinf com foco em UG pagadora, prazo esperado e percentual retido.</HeaderSubtitle>
 
-      <HeaderActions>
-        <div className="flex items-center gap-2">
-          <Button onClick={() => void loadLatest('refresh')} size="sm" variant="outline" disabled={isRefreshing} className="gap-space-2 h-space-9 shadow-shadow-sm">
-            <RefreshCw className={cn('h-4 w-4', isRefreshing && 'animate-spin')} />
-            {isRefreshing ? 'Atualizando...' : 'Atualizar base'}
-          </Button>
-        </div>
-      </HeaderActions>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard title="Registros auditados" value={resumo.total} subtitle={fileName ? `Base atual: ${fileName}` : 'Aguardando importacao da base'} icon={FileUp} stitchColor="vibrant-blue" isLoading={isLoadingInitial} />

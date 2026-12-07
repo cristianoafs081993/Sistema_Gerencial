@@ -1,9 +1,9 @@
 import { TableSkeletonRows } from '@/components/design-system/TableSkeletonRows';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Eye, Loader2, RefreshCw, Search } from 'lucide-react';
+import { Eye, Search } from 'lucide-react';
 
-import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
+import { HeaderSubtitle } from '@/components/HeaderParts';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { TablePagination } from '@/components/design-system/TablePagination';
@@ -80,14 +80,6 @@ export default function CreditoDisponivel() {
       <HeaderSubtitle>
         <span>Orçamentário / Crédito disponível</span>
       </HeaderSubtitle>
-      <HeaderActions>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" className="gap-2" onClick={() => void refetch()} disabled={isFetching}>
-            {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            Atualizar
-          </Button>
-        </div>
-      </HeaderActions>
 
       <FilterPanel>
         <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-[minmax(260px,1fr)_180px_180px]">

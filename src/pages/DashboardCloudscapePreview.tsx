@@ -10,11 +10,10 @@ import {
   CircleDollarSign,
   Filter,
   LayoutDashboard,
-  RefreshCw,
   SlidersHorizontal,
   WalletCards,
 } from 'lucide-react';
-import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
+import { HeaderSubtitle } from '@/components/HeaderParts';
 import { useData } from '@/contexts/DataContext';
 import { DIMENSOES, type Atividade, type Descentralizacao, type Empenho } from '@/types';
 import { matchesPlanoInternoFilter } from '@/utils/planoInternoFilters';
@@ -302,12 +301,6 @@ export default function DashboardCloudscapePreview() {
   return (
     <div className="min-h-full space-y-5 bg-[#f7f8f8] pb-10 text-slate-900">
       <HeaderSubtitle>Protótipo Cloudscape · Dashboard</HeaderSubtitle>
-      <HeaderActions>
-        <Button variant="outline" size="sm" className="h-9 gap-2 bg-white" onClick={() => void handleRefresh()} disabled={isRefreshing}>
-          <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-          Atualizar dados
-        </Button>
-      </HeaderActions>
 
       <div className="rounded-md border border-slate-300 bg-[#eaeded] px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">

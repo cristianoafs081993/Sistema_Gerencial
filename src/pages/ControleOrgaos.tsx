@@ -7,7 +7,6 @@ import {
   Loader2,
   Pencil,
   Plus,
-  RefreshCw,
   Save,
   Users,
   X,
@@ -226,10 +225,6 @@ export default function ControleOrgaos() {
   return (
     <div className="space-y-6">
       <HeaderActions>
-        <Button type="button" variant="outline" size="sm" onClick={() => void loadData()} disabled={isLoading}>
-          <RefreshCw className="h-4 w-4" />
-          Atualizar
-        </Button>
         <Button type="button" size="sm" onClick={handleOpenNewOrgForm}>
           <Plus className="h-4 w-4" />
           Novo órgão

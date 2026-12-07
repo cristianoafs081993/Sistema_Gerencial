@@ -19,7 +19,6 @@ import {
   FileWarning, 
   ArrowRightCircle, 
   TrendingDown,
-  RefreshCw,
   Search,
   ExternalLink
 } from 'lucide-react';
@@ -87,10 +86,6 @@ export default function ConciliacaoPfs() {
     <div className="space-y-6 pb-10">
       <HeaderActions>
         {totalNecessidade > 0 && <Badge variant="destructive" className="animate-pulse bg-status-error">Crítico</Badge>}
-        <Button onClick={fetchData} variant="outline" size="sm" className="gap-space-2 shadow-shadow-sm h-space-9" disabled={loading}>
-          <RefreshCw className={loading ? "h-space-4 w-space-4 animate-spin" : "h-space-4 w-space-4"} />
-          Atualizar Análise
-        </Button>
       </HeaderActions>
 
       {/* Overview Cards */}

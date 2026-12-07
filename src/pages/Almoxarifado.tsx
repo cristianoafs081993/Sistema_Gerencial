@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowRightLeft, Boxes, Loader2, PackageOpen, Plus, RefreshCw, Search } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, Boxes, Loader2, PackageOpen, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
@@ -94,7 +94,6 @@ export default function Almoxarifado() {
       <HeaderSubtitle>Operações / Almoxarifado</HeaderSubtitle>
       <HeaderActions>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" className="gap-2" onClick={() => void refresh()} disabled={workspaceQuery.isFetching}>{workspaceQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}Atualizar</Button>
           {canManage ? <Button variant="outline" className="gap-2" onClick={() => setItemDialogOpen(true)}><Plus className="h-4 w-4" />Cadastrar item</Button> : null}
           <Button className="gap-2" onClick={() => setMovementDialogOpen(true)} disabled={!canMove || !workspace.items.length}><ArrowRightLeft className="h-4 w-4" />Registrar movimento</Button>
         </div>

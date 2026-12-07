@@ -570,9 +570,6 @@ export function Layout({ children }: LayoutProps) {
 
 
 
-              <div className="min-w-0">
-                <div id="header-subtitle" className="truncate text-[10px] md:text-[11px] text-muted-foreground font-bold uppercase tracking-wider empty:hidden" />
-              </div>
             </div>
 
             <div className="flex items-center gap-2 md:gap-3">

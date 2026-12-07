@@ -136,10 +136,11 @@ describe('CreditoDisponivel', () => {
     expect(screen.queryByText('L20RLP19ENN')).not.toBeInTheDocument();
   });
 
-  it('exibe o botao de atualizar e nao exibe mais botao de upload no header', async () => {
+  it('nao exibe botao de atualizar nem de upload no header', async () => {
     renderPage();
 
-    expect(await screen.findByRole('button', { name: /Atualizar/i })).toBeInTheDocument();
+    expect(await screen.findByText('PNAE - ALIMENTACAO ESCOLAR')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Atualizar/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Importar CSV/i })).not.toBeInTheDocument();
   });
 

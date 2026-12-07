@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Clock3,
   ListChecks,
-  RefreshCw,
   TimerReset,
 } from 'lucide-react';
 import {
@@ -19,7 +18,7 @@ import {
   YAxis,
 } from 'recharts';
 
-import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
+import { HeaderSubtitle } from '@/components/HeaderParts';
 import { StatCard } from '@/components/StatCard';
 import { ChartPanel } from '@/components/design-system/ChartPanel';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
@@ -157,19 +156,6 @@ export default function EconomiaTempo() {
         Estimativas e registros reais de automações conectadas ao sistema.
       </HeaderSubtitle>
 
-      <HeaderActions>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isLoading}
-          onClick={() => void loadSummary()}
-          className="h-space-9 gap-space-2 border-border-default bg-white text-slate-700 shadow-shadow-sm hover:bg-[hsl(var(--secondary))]"
-        >
-          <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
-          {isLoading ? 'Atualizando...' : 'Atualizar'}
-        </Button>
-      </HeaderActions>
 
       <FilterPanel
         actions={
