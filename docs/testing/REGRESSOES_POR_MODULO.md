@@ -7,6 +7,7 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 ## Registros recentes e coberturas sem secao propria
 
 Telas que so carregavam com refresh apos deploy (07/12/2026):
+- `RouteErrorBoundary.test.tsx` e `chunkReload.test.ts`: falha de versao antiga mostra carregamento e recarrega uma unica vez por pagina, sem piscar "Nao foi possivel abrir esta tela"; `vite:preloadError` nao e cancelado; se ja recarregou ha menos de 30 s, aparece "O SIAGES foi atualizado" com botao.
 - `chunkReload.test.ts`: reconhece as mensagens de arquivo de tela ausente (Chrome, Firefox, Safari, CSS) sem confundir com outros erros e recarrega uma unica vez dentro da janela de 30 s.
 - `Layout.test.tsx`: o Assistente Gerencial nao e montado (nem baixado) ate ser aberto pelo menu do usuario.
 - Build: `dist/index.html` nao pode pre-carregar `xlsx-vendor` nem `pdfjs-dist-vendor` (JS inicial caiu de ~3,0 MB para ~2,1 MB).

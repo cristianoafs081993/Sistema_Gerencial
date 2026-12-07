@@ -38,13 +38,32 @@ function readLastReload(): number {
   }
 }
 
+/** Já pedimos a recarga nesta página: as telas só esperam, sem mostrar aviso de erro. */
+let reloadPending = false;
+
+export function isReloadPending() {
+  return reloadPending;
+}
+
+/** Só para testes. */
+export function resetReloadPendingForTests() {
+  reloadPending = false;
+}
+
+/** Haveria recarga agora (nenhuma outra por este motivo nos últimos segundos)? */
+export function canReloadForNewVersion(now: number = Date.now()) {
+  return reloadPending || now - readLastReload() >= RELOAD_GUARD_MS;
+}
+
 /**
  * Recarrega a página se não houve outra recarga por este motivo nos últimos segundos.
- * Retorna `true` quando a recarga foi disparada.
+ * Retorna `true` quando a recarga foi disparada (ou já estava em andamento nesta página).
  */
 export function reloadForNewVersion(now: number = Date.now()): boolean {
   if (typeof window === 'undefined') return false;
+  if (reloadPending) return true;
   if (now - readLastReload() < RELOAD_GUARD_MS) return false;
+  reloadPending = true;
   try {
     window.sessionStorage.setItem(RELOAD_KEY, String(now));
   } catch {
@@ -74,10 +93,16 @@ export function lazyWithReload<T extends ComponentType<any>>(factory: () => Prom
   });
 }
 
-/** Erros de pré-carregamento do Vite (CSS ou JS de dependência da tela). */
+/**
+ * Erros de pré-carregamento do Vite (CSS ou JS de dependência da tela).
+ * Não chamamos `preventDefault()`: com ele o Vite engole o erro e o `import()` resolve
+ * `undefined`, o React.lazy quebra e o aviso "Não foi possível abrir esta tela" pisca
+ * antes da recarga. O erro segue para o `lazyWithReload`, que espera a recarga.
+ */
 export function installPreloadErrorHandler() {
   if (typeof window === 'undefined') return;
   window.addEventListener('vite:preloadError', (event) => {
-    if (reloadForNewVersion()) event.preventDefault();
+    const payload = (event as Event & { payload?: unknown }).payload;
+    if (payload === undefined || isChunkLoadError(payload)) reloadForNewVersion();
   });
 }

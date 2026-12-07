@@ -2,7 +2,8 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { isChunkLoadError, reloadForNewVersion } from '@/lib/chunkReload';
+import { RouteLoadingFallback } from '@/components/design-system/RouteLoadingFallback';
+import { canReloadForNewVersion, isChunkLoadError, reloadForNewVersion } from '@/lib/chunkReload';
 
 type Props = {
   children: ReactNode;
@@ -41,6 +42,10 @@ export class RouteErrorBoundary extends Component<Props, State> {
     if (!error) return this.props.children;
 
     const isNewVersion = isChunkLoadError(error);
+    // A página vai recarregar para a versão nova: mostra carregamento, sem piscar aviso de erro.
+    if (isNewVersion && canReloadForNewVersion()) {
+      return <RouteLoadingFallback mode={this.props.mode ?? 'content'} />;
+    }
     return (
       <div
         role="alert"
