@@ -103,8 +103,8 @@ describe('RefeitorioInsumos Page', () => {
 
     expect(screen.getByText('Insumos do Refeitório')).toBeInTheDocument();
     expect(
-      screen.getByText(/Acompanhamento do consumo, volume de requisições e custos de insumos/i)
-    ).toBeInTheDocument();
+      screen.queryByText(/Acompanhamento do consumo, volume de requisições e custos de insumos/i)
+    ).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText('Total de Requisições')).toBeInTheDocument();

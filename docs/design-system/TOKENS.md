@@ -81,3 +81,5 @@ Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `b
 - **Login**: fundo claro sem imagem, filete IF no topo, cartão central com e-mail e senha, divisor "ou" e "Entrar com SUAP" abaixo; rodapé com a assinatura do IFRN seguida da marca SIAGES e o nome por extenso em duas linhas.
 - **Marca**: logotipo do SIAGES + selo "Beta" em `accent` no topo da sidebar, com a versão ("Versão 3.0") logo abaixo do nome; assinatura do IFRN no rodapé da sidebar (símbolo IF no modo recolhido).
 - **Assistente Gerencial IA**: sem botão flutuante; abre pelo item "Assistente Gerencial IA" do menu do usuário (avatar no cabeçalho).
+
+- Cards (SectionPanel, DataTablePanel, ChartPanel) usam so o titulo. Evite `description` com texto explicativo ou instrucao ("Clique em uma linha..."); use apenas para contagens dinamicas ou definicoes necessarias para ler o numero.
