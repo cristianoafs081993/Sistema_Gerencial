@@ -130,6 +130,52 @@
     /* Conta */
     .auth-form { max-width: 360px; }
     .auth-form button { width: 100%; }
+    /* Tela de login: mesma composição do login do SIAGES web (filete IF, cartão central e assinatura IFRN + SIAGES) */
+    .login-supplier, .login-brand { display: none; }
+    html:has(#extension-auth-form:not([hidden])) { --login-primary: #015f33; --login-primary-strong: #014a28; --login-border: #d9e2dd; }
+    html:has(#extension-auth-form:not([hidden])) body { display: flex; flex-direction: column; overflow-y: auto; }
+    html:has(#extension-auth-form:not([hidden])) body::before { content: ''; flex-shrink: 0; height: 4px; background: linear-gradient(90deg, #2f9e41 0 88%, #cd191e 88%); }
+    html:has(#extension-auth-form:not([hidden])) .shell { display: flex; flex: 1; height: auto; min-height: 0; }
+    html:has(#extension-auth-form:not([hidden])) .sidebar,
+    html:has(#extension-auth-form:not([hidden])) .workspace-header,
+    html:has(#extension-auth-form:not([hidden])) .workspace-footer { display: none !important; }
+    html:has(#extension-auth-form:not([hidden])) .workspace { flex: 1; height: auto; }
+    html:has(#extension-auth-form:not([hidden])) .content { display: flex; align-items: center; justify-content: center; overflow: visible; padding: 24px 16px; }
+    html:has(#extension-auth-form:not([hidden])) .account-card { width: 100%; max-width: 440px; margin: 0 auto; }
+    html:has(#extension-auth-form:not([hidden])) .account-card > .panel { padding: 32px; border-color: var(--login-border); border-radius: 16px; box-shadow: 0 24px 60px -28px rgba(15, 55, 41, .28); }
+    html[data-mode="popup"]:has(#extension-auth-form:not([hidden])) .account-card > .panel { padding: 24px 28px; }
+    html:has(#extension-auth-form:not([hidden])) #extension-auth-status:not([data-error="true"]) { display: none; }
+    html:has(#extension-auth-form:not([hidden])) #extension-auth-status[data-error="true"] { margin: 16px 0 0; text-align: center; }
+    html:has(#extension-auth-form:not([hidden])) .login-supplier { display: block; margin: 16px 0 0; text-align: center; font-size: 13px; color: var(--muted-foreground); }
+    .login-supplier a { font-weight: 700; color: var(--login-primary, var(--primary)); text-decoration: none; }
+    .login-supplier a:hover { text-decoration: underline; }
+    .auth-form.auth-form { max-width: none; display: flex; flex-direction: column; gap: 16px; }
+    .login-field label { display: block; margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--foreground); }
+    .login-input { position: relative; }
+    .login-input input { height: 44px; margin: 0; padding: 0 12px 0 36px; border-color: var(--login-border, var(--border)); border-radius: 10px; font-size: 14px; }
+    .login-input input#extension-auth-password { padding-right: 48px; }
+    .login-input input:focus { outline: none; border-color: #2f9e41; box-shadow: 0 0 0 3px rgba(47, 158, 65, .18); }
+    .login-field-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: rgba(91, 107, 123, .7); pointer-events: none; }
+    .auth-form .login-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; width: 36px; min-height: 36px; height: 36px; padding: 0; border-radius: 8px; background: transparent; color: var(--muted-foreground); }
+    .auth-form .login-eye:hover { background: var(--muted); color: var(--foreground); }
+    .login-eye .icon-eye-off, .login-eye[aria-pressed="true"] .icon-eye { display: none; }
+    .login-eye[aria-pressed="true"] .icon-eye-off { display: block; }
+    .auth-form .login-submit, .auth-form .login-suap { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 48px; border-radius: 12px; font-size: 15px; font-weight: 800; }
+    .auth-form .login-submit { background: var(--card); color: var(--foreground); border-color: var(--login-border, var(--border)); }
+    .auth-form .login-submit:hover { background: var(--muted); }
+    .auth-form .login-suap { background: var(--login-primary, var(--primary)); color: #fff; box-shadow: 0 16px 45px -18px rgba(15, 55, 41, .6); }
+    .auth-form .login-suap:hover { background: var(--login-primary-strong, var(--primary-strong)); }
+    .login-divider { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
+    .login-divider::before, .login-divider::after { content: ''; flex: 1; height: 1px; background: var(--login-border, var(--border)); }
+    .login-divider span { font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted-foreground); }
+    html:has(#extension-auth-form:not([hidden])) .login-brand { display: flex; align-items: center; justify-content: center; gap: 20px; flex-shrink: 0; padding: 8px 12px 32px; }
+    html[data-mode="popup"]:has(#extension-auth-form:not([hidden])) .login-brand { padding-bottom: 20px; }
+    .login-brand-ifrn { height: 58px; width: auto; }
+    .login-brand-divider { width: 1px; height: 36px; background: var(--login-border, var(--border)); }
+    .login-brand-siages { display: flex; align-items: center; gap: 10px; }
+    .login-brand-siages img { width: 36px; height: 36px; }
+    .login-brand-name { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.03em; color: var(--foreground); line-height: 1.2; }
+    .login-brand-tagline { margin: 2px 0 0; font-size: 11px; line-height: 1.3; color: var(--muted-foreground); }
     .auth-divider { display: flex; align-items: center; gap: 8px; margin: 12px 0; color: var(--muted-foreground); font-size: 11.5px; }
     .auth-divider::before, .auth-divider::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
     .account-user { display: flex; align-items: center; gap: 12px; }
@@ -345,11 +391,17 @@
     <h2 id="extension-auth-title" class="sr-only">Sua conta</h2>
     <div class="panel">
       <form id="extension-auth-form" class="auth-form" hidden>
-        <button id="btn-extension-sign-in-suap" type="button">Entrar com SUAP</button>
-        <p class="auth-divider"><span>ou com e-mail e senha do SIAGES</span></p>
-        <label>E-mail do SIAGES<input id="extension-auth-email" type="email" autocomplete="username" required></label>
-        <label>Senha<input id="extension-auth-password" type="password" autocomplete="current-password" required></label>
-        <button id="btn-extension-sign-in" type="submit">Entrar no SIAGES</button>
+        <div class="login-field">
+          <label for="extension-auth-email">E-mail</label>
+          <div class="login-input"><svg class="login-field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><input id="extension-auth-email" type="email" autocomplete="username" placeholder="nome@ifrn.edu.br" required></div>
+        </div>
+        <div class="login-field">
+          <label for="extension-auth-password">Senha</label>
+          <div class="login-input"><svg class="login-field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 9.9-1"/></svg><input id="extension-auth-password" type="password" autocomplete="current-password" placeholder="Sua senha" required><button id="btn-toggle-password" type="button" class="login-eye" aria-label="Mostrar senha" aria-controls="extension-auth-password" aria-pressed="false"><svg class="icon-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg><svg class="icon-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="m2 2 20 20"/></svg></button></div>
+        </div>
+        <button id="btn-extension-sign-in" type="submit" class="login-submit">Entrar</button>
+        <div class="login-divider" role="separator" aria-label="ou"><span>ou</span></div>
+        <button id="btn-extension-sign-in-suap" type="button" class="login-suap"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.92a1 1 0 0 0-.02-1.84L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg>Entrar com SUAP</button>
       </form>
       <div id="extension-auth-user" class="account-user" hidden>
         <span id="extension-auth-avatar" class="avatar" aria-hidden="true"></span>
@@ -390,6 +442,7 @@
       </label>
       <p id="extension-auth-status" class="helper" role="status" aria-live="polite">Verificando sua sessão…</p>
     </div>
+    <p class="login-supplier">É fornecedor contratado? <a href="https://www.siages.com.br/portal-fornecedor" target="_blank" rel="noopener noreferrer">Portal do Fornecedor</a></p>
   </section>
 
   <section id="siafi-favorecidos-card" class="view" data-section="siafi" hidden aria-labelledby="siafi-favorecidos-title">
@@ -795,6 +848,17 @@
   </footer>
   </div>
   </div>
+  <footer class="login-brand" aria-label="Instituto Federal do Rio Grande do Norte e SIAGES">
+    <img class="login-brand-ifrn" src="ifrn-logo.png" alt="Instituto Federal do Rio Grande do Norte">
+    <span class="login-brand-divider" aria-hidden="true"></span>
+    <div class="login-brand-siages">
+      <img src="logo-transparent.png" alt="" width="36" height="36">
+      <div>
+        <p class="login-brand-name">SIAGES</p>
+        <p class="login-brand-tagline">Sistema Integrado de Administração<br>e Gestão Estratégica</p>
+      </div>
+    </div>
+  </footer>
   <script src="extension-auth-client.js"></script>
   <script src="user-preferences.js"></script>
   <script src="minuta-modelos.js"></script>
