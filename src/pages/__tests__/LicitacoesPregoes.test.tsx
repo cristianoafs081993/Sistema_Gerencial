@@ -294,7 +294,7 @@ describe('LicitacoesPregoes', () => {
     renderPage();
     fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
     const sheet = await screen.findByRole('dialog');
-    fireEvent.click(await within(sheet).findByRole('button', { name: /Gerar minutas de ata/i }));
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Minutas de ata$/i }));
     await waitFor(() => expect(baixarArquivo).toHaveBeenCalledWith(blob, 'Minuta_ARP_00003-2026_Pregao_90003-2026_ZONA.docx'));
     expect(vi.mocked(gerarMinutasAtaDoPregao).mock.calls[0][0].numeroControlePncp).toBe('10877412000168-1-000077/2026');
   });
@@ -313,7 +313,7 @@ describe('LicitacoesPregoes', () => {
     const sheet = await screen.findByRole('dialog');
     expect(within(sheet).queryByText(/Gera o texto a partir de um modelo/)).not.toBeInTheDocument();
     expect(within(sheet).queryByLabelText('Fornecedor da minuta de contrato')).not.toBeInTheDocument();
-    fireEvent.click(await within(sheet).findByRole('button', { name: /Gerar minuta de contrato/i }));
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Minuta de contrato$/i }));
     // A escolha de fornecedor e modelo vem na janela seguinte, com o CNPJ do campus (sem endereço).
     const escolha = await screen.findByRole('dialog', { name: 'Minuta de contrato' });
     expect(await within(escolha).findByText(/CNPJ 10\.877\.412\/0011-30/)).toBeInTheDocument();
