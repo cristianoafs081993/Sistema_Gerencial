@@ -159,7 +159,7 @@ function tituloMunicipio(municipio: string) {
 export function enderecoCampus(c: Pick<CampusCadastro, 'logradouro' | 'numero' | 'complemento' | 'bairro' | 'municipio' | 'uf' | 'cep'> | null | undefined) {
   if (!c?.logradouro) return null;
   const partes = [
-    [c.logradouro, c.numero ? `nº ${c.numero}` : ''].filter(Boolean).join(', '),
+    [c.logradouro, c.numero ? (/^s\/?n$/i.test(c.numero.trim()) ? 's/n' : `nº ${c.numero}`) : ''].filter(Boolean).join(', '),
     c.complemento,
     c.bairro,
     c.municipio ? [tituloMunicipio(c.municipio), c.uf].filter(Boolean).join('/') : null,

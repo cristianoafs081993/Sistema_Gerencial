@@ -12,8 +12,7 @@ import {
 } from 'lucide-react';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
-import { CampusCadastroInfo } from '@/components/licitacoes/CampusCadastroInfo';
-import { MinutaContratoSection } from '@/components/licitacoes/MinutaContratoSection';
+import { MinutaContratoButton } from '@/components/licitacoes/MinutaContratoButton';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
@@ -235,7 +234,7 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
   );
 }
 
-function MinutasAtaSection({ pregao, itens }: { pregao: LicitacaoPncpRow; itens: PregaoItem[] }) {
+function MinutasAtaButton({ pregao, itens }: { pregao: LicitacaoPncpRow; itens: PregaoItem[] }) {
   const gerar = useMutation({
     mutationFn: () => gerarMinutasAtaDoPregao(pregao, itens),
     onSuccess: (resultado) => {
@@ -251,22 +250,11 @@ function MinutasAtaSection({ pregao, itens }: { pregao: LicitacaoPncpRow; itens:
     onError: (erro) => toast.error(erro instanceof Error ? erro.message : 'Não foi possível gerar as minutas.'),
   });
   if (!podeGerarMinutasAta(pregao, itens)) return null;
-  const fornecedores = new Set(itens.map((item) => item.resultados[0]?.fornecedorNi).filter(Boolean)).size;
   return (
-    <section className="space-y-2 rounded-lg border border-border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-text-primary">Minutas de ata de registro de preços</h3>
-          <p className="text-xs text-muted-foreground">
-            Modelo AGU (Lei 14.133, nov/2025), uma minuta por fornecedor vencedor ({fornecedores}). Endereço, contatos e representante vêm da Receita (BrasilAPI). Azul veio do sistema; amarelo é para preencher ou conferir.
-          </p>
-        </div>
-        <Button size="sm" className="gap-2" onClick={() => gerar.mutate()} disabled={gerar.isPending}>
-          {gerar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-          Gerar minutas de ata
-        </Button>
-      </div>
-    </section>
+    <Button size="sm" className="gap-2" onClick={() => gerar.mutate()} disabled={gerar.isPending} title="Modelo AGU, uma minuta por fornecedor vencedor">
+      {gerar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+      Gerar minutas de ata
+    </Button>
   );
 }
 
@@ -311,6 +299,8 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
                   <a href={links.comprasGovUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" />Compras.gov</a>
                 </Button>
               ) : null}
+              {isLoading ? null : <MinutasAtaButton pregao={pregao} itens={itens} />}
+              {isLoading ? null : <MinutaContratoButton pregao={pregao} itens={itens} />}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -369,10 +359,6 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
                 </ul>
               )}
             </section>
-
-            {isLoading || comVencedor === 0 ? null : <CampusCadastroInfo uasg={pregao.uasgCodigo} />}
-            {isLoading ? null : <MinutasAtaSection pregao={pregao} itens={itens} />}
-            {isLoading ? null : <MinutaContratoSection pregao={pregao} itens={itens} />}
 
             <ExecucaoSection pregao={pregao} />
 

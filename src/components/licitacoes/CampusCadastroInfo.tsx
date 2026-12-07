@@ -5,11 +5,11 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatCnpjCpf } from '@/lib/ataRegistroPrecosMinuta';
-import { enderecoCampus } from '@/lib/campiCadastro';
 import { atualizarCampiPelaReceita, cadastroDoCampus } from '@/services/campiCadastro';
 
 /**
- * CNPJ e endereço do campus que entram nas minutas (tabela `campi_cadastro`).
+ * CNPJ do campus que entra nas minutas (tabela `campi_cadastro`). O endereço também
+ * vem desse cadastro, mas só aparece no documento gerado, não na tela.
  * Superadmin atualiza o cadastro de todos os campi pela Receita (BrasilAPI).
  */
 export function CampusCadastroInfo({ uasg }: { uasg: string | null }) {
@@ -37,7 +37,6 @@ export function CampusCadastroInfo({ uasg }: { uasg: string | null }) {
 
   if (!uasg) return null;
   const c = cadastro.data;
-  const endereco = enderecoCampus(c);
   return (
     <div className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
       <div className="flex items-start gap-2">
@@ -46,8 +45,8 @@ export function CampusCadastroInfo({ uasg }: { uasg: string | null }) {
           {cadastro.isLoading
             ? 'Carregando o cadastro do campus...'
             : c
-              ? <>Campus nos documentos: <strong className="text-text-primary">{c.nome}</strong> · CNPJ {c.cnpj ? formatCnpjCpf(c.cnpj) : 'não cadastrado'} · {endereco ?? 'endereço não cadastrado'}</>
-              : 'Campus sem cadastro: CNPJ e endereço ficam para preencher nas minutas.'}
+              ? <>Campus nos documentos: <strong className="text-text-primary">{c.nome}</strong> · CNPJ {c.cnpj ? formatCnpjCpf(c.cnpj) : 'não cadastrado'}</>
+              : 'Campus sem cadastro: o CNPJ fica para preencher nas minutas.'}
         </span>
       </div>
       {isSuperAdmin ? (
