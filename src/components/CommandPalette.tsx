@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, Suspense, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -53,7 +53,7 @@ import { DocumentoDetalhesDialog } from '@/components/DocumentoDetalhesDialog';
 import { formatCurrency, formatarDocumento, formatDocumentoId } from '@/lib/utils';
 import { getEmpenhoAvailableBalance } from '@/utils/empenhoBalance';
 import { EmpenhoDialog } from '@/components/modals/EmpenhoDialog';
-import { ContratoApiDetailsSheet } from '@/components/contratos/ContratoApiDetailsSheet';
+import { lazyWithReload } from '@/lib/chunkReload';
 import {
   contratosApiService,
   type ContratoApiDetails,
@@ -75,6 +75,11 @@ import { normalizeContratoNumero, shouldIgnoreContratoNumero } from '@/utils/con
 import { transparenciaService } from '@/services/transparencia';
 import { getRapReferenceYear } from '@/utils/rapMetrics';
 import type { Empenho, Contrato, ContratoEmpenho, Atividade, DocumentoDespesa } from '@/types';
+
+// A ficha do contrato puxa a biblioteca de planilhas: só baixa quando um contrato é aberto pela busca.
+const ContratoApiDetailsSheet = lazyWithReload(() =>
+  import('@/components/contratos/ContratoApiDetailsSheet').then((module) => ({ default: module.ContratoApiDetailsSheet })),
+);
 
 interface CommandPaletteProps {
   open: boolean;
@@ -1730,21 +1735,23 @@ export function CommandPalette({
 
       {/* Direct Contrato Inspection Modal */}
       {selectedContratoForDialog && (
-        <ContratoApiDetailsSheet
-          open={isContratoDetailsOpen}
-          onOpenChange={setIsContratoDetailsOpen}
-          contrato={selectedContratoForDialog}
-          details={selectedContratoDetails}
-          lastSyncRun={lastApiSyncRun}
-          loading={isContratoDetailsLoading}
-          error={contratoDetailsError}
-          execution={selectedContratoExecution}
-          onOpenEmpenho={(empenho) => {
-            setSelectedEmpenhoForDialog(empenho);
-            setIsEmpenhoDialogOpen(true);
-          }}
-          campusUasg={campusUasg}
-        />
+          <Suspense fallback={null}>
+            <ContratoApiDetailsSheet
+              open={isContratoDetailsOpen}
+              onOpenChange={setIsContratoDetailsOpen}
+              contrato={selectedContratoForDialog}
+              details={selectedContratoDetails}
+              lastSyncRun={lastApiSyncRun}
+              loading={isContratoDetailsLoading}
+              error={contratoDetailsError}
+              execution={selectedContratoExecution}
+              onOpenEmpenho={(empenho) => {
+                setSelectedEmpenhoForDialog(empenho);
+                setIsEmpenhoDialogOpen(true);
+              }}
+              campusUasg={campusUasg}
+            />
+          </Suspense>
       )}
 
       {selectedDocumentoForDialog && (

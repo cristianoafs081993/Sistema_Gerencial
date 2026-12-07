@@ -46,6 +46,11 @@ Implementacao:
 - script: [generate-spa-fallbacks.mjs](../../scripts/generate-spa-fallbacks.mjs)
 - acionado por `npm run build`
 
+## Cache dos arquivos e versao nova apos deploy
+
+- `/assets/*` e servido com `Cache-Control: public, max-age=31536000, immutable` (header em [vercel.json](../../vercel.json)). Os nomes tem hash do conteudo, entao cada deploy gera nomes novos e o cache nunca serve versao velha. O `index.html` continua com o padrao do Vercel (`max-age=0, must-revalidate`).
+- Um deploy apaga os arquivos da versao anterior; para um arquivo ausente em `/assets/` o host responde o `404.html` (shell da SPA). Aba aberta antes do deploy que tente abrir outra tela falha ao importar o arquivo. O frontend trata isso recarregando a pagina uma vez ([chunkReload.ts](../../src/lib/chunkReload.ts)); ver Camada 1 em [DATA_FLOW.md](../frontend/DATA_FLOW.md).
+
 ## Diferenca entre dev e producao
 
 ### Em dev

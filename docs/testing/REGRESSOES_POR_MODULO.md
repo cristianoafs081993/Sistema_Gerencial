@@ -6,6 +6,11 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Telas que so carregavam com refresh apos deploy (07/12/2026):
+- `chunkReload.test.ts`: reconhece as mensagens de arquivo de tela ausente (Chrome, Firefox, Safari, CSS) sem confundir com outros erros e recarrega uma unica vez dentro da janela de 30 s.
+- `Layout.test.tsx`: o Assistente Gerencial nao e montado (nem baixado) ate ser aberto pelo menu do usuario.
+- Build: `dist/index.html` nao pode pre-carregar `xlsx-vendor` nem `pdfjs-dist-vendor` (JS inicial caiu de ~3,0 MB para ~2,1 MB).
+
 Servidor MCP somente leitura (Edge Function `mcp`, fase 1):
 - `mcpProtocol.test.ts`: `initialize` com negociação de versão, notificações sem resposta, `tools/list` somente leitura, `tools/call` com auditoria, erro de uso como `isError`, erro interno sem vazar detalhes, auditoria que falha sem derrubar a resposta, formato do token `siages_mcp_`, token revogado/expirado, renovação da sessão em cache e validação/escape de argumentos.
 - `mcpSiages.test.ts`: resumo orçamentário (exercício sem cancelados, RAP separado, liquidado oficial, agrupamento), link PNCP, itens e vigência de atas.

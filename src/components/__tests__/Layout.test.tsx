@@ -125,7 +125,7 @@ describe('Layout', () => {
     );
   });
 
-  it('monta o widget global do assistente gerencial', () => {
+  it('só baixa o assistente gerencial quando ele é aberto, para deixar a abertura leve', () => {
     renderWithProviders(
       <MemoryRouter>
         <Layout>
@@ -134,7 +134,7 @@ describe('Layout', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText(/^assistente-gerencial-widget/)).toBeInTheDocument();
+    expect(screen.queryByText(/^assistente-gerencial-widget/)).not.toBeInTheDocument();
   });
 
   it('mostra o orgao do usuario autenticado no menu do perfil', () => {
@@ -162,7 +162,7 @@ describe('Layout', () => {
     expect(screen.queryByText('IFRN Campus Currais Novos')).not.toBeInTheDocument();
   });
 
-  it('abre o Assistente Gerencial pelo menu do usuário, sem botão flutuante', () => {
+  it('abre o Assistente Gerencial pelo menu do usuário, sem botão flutuante', async () => {
     renderWithProviders(
       <MemoryRouter>
         <Layout>
@@ -171,12 +171,10 @@ describe('Layout', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('assistente-gerencial-widget:fechado:sem-botao')).toBeInTheDocument();
-
     fireEvent.keyDown(screen.getByRole('button', { name: 'Abrir configurações do usuário' }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('menuitem', { name: /Assistente Gerencial IA/ }));
 
-    expect(screen.getByText('assistente-gerencial-widget:aberto:sem-botao')).toBeInTheDocument();
+    expect(await screen.findByText('assistente-gerencial-widget:aberto:sem-botao')).toBeInTheDocument();
   });
 
   it('mostra a versão abaixo do nome do sistema na sidebar', () => {
