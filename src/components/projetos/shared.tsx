@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CSSProperties, ComponentType, ReactNode } from 'react';
 
+import { ChevronRight } from 'lucide-react';
+
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { META_SITUACAO_LABELS, SEMAFORO_LABELS, clampPercent, formatPercent, type MetaSituacao, type Semaforo } from '@/lib/projetos';
@@ -139,25 +141,42 @@ export function KpiTile({
   hint,
   icon: Icon,
   color = '#1E88E5',
+  onClick,
 }: {
   label: string;
+  /** Quando informado, o card vira botão (ex.: abrir o desembolso). */
+  onClick?: () => void;
   value: ReactNode;
   hint?: ReactNode;
   icon?: ComponentType<{ className?: string; style?: CSSProperties }>;
   color?: string;
 }) {
-  return (
-    <div className="rounded-xl border border-border border-t-[3px] bg-card p-3 sm:p-4" style={{ borderTopColor: color }}>
+  const conteudo = (
+    <>
       <div className="flex items-center gap-2">
         {Icon ? (
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md" style={{ backgroundColor: corSuave(color) }}>
             <Icon className="h-3.5 w-3.5" style={{ color }} />
           </span>
         ) : null}
-        <p className="min-w-0 truncate text-xs text-muted-foreground">{label}</p>
+        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{label}</p>
+        {onClick ? <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
       </div>
       <p className="mt-1 whitespace-nowrap font-mono text-base font-semibold tabular-nums text-foreground sm:text-xl">{value}</p>
       {hint ? <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p> : null}
+    </>
+  );
+  const classe = 'rounded-xl border border-border border-t-[3px] bg-card p-3 sm:p-4';
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={cn(classe, 'block w-full text-left transition-shadow hover:shadow-md')} style={{ borderTopColor: color }}>
+        {conteudo}
+      </button>
+    );
+  }
+  return (
+    <div className={classe} style={{ borderTopColor: color }}>
+      {conteudo}
     </div>
   );
 }
