@@ -8,7 +8,6 @@ export default function RefeitorioInsumos() {
     <div className="space-y-6 pb-12">
       <SectionPanel
         title="Insumos do Refeitório"
-        description="Acompanhamento do consumo, volume de requisições e custos de insumos e materiais do refeitório."
       >
         <InsumosDashboardView defaultBloco="refeitorio" />
       </SectionPanel>

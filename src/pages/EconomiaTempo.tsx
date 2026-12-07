@@ -246,7 +246,6 @@ export default function EconomiaTempo() {
       <div className="grid gap-6 xl:grid-cols-2">
         <ChartPanel
           title="Manual versus sistema"
-          description="Horas totais por interação no período selecionado."
           loading={isLoading}
           heightClassName="h-[340px]"
         >
@@ -267,7 +266,6 @@ export default function EconomiaTempo() {
 
         <ChartPanel
           title="Economia acumulada por módulo"
-          description="Horas economizadas agregadas por módulo ou extensão."
           loading={isLoading}
           heightClassName="h-[340px]"
         >
@@ -287,7 +285,6 @@ export default function EconomiaTempo() {
 
       <DataTablePanel
         title="Interações mapeadas"
-        description="Comparativo entre execução manual, execução automatizada e economia consolidada."
       >
         <Table>
           <TableHeader>

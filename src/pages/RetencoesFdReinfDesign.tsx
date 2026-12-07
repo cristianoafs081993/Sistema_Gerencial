@@ -274,7 +274,7 @@ export default function RetencoesFdReinfDesign() {
         </div>
       </FilterPanel>
 
-      <DataTablePanel title="Tabela de conferencia" description="Ordene pelas colunas para revisar documentos, datas, percentual retido e alertas." actions={<Badge variant="secondary" className="bg-slate-100 text-slate-700 font-medium">{pageStart}-{pageEnd} de {filteredRows.length}</Badge>}>
+      <DataTablePanel title="Tabela de conferencia" actions={<Badge variant="secondary" className="bg-slate-100 text-slate-700 font-medium">{pageStart}-{pageEnd} de {filteredRows.length}</Badge>}>
         <Table>
           <TableHeader className="bg-slate-50/70">
             <TableRow className="hover:bg-transparent border-b border-border-default/50">

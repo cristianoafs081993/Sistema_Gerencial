@@ -229,7 +229,7 @@ export default function PriceResearchEad() {
             )}
           </SectionPanel>
 
-          <SectionPanel title="Aulas disponíveis" description="Conteúdos do catálogo de capacitação.">
+          <SectionPanel title="Aulas disponíveis">
             <div className="space-y-2">
               {videos.map((video) => (
                 <button
@@ -264,7 +264,6 @@ export default function PriceResearchEad() {
       {isSuperAdmin ? (
         <SectionPanel
           title="Gestão do EAD"
-          description="Cadastro visível apenas para superadministrador."
           actions={
             <Button type="button" variant="outline" size="sm" className="gap-2" onClick={openCreateDialog}>
               <Plus className="h-4 w-4" />

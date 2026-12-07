@@ -255,7 +255,7 @@ export default function ModelosDocumentos() {
           ) : null}
         </FilterPanel>
 
-        <SectionPanel title="Modelo ativo" description="Versao usada hoje pelo editor.">
+        <SectionPanel title="Modelo ativo">
           {isLoading ? (
             <LoadingState label="Carregando modelos..." className="py-8" />
           ) : activeTemplate ? (
@@ -302,7 +302,6 @@ export default function ModelosDocumentos() {
 
       <DataTablePanel
         title="Versoes publicadas"
-        description="Historico do modelo usado pelo editor para Termo de Referencia - Compras."
       >
         <Table>
           <TableHeader>

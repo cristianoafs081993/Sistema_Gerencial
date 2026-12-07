@@ -143,7 +143,6 @@ export default function ArtefatosLicitacao() {
 
       <SectionPanel
         title="Artefatos de Licitação"
-        description="Repositório das versões geradas no fluxo ETP, Mapa de Risco, Termo de Referência e Minuta de Contrato."
       >
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <div className="rounded-radius-lg border border-border-default bg-surface-subtle/70 p-3">

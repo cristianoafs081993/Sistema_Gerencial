@@ -360,7 +360,6 @@ export default function ControleOrgaos() {
                 {/* Módulos habilitados */}
                 <SectionPanel
                   title={`Módulos — ${selectedOrg.name}`}
-                  description="Marque os módulos que este órgão pode acessar. Usuários deste órgão só verão as telas aqui habilitadas."
                   actions={
                     <div className="flex items-center gap-2">
                       <Button
@@ -422,7 +421,6 @@ export default function ControleOrgaos() {
                 {/* Usuários do órgão */}
                 <DataTablePanel
                   title="Usuários do órgão"
-                  description="Associe usuários a este órgão. Cada usuário pertence a exatamente um órgão."
                   actions={
                     <Button type="button" size="sm" onClick={() => void handleSaveUsers()} disabled={isSubmitting}>
                       <Save className="h-4 w-4" />

@@ -411,7 +411,6 @@ export default function ImrDocumentacaoPage() {
 
           <DataTablePanel
             title={`Competência ${formatCompetenciaLabel(ano, mes).long}`}
-            description="Clique em uma linha para visualizar arquivos, dar check e anexar no SUAP."
             mobile={
               <MobileCardList
                 isEmpty={filteredCompetencias.length === 0}
@@ -569,7 +568,6 @@ export default function ImrDocumentacaoPage() {
 
           <DataTablePanel
             title="Contratos habilitados para coleta IMR"
-            description="Cada contrato define o checklist mensal padrão e os metadados de upload no SUAP."
             mobile={
               <MobileCardList isEmpty={filteredContratos.length === 0} empty="Nenhum contrato configurado.">
                 {filteredContratos.map((c) => {
