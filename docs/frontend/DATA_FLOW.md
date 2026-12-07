@@ -587,6 +587,7 @@ Os PTRES planejados exclusivamente pela DIGPE (unidade SUAP `6`, UG `158155`) e 
 - O cliente Supabase (`src/lib/supabase.ts`) usa `observedFetch` (`src/lib/supabaseFetchObserver.ts`): mede chamadas a `/functions/v1/*` e `/rest/v1/rpc/*` sem alterar requisição nem resposta, e registra só falhas 5xx/rede de tabelas.
 - Os dados vão a `record_usage_batch` a cada minuto e ao esconder/fechar a aba. `signOut()` do `AuthContext` audita o logout e encerra a sessão de uso antes do `supabase.auth.signOut()`.
 - Leitura: `src/pages/UsoSistema.tsx` via `get_usage_report` (`src/services/usageReportService.ts`), com exportação XLSX. Detalhes em [USAGE_OBSERVABILITY](../ops/USAGE_OBSERVABILITY.md).
+- Custo da IA: `src/components/observabilidade/AiCostSimulationPanel.tsx`, no fim de `UsoSistema.tsx`, lê `get_ai_cost_simulation` (`src/services/aiCostService.ts`) e mostra o custo por modelo, usuário, campus e mês, com o câmbio editável (padrão R$ 5,68).
 
 ## Sugestões de melhoria
 

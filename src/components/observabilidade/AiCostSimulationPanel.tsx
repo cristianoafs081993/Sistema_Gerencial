@@ -1,0 +1,181 @@
+import { useEffect, useMemo, useState } from 'react';
+
+import { DataTablePanel } from '@/components/design-system/DataTablePanel';
+import { LoadingState } from '@/components/design-system/LoadingState';
+import { SectionPanel } from '@/components/design-system/SectionPanel';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  DEFAULT_USD_BRL,
+  fetchAiCostSimulation,
+  formatBrl,
+  formatUsd,
+  groupCost,
+  monthLabel,
+  ROLE_LABELS,
+  summarizeByModel,
+  type AiCostSimulation,
+} from '@/services/aiCostService';
+import { campusLabel } from '@/services/usageReportService';
+
+type Props = { from: string; to: string };
+
+/**
+ * Quanto o uso de IA do SIAGES custaria em cada provedor se a chave do Gemini deixasse
+ * de ser gratuita. Antes do registro de tokens, o uso é estimado pelas extrações de PDF.
+ */
+export function AiCostSimulationPanel({ from, to }: Props) {
+  const [simulation, setSimulation] = useState<AiCostSimulation | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [rate, setRate] = useState(String(DEFAULT_USD_BRL).replace('.', ','));
+  const [priceId, setPriceId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setErrorMessage(null);
+    fetchAiCostSimulation(from, to)
+      .then((result) => {
+        if (active) setSimulation(result);
+      })
+      .catch((error: Error) => {
+        if (active) setErrorMessage(error.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [from, to]);
+
+  const usdBrl = Number(rate.replace(',', '.')) || DEFAULT_USD_BRL;
+  const models = useMemo(() => (simulation ? summarizeByModel(simulation) : []), [simulation]);
+  const selectedId = priceId ?? models.find((model) => model.price.role === 'atual')?.price.id ?? models[0]?.price.id ?? null;
+  const selected = models.find((model) => model.price.id === selectedId) ?? null;
+
+  const byUser = useMemo(
+    () => (simulation && selectedId ? groupCost(simulation, selectedId, 'user', (row) => row.email ?? 'Sem usuário') : []),
+    [simulation, selectedId],
+  );
+  const byCampus = useMemo(
+    () => (simulation && selectedId ? groupCost(simulation, selectedId, 'campus', (row) => campusLabel(row.campus_uasg)) : []),
+    [simulation, selectedId],
+  );
+  const byMonth = useMemo(
+    () => (simulation && selectedId ? groupCost(simulation, selectedId, 'month', (row) => monthLabel(row.month)) : []),
+    [simulation, selectedId],
+  );
+  const hasEstimate = simulation?.rows.some((row) => row.basis === 'estimado') ?? false;
+
+  if (loading) return <LoadingState label="Calculando o custo da IA..." />;
+  if (errorMessage) {
+    return (
+      <SectionPanel className="border-destructive/30 bg-destructive/5">
+        <p className="font-ui text-sm font-semibold text-destructive">{errorMessage}</p>
+      </SectionPanel>
+    );
+  }
+  if (!simulation) return null;
+
+  return (
+    <div className="space-y-6">
+      <SectionPanel
+        title="Custo da IA se a chave do Gemini for paga"
+        description="Quanto o uso de IA do período custaria em cada provedor. Valores sem impostos nem IOF."
+      >
+        <div className="flex flex-wrap items-end gap-4">
+          <label className="space-y-1.5">
+            <span className="label-eyebrow block text-[10px]">Dólar (R$)</span>
+            <Input className="w-28" inputMode="decimal" value={rate} onChange={(event) => setRate(event.target.value)} />
+          </label>
+          <p className="max-w-2xl text-xs text-text-secondary">
+            {hasEstimate
+              ? 'Até o registro de tokens entrar no ar, o uso é estimado pelas extrações de PDF do SUAP (páginas, blocos e conferência de notas). Os tokens por página dos outros provedores também são estimados.'
+              : 'Uso medido pelos tokens que o Gemini devolve em cada chamada.'}
+          </p>
+        </div>
+      </SectionPanel>
+
+      <DataTablePanel title="Por modelo" description="Clique numa linha para ver o custo por usuário, campus e mês.">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Modelo</TableHead>
+              <TableHead>Tipo</TableHead>
+              <TableHead className="text-right">US$/milhão (entrada / saída)</TableHead>
+              <TableHead className="text-right">Média por mês</TableHead>
+              <TableHead className="text-right">Total no período</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {models.map((model) => (
+              <TableRow
+                key={model.price.id}
+                className={model.price.id === selectedId ? 'cursor-pointer bg-muted/60' : 'cursor-pointer'}
+                onClick={() => setPriceId(model.price.id)}
+              >
+                <TableCell className="text-sm font-medium">
+                  {model.price.label}
+                  {model.price.notes ? <span className="block text-xs font-normal text-text-secondary">{model.price.notes}</span> : null}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={model.price.role === 'atual' ? 'default' : 'outline'}>{ROLE_LABELS[model.price.role]}</Badge>
+                </TableCell>
+                <TableCell className="text-right font-mono text-xs">
+                  {model.price.input_usd_per_mtok.toFixed(2)} / {model.price.output_usd_per_mtok.toFixed(2)}
+                </TableCell>
+                <TableCell className="text-right font-mono">
+                  {formatBrl(model.monthlyUsd * usdBrl)}
+                  <span className="block text-xs text-text-secondary">{formatUsd(model.monthlyUsd)}</span>
+                </TableCell>
+                <TableCell className="text-right font-mono">{formatBrl(model.usd * usdBrl)}</TableCell>
+              </TableRow>
+            ))}
+            {!simulation.rows.length ? (
+              <TableRow><TableCell colSpan={5} className="py-8 text-center text-sm text-text-secondary">Sem uso de IA no período.</TableCell></TableRow>
+            ) : null}
+          </TableBody>
+        </Table>
+      </DataTablePanel>
+
+      {selected && simulation.rows.length ? (
+        <div className="grid gap-6 xl:grid-cols-3">
+          {[
+            { title: 'Por usuário', rows: byUser },
+            { title: 'Por campus', rows: byCampus },
+            { title: 'Por mês', rows: byMonth },
+          ].map((group) => (
+            <DataTablePanel key={group.title} title={`${group.title} · ${selected.price.label}`}>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{group.title.replace('Por ', '')}</TableHead>
+                    <TableHead className="text-right">Extrações</TableHead>
+                    <TableHead className="text-right">Custo</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {group.rows.map((row) => (
+                    <TableRow key={row.key}>
+                      <TableCell className="text-sm">{row.label}</TableCell>
+                      <TableCell className="text-right font-mono">{row.runs}</TableCell>
+                      <TableCell className="text-right font-mono">{formatBrl(row.usd * usdBrl)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </DataTablePanel>
+          ))}
+        </div>
+      ) : null}
+
+      <p className="text-xs text-text-secondary">
+        Preços das páginas oficiais de Google, OpenAI, Anthropic e Mistral, conferidos em{' '}
+        {simulation.prices[0]?.checked_at.split('-').reverse().join('/') ?? '—'}. O superadministrador pode atualizá-los na tabela ai_model_prices.
+      </p>
+    </div>
+  );
+}

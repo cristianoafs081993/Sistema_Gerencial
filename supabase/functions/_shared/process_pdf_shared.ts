@@ -2,6 +2,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import { dedupeInvoices, mergeInvoiceLists, normalizeInvoiceList, reconcileGrossValue, type InvoiceRecord } from "./invoice_utils.ts";
 import { planRetry } from "./process_pdf_retry.ts";
+import { recordAiUsage, type AiUsageContext } from "./ai_usage.ts";
 
 export const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
 export const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
@@ -459,6 +460,7 @@ export async function callGeminiWithPdfBytes(
   label = "full",
   contextText: string | null = null,
   prompt = EXTRACTION_PROMPT,
+  usageContext: AiUsageContext | null = null,
 ) {
   if (!GEMINI_API_KEY) throw new Error("Missing environment variable: GEMINI_API_KEY");
   const base64Pdf = pdfBytesToBase64(pdfBytes);
@@ -502,6 +504,7 @@ export async function callGeminiWithPdfBytes(
       }
     });
 
+    await recordAiUsage(supabase, usageContext, "google", GEMINI_MODEL, response);
     const rawText = response?.candidates?.[0]?.content?.parts?.find((part: { text?: string }) => typeof part?.text === "string")?.text ?? "{}";
     try {
       const extracted = normalizePayload(normalizeJson(rawText), processoNumeroAtual);

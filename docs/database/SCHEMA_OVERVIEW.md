@@ -29,6 +29,7 @@ O sistema suporta múltiplos órgãos (tenants) completamente isolados. Cada usu
 | `org_module_permissions` | Quais telas (screen_id) cada órgão pode acessar. Controlado pelo superadmin |
 | `audit_log` | Trilha de auditoria (login, logout, ações admin). Requisito legal — inciso V. `ip_address` preenchido pelo trigger `audit_log_fill_request_ip` |
 | `usage_sessions`, `usage_screen_daily`, `usage_feature_daily`, `usage_error_events` | Observabilidade de uso (sessões, telas, funções, extensão e erros). Escrita por `record_usage_batch`, leitura do superadmin. Ver [USAGE_OBSERVABILITY](../ops/USAGE_OBSERVABILITY.md) |
+| `ai_model_prices`, `ai_usage_events` | Preços de IA por provedor e tokens gastos por chamada, para a simulação de custo `get_ai_cost_simulation` |
 
 ### Função RLS de isolamento
 

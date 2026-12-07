@@ -8,6 +8,12 @@
 - `usage_error_events`: erros de tela e falhas de chamada (`kind`, `screen_id`, `message` até 500, `detail` até 2 KB). 90 dias; até 60 por usuário/hora.
 - RLS: SELECT só `is_superadmin_jwt()`; sem escrita direta. Escrita por `record_usage_batch(jsonb)`; relatório por `get_usage_report(date, date)`; retenção por `maintain_usage_observability()` (cron diário). `user_id` sem FK para preservar o histórico. Migration `20261130120000`. Detalhes: [USAGE_OBSERVABILITY](../ops/USAGE_OBSERVABILITY.md).
 
+## Custo da IA
+
+- `ai_model_prices`: preço por provedor e modelo (`input_usd_per_mtok`, `output_usd_per_mtok`, preço acima de `long_prompt_threshold_tokens` quando o provedor cobra mais em prompts longos), `tokens_per_pdf_page` que cada provedor cobra por página de PDF, `extra_usd_per_pdf_page` (OCR cobrado por página), `role` atual/equivalente/economico/superior, `source_url` e `checked_at`. Leitura por qualquer autenticado; escrita só `is_superadmin_jwt()`.
+- `ai_usage_events`: uma linha por chamada de IA com os tokens devolvidos pelo provedor (`input_tokens`, `output_tokens`, `thinking_tokens`, `document_tokens`), `user_id`, `feature`, `provider`, `model`, `key_source` (siages ou usuario), `job_id`, `run_id`. Gravada só pelas Edge Functions (service role); SELECT do superadmin ou do próprio usuário.
+- `get_ai_cost_simulation(date, date)`: custo por mês, usuário, campus e modelo. Usa `ai_usage_events` quando há uso medido e, antes disso, estima pelas `process_extraction_runs`. Superadmin vê todos; os demais, só o próprio uso. Migration `20261208150000`.
+
 ## Sugestões de melhoria
 
 - `sugestoes_melhoria`: ideias, problemas e dúvidas enviados pelo botão "Sugerir melhoria" do menu lateral (`tipo` ideia/problema/duvida, `descricao`, `pagina_path`, `pagina_nome`, `captura_path`, `user_agent`, `status` recebida/em_analise/feita, `status_updated_at`, `resposta`). `user_id`, `user_email`, `org_id` e `campus_uasg` são preenchidos pelo trigger `sugestoes_melhoria_before_write`, que também força `status = 'recebida'` no envio e impede o superadmin de alterar o conteúdo do autor. `user_id` sem FK para preservar o histórico.

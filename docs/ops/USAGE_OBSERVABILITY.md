@@ -54,3 +54,12 @@ São dados de uso de servidores identificados por e-mail. Finalidade: gestão e 
 - `src/services/__tests__/auditLogLogin.test.ts`, `usageReportService.test.ts`
 - `src/__tests__/usageObservabilityMigration.test.ts`
 - PGlite: `SIAFI_SQL_RUNTIME=<pasta com @electric-sql/pglite> node scripts/test-usage-observability-db.mjs`
+
+## Custo da IA
+
+Migration `20261208150000_ai_cost_simulation.sql`. A tela Uso do sistema mostra quanto o uso de IA do período custaria em cada provedor se a chave do Gemini deixasse de ser gratuita.
+
+- Uso medido: `process-pdf-worker` grava em `ai_usage_events` os tokens que o Gemini devolve em cada chamada.
+- Antes do registro existir, o uso é estimado por `process_extraction_runs`: PDF leve (até 10 páginas e 2 MB) = 1 chamada; pesado = blocos de 5 páginas com 1 de sobreposição; mais a conferência de notas no PDF inteiro quando a extração termina com até 1 nota. Prompt de 900 tokens (1.700 na conferência) e 500 de saída por chamada.
+- Para os outros provedores, a parte de PDF é recalculada por `tokens_per_pdf_page` de `ai_model_prices` (Gemini 2.5 = 258; demais estimados).
+- Preços conferidos em 7/12/2026 nas páginas oficiais; o superadmin os atualiza em `ai_model_prices`. Valores sem impostos nem IOF.

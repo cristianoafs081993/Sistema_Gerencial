@@ -122,7 +122,12 @@ async function markJobFailed(job: ExtractionJobRow, processo: ProcessRecord, cod
   return retryPlan;
 }
 
+function usageContextFor(job: ExtractionJobRow, feature: string) {
+  return { userId: job.tenant_id, jobId: job.id, runId: job.current_run_id, feature };
+}
+
 async function ensureInvoiceCompleteness(
+  job: ExtractionJobRow,
   payload: ExtractionPayload,
   pdfBytes: Uint8Array,
   processoNumeroAtual: string | null,
@@ -136,6 +141,7 @@ async function ensureInvoiceCompleteness(
       "invoice-verification",
       null,
       INVOICE_VERIFICATION_PROMPT,
+      usageContextFor(job, "extracao_pdf_conferencia_notas"),
     );
     if (verification.validation.ok && verification.extracted.notas_fiscais.length > 0) {
       return {
@@ -187,7 +193,7 @@ async function persistSuccess(
   provider: ProviderName,
   pdfBytes: Uint8Array,
 ) {
-  const completePayload = await ensureInvoiceCompleteness(payload, pdfBytes, cleanString(processo.num_processo));
+  const completePayload = await ensureInvoiceCompleteness(job, payload, pdfBytes, cleanString(processo.num_processo));
   const validation = validatePayload(completePayload, provider);
   const processStatus = validation.ok ? "success" : "incomplete_extraction";
   const updatePayload = buildUpdatePayload(processo, completePayload, processStatus);
@@ -281,7 +287,14 @@ async function runLightPdfPath(job: ExtractionJobRow, processo: ProcessRecord, p
   let geminiPayload: ExtractionPayload | null = null;
 
   try {
-    const gemini = await callGeminiWithPdfBytes(pdfBytes, processoNumeroAtual, "full", cleanString(contextText));
+    const gemini = await callGeminiWithPdfBytes(
+      pdfBytes,
+      processoNumeroAtual,
+      "full",
+      cleanString(contextText),
+      undefined,
+      usageContextFor(job, "extracao_pdf"),
+    );
     geminiValidation = gemini.validation;
     geminiPayload = gemini.extracted;
     if (gemini.validation.ok) {
@@ -320,7 +333,14 @@ async function processChunk(job: ExtractionJobRow, processoNumeroAtual: string |
   });
 
   try {
-    const result = await callGeminiWithPdfBytes(chunk.bytes, processoNumeroAtual, `chunk-${chunk.chunkIndex}`);
+    const result = await callGeminiWithPdfBytes(
+      chunk.bytes,
+      processoNumeroAtual,
+      `chunk-${chunk.chunkIndex}`,
+      null,
+      undefined,
+      usageContextFor(job, "extracao_pdf_bloco"),
+    );
     await updateChunk(job.id, chunk.chunkIndex, {
       page_start: chunk.pageStart,
       page_end: chunk.pageEnd,

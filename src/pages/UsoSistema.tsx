@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 
 import { StatCard } from '@/components/StatCard';
+import { AiCostSimulationPanel } from '@/components/observabilidade/AiCostSimulationPanel';
 import { ChartPanel } from '@/components/design-system/ChartPanel';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
@@ -469,6 +470,8 @@ export default function UsoSistema() {
           </DataTablePanel>
         </>
       ) : null}
+
+      <AiCostSimulationPanel from={from} to={to} />
     </div>
   );
 }
