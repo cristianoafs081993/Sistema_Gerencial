@@ -1,4 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useOptionalAuth } from '@/contexts/AuthContext';
+import { isReitoriaUasg } from '@/lib/reitoriaProadScope';
 import { formatCurrency } from '@/lib/utils';
 import { execucaoPorCampusService, type ExecucaoCampus } from '@/services/execucaoPorCampus';
 
@@ -45,10 +49,14 @@ function HeatCell({ value, title, nome }: { value: number | null; title: string;
   );
 }
 
-export function DashboardCampiHeatmapView({ campi, isLoading, isError }: {
+export const getPainelCampusPath = (campusUasg: string) => `/painel-campus/${campusUasg}`;
+
+export function DashboardCampiHeatmapView({ campi, isLoading, isError, onOpenCampus }: {
   campi: ExecucaoCampus[];
   isLoading?: boolean;
   isError?: boolean;
+  /** Quando informado (perfil PROAD), cada linha abre o painel do campus. */
+  onOpenCampus?: (campusUasg: string) => void;
 }) {
   // Do maior para o menor; campi sem descentralização importada vão para o fim.
   const ordenados = [...campi].sort((a, b) =>
@@ -66,6 +74,7 @@ export function DashboardCampiHeatmapView({ campi, isLoading, isError }: {
         <p className="text-sm font-semibold">Execução por campus</p>
         <p className="text-xs text-muted-foreground">
           Os mesmos percentuais dos velocímetros do painel de cada campus, do maior para o menor.
+          {onOpenCampus ? ' Toque em um campus para abrir o painel dele.' : null}
         </p>
       </div>
 
@@ -85,13 +94,31 @@ export function DashboardCampiHeatmapView({ campi, isLoading, isError }: {
             </thead>
             <tbody>
               {ordenados.map((campus) => {
+                const podeAbrir = Boolean(onOpenCampus) && !isReitoriaUasg(campus.campusUasg);
                 return (
-                  <tr key={campus.campusUasg} data-testid={`heatmap-row-${campus.campusUasg}`}>
+                  <tr
+                    key={campus.campusUasg}
+                    data-testid={`heatmap-row-${campus.campusUasg}`}
+                    onClick={podeAbrir ? () => onOpenCampus?.(campus.campusUasg) : undefined}
+                    className={podeAbrir ? 'cursor-pointer [&>th]:hover:text-primary' : undefined}
+                  >
                     <th
                       scope="row"
-                      className="truncate py-0.5 pr-2 text-left text-xs font-normal text-foreground sm:text-sm"
+                      className="max-w-0 truncate py-0.5 pr-2 text-left text-xs font-normal text-foreground sm:text-sm"
                     >
-                      {campus.nome}
+                      {podeAbrir ? (
+                        <Link
+                          to={getPainelCampusPath(campus.campusUasg)}
+                          onClick={(event) => event.stopPropagation()}
+                          aria-label={`Abrir o painel do campus ${campus.nome}`}
+                          className="flex min-h-9 items-center gap-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        >
+                          <span className="truncate">{campus.nome}</span>
+                          <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        </Link>
+                      ) : (
+                        campus.nome
+                      )}
                     </th>
                     <HeatCell
                       nome={campus.nome}
@@ -126,6 +153,10 @@ export function DashboardCampiHeatmapView({ campi, isLoading, isError }: {
 }
 
 export function DashboardCampiHeatmap() {
+  const auth = useOptionalAuth();
+  const navigate = useNavigate();
+  // Mesma regra da rota /painel-campus: escopo PROAD (Reitoria) ou superadministrador.
+  const podeAbrirCampus = Boolean(auth && (auth.isSuperAdmin || isReitoriaUasg(auth.userCampus.codigo)));
   const query = useQuery({
     queryKey: ['dashboard-execucao-campi'],
     queryFn: () => execucaoPorCampusService.getAll(),
@@ -138,6 +169,7 @@ export function DashboardCampiHeatmap() {
       campi={query.data ?? []}
       isLoading={query.isLoading}
       isError={query.isError}
+      onOpenCampus={podeAbrirCampus ? (campusUasg) => navigate(getPainelCampusPath(campusUasg)) : undefined}
     />
   );
 }

@@ -17,6 +17,7 @@ const AuthPage = lazy(() => import('./pages/Auth'));
 const Maintenance = lazy(() => import('./pages/Maintenance'));
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const PainelCampus = lazy(() => import('./pages/PainelCampus'));
 const Atividades = lazy(() => import('./pages/Atividades'));
 const Descentralizacoes = lazy(() => import('./pages/Descentralizacoes'));
 const CreditoDisponivel = lazy(() => import('./pages/CreditoDisponivel'));
@@ -178,6 +179,7 @@ const App = () => {
                   <Route path="/mapeamentos" element={<SuapProcessMapping />} />
                   <Route path="/mapeamentos/:mappingId" element={<SuapProcessMapping />} />
                   <Route path="/" element={<Dashboard />} />
+                  <Route path="/painel-campus/:uasg" element={<PainelCampus />} />
                   {/* Visões de RAP e Contratos do painel: reservadas ao superadministrador (Administração) */}
                   <Route path="/paineis-reservados" element={<Navigate replace to="/paineis-reservados/rap" />} />
                   <Route path="/paineis-reservados/rap" element={<Dashboard view="rap" />} />
