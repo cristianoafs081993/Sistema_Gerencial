@@ -131,7 +131,6 @@ export default function CreditoDisponivel() {
 
       <DataTablePanel
         title="Relatório de crédito disponível"
-        description="Clique em uma linha para ver os empenhos do ano e descentralizações do PTRES."
         mobile={
           <MobileCardList
             isLoading={isLoading}

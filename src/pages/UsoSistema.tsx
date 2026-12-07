@@ -219,7 +219,7 @@ export default function UsoSistema() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <ChartPanel title="Usuários ativos por dia" description="Quem abriu o site, usou uma tela ou a extensão no dia." loading={isLoading} heightClassName="h-[300px]">
+        <ChartPanel title="Usuários ativos por dia" loading={isLoading} heightClassName="h-[300px]">
           <div className="h-[300px]">
             {dailyData.length ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -237,7 +237,7 @@ export default function UsoSistema() {
           </div>
         </ChartPanel>
 
-        <ChartPanel title="Usuários ativos por campus" description="Campus vinculado ao usuário no momento do uso." loading={isLoading} heightClassName="h-[300px]">
+        <ChartPanel title="Usuários ativos por campus" loading={isLoading} heightClassName="h-[300px]">
           <div className="h-[300px]">
             {campusData.length ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -260,7 +260,7 @@ export default function UsoSistema() {
 
       {report ? (
         <>
-          <DataTablePanel title="Por campus" description="Cadastrados considera o campus vinculado hoje; sem vínculo conta como Currais Novos.">
+          <DataTablePanel title="Por campus">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -292,7 +292,7 @@ export default function UsoSistema() {
           </DataTablePanel>
 
           <div className="grid gap-6 xl:grid-cols-2">
-            <DataTablePanel title="Módulos mais usados" description="Telas ordenadas por tempo ativo.">
+            <DataTablePanel title="Módulos mais usados">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -361,7 +361,7 @@ export default function UsoSistema() {
           </div>
 
           <div className="grid gap-6 xl:grid-cols-2">
-            <DataTablePanel title="Funções e exportações" description="Chamadas ao servidor feitas pelas telas e downloads de arquivos.">
+            <DataTablePanel title="Funções e exportações">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -398,7 +398,7 @@ export default function UsoSistema() {
               </Table>
             </DataTablePanel>
 
-            <DataTablePanel title="Erros mais frequentes" description="Guardados por 90 dias.">
+            <DataTablePanel title="Erros mais frequentes">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -429,7 +429,7 @@ export default function UsoSistema() {
             </DataTablePanel>
           </div>
 
-          <DataTablePanel title="Usuários" description="Ordenados por tempo ativo. A exportação traz a lista completa.">
+          <DataTablePanel title="Usuários">
             <Table>
               <TableHeader>
                 <TableRow>

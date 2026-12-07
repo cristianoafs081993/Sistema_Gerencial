@@ -379,7 +379,6 @@ function CaronaPanel({ search }: { search: string }) {
   return (
     <DataTablePanel
       title="Atas de outros órgãos (carona)"
-      description="Itens de atas vigentes de qualquer órgão com o mesmo código CATMAT/CATSER, do menor para o maior preço. A consulta vai ao Compras.gov na hora."
       actions={(
         <Button type="button" size="sm" className="gap-2" onClick={() => setTermo(search.trim())} disabled={!search.trim() || isFetching}>
           {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}

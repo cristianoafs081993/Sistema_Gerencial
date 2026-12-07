@@ -1110,7 +1110,6 @@ export default function ImportacaoDados() {
           {/* SEÇÃO 1: ORÇAMENTÁRIO */}
           <SectionPanel
             title="Módulo Orçamentário"
-            description="Bases de descentralizações de crédito, crédito disponível, empenhos SIAFI e planejamento orçamentário."
           >
             <div className="space-y-4">
               <SuapPlanSyncCard
@@ -1357,7 +1356,6 @@ export default function ImportacaoDados() {
           {/* SEÇÃO 2: FINANCEIRO */}
           <SectionPanel
             title="Módulo Financeiro"
-            description="Fontes e vinculações, lista de credores (LC), retenções EFD-Reinf, PFs e liquidações/pagamentos."
           >
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {/* Card: Financeiro */}
@@ -1591,7 +1589,6 @@ export default function ImportacaoDados() {
           {/* SEÇÃO 3: CONTRATOS & GESTÃO */}
           <SectionPanel
             title="Contratos e Gestão Operacional"
-            description="Gestão do consumo de energia do campus. Os contratos do Comprasnet são sincronizados automaticamente toda madrugada."
           >
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {/* Card: Energia Campus */}

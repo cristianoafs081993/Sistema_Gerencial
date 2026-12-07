@@ -509,7 +509,7 @@ export default function ImrCompetenciaDetalhePage() {
       </DataTablePanel>
 
       {/* Histórico de eventos */}
-      <SectionPanel title="Histórico de movimentações" description="Registro auditável de envios, conferências e anexações no SUAP.">
+      <SectionPanel title="Histórico de movimentações">
         {eventos.length === 0 ? (
           <p className="text-xs text-muted-foreground">Nenhum evento registrado até o momento.</p>
         ) : (

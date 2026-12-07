@@ -49,7 +49,6 @@ export default function PriceResearchValidation() {
 
       <SectionPanel
         title="Resultado da validação"
-        description="Comparação automática entre a assinatura digital do documento e o registro oficial salvo no sistema."
       >
         {status === 'loading' ? (
           <div className="flex items-center gap-3 rounded-radius-lg border border-border-default bg-surface-subtle/50 p-5 text-text-secondary">
@@ -120,7 +119,7 @@ export default function PriceResearchValidation() {
       </SectionPanel>
 
       {validation?.research ? (
-        <SectionPanel title="Dados conferidos" description="Resumo usado para localizar e conferir o relatório.">
+        <SectionPanel title="Dados conferidos">
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             {[
               ['Processo', validation.research.processNumber || '-'],

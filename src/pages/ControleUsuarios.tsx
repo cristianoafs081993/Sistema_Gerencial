@@ -395,7 +395,7 @@ export default function ControleUsuarios() {
 
           <McpTokensPanel />
 
-          <DataTablePanel title="Usuários" description="Associação de usuários aos grupos de acesso.">
+          <DataTablePanel title="Usuários">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -462,7 +462,6 @@ export default function ControleUsuarios() {
 
           <SectionPanel
             title="Grupos e permissões"
-            description="Defina quais telas cada grupo pode acessar."
             actions={
               <Button type="button" size="sm" onClick={() => void handleSaveGroup()} disabled={isSubmitting}>
                 <Save className="h-4 w-4" />

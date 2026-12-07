@@ -189,7 +189,7 @@ export default function Projetos() {
         })}
       </div>
 
-      <SectionPanel title="Cronograma consolidado" description="Metas dos três eixos ao longo da vigência.">
+      <SectionPanel title="Cronograma consolidado">
         <CronogramaTab programa={programa} metas={metasComEixo} entregas={data.entregas} hoje={hoje} />
       </SectionPanel>
 
