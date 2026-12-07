@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Call = { ids?: string[]; from: number; to: number };
+type Call = { ids?: string[]; from: number; to: number; select?: string };
 
 const state = vi.hoisted(() => ({
   calls: [] as Call[],
@@ -9,8 +9,11 @@ const state = vi.hoisted(() => ({
 
 vi.mock('@/lib/supabase', () => {
   const buildQuery = () => {
-    const query: Record<string, unknown> & { ids?: string[] } = {};
-    query.select = () => query;
+    const query: Record<string, unknown> & { ids?: string[]; selected?: string } = {};
+    query.select = (select: string) => {
+      query.selected = select;
+      return query;
+    };
     query.in = (_column: string, ids: string[]) => {
       query.ids = ids;
       return query;
@@ -19,13 +22,21 @@ vi.mock('@/lib/supabase', () => {
     query.lte = () => query;
     query.order = () => query;
     query.range = (from: number, to: number) => {
-      state.calls.push({ ids: query.ids, from, to });
+      state.calls.push({ ids: query.ids, from, to, select: query.selected });
+      const resumo = query.selected?.includes('rd_contratante') ?? false;
       const all = (query.ids ?? []).flatMap((id) =>
-        Array.from({ length: state.rowsByContract.get(id) ?? 0 }, (_, index) => ({
-          id: `${id}-${index}`,
-          contrato_api_id: id,
-          raw_data: {},
-        })),
+        Array.from({ length: state.rowsByContract.get(id) ?? 0 }, (_, index) =>
+          resumo
+            ? {
+                id: `${id}-${index}`,
+                contrato_api_id: id,
+                rd_contratante: index === 0 ? '158155 - REITORIA' : '158366 - OUTRO CAMPUS',
+                rd_numero: `NF-${index}`,
+                rd_tipo: null,
+                rd_dados_empenho: [{ numero_empenho: '2026NE000001' }],
+              }
+            : { id: `${id}-${index}`, contrato_api_id: id, raw_data: {} },
+        ),
       );
       return Promise.resolve({ data: all.slice(from, to + 1), error: null });
     };
@@ -65,5 +76,25 @@ describe('contratosApiService.getFaturasApi', () => {
       [0, 999],
       [1000, 1999],
     ]);
+  });
+
+  it('no modo resumo busca só os campos usados do raw_data e remonta o objeto', async () => {
+    state.rowsByContract.set('c1', 2);
+
+    const faturas = await contratosApiService.getFaturasApi(['c1'], undefined, '158155', { resumo: true });
+
+    expect(state.calls[0].select).not.toMatch(/(^|, )raw_data(,|$)/);
+    expect(state.calls[0].select).toContain('rd_dados_empenho:raw_data->dados_empenho');
+    // a segunda fatura é de outra unidade contratante e fica de fora, como no modo completo
+    expect(faturas).toHaveLength(1);
+    expect(faturas[0]).toEqual({
+      id: 'c1-0',
+      contrato_api_id: 'c1',
+      raw_data: {
+        contratante: '158155 - REITORIA',
+        numero: 'NF-0',
+        dados_empenho: [{ numero_empenho: '2026NE000001' }],
+      },
+    });
   });
 });

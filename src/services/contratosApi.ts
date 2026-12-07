@@ -14,6 +14,12 @@ const CONTRATOS_API_SYNC_RUNS_LEGACY_SELECT = 'id,unidade_codigo,started_at,fini
 const CONTRATOS_API_HISTORICO_SELECT = 'id, contrato_api_id, api_historico_id, numero, tipo, qualificacao_termo, observacao, ug, codigo_unidade_origem, nome_unidade_origem, data_assinatura, data_publicacao, vigencia_inicio, vigencia_fim, valor_inicial, valor_global, num_parcelas, valor_parcela, novo_valor_global, novo_num_parcelas, novo_valor_parcela, data_inicio_novo_valor, retroativo, retroativo_valor, situacao_contrato';
 const CONTRATOS_API_FATURA_SELECT = 'id, contrato_api_id, api_fatura_id, numero_instrumento_cobranca, mes_referencia, ano_referencia, situacao, valor_bruto, valor_liquido, data_emissao, data_vencimento, data_pagamento, data_ateste, data_protocolo, processo, chave_nfe, justificativa, informacao_complementar, repactuacao, juros, multa, glosa, raw_data';
 const CONTRATOS_API_FATURA_LEGACY_SELECT = 'id, contrato_api_id, api_fatura_id, numero_instrumento_cobranca, mes_referencia, ano_referencia, situacao, valor_bruto, valor_liquido, data_emissao, data_vencimento, data_pagamento, raw_data';
+// Versão enxuta para o painel de gasto mensal: o raw_data completo (itens faturados, referências,
+// dados do fornecedor) é ~85% do tráfego e o gráfico só lê contratante, número, tipo e empenhos.
+const RAW_DATA_RESUMO_KEYS = ['contratante', 'contratante_codigo', 'unidade_contrato', 'numero', 'tipolistafatura', 'tipo_lista_fatura', 'tipo_documento', 'tipo', 'dados_empenho'] as const;
+const RAW_DATA_RESUMO_SELECT = RAW_DATA_RESUMO_KEYS.map((key) => `rd_${key}:raw_data->${key}`).join(', ');
+const CONTRATOS_API_FATURA_RESUMO_SELECT = `id, contrato_api_id, api_fatura_id, numero_instrumento_cobranca, mes_referencia, ano_referencia, situacao, valor_bruto, valor_liquido, data_emissao, data_vencimento, data_pagamento, processo, justificativa, informacao_complementar, ${RAW_DATA_RESUMO_SELECT}`;
+const CONTRATOS_API_FATURA_RESUMO_LEGACY_SELECT = `id, contrato_api_id, api_fatura_id, numero_instrumento_cobranca, mes_referencia, ano_referencia, situacao, valor_bruto, valor_liquido, data_emissao, data_vencimento, data_pagamento, ${RAW_DATA_RESUMO_SELECT}`;
 const MIGRATION_REQUIRED_MESSAGE =
   'MIGRATION_REQUIRED: tabelas do módulo de contratos API ainda não existem no banco. Aplique as migrations do Supabase.';
 
@@ -320,6 +326,25 @@ export type ContratoApiFaturasPeriod = {
   dataEmissaoFim?: string;
 };
 
+export type ContratoApiFaturasOptions = {
+  /** Traz só os campos do raw_data que o painel de gasto mensal usa, em vez do JSON inteiro. */
+  resumo?: boolean;
+};
+
+/** Remonta o raw_data a partir das colunas `rd_<chave>` da consulta enxuta. */
+function rebuildResumoRawData(row: Record<string, unknown>): ContratoApiFaturaRow {
+  const rawData: Record<string, unknown> = {};
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(row)) {
+    if (key.startsWith('rd_')) {
+      if (value !== null && value !== undefined) rawData[key.slice(3)] = value;
+    } else {
+      rest[key] = value;
+    }
+  }
+  return { ...rest, raw_data: rawData } as unknown as ContratoApiFaturaRow;
+}
+
 function getFaturaContratanteCodigo(rawFatura: unknown) {
   if (!rawFatura || typeof rawFatura !== 'object') return null;
   const record = rawFatura as Record<string, unknown>;
@@ -502,39 +527,56 @@ export const contratosApiService = {
     return all.filter((row) => set.has(row.contrato_api_id));
   },
 
-  async getFaturasApi(contratoApiIds?: string[], period?: ContratoApiFaturasPeriod, campusUasg = DEFAULT_UASG): Promise<ContratoApiFaturaRow[]> {
+  async getFaturasApi(
+    contratoApiIds?: string[],
+    period?: ContratoApiFaturasPeriod,
+    campusUasg = DEFAULT_UASG,
+    options: ContratoApiFaturasOptions = {},
+  ): Promise<ContratoApiFaturaRow[]> {
     // O PostgREST corta cada resposta em 1000 linhas. Campi com muitos contratos (Reitoria,
     // Natal Central) passam de 100 contratos e de 1000 faturas no ano: consultar em lotes de
-    // ids e paginar cada lote evita que o total saia cortado sem erro.
+    // ids e paginar cada lote evita que o total saia cortado sem erro. Os lotes correm em
+    // paralelo: em série, cada lote somava uma ida e volta inteira ao banco.
     const idChunks = contratoApiIds && contratoApiIds.length > 0 ? chunk(contratoApiIds, 100) : [undefined];
 
     const fetchRows = async (select: string) => {
+      const results = await Promise.all(
+        idChunks.map((ids) =>
+          fetchAllSupabasePages<ContratoApiFaturaRow>((from, to) => {
+            let query = supabase.from('contratos_api_faturas').select(select);
+            if (ids) query = query.in('contrato_api_id', ids);
+            if (period?.dataEmissaoInicio) query = query.gte('data_emissao', period.dataEmissaoInicio);
+            if (period?.dataEmissaoFim) query = query.lte('data_emissao', period.dataEmissaoFim);
+            return query.order('id', { ascending: true }).range(from, to) as unknown as PromiseLike<{
+              data: ContratoApiFaturaRow[] | null;
+              error: unknown;
+            }>;
+          }),
+        ),
+      );
       const rows: ContratoApiFaturaRow[] = [];
-      for (const ids of idChunks) {
-        const result = await fetchAllSupabasePages<ContratoApiFaturaRow>((from, to) => {
-          let query = supabase.from('contratos_api_faturas').select(select);
-          if (ids) query = query.in('contrato_api_id', ids);
-          if (period?.dataEmissaoInicio) query = query.gte('data_emissao', period.dataEmissaoInicio);
-          if (period?.dataEmissaoFim) query = query.lte('data_emissao', period.dataEmissaoFim);
-          return query.order('id', { ascending: true }).range(from, to) as unknown as PromiseLike<{
-            data: ContratoApiFaturaRow[] | null;
-            error: unknown;
-          }>;
-        });
+      for (const result of results) {
         if (result.error) return { data: null, error: result.error };
         rows.push(...result.data);
       }
       return { data: rows, error: null };
     };
 
-    let { data, error } = await fetchRows(CONTRATOS_API_FATURA_SELECT);
+    const [select, legacySelect] = options.resumo
+      ? [CONTRATOS_API_FATURA_RESUMO_SELECT, CONTRATOS_API_FATURA_RESUMO_LEGACY_SELECT]
+      : [CONTRATOS_API_FATURA_SELECT, CONTRATOS_API_FATURA_LEGACY_SELECT];
+
+    let { data, error } = await fetchRows(select);
 
     if (isMissingColumnError(error)) {
-      ({ data, error } = await fetchRows(CONTRATOS_API_FATURA_LEGACY_SELECT));
+      ({ data, error } = await fetchRows(legacySelect));
     }
 
     if (error) throwMigrationRequired(error);
-    return (data ?? []).filter((row) => isFaturaVisibleForDisplayUnidade(row.raw_data ?? row, campusUasg));
+    const rows = options.resumo
+      ? (data ?? []).map((row) => rebuildResumoRawData(row as unknown as Record<string, unknown>))
+      : data ?? [];
+    return rows.filter((row) => isFaturaVisibleForDisplayUnidade(row.raw_data ?? row, campusUasg));
   },
 
   async getDocumentosApi(contratoApiIds?: string[]): Promise<ContratoApiDocumentoRow[]> {
