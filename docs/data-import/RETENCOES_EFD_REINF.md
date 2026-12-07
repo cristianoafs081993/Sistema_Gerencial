@@ -93,4 +93,4 @@ Este ponto deve ser tratado como debito de documentacao e de UX.
 
 - os exemplos do repositorio sao XLSX, mas o parser atual esta travado em CSV
 - isso e um dos pontos mais importantes para documentar antes de qualquer manutencao futura
-- a tela nao tem mais o botao "Atualizar base" no cabecalho; a lista e recarregada automaticamente apos cada importacao e ao abrir a pagina
+- a tela nao tem mais o botao "Atualizar base" no cabecalho; a base mais recente e carregada ao abrir a pagina (recarregue a pagina para buscar de novo)
