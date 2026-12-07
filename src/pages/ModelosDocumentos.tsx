@@ -1,10 +1,9 @@
 import { LoadingState } from '@/components/design-system/LoadingState';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Loader2, RefreshCw, Upload } from 'lucide-react';
+import { FileText, Loader2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { HeaderActions } from '@/components/HeaderParts';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
@@ -153,12 +152,6 @@ export default function ModelosDocumentos() {
 
   return (
     <div className="space-y-6">
-      <HeaderActions>
-        <Button type="button" variant="outline" size="sm" onClick={() => void loadTemplates()} disabled={isLoading}>
-          <RefreshCw className="h-4 w-4" />
-          Atualizar
-        </Button>
-      </HeaderActions>
 
       <PageHeader
         title="Modelos de documentos"

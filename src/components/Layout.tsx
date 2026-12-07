@@ -463,7 +463,8 @@ export function Layout({ children }: LayoutProps) {
 
           {/* Sidebar Footer & Collapse Toggle */}
           <div className={cn(
-            'shrink-0 border-t border-sidebar-border bg-sidebar flex transition-all duration-200',
+            // lg:min-h-[101px] — mesma altura do rodapé da página (app-institutional-footer), para as linhas baterem.
+            'shrink-0 border-t border-sidebar-border bg-sidebar flex transition-all duration-200 lg:min-h-[101px]',
             isSidebarCollapsed ? 'p-2 flex-col items-center gap-2' : 'p-3 flex-col gap-2'
           )}>
             {session ? (
@@ -569,9 +570,6 @@ export function Layout({ children }: LayoutProps) {
 
 
 
-              <div className="min-w-0">
-                <div id="header-subtitle" className="truncate text-[10px] md:text-[11px] text-muted-foreground font-bold uppercase tracking-wider empty:hidden" />
-              </div>
             </div>
 
             <div className="flex items-center gap-2 md:gap-3">
@@ -758,9 +756,9 @@ export function Layout({ children }: LayoutProps) {
             {!isFullScreenPage ? (
               <footer
                 data-testid="app-institutional-footer"
-                className="mt-6 shrink-0 border-t border-border bg-card px-4 py-4 sm:px-6 lg:px-8"
+                className="mt-6 flex shrink-0 items-center border-t border-sidebar-border bg-card px-4 py-4 sm:px-6 lg:h-[101px] lg:px-8 lg:py-0"
               >
-                <div className="mx-auto flex max-w-[1600px] items-center justify-center gap-3">
+                <div className="mx-auto flex w-full max-w-[1600px] items-center justify-center gap-3">
                   <IfrnSignature height={40} />
                   <span aria-hidden="true" className="h-5 w-px bg-border" />
                   <span className="text-[11px] font-medium text-muted-foreground">SIAGES · Versão 3.0</span>

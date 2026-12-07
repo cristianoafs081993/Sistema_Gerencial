@@ -1,7 +1,7 @@
 import { LoadingState } from '@/components/design-system/LoadingState';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { useCallback, useEffect, useState } from 'react';
-import { FileSearch, Loader2, RefreshCw } from 'lucide-react';
+import { FileSearch } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { HeaderActions } from '@/components/HeaderParts';
@@ -148,16 +148,6 @@ export default function AuditLog() {
   return (
     <div className="space-y-6">
       <HeaderActions>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void loadEntries()}
-          disabled={isLoading}
-        >
-          <RefreshCw className="h-4 w-4" />
-          Atualizar
-        </Button>
         <Button type="button" variant="outline" size="sm" onClick={handleExportCSV} disabled={entries.length === 0}>
           Exportar CSV
         </Button>

@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, ExternalLink, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import { Copy, Download, ExternalLink, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { HeaderActions } from '@/components/HeaderParts';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
@@ -141,12 +140,6 @@ export default function ArtefatosLicitacao() {
 
   return (
     <div className="space-y-6 pb-10">
-      <HeaderActions>
-        <Button type="button" variant="outline" className="gap-2" onClick={() => void refetch()} disabled={isFetching}>
-          {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-          Atualizar
-        </Button>
-      </HeaderActions>
 
       <SectionPanel
         title="Artefatos de Licitação"
