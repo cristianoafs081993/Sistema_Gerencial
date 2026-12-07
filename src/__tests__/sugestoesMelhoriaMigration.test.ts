@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 // Execução real em PGlite: scripts/test-sugestoes-melhoria-db.mjs.
 const migrationSql = readFileSync(
-  join(process.cwd(), 'supabase/migrations/20261203120000_sugestoes_melhoria.sql'),
+  join(process.cwd(), 'supabase/migrations/20261207120100_sugestoes_melhoria.sql'),
   'utf8',
 );
 

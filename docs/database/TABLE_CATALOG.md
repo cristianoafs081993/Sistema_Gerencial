@@ -11,6 +11,7 @@
 ## Sugestões de melhoria
 
 - `sugestoes_melhoria`: ideias, problemas e dúvidas enviados pelo botão "Sugerir melhoria" do menu lateral (`tipo` ideia/problema/duvida, `descricao`, `pagina_path`, `pagina_nome`, `captura_path`, `user_agent`, `status` recebida/em_analise/feita, `status_updated_at`, `resposta`). `user_id`, `user_email`, `org_id` e `campus_uasg` são preenchidos pelo trigger `sugestoes_melhoria_before_write`, que também força `status = 'recebida'` no envio e impede o superadmin de alterar o conteúdo do autor. `user_id` sem FK para preservar o histórico.
+- `diagnostico_implantacao_respostas`: respostas do questionário de diagnóstico da implantação (`/diagnostico`), uma por usuário (`user_id` único, sem FK). `user_id`, `user_email`, `org_id` e datas são preenchidos pelo trigger `diagnostico_implantacao_before_write`. RLS: autor insere, lê e corrige a sua; superadmin lê e apaga todas.
 - RLS: INSERT do próprio usuário; SELECT do autor ou `is_superadmin_jwt()`; UPDATE/DELETE só superadmin. Capturas no bucket privado `sugestoes-capturas` (5 MB, JPG/PNG/WEBP, pasta = `auth.uid()`). Migration `20261203120000`. Teste em banco: `scripts/test-sugestoes-melhoria-db.mjs`.
 
 ## Referências históricas de retenção

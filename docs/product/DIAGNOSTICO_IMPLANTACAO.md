@@ -16,6 +16,6 @@ Questionário aplicado antes das capacitações do SIAGES nos campi. Mostra quai
 - Índice de dor (0 a 4): peso médio da tarefa entre todos os respondentes, com zero para quem não faz a tarefa.
 - Paleta: horas por semana estimadas = vezes por dia × minutos por vez × 5 dias úteis, usando o meio de cada faixa (`VEZES_POR_DIA`, `MINUTOS_POR_VEZ`). Nos resultados, a média por pessoa ordena as tarefas e a soma de todos dá o tempo total em jogo.
 
-## Banco (pendente)
+## Banco
 
-A tabela `diagnostico_implantacao_respostas` (uma resposta por usuário, RLS: autor lê e corrige a sua, superadmin lê todas) ainda **não foi criada**. A migration está pronta, fora do repositório até ser aprovada. Até lá, o envio do questionário falha com erro de tabela inexistente e a tela de resultados funciona só com os dados de exemplo.
+Tabela `diagnostico_implantacao_respostas` (uma resposta por usuário, RLS: autor lê e corrige a sua, superadmin lê todas), criada pela migration `20261207120000_diagnostico_implantacao_respostas.sql`.
