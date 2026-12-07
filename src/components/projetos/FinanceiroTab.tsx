@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ExternalLink, Loader2, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, Landmark, Loader2, PiggyBank, Plus, Trash2, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { SectionPanel } from '@/components/design-system/SectionPanel';
@@ -35,13 +35,7 @@ type Props = {
 
 const NENHUM = '__nenhum__';
 
-function LancamentoDialog({
-  projeto,
-  metas,
-  orcamento,
-  programaCodigo,
-  onClose,
-}: Omit<Props, 'lancamentos'> & { onClose: () => void }) {
+function LancamentoDialog({ projeto, metas, orcamento, programaCodigo, onClose }: Omit<Props, 'lancamentos'> & { onClose: () => void }) {
   const invalidate = useInvalidatePrograma(programaCodigo);
   const [data, setData] = useState(toIsoDate(new Date()));
   const [descricao, setDescricao] = useState('');
@@ -111,12 +105,21 @@ function LancamentoDialog({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="lanc-desc">Descrição</Label>
-            <Input id="lanc-desc" value={descricao} onChange={(event) => setDescricao(event.target.value)} maxLength={500} placeholder="Ex.: bolsa de dezembro do subcoordenador" className="text-base sm:text-sm" />
+            <Input
+              id="lanc-desc"
+              value={descricao}
+              onChange={(event) => setDescricao(event.target.value)}
+              maxLength={500}
+              placeholder="Ex.: bolsa de dezembro do subcoordenador"
+              className="text-base sm:text-sm"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Rubrica do orçamento</Label>
             <Select value={itemId} onValueChange={setItemId}>
-              <SelectTrigger className="h-10 text-base sm:text-sm"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-10 text-base sm:text-sm">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NENHUM}>Sem rubrica</SelectItem>
                 {orcamento.map((item) => (
@@ -130,7 +133,9 @@ function LancamentoDialog({
           <div className="space-y-1.5">
             <Label>Meta</Label>
             <Select value={metaId} onValueChange={setMetaId}>
-              <SelectTrigger className="h-10 text-base sm:text-sm"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-10 text-base sm:text-sm">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NENHUM}>Sem meta</SelectItem>
                 {metas.map((meta) => (
@@ -200,9 +205,9 @@ export function FinanceiroTab({ projeto, metas, orcamento, lancamentos, programa
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <KpiTile label="Orçado" value={formatBRLCurto(orcado)} hint="com DOA" />
-        <KpiTile label="Executado" value={formatBRLCurto(executado)} hint={orcado ? `${Math.round((executado / orcado) * 100)}%` : undefined} />
-        <KpiTile label="Saldo" value={formatBRLCurto(orcado - executado)} />
+        <KpiTile icon={Landmark} color="#1565C0" label="Orçado" value={formatBRLCurto(orcado)} hint="com DOA" />
+        <KpiTile icon={TrendingUp} color="#F47230" label="Executado" value={formatBRLCurto(executado)} hint={orcado ? `${Math.round((executado / orcado) * 100)}%` : undefined} />
+        <KpiTile icon={PiggyBank} color={orcado - executado < 0 ? '#D03434' : '#2E9E6A'} label="Saldo" value={formatBRLCurto(orcado - executado)} />
       </div>
 
       <SectionPanel title="Por natureza de despesa">
@@ -269,11 +274,7 @@ export function FinanceiroTab({ projeto, metas, orcamento, lancamentos, programa
         <ul className="divide-y divide-border">
           {orcamento.map((item) => {
             const gasto = porItem.get(item.id) ?? 0;
-            const detalhe = [
-              item.quantidade ? `${item.quantidade.toLocaleString('pt-BR')} ×` : null,
-              item.valor_unitario ? formatBRL(item.valor_unitario) : null,
-              item.periodo,
-            ]
+            const detalhe = [item.quantidade ? `${item.quantidade.toLocaleString('pt-BR')} ×` : null, item.valor_unitario ? formatBRL(item.valor_unitario) : null, item.periodo]
               .filter(Boolean)
               .join(' ');
             return (
@@ -288,11 +289,7 @@ export function FinanceiroTab({ projeto, metas, orcamento, lancamentos, programa
                   </div>
                   <span className="shrink-0 font-mono text-sm tabular-nums">{formatBRL(item.valor_previsto)}</span>
                 </div>
-                <ProgressRow
-                  label={`Executado ${formatBRL(gasto)}`}
-                  value={item.valor_previsto ? (gasto / item.valor_previsto) * 100 : 0}
-                  tone={gasto > item.valor_previsto ? 'danger' : 'primary'}
-                />
+                <ProgressRow label={`Executado ${formatBRL(gasto)}`} value={item.valor_previsto ? (gasto / item.valor_previsto) * 100 : 0} tone={gasto > item.valor_previsto ? 'danger' : 'primary'} />
               </li>
             );
           })}

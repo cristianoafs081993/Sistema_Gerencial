@@ -9,32 +9,19 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import {
-  diasParaFim,
-  formatBRL,
-  formatDateBR,
-  formatMesAno,
-  percentualEntregas,
-  situacaoMeta,
-  toIsoDate,
-  type ProjetoEntrega,
-  type ProjetoMeta,
-} from '@/lib/projetos';
+import { diasParaFim, formatBRL, formatDateBR, formatMesAno, percentualEntregas, situacaoMeta, toIsoDate, type ProjetoEntrega, type ProjetoMeta } from '@/lib/projetos';
 import { atualizarEntrega } from '@/services/projetos';
 
-import { ProgressRow, SituacaoBadge, useInvalidatePrograma } from './shared';
+import { ProgressRow, SituacaoBadge, corSuave, useInvalidatePrograma } from './shared';
 
-type Props = { metas: ProjetoMeta[]; entregas: ProjetoEntrega[]; programaCodigo: string };
-
-function EntregaDialog({
-  entrega,
-  onClose,
-  programaCodigo,
-}: {
-  entrega: ProjetoEntrega;
-  onClose: () => void;
+type Props = {
+  metas: ProjetoMeta[];
+  entregas: ProjetoEntrega[];
   programaCodigo: string;
-}) {
+  cor?: string;
+};
+
+function EntregaDialog({ entrega, onClose, programaCodigo }: { entrega: ProjetoEntrega; onClose: () => void; programaCodigo: string }) {
   const invalidate = useInvalidatePrograma(programaCodigo);
   const [concluida, setConcluida] = useState(entrega.concluida);
   const [data, setData] = useState(entrega.concluida_em ?? toIsoDate(new Date()));
@@ -85,7 +72,14 @@ function EntregaDialog({
           ) : null}
           <div className="space-y-1.5">
             <Label htmlFor="entrega-resp">Responsável</Label>
-            <Input id="entrega-resp" value={responsavel} onChange={(event) => setResponsavel(event.target.value)} maxLength={200} placeholder="Quem cuida desta entrega" className="text-base sm:text-sm" />
+            <Input
+              id="entrega-resp"
+              value={responsavel}
+              onChange={(event) => setResponsavel(event.target.value)}
+              maxLength={200}
+              placeholder="Quem cuida desta entrega"
+              className="text-base sm:text-sm"
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="entrega-url">Link da evidência</Label>
@@ -98,7 +92,9 @@ function EntregaDialog({
               className="text-base sm:text-sm"
               aria-invalid={urlInvalida}
             />
-            {urlInvalida ? <p className="text-xs text-destructive">O link precisa começar com http:// ou https://</p> : (
+            {urlInvalida ? (
+              <p className="text-xs text-destructive">O link precisa começar com http:// ou https://</p>
+            ) : (
               <p className="text-xs text-muted-foreground">Documento do SUAP, relatório, ata, lista de presença ou foto.</p>
             )}
           </div>
@@ -121,7 +117,7 @@ function EntregaDialog({
   );
 }
 
-export function MetasTab({ metas, entregas, programaCodigo }: Props) {
+export function MetasTab({ metas, entregas, programaCodigo, cor = '#1E88E5' }: Props) {
   const invalidate = useInvalidatePrograma(programaCodigo);
   const [abertas, setAbertas] = useState<Record<string, boolean>>({});
   const [editando, setEditando] = useState<ProjetoEntrega | null>(null);
@@ -142,7 +138,7 @@ export function MetasTab({ metas, entregas, programaCodigo }: Props) {
     try {
       await atualizarEntrega(entrega.id, {
         concluida,
-        concluida_em: concluida ? entrega.concluida_em ?? toIsoDate(new Date()) : null,
+        concluida_em: concluida ? (entrega.concluida_em ?? toIsoDate(new Date())) : null,
       });
       await invalidate();
     } catch (error) {
@@ -162,14 +158,11 @@ export function MetasTab({ metas, entregas, programaCodigo }: Props) {
         const dias = diasParaFim(meta.fim_previsto);
         const venceLogo = situacao !== 'concluida' && situacao !== 'atrasada' && dias >= 0 && dias <= 30;
         return (
-          <section key={meta.id} className="rounded-xl border border-border bg-card">
-            <button
-              type="button"
-              className="flex w-full items-start gap-3 p-3 text-left sm:p-4"
-              aria-expanded={aberta}
-              onClick={() => setAbertas((prev) => ({ ...prev, [meta.id]: !aberta }))}
-            >
-              <span className="mt-0.5 shrink-0 rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">{meta.codigo}</span>
+          <section key={meta.id} className="rounded-xl border border-border border-l-4 bg-card" style={{ borderLeftColor: cor }}>
+            <button type="button" className="flex w-full items-start gap-3 p-3 text-left sm:p-4" aria-expanded={aberta} onClick={() => setAbertas((prev) => ({ ...prev, [meta.id]: !aberta }))}>
+              <span className="mt-0.5 shrink-0 rounded-md px-2 py-0.5 font-mono text-xs font-semibold" style={{ backgroundColor: corSuave(cor), color: cor }}>
+                {meta.codigo}
+              </span>
               <span className="min-w-0 flex-1 space-y-2">
                 <span className="block text-sm font-semibold leading-snug text-foreground">{meta.titulo}</span>
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -178,12 +171,17 @@ export function MetasTab({ metas, entregas, programaCodigo }: Props) {
                     {formatMesAno(meta.inicio_previsto)} a {formatMesAno(meta.fim_previsto)}
                   </span>
                   <span className="font-mono tabular-nums">{formatBRL(meta.valor_previsto)}</span>
-                  {venceLogo ? <span className="font-medium text-warning">vence em {dias} dia{dias === 1 ? '' : 's'}</span> : null}
+                  {venceLogo ? (
+                    <span className="font-medium text-warning">
+                      vence em {dias} dia{dias === 1 ? '' : 's'}
+                    </span>
+                  ) : null}
                 </span>
                 <ProgressRow
                   label={`${lista.filter((entrega) => entrega.concluida).length} de ${lista.length} entregas`}
                   value={pct}
-                  tone={situacao === 'atrasada' ? 'danger' : situacao === 'concluida' ? 'success' : 'primary'}
+                  tone={situacao === 'atrasada' ? 'danger' : 'success'}
+                  color={situacao === 'atrasada' || situacao === 'concluida' ? undefined : cor}
                 />
               </span>
               <ChevronDown className={cn('mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform', aberta && 'rotate-180')} aria-hidden />
@@ -227,13 +225,7 @@ export function MetasTab({ metas, entregas, programaCodigo }: Props) {
                         ) : null}
                       </button>
                       {entrega.evidencia_url ? (
-                        <a
-                          href={entrega.evidencia_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="shrink-0 rounded-md p-1 text-muted-foreground hover:text-primary"
-                          aria-label="Abrir evidência"
-                        >
+                        <a href={entrega.evidencia_url} target="_blank" rel="noreferrer" className="shrink-0 rounded-md p-1 text-muted-foreground hover:text-primary" aria-label="Abrir evidência">
                           <ExternalLink className="h-4 w-4" />
                         </a>
                       ) : null}

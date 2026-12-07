@@ -1,16 +1,9 @@
 import { useMemo } from 'react';
 
 import { cn } from '@/lib/utils';
-import {
-  mesesDoPrograma,
-  percentualEntregas,
-  posicaoNoCronograma,
-  situacaoMeta,
-  type MetaSituacao,
-  type ProjetoEntrega,
-  type ProjetoMeta,
-  type ProjetoPrograma,
-} from '@/lib/projetos';
+import { mesesDoPrograma, percentualEntregas, posicaoNoCronograma, situacaoMeta, type MetaSituacao, type ProjetoEntrega, type ProjetoMeta, type ProjetoPrograma } from '@/lib/projetos';
+
+import { corDoEixo, corSuave } from './shared';
 
 const BAR_BG: Record<MetaSituacao, string> = {
   prevista: 'bg-primary/25',
@@ -33,13 +26,15 @@ type Props = {
   metas: (ProjetoMeta & { eixo?: string })[];
   entregas: ProjetoEntrega[];
   hoje?: Date;
+  /** Código do eixo quando todas as metas são do mesmo eixo (página de detalhe). */
+  eixo?: string;
 };
 
 /**
  * Cronograma em barras (M1 a M24). No celular a grade rola na horizontal, com a coluna
  * da meta fixa à esquerda.
  */
-export function CronogramaTab({ programa, metas, entregas, hoje = new Date() }: Props) {
+export function CronogramaTab({ programa, metas, entregas, hoje = new Date(), eixo }: Props) {
   const meses = useMemo(() => mesesDoPrograma(programa.inicio, programa.fim), [programa.inicio, programa.fim]);
   const hojePos = posicaoNoCronograma(hoje, programa.inicio, programa.fim);
   const hojeVisivel = hojePos > 0 && hojePos < 100;
@@ -85,12 +80,14 @@ export function CronogramaTab({ programa, metas, entregas, hoje = new Date() }: 
             const right = posicaoNoCronograma(meta.fim_previsto, programa.inicio, programa.fim);
             const width = Math.max(right - left, 1.5);
             const pct = percentualEntregas(lista);
+            const cor = corDoEixo(meta.eixo ?? eixo);
+            const usaCorDoEixo = situacao === 'prevista' || situacao === 'em_andamento';
             return (
               <div key={meta.id} className="flex border-b border-border/60 last:border-b-0">
                 <div className="sticky left-0 z-10 w-24 shrink-0 bg-card px-3 py-2 sm:w-56">
-                  <p className="font-mono text-xs font-semibold text-foreground">
+                  <p className="font-mono text-xs font-semibold" style={{ color: cor }}>
                     {meta.codigo}
-                    {meta.eixo ? <span className="ml-1 font-sans font-normal text-muted-foreground">{meta.eixo}</span> : null}
+                    {meta.eixo ? <span className="ml-1 font-sans font-normal">{meta.eixo}</span> : null}
                   </p>
                   <p className="hidden truncate text-xs text-muted-foreground sm:block" title={meta.titulo}>
                     {meta.titulo}
@@ -103,11 +100,21 @@ export function CronogramaTab({ programa, metas, entregas, hoje = new Date() }: 
                     ))}
                   </div>
                   <div
-                    className={cn('absolute top-1/2 h-5 -translate-y-1/2 overflow-hidden rounded-md', BAR_BG[situacao])}
-                    style={{ left: `${left}%`, width: `${width}%` }}
+                    className={cn('absolute top-1/2 h-5 -translate-y-1/2 overflow-hidden rounded-md', !usaCorDoEixo && BAR_BG[situacao])}
+                    style={{
+                      left: `${left}%`,
+                      width: `${width}%`,
+                      ...(usaCorDoEixo ? { backgroundColor: corSuave(cor, 0.25) } : {}),
+                    }}
                     title={`${meta.codigo}: ${Math.round(pct)}% das entregas`}
                   >
-                    <div className={cn('h-full', BAR_FILL[situacao])} style={{ width: `${pct}%` }} />
+                    <div
+                      className={cn('h-full', !usaCorDoEixo && BAR_FILL[situacao])}
+                      style={{
+                        width: `${pct}%`,
+                        ...(usaCorDoEixo ? { backgroundColor: cor } : {}),
+                      }}
+                    />
                   </div>
                   {hojeVisivel ? <div className="absolute inset-y-0 w-px bg-destructive" style={{ left: `${hojePos}%` }} aria-hidden /> : null}
                 </div>
@@ -117,10 +124,21 @@ export function CronogramaTab({ programa, metas, entregas, hoje = new Date() }: 
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-3 py-2 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-primary" /> entregas feitas</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-primary/25" /> período previsto</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-destructive/40" /> atrasada</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-px bg-destructive" /> hoje</span>
+        {(eixo ? [eixo] : [...new Set(metas.map((meta) => meta.eixo).filter(Boolean))]).map((codigo) => (
+          <span key={codigo} className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-4 rounded-sm" style={{ backgroundColor: corDoEixo(codigo) }} />
+            {eixo ? 'entregas feitas' : codigo}
+          </span>
+        ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-4 rounded-sm bg-success" /> concluída
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-4 rounded-sm bg-destructive/40" /> atrasada
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-3 w-px bg-destructive" /> hoje
+        </span>
       </div>
     </div>
   );
