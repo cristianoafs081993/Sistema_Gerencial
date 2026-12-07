@@ -597,6 +597,13 @@ Os PTRES planejados exclusivamente pela DIGPE (unidade SUAP `6`, UG `158155`) e 
 - `/diagnostico/resultados` (`src/pages/DiagnosticoResultados.tsx`, tela `diagnostico-resultados`, só superadmin): lê todas as respostas, filtra por campus e setor no cliente, exporta CSV e tem modo de dados de exemplo gerados na tela (nunca salvos).
 - Perguntas e cálculos em `src/lib/diagnosticoImplantacao.ts`; leitura e gravação em `src/services/diagnosticoImplantacao.ts` (tabela `diagnostico_implantacao_respostas`, migration ainda não aplicada). Detalhes em [DIAGNOSTICO_IMPLANTACAO](../product/DIAGNOSTICO_IMPLANTACAO.md).
 
+## Projetos (ProTAD)
+
+- `/projetos` (`src/pages/Projetos.tsx`, tela `projetos`, grupo Projetos): visão geral do programa com valor global, executado, recebido e entregas; um cartão por eixo com semáforo e barras de entregas, gasto e prazo; lista "Precisa de atenção" (metas atrasadas, que vencem ou começam em 30 dias, entregas sem evidência, parcela atrasada); desembolso (marcar parcela recebida); cronograma consolidado e indicadores institucionais.
+- `/projetos/:codigo` (`src/pages/ProjetoDetalhe.tsx`): abas Metas (checklist de entregas com evidência), Cronograma (rótulo "Prazos" no celular), Financeiro (por natureza, gastos registrados, orçamento por item), Indicadores e, quando o eixo tem `unidades_previstas`, Unidades.
+- Uma única consulta React Query (`['projetos', 'programa', codigo]`, `carregarPrograma` em `src/services/projetos.ts`) traz o programa inteiro; toda gravação invalida essa chave. Cálculos puros (situação da meta, semáforo, % de tempo, execução por natureza, cronograma) ficam em `src/lib/projetos.ts`.
+- Semáforo: vermelho com meta atrasada ou entregas mais de 25 p.p. atrás do prazo; amarelo com entregas mais de 10 p.p. atrás ou gasto mais de 20 p.p. à frente das entregas; neutro antes do início.
+
 ## Listagens no celular
 
 - Empenhos, Descentralizações e as demais telas de tabela leem os mesmos dados do `DataContext`/serviços no celular e no desktop. Abaixo de 768px (`useIsMobile`) a apresentação troca a tabela por cards (`MobileDataCard`); filtros, ordenação, paginação e totais usam o mesmo estado da tabela, sem consulta extra. Padrão em [PAGE_PATTERNS](../design-system/PAGE_PATTERNS.md).

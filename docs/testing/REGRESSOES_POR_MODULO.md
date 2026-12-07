@@ -379,6 +379,12 @@ Extensão 1.9.56: `suapRdExtension.test.ts` integra o coletor da extensão com o
 
 Extensão 1.9.59: `suapRdExtension.test.ts` confirma que o worker reconhece a unidade automaticamente aplicada como sucesso. `suapRdBackground.test.ts` mantém retomada, lote, sessão e aplicação legada; `suapRdPopup.test.ts` cobre o fallback manual das prévias antigas. A regressão SQL aplica snapshots durante coleta parcial, confere idempotência, preservação/restauração dos registros anteriores e reconciliação completa; `SuapRd.test.tsx` verifica a contagem de publicações automáticas e o botão de recuperação apenas para itens pendentes. O pacote `1.9.59.zip` deve ser comparado por SHA-256 com os 30 arquivos da pasta antes da distribuição.
 
+## Projetos (ProTAD)
+
+- `src/lib/__tests__/projetos.test.ts`: situação da meta (prevista, em andamento, atrasada só depois do último dia, concluída, suspensa), % de tempo, regras do semáforo, resumo por eixo só com as entregas do eixo, execução por natureza com linha "Sem rubrica", 25 meses no cronograma do ProTAD, `parseValorBR` (inclui "2.000" como milhar) e resumo das unidades.
+- `src/__tests__/projetosProtadMigration.test.ts`: tela e RLS por `projetos_pode_acessar()`, 16 metas somando R$ 821.789,47, parcelas, 30 indicadores e ausência de CPF/telefone na carga inicial.
+- Validação manual (07/12/2026): migration aplicada duas vezes em Postgres 16 local (idempotente), somas por eixo iguais à Tabela 13 do documento e RLS testada (usuário sem a tela não lê nada). Prévia em 390px e 1440px com dados de exemplo.
+
 ## Login e identidade institucional IFRN
 
 - `src/pages/__tests__/Auth.test.tsx`: o login não usa mais imagem de fundo (`auth-visual-background` ausente); o rodapé (`auth-brand-footer`) mostra a assinatura do IFRN **antes** da marca SIAGES, com o nome por extenso.

@@ -1745,6 +1745,27 @@ Consumido por:
 - [ImrCompetenciaDetalhe.tsx](../../src/pages/ImrCompetenciaDetalhe.tsx)
 - [imr-upload-bridge.js](../../SUAP-Atividades-Scraper-1.9/imr-upload-bridge.js)
 
+## Módulo Projetos (ProTAD)
+
+Migration `20261207160000_projetos_protad.sql`. Todas as tabelas têm RLS com a mesma policy: leitura e escrita para quem `public.projetos_pode_acessar()` (superadmin ou membro de grupo com a tela `projetos` liberada). Nada é exposto ao `anon`. Gatilho `projetos_touch_updated_at` grava `updated_at`/`updated_by`. A migration já carrega o ProTAD (3 eixos, 16 metas, 108 entregas, orçamento, 2 parcelas e 30 indicadores) a partir do documento assinado; não grava dados pessoais da equipe.
+
+| Objeto | Uso |
+| --- | --- |
+| `projetos_programas` | Programa (`codigo` único, ex. `PROTAD`), vigência `inicio`/`fim`, `doa_percentual` e `fundacao` |
+| `projetos` | Eixo/projeto do programa e centro de custo (`codigo` por programa, `valor_doa`, `unidades_previstas` quando a implantação é por unidade) |
+| `projetos_metas` | Metas com `inicio_previsto`, `fim_previsto`, `valor_previsto` (já com DOA proporcional), `suspensa`; a situação (prevista, em andamento, atrasada, concluída) é calculada no cliente |
+| `projetos_entregas` | Entregas de cada meta (`letra`, `descricao`) com `concluida`, `concluida_em`, `responsavel` e evidência (`evidencia_url` http/https) |
+| `projetos_orcamento_itens` | Orçamento por item e `natureza` (inclui a linha `DOA FUNCERN`); soma por eixo = custo global do eixo |
+| `projetos_lancamentos` | Execução financeira registrada à mão: `data`, `valor > 0`, ligação opcional a `orcamento_item_id` e `meta_id`, documento e link do comprovante |
+| `projetos_parcelas` | Parcelas de desembolso do programa (`valor_previsto`, `previsao_rotulo`) e recebimento (`recebida_em`, `valor_recebido`, `documento`) |
+| `projetos_indicadores` | Indicadores I1–I30 com `metas` vinculadas, `valor_meta` e `valor_atual`; `projeto_id` nulo = indicador institucional |
+| `projetos_unidades` | Implantação por unidade (AMARES): campus, responsável local, `status` (`nao_iniciada`, `diagnostico`, `instalacao`, `testes`, `implantada`), aparelhos e pontos de luz previstos/automatizados, eletricista contratado |
+| `app_screens.projetos` | Tela `/projetos` no grupo `projetos` (não é só de admin; liberar por grupo em Controle de usuários) |
+
+Consumido por:
+- [projetos.ts (service)](../../src/services/projetos.ts)
+- [Projetos.tsx](../../src/pages/Projetos.tsx) e [ProjetoDetalhe.tsx](../../src/pages/ProjetoDetalhe.tsx)
+
 ## Servidor MCP
 
 Migration `20261205200000_mcp_access_tokens.sql` (aditiva). Usada pela Edge Function `mcp`; detalhes em [MCP_SERVER](../integrations/MCP_SERVER.md).
