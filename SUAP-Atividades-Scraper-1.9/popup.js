@@ -3546,3 +3546,16 @@ void loadMinutaModels();
     versionEl.remove();
   }
 })();
+
+// Login: mostrar ou ocultar a senha, como no SIAGES web.
+(() => {
+  const toggle = document.getElementById('btn-toggle-password');
+  const input = document.getElementById('extension-auth-password');
+  if (!toggle || !input) return;
+  toggle.addEventListener('click', () => {
+    const visible = input.type === 'password';
+    input.type = visible ? 'text' : 'password';
+    toggle.setAttribute('aria-pressed', String(visible));
+    toggle.setAttribute('aria-label', visible ? 'Ocultar senha' : 'Mostrar senha');
+  });
+})();
