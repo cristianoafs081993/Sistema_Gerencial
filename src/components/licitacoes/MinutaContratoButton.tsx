@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 
 import RichTextEditor from '@/components/Editor/RichTextEditor';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { CampusCadastroInfo } from '@/components/licitacoes/CampusCadastroInfo';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -39,14 +40,15 @@ function lerUltimoModeloSuap() {
 }
 
 /**
- * Minuta de contrato a partir de um modelo de texto (padrão do SIAGES ou criado pelo servidor nas
- * configurações da extensão), com o texto editável antes de copiar para o SUAP ou baixar em Word.
+ * Botão "Gerar minuta de contrato": abre a escolha de fornecedor e modelo (padrão do SIAGES ou
+ * criado nas configurações da extensão) e depois o editor, para copiar para o SUAP ou baixar em Word.
  */
-export function MinutaContratoSection({ pregao, itens }: Props) {
+export function MinutaContratoButton({ pregao, itens }: Props) {
   const fornecedores = useMemo(() => fornecedoresDoPregao(pregao, itens), [pregao, itens]);
   const [fornecedorNi, setFornecedorNi] = useState<string>('');
   const [modeloId, setModeloId] = useState<string>('');
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [escolhendo, setEscolhendo] = useState(false);
 
   const modelos = useQuery({
     queryKey: ['minuta-contrato-modelos'],
@@ -64,6 +66,7 @@ export function MinutaContratoSection({ pregao, itens }: Props) {
       return gerarMinutaContratoHtml(pregao, fornecedor, modelo);
     },
     onSuccess: (resultado) => {
+      setEscolhendo(false);
       if (!resultado.comCadastro) toast.warning('Não foi possível consultar a Receita; endereço, contatos e representante ficaram para preencher.');
       const dados = dadosMinutaContrato(pregao, resultado.dados.fornecedor);
       const numeroPregao = `${String(dados.pregao.numeroCompra).replace(/\D/g, '').padStart(5, '0')}/${dados.pregao.anoCompra}`;
@@ -110,41 +113,49 @@ export function MinutaContratoSection({ pregao, itens }: Props) {
   };
 
   return (
-    <section className="space-y-3 rounded-lg border border-border p-3">
-      <div>
-        <h3 className="text-sm font-semibold text-text-primary">Minuta de contrato</h3>
-        <p className="text-xs text-muted-foreground">
-          Gera o texto a partir de um modelo com variáveis do pregão e do fornecedor. Seus modelos ficam nas configurações da extensão, em Modelos de documentos. O texto pode ser editado antes de copiar para o SUAP ou baixar.
-        </p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label htmlFor="minuta-contrato-fornecedor" className="text-xs">Fornecedor</Label>
-          <Select value={fornecedor?.ni ?? ''} onValueChange={setFornecedorNi}>
-            <SelectTrigger id="minuta-contrato-fornecedor" aria-label="Fornecedor da minuta de contrato"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {fornecedores.map((f) => (
-                <SelectItem key={f.ni} value={f.ni}>{f.nome} · {formatCnpjCpf(f.ni)} · {f.itens.length} item(ns)</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="minuta-contrato-modelo" className="text-xs">Modelo</Label>
-          <Select value={modelo?.id ?? MINUTA_CONTRATO_PADRAO_ID} onValueChange={setModeloId} disabled={modelos.isLoading}>
-            <SelectTrigger id="minuta-contrato-modelo" aria-label="Modelo da minuta de contrato"><SelectValue placeholder="Carregando modelos..." /></SelectTrigger>
-            <SelectContent>
-              {listaModelos.map((m) => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-      <div className="flex justify-end">
-        <Button size="sm" className="gap-2" onClick={() => gerar.mutate()} disabled={gerar.isPending || !modelo}>
-          {gerar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />}
-          Gerar minuta de contrato
-        </Button>
-      </div>
+    <>
+      <Button size="sm" className="gap-2" onClick={() => setEscolhendo(true)}>
+        <FileSignature className="h-4 w-4" />
+        Gerar minuta de contrato
+      </Button>
+
+      <Dialog open={escolhendo} onOpenChange={setEscolhendo}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Minuta de contrato</DialogTitle>
+            <DialogDescription>Escolha o fornecedor e o modelo.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="minuta-contrato-fornecedor" className="text-xs">Fornecedor</Label>
+              <Select value={fornecedor?.ni ?? ''} onValueChange={setFornecedorNi}>
+                <SelectTrigger id="minuta-contrato-fornecedor" aria-label="Fornecedor da minuta de contrato"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {fornecedores.map((f) => (
+                    <SelectItem key={f.ni} value={f.ni}>{f.nome} · {formatCnpjCpf(f.ni)} · {f.itens.length} item(ns)</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="minuta-contrato-modelo" className="text-xs">Modelo</Label>
+              <Select value={modelo?.id ?? MINUTA_CONTRATO_PADRAO_ID} onValueChange={setModeloId} disabled={modelos.isLoading}>
+                <SelectTrigger id="minuta-contrato-modelo" aria-label="Modelo da minuta de contrato"><SelectValue placeholder="Carregando modelos..." /></SelectTrigger>
+                <SelectContent>
+                  {listaModelos.map((m) => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <CampusCadastroInfo uasg={pregao.uasgCodigo} />
+          </div>
+          <DialogFooter>
+            <Button size="sm" className="gap-2" onClick={() => gerar.mutate()} disabled={gerar.isPending || !modelo}>
+              {gerar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />}
+              Gerar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open) setEditor(null); }}>
         <DialogContent className="flex max-h-[92vh] max-w-5xl flex-col gap-3">
@@ -193,6 +204,6 @@ export function MinutaContratoSection({ pregao, itens }: Props) {
           </div>
         </DialogContent>
       </Dialog>
-    </section>
+    </>
   );
 }

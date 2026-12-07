@@ -311,8 +311,14 @@ describe('LicitacoesPregoes', () => {
     renderPage();
     fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
     const sheet = await screen.findByRole('dialog');
-    expect(await within(sheet).findByText(/CNPJ 10\.877\.412\/0011-30/)).toBeInTheDocument();
-    const botao = await within(sheet).findByRole('button', { name: /Gerar minuta de contrato/i });
+    expect(within(sheet).queryByText(/Gera o texto a partir de um modelo/)).not.toBeInTheDocument();
+    expect(within(sheet).queryByLabelText('Fornecedor da minuta de contrato')).not.toBeInTheDocument();
+    fireEvent.click(await within(sheet).findByRole('button', { name: /Gerar minuta de contrato/i }));
+    // A escolha de fornecedor e modelo vem na janela seguinte, com o CNPJ do campus (sem endereço).
+    const escolha = await screen.findByRole('dialog', { name: 'Minuta de contrato' });
+    expect(await within(escolha).findByText(/CNPJ 10\.877\.412\/0011-30/)).toBeInTheDocument();
+    expect(within(escolha).getByLabelText('Fornecedor da minuta de contrato')).toBeInTheDocument();
+    const botao = within(escolha).getByRole('button', { name: /^Gerar$/ });
     await waitFor(() => expect(botao).not.toBeDisabled());
     fireEvent.click(botao);
     await waitFor(() => expect(gerarMinutaContratoHtml).toHaveBeenCalled());

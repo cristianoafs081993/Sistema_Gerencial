@@ -101,6 +101,7 @@ describe('cadastro dos campi', () => {
     expect(enderecoCampus(campos)).toBe('RUA MANOEL LOPES FILHO, nº 773, VALFREDO GALVAO, Currais Novos/RN, CEP 59380-000');
     expect(cidadeCampus({ municipio: 'SAO GONCALO DO AMARANTE', uf: 'RN' })).toBe('Sao Goncalo do Amarante/RN');
     expect(enderecoCampus({ logradouro: null, numero: null, complemento: null, bairro: null, municipio: 'X', uf: 'RN', cep: null })).toBeNull();
+    expect(enderecoCampus({ logradouro: 'Rodovia RN 288', numero: 's/n', complemento: null, bairro: 'Nova Caicó', municipio: 'Caicó', uf: 'RN', cep: '59300000' })).toBe('Rodovia RN 288, s/n, Nova Caicó, Caicó/RN, CEP 59300-000');
   });
 });
 
