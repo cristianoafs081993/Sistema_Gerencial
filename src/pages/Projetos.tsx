@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CalendarClock, ChevronRight, Loader2, Paperclip, Wallet } from 'lucide-react';
+import { AlertTriangle, Banknote, CalendarClock, CheckCircle2, ChevronRight, Landmark, Loader2, Paperclip, TrendingUp, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { LoadingState } from '@/components/design-system/LoadingState';
@@ -8,33 +8,13 @@ import { PageHeader } from '@/components/design-system/PageHeader';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { CronogramaTab } from '@/components/projetos/CronogramaTab';
 import { IndicadoresTab } from '@/components/projetos/IndicadoresTab';
-import {
-  EmptyNote,
-  KpiTile,
-  ProgressRow,
-  SemaforoBadge,
-  useInvalidatePrograma,
-  useProgramaQuery,
-} from '@/components/projetos/shared';
+import { EmptyNote, KpiTile, corDoEixo, corSuave, ProgressRow, SemaforoBadge, useInvalidatePrograma, useProgramaQuery } from '@/components/projetos/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  diasParaFim,
-  formatBRL,
-  formatBRLCurto,
-  formatDateBR,
-  motivoSemaforo,
-  parseValorBR,
-  percentualTempo,
-  resumirProjeto,
-  semaforo,
-  situacaoMeta,
-  toIsoDate,
-  type ProjetoParcela,
-} from '@/lib/projetos';
+import { diasParaFim, formatBRL, formatBRLCurto, formatDateBR, motivoSemaforo, parseValorBR, resumirProjeto, semaforo, situacaoMeta, toIsoDate, type ProjetoParcela } from '@/lib/projetos';
 import { atualizarParcela, PROGRAMA_PADRAO } from '@/services/projetos';
 
 function ParcelaDialog({ parcela, onClose }: { parcela: ProjetoParcela; onClose: () => void }) {
@@ -52,7 +32,11 @@ function ParcelaDialog({ parcela, onClose }: { parcela: ProjetoParcela; onClose:
         parcela.id,
         limpar
           ? { recebida_em: null, valor_recebido: null, documento: null }
-          : { recebida_em: recebida || null, valor_recebido: Number.isFinite(valorNum) ? valorNum : null, documento: documento.trim() || null },
+          : {
+              recebida_em: recebida || null,
+              valor_recebido: Number.isFinite(valorNum) ? valorNum : null,
+              documento: documento.trim() || null,
+            },
       );
       await invalidate();
       toast.success('Parcela atualizada.');
@@ -131,7 +115,12 @@ export default function Projetos() {
   const atencao = useMemo(() => {
     if (!data) return [];
     const codigoEixo = new Map(data.projetos.map((projeto) => [projeto.id, projeto.codigo]));
-    const itens: { key: string; tone: 'danger' | 'warning' | 'info'; texto: string; href: string }[] = [];
+    const itens: {
+      key: string;
+      tone: 'danger' | 'warning' | 'info';
+      texto: string;
+      href: string;
+    }[] = [];
     data.metas.forEach((meta) => {
       const lista = data.entregas.filter((entrega) => entrega.meta_id === meta.id);
       const situacao = situacaoMeta(meta, lista, hoje);
@@ -140,11 +129,26 @@ export default function Projetos() {
       const dias = diasParaFim(meta.fim_previsto, hoje);
       const inicioDias = diasParaFim(meta.inicio_previsto, hoje);
       if (situacao === 'atrasada') {
-        itens.push({ key: `${meta.id}-atr`, tone: 'danger', texto: `${meta.codigo} ${eixo} atrasada desde ${formatDateBR(meta.fim_previsto)}`, href });
+        itens.push({
+          key: `${meta.id}-atr`,
+          tone: 'danger',
+          texto: `${meta.codigo} ${eixo} atrasada desde ${formatDateBR(meta.fim_previsto)}`,
+          href,
+        });
       } else if (situacao !== 'concluida' && situacao !== 'suspensa' && dias >= 0 && dias <= 30) {
-        itens.push({ key: `${meta.id}-vence`, tone: 'warning', texto: `${meta.codigo} ${eixo} vence em ${dias} dia${dias === 1 ? '' : 's'}`, href });
+        itens.push({
+          key: `${meta.id}-vence`,
+          tone: 'warning',
+          texto: `${meta.codigo} ${eixo} vence em ${dias} dia${dias === 1 ? '' : 's'}`,
+          href,
+        });
       } else if (situacao === 'prevista' && inicioDias >= 0 && inicioDias <= 30) {
-        itens.push({ key: `${meta.id}-inicio`, tone: 'info', texto: `${meta.codigo} ${eixo} começa em ${formatDateBR(meta.inicio_previsto)}`, href });
+        itens.push({
+          key: `${meta.id}-inicio`,
+          tone: 'info',
+          texto: `${meta.codigo} ${eixo} começa em ${formatDateBR(meta.inicio_previsto)}`,
+          href,
+        });
       }
     });
     const semEvidencia = data.entregas.filter((entrega) => entrega.concluida && !entrega.evidencia_url).length;
@@ -158,7 +162,12 @@ export default function Projetos() {
     }
     data.parcelas.forEach((parcela) => {
       if (!parcela.recebida_em && diasParaFim(parcela.previsao, hoje) < 0) {
-        itens.push({ key: `parc-${parcela.id}`, tone: 'danger', texto: `${parcela.numero}ª parcela prevista para ${parcela.previsao_rotulo ?? formatDateBR(parcela.previsao)} ainda não recebida`, href: '/projetos' });
+        itens.push({
+          key: `parc-${parcela.id}`,
+          tone: 'danger',
+          texto: `${parcela.numero}ª parcela prevista para ${parcela.previsao_rotulo ?? formatDateBR(parcela.previsao)} ainda não recebida`,
+          href: '/projetos',
+        });
       }
     });
     const ordem = { danger: 0, warning: 1, info: 2 };
@@ -183,55 +192,62 @@ export default function Projetos() {
   const executado = data.lancamentos.reduce((sum, lanc) => sum + lanc.valor, 0);
   const recebido = data.parcelas.reduce((sum, parcela) => sum + (parcela.valor_recebido ?? 0), 0);
   const entregasFeitas = data.entregas.filter((entrega) => entrega.concluida).length;
-  const tempo = percentualTempo(programa.inicio, programa.fim, hoje);
-  const metasComEixo = data.metas.map((meta) => ({ ...meta, eixo: data.projetos.find((projeto) => projeto.id === meta.projeto_id)?.codigo }));
+  const metasComEixo = data.metas.map((meta) => ({
+    ...meta,
+    eixo: data.projetos.find((projeto) => projeto.id === meta.projeto_id)?.codigo,
+  }));
   const indicadoresInstitucionais = data.indicadores.filter((indicador) => !indicador.projeto_id);
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <PageHeader
-        title={programa.nome}
-        description={`${formatDateBR(programa.inicio)} a ${formatDateBR(programa.fim)} · ${data.projetos.map((projeto) => projeto.codigo).join(', ')}`}
-      />
-
-      <div>
-        <h2 className="text-lg font-semibold text-foreground">{programa.nome}</h2>
-        <p className="text-xs text-muted-foreground">
-          Vigência de {formatDateBR(programa.inicio)} a {formatDateBR(programa.fim)} · {Math.round(tempo)}% do prazo decorrido
-        </p>
-      </div>
+      <PageHeader title={programa.nome} description={`${formatDateBR(programa.inicio)} a ${formatDateBR(programa.fim)} · ${data.projetos.map((projeto) => projeto.codigo).join(', ')}`} />
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <KpiTile label="Valor global" value={formatBRLCurto(global)} hint={`inclui DOA ${programa.fundacao ?? ''} de ${programa.doa_percentual}%`} />
-        <KpiTile label="Executado" value={formatBRLCurto(executado)} hint={global ? `${Math.round((executado / global) * 100)}% do global` : undefined} />
-        <KpiTile label="Recebido" value={formatBRLCurto(recebido)} hint={`${data.parcelas.filter((p) => p.recebida_em).length} de ${data.parcelas.length} parcelas`} />
-        <KpiTile label="Entregas" value={`${entregasFeitas} de ${data.entregas.length}`} hint={`${Math.round((entregasFeitas / Math.max(data.entregas.length, 1)) * 100)}% concluídas`} />
+        <KpiTile icon={Landmark} color="#1565C0" label="Valor global" value={formatBRLCurto(global)} hint={`inclui DOA ${programa.fundacao ?? ''} de ${programa.doa_percentual}%`} />
+        <KpiTile icon={TrendingUp} color="#F47230" label="Executado" value={formatBRLCurto(executado)} hint={global ? `${Math.round((executado / global) * 100)}% do global` : undefined} />
+        <KpiTile icon={Banknote} color="#00B7DC" label="Recebido" value={formatBRLCurto(recebido)} hint={`${data.parcelas.filter((p) => p.recebida_em).length} de ${data.parcelas.length} parcelas`} />
+        <KpiTile
+          icon={CheckCircle2}
+          color="#2E9E6A"
+          label="Entregas"
+          value={`${entregasFeitas} de ${data.entregas.length}`}
+          hint={`${Math.round((entregasFeitas / Math.max(data.entregas.length, 1)) * 100)}% concluídas`}
+        />
       </div>
 
       <div className="grid gap-3 lg:grid-cols-3">
-        {eixos.map(({ projeto, resumo, sinal }) => (
-          <Link
-            key={projeto.id}
-            to={`/projetos/${projeto.codigo}`}
-            className="group block space-y-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-base font-semibold text-foreground">{projeto.nome}</p>
-                <p className="text-xs text-muted-foreground">{motivoSemaforo(resumo)}</p>
+        {eixos.map(({ projeto, resumo, sinal }) => {
+          const cor = corDoEixo(projeto.codigo);
+          return (
+            <Link
+              key={projeto.id}
+              to={`/projetos/${projeto.codigo}`}
+              className="group block space-y-3 rounded-xl border border-border border-t-4 bg-card p-4 transition-shadow hover:shadow-md"
+              style={{
+                borderTopColor: cor,
+                backgroundImage: `linear-gradient(180deg, ${corSuave(cor, 0.07)}, transparent 55%)`,
+              }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-base font-semibold" style={{ color: cor }}>
+                    {projeto.nome}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{motivoSemaforo(resumo)}</p>
+                </div>
+                <div className="flex items-center gap-1">
+                  <SemaforoBadge value={sinal} />
+                  <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary" aria-hidden />
+                </div>
               </div>
-              <div className="flex items-center gap-1">
-                <SemaforoBadge value={sinal} />
-                <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary" aria-hidden />
+              <div className="space-y-2">
+                <ProgressRow label={`Entregas (${resumo.entregasFeitas}/${resumo.entregasTotal})`} value={resumo.fisico} color={cor} />
+                <ProgressRow label={`Gasto (${formatBRLCurto(resumo.executado)} de ${formatBRLCurto(resumo.orcado)})`} value={resumo.financeiro} tone="warning" />
+                <ProgressRow label="Prazo decorrido" value={resumo.tempo} tone="info" />
               </div>
-            </div>
-            <div className="space-y-2">
-              <ProgressRow label={`Entregas (${resumo.entregasFeitas}/${resumo.entregasTotal})`} value={resumo.fisico} tone="success" />
-              <ProgressRow label={`Gasto (${formatBRLCurto(resumo.executado)} de ${formatBRLCurto(resumo.orcado)})`} value={resumo.financeiro} tone="primary" />
-              <ProgressRow label="Prazo decorrido" value={resumo.tempo} tone="muted" />
-            </div>
-          </Link>
-        ))}
+            </Link>
+          );
+        })}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -263,7 +279,7 @@ export default function Projetos() {
             {data.parcelas.map((parcela) => (
               <li key={parcela.id}>
                 <button type="button" className="flex w-full items-center gap-3 py-3 text-left" onClick={() => setParcelaEditando(parcela)}>
-                  <Wallet className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <Wallet className={parcela.recebida_em ? 'h-4 w-4 shrink-0 text-success' : 'h-4 w-4 shrink-0 text-warning'} aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{parcela.numero}ª parcela</span>
                     <span className="block text-xs text-muted-foreground">
@@ -274,7 +290,7 @@ export default function Projetos() {
                   </span>
                   <span className="text-right">
                     <span className="block font-mono text-sm font-semibold tabular-nums">{formatBRL(parcela.valor_recebido ?? parcela.valor_previsto)}</span>
-                    <Badge variant={parcela.recebida_em ? 'success' : 'default'} className="mt-0.5">
+                    <Badge variant={parcela.recebida_em ? 'success' : 'warning'} className="mt-0.5">
                       {parcela.recebida_em ? 'Recebida' : 'A receber'}
                     </Badge>
                   </span>

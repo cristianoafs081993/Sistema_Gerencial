@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Loader2, Plus, Trash2, Zap } from 'lucide-react';
+import { Building2, Lightbulb, Loader2, Plus, Snowflake, Trash2, Wrench, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
@@ -12,14 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
-import {
-  UNIDADE_STATUS_LABELS,
-  UNIDADE_STATUS_ORDER,
-  resumirUnidades,
-  type Projeto,
-  type ProjetoUnidade,
-  type UnidadeStatus,
-} from '@/lib/projetos';
+import { UNIDADE_STATUS_LABELS, UNIDADE_STATUS_ORDER, resumirUnidades, type Projeto, type ProjetoUnidade, type UnidadeStatus } from '@/lib/projetos';
 import { excluirUnidade, salvarUnidade } from '@/services/projetos';
 
 import { EmptyNote, KpiTile, ProgressRow, useInvalidatePrograma } from './shared';
@@ -39,19 +32,7 @@ function toInt(value: string) {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
-function UnidadeDialog({
-  projeto,
-  unidade,
-  usadas,
-  programaCodigo,
-  onClose,
-}: {
-  projeto: Projeto;
-  unidade: ProjetoUnidade | null;
-  usadas: Set<string>;
-  programaCodigo: string;
-  onClose: () => void;
-}) {
+function UnidadeDialog({ projeto, unidade, usadas, programaCodigo, onClose }: { projeto: Projeto; unidade: ProjetoUnidade | null; usadas: Set<string>; programaCodigo: string; onClose: () => void }) {
   const invalidate = useInvalidatePrograma(programaCodigo);
   const campusInicial = unidade?.campus_uasg && IFRN_CAMPUSES.some((c) => c.codigo === unidade.campus_uasg) ? unidade.campus_uasg : unidade ? OUTRA : '';
   const [campus, setCampus] = useState<string>(campusInicial);
@@ -115,7 +96,9 @@ function UnidadeDialog({
           <div className="space-y-1.5">
             <Label>Unidade</Label>
             <Select value={campus} onValueChange={escolherCampus}>
-              <SelectTrigger className="h-10 text-base sm:text-sm"><SelectValue placeholder="Escolha o campus" /></SelectTrigger>
+              <SelectTrigger className="h-10 text-base sm:text-sm">
+                <SelectValue placeholder="Escolha o campus" />
+              </SelectTrigger>
               <SelectContent>
                 {IFRN_CAMPUSES.filter((c) => !usadas.has(c.codigo) || c.codigo === unidade?.campus_uasg).map((c) => (
                   <SelectItem key={c.codigo} value={c.codigo}>
@@ -125,9 +108,7 @@ function UnidadeDialog({
                 <SelectItem value={OUTRA}>Outra (digitar nome)</SelectItem>
               </SelectContent>
             </Select>
-            {campus === OUTRA ? (
-              <Input value={nome} onChange={(event) => setNome(event.target.value)} maxLength={120} placeholder="Nome da unidade" className="text-base sm:text-sm" />
-            ) : null}
+            {campus === OUTRA ? <Input value={nome} onChange={(event) => setNome(event.target.value)} maxLength={120} placeholder="Nome da unidade" className="text-base sm:text-sm" /> : null}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="un-resp">Responsável local</Label>
@@ -136,7 +117,9 @@ function UnidadeDialog({
           <div className="space-y-1.5">
             <Label>Etapa</Label>
             <Select value={status} onValueChange={(value) => setStatus(value as UnidadeStatus)}>
-              <SelectTrigger className="h-10 text-base sm:text-sm"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-10 text-base sm:text-sm">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 {UNIDADE_STATUS_ORDER.map((value) => (
                   <SelectItem key={value} value={value}>
@@ -191,7 +174,9 @@ type Filtro = UnidadeStatus | 'todas';
 
 export function UnidadesTab({ projeto, unidades, programaCodigo }: { projeto: Projeto; unidades: ProjetoUnidade[]; programaCodigo: string }) {
   const invalidate = useInvalidatePrograma(programaCodigo);
-  const [dialog, setDialog] = useState<{ unidade: ProjetoUnidade | null } | null>(null);
+  const [dialog, setDialog] = useState<{
+    unidade: ProjetoUnidade | null;
+  } | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const resumo = useMemo(() => resumirUnidades(unidades, projeto.unidades_previstas), [unidades, projeto.unidades_previstas]);
   const usadas = useMemo(() => new Set(unidades.map((u) => u.campus_uasg).filter((c): c is string => Boolean(c))), [unidades]);
@@ -210,10 +195,10 @@ export function UnidadesTab({ projeto, unidades, programaCodigo }: { projeto: Pr
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-        <KpiTile label="Unidades implantadas" value={`${resumo.implantadas} de ${resumo.previstas}`} hint={`${resumo.cadastradas} cadastradas`} />
-        <KpiTile label="Ar-condicionado" value={`${resumo.acAutomatizados} de ${resumo.acPrevistos}`} hint="meta do projeto: 890" />
-        <KpiTile label="Pontos de luz" value={`${resumo.iluminacaoAutomatizada} de ${resumo.iluminacaoPrevista}`} hint="meta do projeto: 890" />
-        <KpiTile label="Eletricista contratado" value={`${resumo.comEletricista} de ${resumo.previstas}`} hint="R$ 3.000 por unidade" />
+        <KpiTile icon={Building2} color="#F47230" label="Unidades implantadas" value={`${resumo.implantadas} de ${resumo.previstas}`} hint={`${resumo.cadastradas} cadastradas`} />
+        <KpiTile icon={Snowflake} color="#00B7DC" label="Ar-condicionado" value={`${resumo.acAutomatizados} de ${resumo.acPrevistos}`} hint="meta do projeto: 890" />
+        <KpiTile icon={Lightbulb} color="#F2A93B" label="Pontos de luz" value={`${resumo.iluminacaoAutomatizada} de ${resumo.iluminacaoPrevista}`} hint="meta do projeto: 890" />
+        <KpiTile icon={Wrench} color="#2E9E6A" label="Eletricista contratado" value={`${resumo.comEletricista} de ${resumo.previstas}`} hint="R$ 3.000 por unidade" />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -240,9 +225,7 @@ export function UnidadesTab({ projeto, unidades, programaCodigo }: { projeto: Pr
 
       {unidades.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card">
-          <EmptyNote>
-            O documento prevê {projeto.unidades_previstas ?? 'várias'} unidades, mas não lista quais. Adicione cada unidade quando ela for definida.
-          </EmptyNote>
+          <EmptyNote>O documento prevê {projeto.unidades_previstas ?? 'várias'} unidades, mas não lista quais. Adicione cada unidade quando ela for definida.</EmptyNote>
         </div>
       ) : visiveis.length === 0 ? (
         <EmptyNote>Nenhuma unidade nesta etapa.</EmptyNote>
@@ -263,8 +246,8 @@ export function UnidadesTab({ projeto, unidades, programaCodigo }: { projeto: Pr
                   </Badge>
                 </div>
                 <button type="button" className="block w-full space-y-2 text-left" onClick={() => setDialog({ unidade })}>
-                  <ProgressRow label="Ar-condicionado" value={ac} detail={`${unidade.ac_automatizados}/${unidade.ac_previstos}`} tone={ac >= 100 ? 'success' : 'primary'} />
-                  <ProgressRow label="Iluminação" value={luz} detail={`${unidade.iluminacao_automatizada}/${unidade.iluminacao_prevista}`} tone={luz >= 100 ? 'success' : 'primary'} />
+                  <ProgressRow label="Ar-condicionado" value={ac} detail={`${unidade.ac_automatizados}/${unidade.ac_previstos}`} tone={ac >= 100 ? 'success' : 'info'} />
+                  <ProgressRow label="Iluminação" value={luz} detail={`${unidade.iluminacao_automatizada}/${unidade.iluminacao_prevista}`} tone={luz >= 100 ? 'success' : 'warning'} />
                 </button>
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
@@ -281,9 +264,7 @@ export function UnidadesTab({ projeto, unidades, programaCodigo }: { projeto: Pr
         </div>
       )}
 
-      {dialog ? (
-        <UnidadeDialog projeto={projeto} unidade={dialog.unidade} usadas={usadas} programaCodigo={programaCodigo} onClose={() => setDialog(null)} />
-      ) : null}
+      {dialog ? <UnidadeDialog projeto={projeto} unidade={dialog.unidade} usadas={usadas} programaCodigo={programaCodigo} onClose={() => setDialog(null)} /> : null}
     </div>
   );
 }
