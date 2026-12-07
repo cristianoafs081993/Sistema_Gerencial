@@ -72,10 +72,6 @@ export function DashboardCampiHeatmapView({ campi, isLoading, isError, onOpenCam
     >
       <div className="mb-3">
         <p className="text-sm font-semibold">Execução por campus</p>
-        <p className="text-xs text-muted-foreground">
-          Os mesmos percentuais dos velocímetros do painel de cada campus, do maior para o menor.
-          {onOpenCampus ? ' Toque em um campus para abrir o painel dele.' : null}
-        </p>
       </div>
 
       {isLoading ? (
