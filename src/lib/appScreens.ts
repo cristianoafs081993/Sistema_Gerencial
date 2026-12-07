@@ -248,6 +248,11 @@ export function expandScreenAccessIds(screenIds: string[]) {
 }
 
 export function getScreenForPath(pathname: string) {
+  // O painel de um campus aberto pela PROAD segue a mesma permissão do Dashboard.
+  if (pathname.startsWith('/painel-campus/')) {
+    return appScreens.find((screen) => screen.id === 'dashboard') || null;
+  }
+
   if (pathname.startsWith('/planejamento') || pathname.startsWith('/atividades')) {
     return appScreens.find((screen) => screen.id === 'planejamento') || null;
   }

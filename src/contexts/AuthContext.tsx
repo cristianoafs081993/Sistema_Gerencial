@@ -235,3 +235,17 @@ export function useAuth() {
 export function useOptionalAuth() {
   return useContext(AuthContext) ?? null;
 }
+
+/**
+ * Mostra as telas abaixo com os dados de outro campus, sem trocar o "Campus dos dados" salvo do usuário.
+ * Usado pela PROAD para abrir, só para consulta, o painel de cada campus a partir da Reitoria.
+ */
+export function CampusViewProvider({ campus, children }: { campus: UserCampus; children: React.ReactNode }) {
+  const parent = useContext(AuthContext);
+  if (!parent) return <>{children}</>;
+  return (
+    <AuthContext.Provider value={{ ...parent, userCampus: campus }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}

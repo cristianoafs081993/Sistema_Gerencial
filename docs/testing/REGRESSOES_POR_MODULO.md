@@ -348,6 +348,7 @@ Ver [cenários e validação remota](../ops/PNCP_CONTRACT_SYNC.md).
 - chaves de query e serviços carregam a UASG ativa, sem fallback silencioso para Currais Novos
 - contratos da Reitoria entram somente por empenho/fatura do campus selecionado; os detalhes filtram itens financeiros relacionados
 - a migration `20260907150000_add_user_campus_scope.sql` deve ser validada com métricas pré/pós de Currais Novos, ausência de nulos e teste RLS entre dois campi
+- no painel da PROAD, cada campus do mapa "Execução por campus" abre `/painel-campus/:uasg` só para o escopo PROAD ou superadministrador; a PROAD não é clicável e a rota segue a permissão do Dashboard (`DashboardCampiHeatmap.test.tsx`, `PainelCampus.test.tsx`)
 
 ## Geração de Despacho de Liquidação (SUAP)
 
