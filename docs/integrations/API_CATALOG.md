@@ -812,6 +812,10 @@ Camada determinística de domínio e ferramentas agênticas baseadas no Model Co
   - `mcp/tools.ts`: definições com JSON Schema das ferramentas agênticas (`conciliar_saldo_ptres`, `consultar_painel_orcamentario`, `consultar_ficha_empenho`, `pesquisar_empenhos`, `consultar_extrato_descentralizacoes`, `consultar_ficha_contrato`, `projetar_necessidade_contrato`, `conciliar_contrato_orcamento`, `rastrear_trilha_despesa`, `auditar_inconsistencias_orcamentarias`) e despachante universal `dispatchMcpTool`.
 - **Integração com Assistente Gerencial**: a Edge Function `assistente-gerencial` identifica menções a códigos de PTRES (ex: `231798`), executa a conciliação trilateral direta de dados do banco e fundamenta o diagnóstico do Gemini, eliminando alucinações sobre supostos déficits orçamentários quando se trata de mero descompasso com o cadastro de atividades no SUAP.
 
+## 15. Servidor MCP do SIAGES (Edge Function `mcp`)
+
+Servidor MCP remoto e somente leitura para assistentes de IA, com token pessoal (`siages_mcp_...`) e leitura pela RLS do próprio usuário. Tools de licitações (PNCP), atas de registro de preços e resumo orçamentário do campus ativo. Contrato, autenticação e como conectar: [MCP_SERVER.md](MCP_SERVER.md). Não confundir com o catálogo `src/sdk/mcp/tools.ts` (item 14), usado pelo frontend e ainda não exposto pelo servidor.
+
 ## sync-suap-rds
 
 `POST /functions/v1/sync-suap-rds`: ações `units`, `sync-extension`, `sync-html`, `status`, `apply`, `apply-partial`, `discard`, `revert`, `revert-partial` e `sync` (compatibilidade backend), com JWT SIAGES validado internamente e permissão superadmin. A extensão captura na aba SUAP autenticada; o backend determina a próxima URL (e anuncia até 10 páginas seguintes em `prefetchUrls`, para leitura paralela), aceita `sync-html` com uma página ou com `pages` (até 6, processadas em ordem, `consumedPages` na resposta), prioriza RDs novas em relação à base (`priorityTotal`/`priorityPublished`), valida HTML, campus e cursor e publica automaticamente os snapshots validados durante a coleta. O parser normaliza cabeçalhos de cadastro do inventário e datas locais/ISO no payload, expostos pela view como `suap_rd_movimentacoes.data_cadastro`; o horário de captura permanece separado. A conferência completa reconcilia toda a unidade. O lote da extensão percorre as 44 unidades, com aplicação por unidade e suporte de reversão parcial. A coleta por HTML dispensa `suap_connections`. Contrato, tipos e prévia: [SUAP_RD_SYNC](../ops/SUAP_RD_SYNC.md).
@@ -822,7 +826,7 @@ Desde a 1.9.57, `forceFull` booleano opcional no início dispensa a última apli
 
 O coletor aceita transições de pendentes durante o detalhe e reconfere mudanças posteriores antes de liberar a prévia, com limite de três rodadas e preservação dos cursores legados. `suapRdService.captureStatus` lê somente metadados das execuções via Supabase autenticado/RLS, com filtros de órgão/campus/unidade; informa coleta/aplicação nas telas sem acionar o endpoint nem carregar snapshots.
 
-## 15. Documentação Mensal IMR (Portal do Fornecedor e Notificações)
+## 16. Documentação Mensal IMR (Portal do Fornecedor e Notificações)
 
 ### Edge Function `fornecedor-imr-portal`
 
@@ -840,3 +844,10 @@ O coletor aceita transições de pendentes durante o detalhe e reconfere mudanç
 
 - Bucket privado `imr-fornecedor-docs` (40 MB; PDF, XLSX, XLS, CSV, ODS), sem policies `anon`; arquivos originais e PDFs convertidos de planilhas ficam retidos para auditoria.
 - A página `/imr-documentacao/:competenciaId` cria o lote em `imr_suap_upload_batches` e dispara `siages:imr-start-suap-upload` (ouvido por `siages-portal-sync.js`). A extensão (`imr-upload-bridge.js`, `background.js`, `upload-document.js`, `command-palette.js`) faz claim condicional (`opened_at IS NULL`), baixa os arquivos via `/storage/v1/object/authenticated/imr-fornecedor-docs/...`, preenche `Tipo de Conferência`, `Tipo`, `Assunto` e `Arquivo` (via `DataTransfer`) em `documento_upload/<suapId>/`, oferece barra de fila (`#siages-imr-queue-bar`) com Pular/Pausar/Cancelar e, na Etapa 2 (`Assinar Documento`), foca a senha sem jamais lê-la ou preenchê-la.
+
+## BrasilAPI — CNPJ (Receita Federal)
+
+- Endpoint: `GET https://brasilapi.com.br/api/cnpj/v1/{cnpj}` (14 dígitos), público, sem chave, chamado direto do navegador.
+- Consumidores: [supplierCompliance.ts](../../src/services/supplierCompliance.ts) (razão social, município e UF no cadastro de fornecedores) e [minutasAtaRegistroPrecos.ts](../../src/services/minutasAtaRegistroPrecos.ts) (`consultarCadastroCnpj`: endereço, contatos, situação cadastral e representante sugerido pelo QSA nas minutas de ARP) e [minutasContrato.ts](../../src/services/minutasContrato.ts) (mesma consulta para as variáveis da minuta de contrato) e [campiCadastro.ts](../../src/services/campiCadastro.ts) (`atualizarCampiPelaReceita`: filiais 0001–0030 do IFRN, nome fantasia e endereço para `campi_cadastro`; uma consulta por vez, timeout de 10 s).
+- Campos usados: `descricao_tipo_de_logradouro`, `logradouro`, `numero`, `complemento`, `bairro`, `municipio`, `uf`, `cep`, `ddd_telefone_1/2`, `email`, `descricao_situacao_cadastral`, `qsa[].nome_socio`, `qsa[].qualificacao_socio`.
+- Falhas: nas minutas a consulta é best-effort (timeout de 8 s); erro ou 404 deixa os campos para preenchimento manual. Os dados são da Receita, não do SICAF.

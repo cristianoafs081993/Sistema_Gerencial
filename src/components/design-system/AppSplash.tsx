@@ -8,8 +8,9 @@ interface AppSplashProps {
 }
 
 /**
- * Tela de abertura (antes do shell existir): logotipo, nome do sistema e barra indeterminada.
- * A mensagem (`label`/`description`) fica só para leitores de tela, sem frase visível.
+ * Tela de abertura (antes do shell existir): só o logotipo dentro de um anel girando.
+ * A mensagem (`label`/`description`) fica só para leitores de tela.
+ * Com `prefers-reduced-motion`, o anel fica parado.
  * Usada na carga inicial, na validação de sessão e em rotas fora do Layout.
  */
 export function AppSplash({ label = 'Carregando...', description, className }: AppSplashProps) {
@@ -18,15 +19,28 @@ export function AppSplash({ label = 'Carregando...', description, className }: A
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className={cn('flex min-h-dvh w-full flex-col items-center justify-center gap-5 bg-background px-6 text-center animate-fade-in', className)}
+      className={cn('flex min-h-dvh w-full flex-col items-center justify-center bg-background px-6 text-center animate-fade-in', className)}
     >
-      <div className="flex flex-col items-center gap-4">
-        <LogoIcon size={96} className="h-20 w-20 hover:scale-100 sm:h-24 sm:w-24" />
-        <span className="text-2xl font-extrabold tracking-[-0.04em] text-foreground sm:text-3xl">SIAGES</span>
+      <div className="relative flex h-28 w-28 items-center justify-center" aria-hidden="true">
+        <svg viewBox="0 0 112 112" className="absolute inset-0 h-full w-full">
+          <circle cx="56" cy="56" r="50" fill="none" className="stroke-border" strokeWidth="5" />
+          <circle
+            cx="56"
+            cy="56"
+            r="50"
+            fill="none"
+            className="splash-ring stroke-brand-sky"
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeDasharray="80 235"
+          />
+        </svg>
+        <LogoIcon size={62} className="h-[62px] w-[62px] hover:scale-100" />
       </div>
-      <div className="loading-bar h-1 w-48 sm:w-56" aria-hidden="true" />
-      {/* Texto só para leitores de tela: visualmente a abertura mostra apenas logotipo, nome e barra. */}
+
+      {/* Texto só para leitores de tela: a parte visual é decorativa. */}
       <div className="sr-only">
+        <p>SIAGES</p>
         <p>{label}</p>
         {description ? <p>{description}</p> : null}
       </div>

@@ -75,7 +75,7 @@ const ordemOptions: Array<{ value: AtaItemSaldoOrdem; label: string }> = [
 const vigenciaBadgeClass: Record<VigenciaTone, string> = {
   critical: 'border-destructive/30 bg-destructive/10 text-destructive',
   warning: 'border-warning/30 bg-warning/10 text-warning',
-  ok: 'border-border bg-muted/50 text-muted-foreground',
+  ok: 'border-brand-500/30 bg-brand-50 text-brand-700',
   expired: 'border-border bg-muted text-muted-foreground line-through',
   unknown: 'border-border bg-muted/50 text-muted-foreground',
 };
@@ -121,11 +121,12 @@ function SaldoCell({ row }: { row: AtaItemSaldoRow }) {
   const registrado = row.quantidadeRegistrada;
   const saldo = Math.max(0, Math.min(row.saldoEmpenho ?? 0, registrado));
   const usado = Math.round(((registrado - saldo) / registrado) * 100);
-  const bar = tone === 'empty' ? 'bg-muted-foreground/40' : tone === 'low' ? 'bg-warning' : 'bg-primary';
+  // Cores de status: azul com saldo, âmbar quando está acabando e vermelho quando esgotou.
+  const bar = tone === 'empty' ? 'bg-destructive/70' : tone === 'low' ? 'bg-warning' : 'bg-brand-500';
   return (
     <div className="min-w-[150px] space-y-1">
       <div className="flex items-baseline justify-between gap-2">
-        <span className={cn('font-semibold tabular-nums', tone === 'empty' ? 'text-muted-foreground' : 'text-text-primary')}>
+        <span className={cn('font-semibold tabular-nums', tone === 'empty' ? 'text-destructive' : tone === 'low' ? 'text-warning' : 'text-brand-700')}>
           Saldo {formatQuantidade(saldo)}
           <span className="font-normal text-muted-foreground"> de {formatQuantidade(registrado)}</span>
         </span>

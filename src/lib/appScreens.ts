@@ -13,6 +13,7 @@ import {
   FileSearch,
   FileStack,
   FileText,
+  FolderKanban,
   FolderSync,
   GitBranch,
   GraduationCap,
@@ -38,6 +39,7 @@ export type AppScreenGroupId =
   | 'financeiro'
   | 'contratos'
   | 'licitacoes'
+  | 'projetos'
   | 'energia'
   | 'operacoes'
   | 'refeitorio'
@@ -69,6 +71,7 @@ export const appScreenGroups: AppScreenGroup[] = [
   { id: 'financeiro', name: 'Financeiro', sortOrder: 20 },
   { id: 'contratos', name: 'Contratos', sortOrder: 30 },
   { id: 'licitacoes', name: 'Licitações', sortOrder: 35 },
+  { id: 'projetos', name: 'Projetos', sortOrder: 34 },
   { id: 'refeitorio', name: 'Refeitório', sortOrder: 36 },
   { id: 'energia', name: 'Energia', sortOrder: 37 },
   { id: 'operacoes', name: 'Operações', sortOrder: 38 },
@@ -78,6 +81,14 @@ export const appScreenGroups: AppScreenGroup[] = [
 ];
 
 export const appScreens: AppScreen[] = [
+  {
+    id: 'projetos',
+    groupId: 'projetos',
+    name: 'ProTAD',
+    path: '/projetos',
+    icon: FolderKanban,
+    sortOrder: 10,
+  },
   { id: 'dashboard', groupId: 'orcamentario', name: 'Dashboard', path: '/', icon: LayoutDashboard, sortOrder: 10 },
   { id: 'planejamento', groupId: 'orcamentario', name: 'Planejamento', path: '/planejamento', icon: FileText, sortOrder: 20 },
   { id: 'descentralizacoes', groupId: 'orcamentario', name: 'Descentralizações', path: '/descentralizacoes', icon: ArrowDownRight, sortOrder: 30 },
@@ -195,6 +206,15 @@ export const appScreens: AppScreen[] = [
     path: '/importacao-dados',
     icon: FolderSync,
     sortOrder: 35,
+    isAdminOnly: true,
+  },
+  {
+    id: 'paineis-reservados',
+    groupId: 'administracao',
+    name: 'Painéis reservados',
+    path: '/paineis-reservados',
+    icon: LayoutDashboard,
+    sortOrder: 38,
     isAdminOnly: true,
   },
   {

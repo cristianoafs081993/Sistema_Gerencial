@@ -33,6 +33,7 @@ import {
   Warehouse,
   X,
   Zap,
+  FolderKanban,
 } from 'lucide-react';
 
 import { useAuth } from '@/contexts/AuthContext';
@@ -144,6 +145,7 @@ const groupIconMap: Record<AppScreenGroupId, React.ComponentType<{ className?: s
   financeiro: Banknote,
   contratos: FileStack,
   licitacoes: ScrollText,
+  projetos: FolderKanban,
   energia: Zap,
   operacoes: Warehouse,
   documentos: FileText,

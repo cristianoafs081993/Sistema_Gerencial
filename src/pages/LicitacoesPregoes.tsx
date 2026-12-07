@@ -1,15 +1,18 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
   AlertTriangle,
   ExternalLink,
+  FileText,
   Loader2,
   Search,
 } from 'lucide-react';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
+import { BOTAO_MINUTA_CLASSE, MinutaContratoButton } from '@/components/licitacoes/MinutaContratoButton';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
@@ -27,6 +30,7 @@ import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { formatDataCurta, formatMoeda, formatQuantidade, formatTempoDecorrido } from '@/lib/atasSaldoView';
 import { FASE_PREGAO_LABEL, calcularEconomia, formatSessaoPregao, getFasePregao, type FasePregao } from '@/lib/licitacoesPncp';
 import { cn } from '@/lib/utils';
+import { baixarArquivo, gerarMinutasAtaDoPregao, podeGerarMinutasAta } from '@/services/minutasAtaRegistroPrecos';
 import {
   getLicitacaoLinks,
   licitacoesPncpService,
@@ -230,6 +234,30 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
   );
 }
 
+function MinutasAtaButton({ pregao, itens }: { pregao: LicitacaoPncpRow; itens: PregaoItem[] }) {
+  const gerar = useMutation({
+    mutationFn: () => gerarMinutasAtaDoPregao(pregao, itens),
+    onSuccess: (resultado) => {
+      baixarArquivo(resultado.blob, resultado.nomeArquivo);
+      const semCadastro = resultado.minutas.filter((m) => !m.comCadastro).length;
+      if (semCadastro) toast.warning(`Não foi possível consultar a Receita para ${semCadastro} fornecedor(es); endereço e representante ficaram para preencher.`);
+      toast.success(
+        resultado.minutas.length === 1
+          ? `Minuta da ata ${resultado.minutas[0].numeroAta} gerada.`
+          : `${resultado.minutas.length} minutas geradas (atas ${resultado.minutas[0].numeroAta} a ${resultado.minutas[resultado.minutas.length - 1].numeroAta}).`,
+      );
+    },
+    onError: (erro) => toast.error(erro instanceof Error ? erro.message : 'Não foi possível gerar as minutas.'),
+  });
+  if (!podeGerarMinutasAta(pregao, itens)) return null;
+  return (
+    <Button size="sm" variant="outline" className={`gap-2 ${BOTAO_MINUTA_CLASSE}`} onClick={() => gerar.mutate()} disabled={gerar.isPending} title="Gera as minutas de ata (modelo AGU), uma por fornecedor vencedor">
+      {gerar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+      Minutas de ata
+    </Button>
+  );
+}
+
 function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow | null; onOpenChange: (open: boolean) => void }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['pregao-detalhe', pregao?.numeroControlePncp],
@@ -260,14 +288,17 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
               {pregao.processo ? <span className="text-xs text-muted-foreground">· Processo {pregao.processo}</span> : null}
             </div>
             {pregao.objetoCompra ? <p className="text-sm leading-6 text-text-primary">{pregao.objetoCompra}</p> : null}
-            <div className="flex flex-wrap gap-2">
+            {/* Ações (verde) na primeira linha e links (branco) na segunda; no celular, duas colunas iguais. */}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              {isLoading ? null : <MinutasAtaButton pregao={pregao} itens={itens} />}
+              {isLoading ? null : <MinutaContratoButton pregao={pregao} itens={itens} />}
               {links?.pncpUrl ? (
-                <Button asChild variant="outline" size="sm" className="gap-2">
+                <Button asChild variant="outline" size="sm" className="gap-2 sm:order-last">
                   <a href={links.pncpUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" />Edital no PNCP</a>
                 </Button>
               ) : null}
               {links?.comprasGovUrl ? (
-                <Button asChild variant="outline" size="sm" className="gap-2">
+                <Button asChild variant="outline" size="sm" className="gap-2 sm:order-last">
                   <a href={links.comprasGovUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" />Compras.gov</a>
                 </Button>
               ) : null}

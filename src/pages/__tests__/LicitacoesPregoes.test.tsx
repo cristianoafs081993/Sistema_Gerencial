@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import LicitacoesPregoes from '@/pages/LicitacoesPregoes';
 import { useAuth } from '@/contexts/AuthContext';
 import { licitacoesPncpService, mapLicitacaoPncpRow } from '@/services/licitacoesPncp';
+import { baixarArquivo, gerarMinutasAtaDoPregao } from '@/services/minutasAtaRegistroPrecos';
+import { gerarMinutaContratoHtml, listarModelosMinutaContrato } from '@/services/minutasContrato';
 
 vi.mock('@/components/HeaderParts', () => ({
   HeaderActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -29,6 +31,34 @@ vi.mock('@/services/licitacoesPncp', async () => {
     },
   };
 });
+
+vi.mock('@/services/minutasAtaRegistroPrecos', async () => {
+  const actual = await vi.importActual<typeof import('@/services/minutasAtaRegistroPrecos')>('@/services/minutasAtaRegistroPrecos');
+  return { ...actual, gerarMinutasAtaDoPregao: vi.fn(), baixarArquivo: vi.fn() };
+});
+
+vi.mock('@/services/minutasContrato', async () => {
+  const actual = await vi.importActual<typeof import('@/services/minutasContrato')>('@/services/minutasContrato');
+  return { ...actual, listarModelosMinutaContrato: vi.fn(), gerarMinutaContratoHtml: vi.fn() };
+});
+
+vi.mock('@/services/campiCadastro', () => ({
+  cadastroDoCampus: vi.fn(async () => ({
+    codigoUasg: '158366', nome: 'Campus Currais Novos', cnpj: '10877412001130', nomeReceita: null,
+    logradouro: 'RUA MANOEL LOPES FILHO', numero: '773', complemento: null, bairro: 'VALFREDO GALVAO',
+    municipio: 'CURRAIS NOVOS', uf: 'RN', cep: '59380000', telefone: null, email: null, situacaoCadastral: 'ATIVA', atualizadoReceitaEm: null,
+  })),
+  atualizarCampiPelaReceita: vi.fn(),
+}));
+
+vi.mock('@/components/Editor/RichTextEditor', () => ({
+  default: ({ content, toolbarRight }: { content: string; toolbarRight?: ReactNode }) => (
+    <div>
+      {toolbarRight}
+      <div data-testid="editor-minuta" dangerouslySetInnerHTML={{ __html: content }} />
+    </div>
+  ),
+}));
 
 const mockedService = vi.mocked(licitacoesPncpService);
 const mockedAuth = vi.mocked(useAuth);
@@ -87,6 +117,7 @@ function renderPage() {
 
 describe('LicitacoesPregoes', () => {
   beforeEach(() => {
+    vi.mocked(listarModelosMinutaContrato).mockResolvedValue([]);
     vi.clearAllMocks();
     mockedAuth.mockReturnValue({ userCampus: { codigo: '158366', nome: 'Currais Novos' } } as ReturnType<typeof useAuth>);
     mockedService.listPregoes.mockResolvedValue({ rows: [pregaoHomologado], count: 1 });
@@ -251,6 +282,106 @@ describe('LicitacoesPregoes', () => {
     expect(await within(sheet).findByText('ZONA OESTE COMERCIO LTDA')).toBeInTheDocument();
     expect(within(sheet).getByText('Ata 00002/2026')).toBeInTheDocument();
     expect(within(sheet).getByRole('link', { name: 'Ver saldo' })).toHaveAttribute('href', '/atas-registro-precos?ata=158366-00002%2F2026');
+  });
+
+  it('gera as minutas de ata do pregão SRP homologado e baixa o arquivo', async () => {
+    const blob = new Blob(['docx']);
+    vi.mocked(gerarMinutasAtaDoPregao).mockResolvedValue({
+      nomeArquivo: 'Minuta_ARP_00003-2026_Pregao_90003-2026_ZONA.docx',
+      blob,
+      minutas: [{ fornecedor: 'ZONA OESTE COMERCIO LTDA', numeroAta: '00003/2026', total: 4992, itens: 1, comCadastro: true }],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Minutas de ata$/i }));
+    await waitFor(() => expect(baixarArquivo).toHaveBeenCalledWith(blob, 'Minuta_ARP_00003-2026_Pregao_90003-2026_ZONA.docx'));
+    expect(vi.mocked(gerarMinutasAtaDoPregao).mock.calls[0][0].numeroControlePncp).toBe('10877412000168-1-000077/2026');
+  });
+
+  it('gera a minuta de contrato pelo modelo escolhido, abre o editor e baixa o .doc', async () => {
+    const { MINUTA_CONTRATO_PADRAO } = await import('@/lib/minutaContrato');
+    const meuModelo = { id: 'm1', nome: 'Meu contrato', texto: 'Contrato com {contratada}', suapModeloId: '1234567' };
+    vi.mocked(listarModelosMinutaContrato).mockResolvedValue([meuModelo, MINUTA_CONTRATO_PADRAO]);
+    vi.mocked(gerarMinutaContratoHtml).mockImplementation(async (pregao, fornecedor) => ({
+      html: '<p>Contrato com ZONA OESTE COMERCIO LTDA [Número do contrato]</p>',
+      dados: { pregao: { numeroControlePncp: pregao.numeroControlePncp, numeroCompra: '90003', anoCompra: 2026, processo: null, objeto: null, uasgCodigo: '158366', campusNome: 'Campus Currais Novos', cidade: 'Currais Novos/RN' }, fornecedor },
+      comCadastro: true,
+    }));
+    renderPage();
+    fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).queryByText(/Gera o texto a partir de um modelo/)).not.toBeInTheDocument();
+    expect(within(sheet).queryByLabelText('Fornecedor da minuta de contrato')).not.toBeInTheDocument();
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Minuta de contrato$/i }));
+    // A escolha de fornecedor e modelo vem na janela seguinte, com o CNPJ do campus (sem endereço).
+    const escolha = await screen.findByRole('dialog', { name: 'Minuta de contrato' });
+    expect(await within(escolha).findByText(/CNPJ 10\.877\.412\/0011-30/)).toBeInTheDocument();
+    expect(within(escolha).getByRole('checkbox', { name: /ZONA OESTE COMERCIO LTDA/ })).toBeChecked();
+    const botao = within(escolha).getByRole('button', { name: /^Gerar$/ });
+    await waitFor(() => expect(botao).not.toBeDisabled());
+    fireEvent.click(botao);
+    await waitFor(() => expect(gerarMinutaContratoHtml).toHaveBeenCalled());
+    const [, fornecedor, modelo] = vi.mocked(gerarMinutaContratoHtml).mock.calls[0];
+    expect(fornecedor.nome).toBe('ZONA OESTE COMERCIO LTDA');
+    expect(modelo).toEqual(meuModelo);
+    expect(await screen.findByTestId('editor-minuta')).toHaveTextContent('Contrato com ZONA OESTE COMERCIO LTDA');
+    fireEvent.click(screen.getByRole('button', { name: /Baixar .doc/i }));
+    expect(baixarArquivo).toHaveBeenCalledWith(expect.any(Blob), 'Minuta_Contrato_Pregao_90003-2026_ZONA_OESTE_COMERCIO_LTDA.doc');
+
+    // Criar no SUAP: clona o documento modelo do próprio modelo de minuta, com assunto e texto.
+    expect(screen.getByLabelText('Documento modelo no SUAP (ID)')).toHaveValue('1234567');
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    fireEvent.click(screen.getByRole('button', { name: /Criar no SUAP/i }));
+    const url = String(open.mock.calls[0][0]);
+    expect(url).toContain('/documento_eletronico/clonar_documento/1234567/#siagesClone=');
+    const payload = JSON.parse(new URLSearchParams(url.split('#')[1]).get('siagesClone') ?? '{}');
+    expect(payload).toMatchObject({ documentType: 'contrato', subject: 'Minuta de Contrato - Pregão 90003/2026 - ZONA OESTE COMERCIO LTDA' });
+    expect(payload.contentHtml).toContain('Contrato com ZONA OESTE COMERCIO LTDA');
+    open.mockRestore();
+  });
+
+  it('gera uma minuta de contrato para cada fornecedor marcado na lista', async () => {
+    const { MINUTA_CONTRATO_PADRAO } = await import('@/lib/minutaContrato');
+    vi.mocked(listarModelosMinutaContrato).mockResolvedValue([MINUTA_CONTRATO_PADRAO]);
+    const detalhe = await mockedService.getDetalhe('');
+    const item = detalhe.itens[0];
+    const resultado = (ni: string, nome: string) => ({ ...item.resultados[0], fornecedorNi: ni, fornecedorNome: nome });
+    mockedService.getDetalhe.mockResolvedValue({
+      ...detalhe,
+      itens: [
+        item,
+        { ...item, numeroItem: 2, resultados: [resultado('11222333000181', 'ALFA GAS LTDA')] },
+        { ...item, numeroItem: 3, resultados: [resultado('44555666000199', 'BETA DISTRIBUIDORA LTDA')] },
+      ],
+    });
+    vi.mocked(gerarMinutaContratoHtml).mockImplementation(async (pregao, fornecedor) => ({
+      html: `<p>Contrato com ${fornecedor.nome}</p>`,
+      dados: { pregao: { numeroControlePncp: pregao.numeroControlePncp, numeroCompra: '90003', anoCompra: 2026, processo: null, objeto: null, uasgCodigo: '158366', campusNome: 'Campus Currais Novos', cidade: 'Currais Novos/RN' }, fornecedor },
+      comCadastro: true,
+    }));
+    renderPage();
+    fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Minuta de contrato$/i }));
+    const escolha = await screen.findByRole('dialog', { name: 'Minuta de contrato' });
+    const checkboxes = within(escolha).getAllByRole('checkbox');
+    expect(checkboxes).toHaveLength(3);
+    checkboxes.forEach((c) => expect(c).toBeChecked());
+    fireEvent.click(within(escolha).getByRole('checkbox', { name: /ALFA GAS LTDA/ }));
+    const botao = within(escolha).getByRole('button', { name: 'Gerar 2 minutas' });
+    await waitFor(() => expect(botao).not.toBeDisabled());
+    fireEvent.click(botao);
+    await waitFor(() => expect(gerarMinutaContratoHtml).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(gerarMinutaContratoHtml).mock.calls.map((c) => c[1].nome).sort()).toEqual(['BETA DISTRIBUIDORA LTDA', 'ZONA OESTE COMERCIO LTDA']);
+    const abas = await screen.findAllByRole('tab');
+    expect(abas).toHaveLength(2);
+    const editor = await screen.findByTestId('editor-minuta');
+    const primeiro = editor.textContent;
+    fireEvent.click(abas[1]);
+    await waitFor(() => expect(screen.getByTestId('editor-minuta').textContent).not.toBe(primeiro));
+    fireEvent.click(screen.getByRole('button', { name: /Baixar todas/i }));
+    expect(baixarArquivo).toHaveBeenCalledTimes(2);
   });
 
   it('abre direto o pregão de origem quando vem do contrato (?pncp=)', async () => {

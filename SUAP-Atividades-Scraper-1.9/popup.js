@@ -368,6 +368,8 @@ function renderExtensionAccount(session) {
   extensionAuthUser.hidden = !connected;
   if (extensionAuthCampusField) extensionAuthCampusField.hidden = !connected;
   extensionAuthUserEmail.textContent = connected ? session.user?.email || 'Conta SIAGES conectada' : '';
+  // Modelos de minuta ficam na conta do SIAGES: recarrega ao entrar ou sair.
+  Promise.resolve().then(() => loadMinutaModels()).catch(() => {});
   if (extensionAuthAvatar) extensionAuthAvatar.textContent = connected ? (session.user?.email || 'S').trim().charAt(0).toUpperCase() : '';
   setAccountPresence(connected ? 'connected' : 'disconnected');
   if (extensionUserCampusSelect) {
@@ -3338,3 +3340,198 @@ chrome.storage?.onChanged?.addListener((changes, area) => {
   renderSummaryBlocks();
 });
 void initializeTemplates();
+
+// Minutas de contrato do SIAGES: modelos do servidor gravados na conta (extension_minuta_modelos),
+// porque um contrato não cabe no chrome.storage.sync. A lista vem do SIAGES ao abrir o painel.
+const minutaApi = globalThis.SiagesMinutaModelos;
+const minutaListEl = document.getElementById('minuta-list');
+const minutaMessage = document.getElementById('minuta-message');
+const minutaEditor = document.getElementById('minuta-editor');
+const minutaEditorTitle = document.getElementById('minuta-editor-title');
+const minutaForm = document.getElementById('minuta-form');
+const minutaFormMessage = document.getElementById('minuta-form-message');
+const minutaVariablesEl = document.getElementById('minuta-variables');
+const minutaNomeInput = document.getElementById('minuta-nome');
+const minutaTextoInput = document.getElementById('minuta-texto');
+const minutaSuapIdInput = document.getElementById('minuta-suap-id');
+let minutaModels = [];
+let minutaEditing = null; // null: fechado; '': novo; id: editando
+let minutaLoaded = false;
+
+async function minutaFetchRest(path, options = {}) {
+  const session = await getStoredExtensionSession();
+  if (!session?.accessToken) throw new Error('Entre no SIAGES em "Sua conta" para criar e editar modelos de minuta.');
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${session.accessToken}`,
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+  const body = await response.text().catch(() => '');
+  if (!response.ok) {
+    let detail = '';
+    try { detail = JSON.parse(body)?.message || ''; } catch { /* Resposta sem JSON. */ }
+    throw new Error(detail || `O SIAGES recusou a operação com o modelo (HTTP ${response.status}).`);
+  }
+  if (!body) return null;
+  try { return JSON.parse(body); } catch { return body; }
+}
+
+const minutaClient = minutaApi?.createClient({ fetchRest: minutaFetchRest });
+
+function renderMinutaModels() {
+  if (!minutaListEl || !minutaApi) return;
+  const editorOpen = minutaEditor && !minutaEditor.hidden;
+  const rows = minutaModels.map((modelo) => createShortcutRow({
+    shortcut: 'contrato',
+    name: modelo.nome,
+    meta: `${modelo.suap_modelo_id ? `SUAP #${modelo.suap_modelo_id} · ` : ''}${String(modelo.texto || '').replace(/\s+/g, ' ').slice(0, 160)}`,
+    editing: editorOpen && minutaEditing === modelo.id,
+    onEdit: () => openMinutaEditor(modelo.id),
+    onRemove: () => { void removeMinutaModel(modelo.id); },
+  }));
+  if (!rows.length) {
+    const empty = document.createElement('p');
+    empty.className = 'helper';
+    empty.textContent = minutaLoaded
+      ? 'Nenhum modelo seu ainda. O SIAGES usa o texto padrão até você criar um.'
+      : 'Entre no SIAGES em "Sua conta" para ver seus modelos.';
+    minutaListEl.replaceChildren(empty);
+    return;
+  }
+  minutaListEl.replaceChildren(...rows);
+}
+
+async function loadMinutaModels() {
+  if (!minutaClient) return;
+  try {
+    const session = await getStoredExtensionSession();
+    if (!session?.accessToken) {
+      minutaLoaded = false;
+      minutaModels = [];
+      renderMinutaModels();
+      return;
+    }
+    minutaModels = await minutaClient.list();
+    minutaLoaded = true;
+    renderMinutaModels();
+  } catch (error) {
+    renderMinutaModels();
+    setFormMessage(minutaMessage, formatExtensionAuthError(error), true);
+  }
+}
+
+function renderMinutaVariables() {
+  if (!minutaVariablesEl || minutaVariablesEl.childElementCount || !minutaApi) return;
+  minutaVariablesEl.replaceChildren(...minutaApi.VARIABLES.map((variable) => {
+    const token = `{${variable.name}}`;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'variable-chip';
+    chip.textContent = token;
+    chip.title = `${variable.description} — clique ou arraste para o texto`;
+    chip.draggable = true;
+    chip.setAttribute('aria-label', `Inserir ${variable.description.toLowerCase()}`);
+    chip.addEventListener('mousedown', (event) => event.preventDefault());
+    chip.addEventListener('click', () => insertMinutaVariable(token));
+    // Arrastar: o textarea aceita o texto solto na posição do cursor do mouse.
+    chip.addEventListener('dragstart', (event) => {
+      event.dataTransfer?.setData('text/plain', token);
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
+    });
+    return chip;
+  }));
+}
+
+function insertMinutaVariable(token) {
+  const field = minutaTextoInput;
+  if (!field) return;
+  const start = field.selectionStart ?? field.value.length;
+  const end = field.selectionEnd ?? start;
+  field.value = `${field.value.slice(0, start)}${token}${field.value.slice(end)}`;
+  field.focus();
+  field.setSelectionRange?.(start + token.length, start + token.length);
+}
+
+function openMinutaEditor(id) {
+  if (!minutaEditor || !minutaApi) return;
+  const modelo = id ? minutaModels.find((item) => item.id === id) : null;
+  minutaEditing = modelo ? modelo.id : '';
+  renderMinutaVariables();
+  minutaNomeInput.value = modelo?.nome || '';
+  minutaTextoInput.value = modelo?.texto || minutaApi.PADRAO_TEXTO;
+  if (minutaSuapIdInput) minutaSuapIdInput.value = modelo?.suap_modelo_id || '';
+  minutaEditorTitle.textContent = modelo ? `Minuta de contrato — ${modelo.nome}` : 'Novo modelo de minuta de contrato';
+  setFormMessage(minutaFormMessage, modelo ? '' : 'Começa com o texto padrão do SIAGES. Substitua pelo seu modelo ou ajuste as cláusulas.');
+  minutaEditor.hidden = false;
+  renderMinutaModels();
+  minutaEditor.scrollIntoView?.({ block: 'nearest' });
+  minutaNomeInput.focus();
+}
+
+function closeMinutaEditor() {
+  minutaEditing = null;
+  setFormMessage(minutaFormMessage, '');
+  if (minutaEditor) minutaEditor.hidden = true;
+  renderMinutaModels();
+}
+
+async function saveMinutaModel(event) {
+  event.preventDefault();
+  if (!minutaClient || minutaEditing === null) return;
+  const modelo = { nome: minutaNomeInput.value, texto: minutaTextoInput.value, suapModeloId: minutaSuapIdInput?.value || '' };
+  try {
+    const desconhecidas = minutaApi.unknownVariables(modelo.texto);
+    const saved = minutaEditing
+      ? await minutaClient.update(minutaEditing, modelo)
+      : await minutaClient.create(modelo);
+    await loadMinutaModels();
+    closeMinutaEditor();
+    const aviso = desconhecidas.length ? ` Atenção: ${desconhecidas.map((name) => `{${name}}`).join(', ')} não é variável do SIAGES e vai sair como está.` : '';
+    setFormMessage(minutaMessage, `Modelo ${saved?.nome || modelo.nome.trim()} salvo. Vale na próxima minuta gerada no SIAGES.${aviso}`);
+  } catch (error) {
+    setFormMessage(minutaFormMessage, formatExtensionAuthError(error), true);
+  }
+}
+
+async function removeMinutaModel(id) {
+  const modelo = minutaModels.find((item) => item.id === id);
+  if (!modelo || !minutaClient) return;
+  try {
+    await minutaClient.remove(id);
+    if (minutaEditing === id) closeMinutaEditor();
+    await loadMinutaModels();
+    setFormMessage(minutaMessage, `Modelo ${modelo.nome} excluído.`);
+  } catch (error) {
+    setFormMessage(minutaMessage, formatExtensionAuthError(error), true);
+  }
+}
+
+if (!minutaApi) document.getElementById('minuta-panel')?.setAttribute('hidden', '');
+document.getElementById('btn-minuta-new')?.addEventListener('click', () => openMinutaEditor(''));
+document.getElementById('btn-minuta-cancel')?.addEventListener('click', closeMinutaEditor);
+document.getElementById('btn-minuta-suap-capture')?.addEventListener('click', () => {
+  void (async () => {
+    try {
+      const tab = await getTargetTab();
+      const match = String(tab?.url || '').match(SUAP_DOCUMENT_PAGE_REGEX);
+      if (!match) {
+        setFormMessage(minutaFormMessage, 'Abra no SUAP o documento que servirá de modelo e tente de novo.', true);
+        return;
+      }
+      minutaSuapIdInput.value = match[1];
+      setFormMessage(minutaFormMessage, `Documento #${match[1]} copiado da aba aberta.`);
+    } catch (error) {
+      setFormMessage(minutaFormMessage, formatExtensionAuthError(error), true);
+    }
+  })();
+});
+document.getElementById('btn-minuta-base')?.addEventListener('click', () => {
+  if (minutaTextoInput && minutaApi) minutaTextoInput.value = minutaApi.PADRAO_TEXTO;
+});
+minutaForm?.addEventListener('submit', (event) => { void saveMinutaModel(event); });
+renderMinutaModels();
+void loadMinutaModels();

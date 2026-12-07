@@ -76,7 +76,7 @@ Skeleton reutilizavel para linhas tabulares.
 ### Estados de carregamento
 
 Três níveis, do mais amplo ao mais local:
-- `AppSplash`: tela de abertura (logotipo de 80px no celular e 96px a partir de `sm`, nome e barra indeterminada mais larga; a mensagem fica só em `sr-only`, sem frase visível) para a carga inicial, a validação de sessão (`ProtectedRoute`) e rotas fora do `Layout`.
+- `AppSplash`: tela de abertura só com o ícone dentro de um anel verde girando (`.splash-ring`). A parte visual é `aria-hidden`; nome, `label` e `description` ficam em `sr-only`. Com `prefers-reduced-motion`, o anel fica parado. Usada na carga inicial, na validação de sessão (`ProtectedRoute`) e em rotas fora do `Layout`.
 - `PageLoadingSkeleton`: esqueleto de página (seletor/ações, 4 indicadores e painel de tabela) exibido dentro do `Layout` enquanto a rota lazy carrega, sem mover sidebar nem header.
 - `LoadingState` e `TableSkeletonRows`: carregamento dentro de painéis e tabelas já renderizados.
 

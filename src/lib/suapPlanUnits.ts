@@ -65,10 +65,22 @@ const UNIT_DEFINITIONS: Array<[string, string, string, string]> = [
 
 export const DEFAULT_SUAP_PLAN_UNIT = '19';
 
+export const REITORIA_UASG = '158155';
+/** Pró-Reitoria de Administração: na Reitoria o SIAGES cobre só o plano dela. */
+export const PROAD_SUAP_UNIT = '5';
+
+/**
+ * UGs em que o SIAGES cobre uma única unidade SUAP, e não o plano consolidado da UG.
+ * A Reitoria planeja folha (DIGPE), ensino, extensão etc. na mesma UG, mas o escopo do projeto é a PROAD.
+ */
+const SCOPED_PLAN_UNIT_BY_UASG: Record<string, string> = {
+  [REITORIA_UASG]: PROAD_SUAP_UNIT,
+};
+
 /**
  * Lê o planejamento consolidado da UG: a unidade principal do campus mais as unidades sistêmicas
- * (pró-reitorias, diretorias) que empenham por ela. A NE é emitida pela UG e não identifica a unidade,
- * por isso a Reitoria (158155) soma as suas unidades sistêmicas. Campi que só compartilham o UASG-pai
+ * (pró-reitorias, diretorias) que empenham por ela. A Reitoria (158155) é a exceção: o SIAGES cobre só
+ * a PROAD, e os empenhos dela são recortados pelo Plano Interno (ver reitoriaProadScope). Campi que só compartilham o UASG-pai
  * (Jucurutu e Polo de Inovação em 158366) têm plano próprio e não entram no planejado de Currais Novos.
  */
 export const ALL_SUAP_PLAN_UNITS = 'all';
@@ -90,6 +102,8 @@ export function getSuapPlanUnit(value: string | number | null | undefined): Suap
 }
 
 export function getSuapPlanUnitForCampus(campusUasg: string | null | undefined): SuapPlanUnit {
+  const scoped = getSuapPlanUnit(SCOPED_PLAN_UNIT_BY_UASG[campusUasg ?? '']);
+  if (scoped) return scoped;
   return SUAP_PLAN_UNITS.find((unit) => unit.parentUasg === campusUasg && unit.kind === 'campus')
     ?? getSuapPlanUnit(DEFAULT_SUAP_PLAN_UNIT)!;
 }
@@ -123,6 +137,8 @@ export function getSuapPlanUnitsForCampus(campusUasg: string | null | undefined)
 
 /** Unidades SUAP somadas no planejado consolidado da UG (ver ALL_SUAP_PLAN_UNITS). */
 export function getConsolidatedSuapPlanUnitsForCampus(campusUasg: string | null | undefined): SuapPlanUnit[] {
+  const scoped = getSuapPlanUnit(SCOPED_PLAN_UNIT_BY_UASG[campusUasg ?? '']);
+  if (scoped) return [scoped];
   const units = getSuapPlanUnitsForCampus(campusUasg);
   const primary = units.find((unit) => unit.kind === 'campus');
   return units.filter((unit) => unit.kind === 'systemic' || unit.value === primary?.value);

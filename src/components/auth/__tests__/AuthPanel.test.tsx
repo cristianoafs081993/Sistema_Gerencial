@@ -45,4 +45,20 @@ describe('AuthPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ocultar senha' }));
     expect(passwordInput).toHaveAttribute('type', 'password');
   });
+
+  it('mostra o login por e-mail antes do botão do SUAP, separados por um divisor', () => {
+    render(
+      <MemoryRouter>
+        <AuthPanel />
+      </MemoryRouter>,
+    );
+
+    const email = screen.getByLabelText('E-mail');
+    const separator = screen.getByRole('separator', { name: 'ou' });
+    const suap = screen.getByRole('button', { name: 'Entrar com SUAP' });
+
+    expect(email.compareDocumentPosition(separator) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(separator.compareDocumentPosition(suap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+  });
 });

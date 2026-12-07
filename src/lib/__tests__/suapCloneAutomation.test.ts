@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   buildSuapCloneUrl,
+  buildSuapContratoCloneUrl,
   encodeSuapClonePayload,
   extractSuapSubjectFromHtml,
   parseSuapClonePayloadFromFragment,
@@ -100,6 +101,20 @@ describe('suapCloneAutomation', () => {
     expect(buildSuapCloneUrl({ documentType: 'cdo', html: '<p>CDO</p>' })).toBe(
       'https://suap.ifrn.edu.br/documento_eletronico/clonar_documento/1016427/',
     );
+  });
+});
+
+describe('minuta de contrato no SUAP', () => {
+  it('clona o documento modelo escolhido com assunto e texto da minuta', () => {
+    const url = buildSuapContratoCloneUrl({ templateId: ' 1234567 ', subject: 'Minuta de Contrato - Pregão 00029/2026 - ACME', html: '<p>CLÁUSULA PRIMEIRA</p>' });
+    expect(url.startsWith('https://suap.ifrn.edu.br/documento_eletronico/clonar_documento/1234567/#siagesClone=')).toBe(true);
+    const payload = parseSuapClonePayloadFromFragment(url.split('#')[1]);
+    expect(payload).toMatchObject({ documentType: 'contrato', subject: 'Minuta de Contrato - Pregão 00029/2026 - ACME', mode: 'review' });
+    expect(payload?.contentHtml).toContain('CLÁUSULA PRIMEIRA');
+  });
+
+  it('recusa ID de modelo que não é número', () => {
+    expect(() => buildSuapContratoCloneUrl({ templateId: 'abc', subject: 'x', html: '<p>x</p>' })).toThrow('ID numérico');
   });
 });
 
@@ -345,6 +360,12 @@ describe('suap-atividades-extension clone-document.js', () => {
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
     expect(textarea.value).toContain('Conteudo gerado');
+  });
+
+  it('aceita o clone da minuta de contrato', () => {
+    const automation = loadContentScript();
+    const url = buildSuapContratoCloneUrl({ templateId: '1234567', subject: 'Minuta de Contrato', html: '<p>Texto</p>' });
+    expect(automation.parsePayloadFromHash(`#${url.split('#')[1]}`)).toMatchObject({ documentType: 'contrato', subject: 'Minuta de Contrato' });
   });
 
   it('ignora payload invalido ou ausente', () => {

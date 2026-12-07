@@ -1,4 +1,4 @@
-# TOKENS — Design system Céu (base Paretto)
+# TOKENS — Design system institucional IFRN
 
 ## Fontes de verdade
 
@@ -17,31 +17,43 @@ O sistema usa um **tema único**. Os antigos temas SUAP (Padrão, IFs, Aurora, D
 - **Rótulos e eyebrows**: 10–11px, `700`, caixa alta, tracking `0.14em–0.2em`, cor `muted-foreground`.
 - A fonte manuscrita do Paretto (Caveat) **não** é usada.
 
-## Paleta
+## Paleta (identidade institucional IFRN)
+
+Derivada do Manual de Aplicação da Marca dos Institutos Federais (verde Pantone 362 C `#2F9E41`, vermelho Pantone 187 C `#CD191E`, Open Sans na marca) e do estilo do site da Expotec 2026 (verde-escuro, tinta verde, Manrope); o fundo creme do site foi testado e descartado, mantendo o branco azulado anterior.
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| `--background` | `#F6F9FD` | fundo da aplicação |
-| `--foreground` | `#1B2B3A` | texto principal |
+| `--background` | `#F6F9FD` | fundo branco levemente azulado da aplicação e do login |
+| `--foreground` | `#0F3729` | texto principal (verde-tinta, 12:1 sobre o fundo) |
 | `--card` / `--popover` | `#FFFFFF` | superfícies |
-| `--border` / `--input` | `#DDE6F0` | divisores e contornos |
+| `--border` / `--input` | `#D9E2DD` | divisores e contornos |
 | `--muted` / `--secondary` | `#EEF3F9` | superfícies de apoio, cabeçalho de tabela |
-| `--muted-foreground` | `#5B6B7B` | texto secundário (5,5:1 sobre branco) |
-| `--primary` | `#1976D2` | botões, links, abas e paginação ativas, avatar (4,6:1 com texto branco) |
-| `--ring` / `--brand-sky` | `#1E88E5` | foco, barras de progresso, indicadores e séries de gráfico |
-| `--accent` / `--accent-foreground` | `#EAF3FD` / `#1565C0` | hover e seleção suaves, item ativo da sidebar, selo "Beta" |
-| `--brand-cyan` | `#00B7DC` | realce secundário (liquidado, gradientes) |
-| `--brand-navy` | `#0B2945` | **somente** superfícies escuras — hoje, o painel lateral do login |
+| `--muted-foreground` | `#596B63` | texto secundário (5,4:1 sobre o fundo) |
+| `--primary` | `#015F33` | botões, links, abas e paginação ativas (7,8:1 com texto branco) |
+| `--ring` / `--brand-sky` | `#2F9E41` | verde IF: foco, barras de progresso, indicadores, séries de gráfico e filete de marca |
+| `--accent` / `--accent-foreground` | `#E6F0EA` / `#015F33` | hover e seleção suaves, item ativo da sidebar |
+| `--brand-cyan` | `#1565C0` | azul do ícone SIAGES, realce secundário |
+| `--brand-red` | `#CD191E` | vermelho IF, **só** no símbolo e no filete de marca |
+| `--brand-navy` | `#0F3729` | superfícies escuras |
 | `--success` | `#1F7A4D` | sucesso |
 | `--warning` | `#9A5C00` | atenção |
 | `--info` | `#0079A8` | informativo |
 | `--destructive` | `#D03434` | erro/perigo |
 
-`#1E88E5` não é usado como fundo de texto branco (contraste 3,7:1, abaixo de AA); nesses casos use `primary`.
+`#2F9E41` não é usado como fundo de texto branco (3,4:1); nesses casos use `primary`. Os nomes `brand-sky`/`brand-cyan` foram mantidos por compatibilidade, mas hoje apontam para o verde IF e o azul SIAGES.
 
-Escala completa `brand-50` … `brand-900` (azul-céu, `brand-500` = `#1E88E5`, `brand-600` = `#1976D2`) disponível para telas com muitas variações de tom, como o Mapeamento de Processos; ela substituiu o antigo verde-esmeralda (`emerald-*`) e o `blue-*` avulso ali.
+A escala `brand-50` … `brand-900` (azul) continua disponível para as telas de Mapeamento de Processos. Cores fixas em hexadecimal espalhadas por componentes (ex.: `#1E88E5` em alguns gráficos) ainda não foram migradas.
 
-Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `bg-brand-navy` (login). Aliases legados (`ifrn-green`, `sebrae-blue`, `sebrae-navy`, `sebrae-gold`) continuam existindo, mapeados para a paleta atual. As cores `suap-*` e o acento lima foram removidos.
+Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `bg-brand-red`, `bg-brand-navy`. Aliases legados (`ifrn-green`, `sebrae-blue`, `sebrae-navy`, `sebrae-gold`) continuam existindo.
+
+## Marca institucional
+
+- `IfrnSignature` (`src/components/brand/IfrnSignature.tsx`): logo oficial do IFRN, arquivo `public/brand/ifrn-logo.png` (fundo transparente, recortado), dimensionado pela prop `height`.
+- Filete de marca: faixa de 3–4px verde `#2F9E41` com 12% final em vermelho `#CD191E`, no topo do login e da marca da sidebar.
+- Status nas Atas: vigência em dia em azul (`brand-50`/`brand-700`), até 90 dias âmbar, até 30 dias vermelho; barra de saldo azul (`brand-500`), âmbar abaixo de 20% e vermelha quando esgota. Status não usa o verde institucional de ação.
+- Item ativo do menu lateral: fundo cinza neutro `--sidebar-accent` (#F0F2F5), texto escuro e marcador cinza, sem verde.
+- Dentro do sistema a assinatura do IFRN fica num rodapé suave ao fim de cada página (`app-institutional-footer`: faixa branca (`bg-card`, como o cabeçalho) de largura total com borda superior, `height={40}`, com "SIAGES · Versão 3.0"); a sidebar não traz mais a assinatura. Páginas de tela cheia não exibem o rodapé.
+- Barras de dados do dashboard (cards do funil) mantêm a gradação azul: Planejado e Descentralizado `brand-600` (#1976D2), Empenhado `brand-500` (#1E88E5), Liquidado `chart-cyan` (#00B7DC), Pago `brand-green`.
 
 ## Forma e elevação
 
@@ -65,5 +77,6 @@ Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `b
 - **Tabelas**: cabeçalhos em `bg-muted`, hover de linha em `accent`, números tabulares.
 - **Sidebar**: fundo branco, itens em `sidebar-foreground`, item ativo em `sidebar-accent` com ponto azul à direita; títulos de grupo capitalizados em `14px` (`font-semibold`) e itens/subitens em `13px` (`font-medium` / `font-normal`).
 - **Header**: 64px, fundo branco sólido, busca `rounded-lg` sobre `background`.
-- **Login**: painel lateral escuro (navy com brilho azul) mantido para contraste de entrada; formulário claro.
-- **Marca**: logotipo institucional do SIAGES + selo "Beta" em `accent`. O símbolo "P" e o mascote do Paretto **não** são usados.
+- **Login**: fundo claro sem imagem, filete IF no topo, cartão central com e-mail e senha, divisor "ou" e "Entrar com SUAP" abaixo; rodapé com a assinatura do IFRN seguida da marca SIAGES e o nome por extenso em duas linhas.
+- **Marca**: logotipo do SIAGES + selo "Beta" em `accent` no topo da sidebar, com a versão ("Versão 3.0") logo abaixo do nome; assinatura do IFRN no rodapé da sidebar (símbolo IF no modo recolhido).
+- **Assistente Gerencial IA**: sem botão flutuante; abre pelo item "Assistente Gerencial IA" do menu do usuário (avatar no cabeçalho).

@@ -43,11 +43,12 @@ describe('ContractSpendView', () => {
 
     const legend = screen.getByRole('list', { name: 'Legenda do gráfico' });
     const items = within(legend).getAllByRole('listitem');
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(7);
     expect(items[0]).toHaveTextContent('EMPRESA NUMERO1');
     expect(items[0]).toHaveTextContent('00001/2025');
     expect(within(items[5]).getByRole('link')).toHaveAttribute('href', '/contratos');
     expect(items[5]).toHaveTextContent('Outros2 contratos');
+    expect(items[6]).toHaveTextContent(/Faturas emitidas em/);
     expect(screen.getByRole('button', { name: '5 maiores' })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -69,10 +70,10 @@ describe('ContractSpendView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Favoritos' }));
     const legend = screen.getByRole('list', { name: 'Legenda do gráfico' });
     expect(within(legend).getAllByRole('listitem')[0]).toHaveTextContent('EMPRESA NUMERO6');
-    expect(screen.getByRole('link', { name: /Ver todos/ })).toHaveAttribute('href', '/contratos?visao=favorites');
+    expect(screen.getByRole('link', { name: 'Ver todos os contratos' })).toHaveAttribute('href', '/contratos?visao=favorites');
   });
 
-  it('no celular deixa Detalhar faturas e Favoritar contratos lado a lado, com rotulos curtos', () => {
+  it('agrupa Detalhar faturas, Favoritar contratos e Ver todos como icones no topo do card', () => {
     render(
       <MemoryRouter>
         <ContractSpendView
@@ -86,12 +87,17 @@ describe('ContractSpendView', () => {
       </MemoryRouter>,
     );
 
-    const detalhar = screen.getByRole('button', { name: 'Detalhar faturas' });
-    const favoritar = screen.getByRole('button', { name: /Favoritar contratos/ });
-    expect(detalhar.parentElement).toBe(favoritar.parentElement);
-    expect(detalhar.parentElement).toHaveClass('grid', 'grid-cols-2');
-    expect(within(detalhar).getByText('Faturas')).toHaveClass('sm:hidden');
-    expect(within(favoritar).getByText('Favoritar')).toHaveClass('sm:hidden');
+    const grupo = screen.getByTestId('contract-spend-actions');
+    const detalhar = within(grupo).getByRole('button', { name: 'Detalhar faturas' });
+    const favoritar = within(grupo).getByRole('button', { name: 'Favoritar contratos (1 favoritos)' });
+    const verTodos = within(grupo).getByRole('link', { name: 'Ver todos os contratos' });
+    expect(detalhar).not.toHaveTextContent('Detalhar');
+    expect(favoritar).toHaveTextContent('1');
+    expect(verTodos).toHaveAttribute('href', '/contratos');
+
+    const total = screen.getByTestId('contract-spend-total');
+    expect(total).toHaveTextContent(/Faturas emitidas em \d{4}/);
+    expect(total.parentElement?.lastElementChild).toBe(total);
   });
 
   it('orienta o usuario quando nao ha favoritos', () => {
@@ -101,8 +107,7 @@ describe('ContractSpendView', () => {
     expect(screen.getByText(/Marque a estrela na tela de Contratos/)).toBeInTheDocument();
   });
 
-  it('permite favoritar e desfavoritar pela estrela da legenda sem destacar a linha', () => {
-    const onToggleFavorite = vi.fn();
+  it('legenda sem estrelas de favoritar e com o valor completo em cada linha', () => {
     render(
       <MemoryRouter>
         <ContractSpendView
@@ -111,26 +116,16 @@ describe('ContractSpendView', () => {
           favoriteIds={new Set(['c2'])}
           period={period}
           today={today}
-          onToggleFavorite={onToggleFavorite}
+          onToggleFavorite={vi.fn()}
         />
       </MemoryRouter>,
     );
 
-    const favoritarButton = screen.getByRole('button', { name: 'Favoritar contrato 00001/2025' });
-    const desfavoritarButton = screen.getByRole('button', { name: 'Remover contrato 00002/2025 dos favoritos' });
-    expect(favoritarButton).toHaveAttribute('aria-pressed', 'false');
-    expect(desfavoritarButton).toHaveAttribute('aria-pressed', 'true');
-
-    fireEvent.click(favoritarButton);
-    expect(onToggleFavorite).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1', numero: '00001/2025' }));
-
-    const highlightButton = screen.getByRole('button', { name: /EMPRESA NUMERO1/ });
-    expect(highlightButton).toHaveAttribute('aria-pressed', 'false');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Favoritos' }));
-    const legendStarInFavoritos = screen.getByRole('button', { name: 'Remover contrato 00002/2025 dos favoritos' });
-    fireEvent.click(legendStarInFavoritos);
-    expect(onToggleFavorite).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c2', numero: '00002/2025' }));
+    const legend = screen.getByRole('list', { name: 'Legenda do gráfico' });
+    expect(within(legend).queryByRole('button', { name: /Favoritar contrato|dos favoritos/ })).not.toBeInTheDocument();
+    for (const item of within(legend).getAllByRole('listitem')) {
+      expect(item.textContent).toMatch(/R\$\s?[\d.]+,\d{2}/);
+    }
   });
 
   it('abre modal para buscar, filtrar e favoritar qualquer contrato inclusive de Outros', () => {

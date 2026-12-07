@@ -67,6 +67,13 @@ type DashboardCurrentTabProps = {
   totalPago: number;
   resumoForaDoPlano?: EmpenhosForaDoPlanoResumo;
   resumoPessoal?: PessoalResumo;
+  /**
+   * Esconde o card "Descentralizado" e os velocímetros (que medem contra o descentralizado). Na Reitoria
+   * o escopo é a PROAD, que é quem descentraliza; o crédito recebido pela UG não é uma etapa do plano dela.
+   */
+  semDescentralizacao?: boolean;
+  /** Na visão da PROAD, o mapa de calor dos campi ocupa o lugar dos velocímetros. */
+  campiHeatmap?: ReactNode;
   dadosPorOrigem: OrigemResumo[];
   /**
    * Série mensal de planejado/empenhado/liquidado. O gráfico "Evolução da execução" saiu do
@@ -97,6 +104,8 @@ export function DashboardCurrentTab({
   totalPago,
   resumoForaDoPlano,
   resumoPessoal,
+  semDescentralizacao = false,
+  campiHeatmap,
   dadosPorOrigem,
   contractSpendPanel,
   rapOrigemPanel,
@@ -136,7 +145,7 @@ export function DashboardCurrentTab({
     : null;
   const totalOrigemPercentual = totalOrigemPlanejado > 0 ? (totalOrigemEmpenhado / totalOrigemPlanejado) * 100 : 0;
 
-  const funnelCards: Array<{
+  const allFunnelCards: Array<{
     title: string;
     to: string;
     linkLabel: string;
@@ -157,15 +166,15 @@ export function DashboardCurrentTab({
       to: '/planejamento/campus',
       linkLabel: 'Ir para Planejamento',
       icon: Wallet,
-      iconClassName: 'text-primary',
+      iconClassName: 'text-brand-600',
       steps: [
         {
           label: 'Planejado',
           value: totalPlanejado,
           ratio: totalPlanejado > 0 ? 100 : 0,
           ratioLabel: `${filteredData.atividades.length} atividades`,
-          barClassName: 'bg-primary',
-          textClassName: 'text-primary',
+          barClassName: 'bg-brand-600',
+          textClassName: 'text-brand-600',
         },
       ],
     },
@@ -191,15 +200,17 @@ export function DashboardCurrentTab({
       to: '/empenhos',
       linkLabel: 'Ir para Empenhos',
       icon: TrendingUp,
-      iconClassName: 'text-brand-sky',
+      iconClassName: 'text-brand-500',
       steps: [
         {
           label: 'Empenhado',
           value: totalEmpenhado,
           ratio: percent(totalEmpenhado, totalPlanejado),
-          ratioLabel: `${formatPercent(percent(totalEmpenhado, totalPlanejado))} do planejado · ${formatPercent(percent(totalEmpenhado, totalDescentralizado))} do descentralizado`,
-          barClassName: 'bg-brand-sky',
-          textClassName: 'text-brand-sky',
+          ratioLabel: semDescentralizacao
+            ? `${formatPercent(percent(totalEmpenhado, totalPlanejado))} do planejado`
+            : `${formatPercent(percent(totalEmpenhado, totalPlanejado))} do planejado · ${formatPercent(percent(totalEmpenhado, totalDescentralizado))} do descentralizado`,
+          barClassName: 'bg-brand-500',
+          textClassName: 'text-brand-500',
         },
       ],
     },
@@ -215,7 +226,7 @@ export function DashboardCurrentTab({
           label: 'Liquidado',
           value: totalLiquidado,
           ratio: percent(totalLiquidado, totalPlanejado),
-          barClassName: 'bg-brand-cyan',
+          barClassName: 'bg-chart-cyan',
           textClassName: 'text-brand-aqua',
         },
         {
@@ -228,6 +239,15 @@ export function DashboardCurrentTab({
       ],
     },
   ];
+
+  // Na PROAD o card "Descentralizado" sai e "Liquidado / Pago" vira dois cards, mantendo quatro na linha.
+  const funnelCards = semDescentralizacao
+    ? allFunnelCards
+      .filter((card) => card.title !== 'Descentralizado')
+      .flatMap((card) => (card.steps.length > 1
+        ? card.steps.map((step) => ({ ...card, title: step.label, steps: [step] }))
+        : [card]))
+    : allFunnelCards;
 
   return (
     <div className="space-y-6">
@@ -377,6 +397,7 @@ export function DashboardCurrentTab({
         </section>
       ) : null}
 
+      {semDescentralizacao ? (campiHeatmap ?? null) : (
       <section aria-label="Velocímetros de execução" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {[
           { title: 'Empenhado / Descentralizado', value: totalEmpenhado, label: 'Empenhado' },
@@ -399,6 +420,7 @@ export function DashboardCurrentTab({
           </div>
         ))}
       </section>
+      )}
 
       {contractSpendPanel ? <div className="min-w-0">{contractSpendPanel}</div> : null}
 
@@ -524,12 +546,6 @@ export function DashboardCurrentTab({
                 </TableFooter>
               ) : null}
             </Table>
-            {hasSaldoSuap ? (
-              <p className="border-t border-border px-6 py-2.5 text-[11px] text-muted-foreground" data-testid="origem-saldo-nota">
-                <strong className="font-semibold text-text-secondary">A empenhar</strong> é o planejado menos o empenhado no SIAFI.{' '}
-                <strong className="font-semibold text-text-secondary">Livre no SUAP</strong> é o saldo disponível das atividades, que já desconta requisições ainda sem empenho. A diferença entre os dois está em requisição.
-              </p>
-            ) : null}
           </div>
             }
           />

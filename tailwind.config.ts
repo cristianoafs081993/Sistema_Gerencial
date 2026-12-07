@@ -43,9 +43,12 @@ export default {
         },
         "brand-sky":  "hsl(var(--brand-sky))",
         "brand-cyan": "hsl(var(--brand-cyan))",
+        "brand-red":  "hsl(var(--brand-red))",
         // Tons claros para valores grandes/em negrito (>= 18px) — contraste >= 3:1
         "brand-green": "#2E9E6A",
         "brand-aqua":  "#0891B2",
+        // Ciano das barras de dados do dashboard (gradação azul mantida após a identidade IFRN)
+        "chart-cyan":  "#00B7DC",
         // Aliases legados mapeados para a paleta atual
         "ifrn-green": "#1F7A4D",
         "sebrae-blue": "hsl(var(--primary))",

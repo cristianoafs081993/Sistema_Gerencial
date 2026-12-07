@@ -5,7 +5,8 @@ import { format, isWithinInterval, parseISO, startOfDay, endOfDay, addMonths } f
 import { ptBR } from 'date-fns/locale';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { HeaderActions } from '@/components/HeaderParts';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { DashboardContractExecutionTab } from '@/components/dashboard/DashboardContractExecutionTab';
 import { CampusDataUnavailable } from '@/components/CampusDataUnavailable';
@@ -27,11 +28,14 @@ import {
   getOrigensDoPlano,
   isAtividadeDePessoal,
   isEmpenhoDePessoal,
+  isOrigemRecursoIgnoradaNoEmpenhado,
   splitEmpenhosPorPlano,
   summarizeEmpenhosForaDoPlano,
   summarizePessoal,
 } from '@/utils/empenhosForaDoPlano';
 import { DEFAULT_SUAP_PLAN_UNIT, getSuapPlanUnitsForCampus } from '@/lib/suapPlanUnits';
+import { isReitoriaUasg, scopeAtividadesToCampus, scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
+import { DashboardCampiHeatmap } from '@/components/dashboard/DashboardCampiHeatmap';
 import { useData } from '@/contexts/DataContext';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
@@ -204,11 +208,7 @@ const getContractExpenseStatus = (situacao?: string | null): ContractExpenseStat
 const getContractExpenseValue = (fatura: Pick<ContratoApiFaturaRow, 'valor_liquido' | 'valor_bruto'>) =>
   Number(fatura.valor_liquido ?? fatura.valor_bruto ?? 0) || 0;
 
-export const isOrigemRecursoIgnoradaNoEmpenhado = (origem?: string | null) => {
-  if (!origem) return false;
-  const trimmed = origem.trim();
-  return /\b230446\b/.test(trimmed) || trimmed.startsWith('230446');
-};
+export { isOrigemRecursoIgnoradaNoEmpenhado };
 
 // Unidade SUAP de cada atividade do Plano 8; atividades manuais não têm unidade e ficam sempre visíveis.
 const getAtividadeUnidade = (atividade: { suapUnitCode?: string; suapPlanId?: number }) =>
@@ -1111,13 +1111,25 @@ export const buildContractProjectionBullets = (
 
 const EMPTY_ARRAY: unknown[] = [];
 
-export default function Dashboard() {
+export type DashboardView = 'corrente' | 'contratos' | 'rap';
+
+const DASHBOARD_TITLES: Record<DashboardView, string> = {
+  corrente: 'Painel de execução',
+  rap: 'Painel de RAP',
+  contratos: 'Painel de contratos',
+};
+
+/**
+ * `view` escolhe a visão do painel. O Dashboard principal (/) mostra só o Orçamento; as visões de RAP e
+ * Contratos ficam em Administração › Painéis reservados, visíveis apenas ao superadministrador.
+ */
+export default function Dashboard({ view = 'corrente' }: { view?: DashboardView }) {
   const auth = useOptionalAuth();
   const userCampus = auth?.userCampus;
   const campusUasg = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
   const {
-    atividades,
-    empenhos,
+    atividades: atividadesDaUg,
+    empenhos: empenhosDaUg,
     contratos,
     contratosEmpenhos,
     descentralizacoes,
@@ -1133,19 +1145,28 @@ export default function Dashboard() {
   const [filterUnidade, setFilterUnidade] = useState('all');
   const [dateStart, setDateStart] = useState('');
   const [dateEnd, setDateEnd] = useState('');
-  const [activeTab, setActiveTab] = useState<'corrente' | 'contratos' | 'rap'>('corrente');
+  const activeTab = view;
   const [selectedContractExpenseIds, setSelectedContractExpenseIds] = useState<string[]>([]);
   const [contractExpenseSelectionTouched, setContractExpenseSelectionTouched] = useState(false);
   const [projectionTargetMonths, setProjectionTargetMonths] = useState(12);
   const [contractsWithRenewalAllowed, setContractsWithRenewalAllowed] = useState<string[]>([]);
   const isContractExecutionTabActive = activeTab === 'contratos';
+  const escopoProad = isReitoriaUasg(campusUasg);
+  // Na Reitoria os cálculos do painel (exercício e RAP) consideram só os empenhos da PROAD; a lista
+  // de Empenhos e o painel de contratos continuam com todas as NEs da UG.
+  const empenhos = useMemo(() => scopeEmpenhosToCampus(empenhosDaUg, campusUasg), [empenhosDaUg, campusUasg]);
+  // O planejado segue o mesmo recorte por Plano Interno, para não mostrar PTRES planejados pela PROAD
+  // em PIs de outras unidades (DIAE) sem nenhuma execução possível no escopo.
+  const atividades = useMemo(() => scopeAtividadesToCampus(atividadesDaUg, campusUasg), [atividadesDaUg, campusUasg]);
 
   const unidadesDisponiveis = useMemo(() => {
+    // Na Reitoria o plano já é só o da PROAD: não há outra unidade para recortar.
+    if (escopoProad) return [];
     const presentes = new Set(atividades.map(getAtividadeUnidade).filter(Boolean));
     return getSuapPlanUnitsForCampus(campusUasg)
       .filter((unit) => presentes.has(unit.value))
       .map((unit) => ({ value: unit.value, label: `${unit.code} — ${unit.label}` }));
-  }, [atividades, campusUasg]);
+  }, [atividades, campusUasg, escopoProad]);
   const unidadeSelecionada = unidadesDisponiveis.find((unit) => unit.value === filterUnidade) ?? null;
 
   useEffect(() => {
@@ -1595,7 +1616,7 @@ export default function Dashboard() {
           historico: contratosApiHistorico,
         },
         {
-          empenhos,
+          empenhos: empenhosDaUg,
           contratos,
           contratosEmpenhos,
         },
@@ -1606,7 +1627,7 @@ export default function Dashboard() {
       contratosApiEmpenhos,
       selectedContractExpenseIds,
       contractExpensePeriod,
-      empenhos,
+      empenhosDaUg,
       contratos,
       contratosEmpenhos,
       projectionTargetMonths,
@@ -1633,7 +1654,7 @@ export default function Dashboard() {
           historico: contratosApiHistorico,
         },
         {
-          empenhos,
+          empenhos: empenhosDaUg,
           contratos,
           contratosEmpenhos,
         },
@@ -1644,7 +1665,7 @@ export default function Dashboard() {
       contratosApiEmpenhos,
       contratosApiAtivosIds,
       contractExpensePeriod,
-      empenhos,
+      empenhosDaUg,
       contratos,
       contratosEmpenhos,
       projectionTargetMonths,
@@ -1802,42 +1823,30 @@ export default function Dashboard() {
       {!isLoading && !hasCampusDashboardData ? (
         <CampusDataUnavailable campusUasg={campusUasg} moduleName="o Dashboard" />
       ) : null}
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => setActiveTab(value as 'corrente' | 'contratos' | 'rap')}
-      >
-        <PageHeader
-          compact
-          title="Painel de execução"
-          actions={
-            <DashboardFiltersSheet
-              buttonClassName="relative h-9 gap-2 border-border max-[399px]:w-9 max-[399px]:px-0 bg-card text-sm text-foreground shadow-xs hover:bg-muted"
-              filterOrigem={filterOrigem}
-              filterPlanoInterno={filterPlanoInterno}
-              dateStart={dateStart}
-              dateEnd={dateEnd}
-              origensDisponiveis={origensDisponiveis}
-              filterUnidade={filterUnidade}
-              unidadesDisponiveis={unidadesDisponiveis}
-              onFilterUnidadeChange={setFilterUnidade}
-              planosInternosDisponiveis={planosInternosDisponiveis}
-              hasActiveFilters={hasActiveFilters}
-              activeFiltersCount={activeFiltersCount}
-              onFilterOrigemChange={setFilterOrigem}
-              onFilterPlanoInternoChange={setFilterPlanoInterno}
-              onDateStartChange={setDateStart}
-              onDateEndChange={setDateEnd}
-              onClearFilters={clearFilters}
-            />
-          }
-          toolbar={
-            <TabsList aria-label="Visões do painel" className="shrink-0">
-              <TabsTrigger value="corrente" className="px-3 sm:px-4">Orçamento</TabsTrigger>
-              <TabsTrigger value="rap" className="px-3 sm:px-4">RAP</TabsTrigger>
-              <TabsTrigger value="contratos" className="px-3 sm:px-4">Contratos</TabsTrigger>
-            </TabsList>
-          }
-        />
+      <Tabs value={activeTab}>
+        <PageHeader compact title={DASHBOARD_TITLES[activeTab]} />
+        <HeaderActions>
+          <DashboardFiltersSheet
+            iconOnly
+            buttonClassName="relative h-9 w-9 rounded-lg border-0 bg-transparent p-0 text-foreground/70 shadow-none hover:bg-muted hover:text-foreground"
+            filterOrigem={filterOrigem}
+            filterPlanoInterno={filterPlanoInterno}
+            dateStart={dateStart}
+            dateEnd={dateEnd}
+            origensDisponiveis={origensDisponiveis}
+            filterUnidade={filterUnidade}
+            unidadesDisponiveis={unidadesDisponiveis}
+            onFilterUnidadeChange={setFilterUnidade}
+            planosInternosDisponiveis={planosInternosDisponiveis}
+            hasActiveFilters={hasActiveFilters}
+            activeFiltersCount={activeFiltersCount}
+            onFilterOrigemChange={setFilterOrigem}
+            onFilterPlanoInternoChange={setFilterPlanoInterno}
+            onDateStartChange={setDateStart}
+            onDateEndChange={setDateEnd}
+            onClearFilters={clearFilters}
+          />
+        </HeaderActions>
 
         {activeTab !== 'contratos' && filterPlanoInterno !== 'all' ? (
           <div className="mb-6 flex items-center gap-3">
@@ -1884,6 +1893,8 @@ export default function Dashboard() {
             totalPago={totalPago}
             resumoForaDoPlano={resumoForaDoPlano}
             resumoPessoal={resumoPessoal}
+            semDescentralizacao={escopoProad}
+            campiHeatmap={escopoProad ? <DashboardCampiHeatmap /> : undefined}
             dadosPorOrigem={dadosPorOrigem}
             dadosMensais={dadosMensais}
             contractSpendPanel={<DashboardContractSpendPanel campusUasg={campusUasg} period={contractExpensePeriod} />}

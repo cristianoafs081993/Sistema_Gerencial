@@ -3,6 +3,7 @@ import { useMyProfilePhoto } from '@/services/userProfile';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Bell,
+  Bot,
   ChevronDown,
   ChevronRight,
   FolderSync,
@@ -12,7 +13,6 @@ import {
   ClipboardCheck,
   ImageOff,
   Image as ImageIcon,
-  Landmark,
   Loader2,
   LogOut,
   Menu,
@@ -30,7 +30,6 @@ import { AIAssistantWidget } from '@/components/ai/AIAssistantWidget';
 import { useOptionalData } from '@/contexts/DataContext';
 import {
   buildNavigationSections,
-  filterNavigationSections,
   findActiveItemIds,
   findActiveSectionId,
   isChildPathActive,
@@ -55,6 +54,7 @@ import { CommandPalette } from '@/components/CommandPalette';
 import { SugerirMelhoriaDialog } from '@/components/sugestoes/SugerirMelhoriaDialog';
 import { NotificationCenter } from '@/components/notifications/NotificationCenter';
 import { LogoIcon } from './Logo';
+import { IfrnSignature } from './brand/IfrnSignature';
 import { AutoPageHeader, usePageHeaderRegistry } from '@/components/design-system/PageHeader';
 import { DataAvailabilityBoundary } from '@/components/DataAvailabilityBoundary';
 
@@ -89,6 +89,7 @@ export function Layout({ children }: LayoutProps) {
     }
   });
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isPasswordDialogOpen, setIsPasswordDialogOpen] = useState(false);
   const [isSuapSettingsDialogOpen, setIsSuapSettingsDialogOpen] = useState(false);
@@ -97,24 +98,18 @@ export function Layout({ children }: LayoutProps) {
   const [newPasswordConfirmation, setNewPasswordConfirmation] = useState('');
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [isUpdatingCampus, setIsUpdatingCampus] = useState(false);
-  const [navigationSearch, setNavigationSearch] = useState('');
   const isTerceirizado = userGroups.some((group) => group.slug === 'terceirizado');
   const activeCampus = userCampus ?? { codigo: DEFAULT_IFRN_CAMPUS_UASG, nome: 'Currais Novos' };
 
-  const allNavigationSections = useMemo(() => buildNavigationSections(canAccessScreen), [canAccessScreen]);
-  const navigationSections = useMemo(
-    () => filterNavigationSections(allNavigationSections, navigationSearch),
-    [allNavigationSections, navigationSearch],
-  );
-  const isSearchingNavigation = navigationSearch.trim().length > 0;
+  const navigationSections = useMemo(() => buildNavigationSections(canAccessScreen), [canAccessScreen]);
 
   const defaultPasswordToastRef = useRef<string | null>(null);
   // O menu abre só a seção (e o submenu) da tela atual. Abrir outra seção fecha a anterior.
   const [expandedSectionId, setExpandedSectionId] = useState<string | null>(() =>
-    findActiveSectionId(allNavigationSections, location.pathname),
+    findActiveSectionId(navigationSections, location.pathname),
   );
   const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>(() =>
-    findActiveItemIds(allNavigationSections, location.pathname),
+    findActiveItemIds(navigationSections, location.pathname),
   );
 
 
@@ -150,8 +145,8 @@ export function Layout({ children }: LayoutProps) {
   }, [session?.user?.id, session?.user?.user_metadata?.uses_default_password]);
 
   const resetNavigationToCurrentScreen = () => {
-    setExpandedSectionId(findActiveSectionId(allNavigationSections, location.pathname));
-    setExpandedSubmenus(findActiveItemIds(allNavigationSections, location.pathname));
+    setExpandedSectionId(findActiveSectionId(navigationSections, location.pathname));
+    setExpandedSubmenus(findActiveItemIds(navigationSections, location.pathname));
   };
 
   useEffect(() => {
@@ -249,6 +244,8 @@ export function Layout({ children }: LayoutProps) {
           {/* Brand Header */}
           <div className={cn(
             'h-16 border-b border-sidebar-border flex items-center transition-all duration-200 relative bg-sidebar',
+            // Filete institucional IF (verde + vermelho) no topo da marca
+            "before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:content-[''] before:bg-[linear-gradient(90deg,hsl(var(--brand-sky))_0_88%,hsl(var(--brand-red))_88%)]",
             isSidebarCollapsed ? 'px-3 justify-center' : 'px-4 justify-between'
           )}>
             <Link
@@ -262,7 +259,7 @@ export function Layout({ children }: LayoutProps) {
                   <h1 className="font-extrabold text-lg tracking-[-0.04em] leading-none text-foreground flex items-center gap-1.5 m-0">
                     SIAGES <span className="text-[9px] tracking-[0.08em] uppercase bg-accent text-accent-foreground px-1.5 py-0.5 rounded-md font-bold">Beta</span>
                   </h1>
-                  <p className="hidden text-[9px] font-semibold uppercase text-muted-foreground tracking-[0.2em] m-0 mt-1 truncate lg:block">Administração e Gestão Estratégica</p>
+                  <p className="m-0 mt-0.5 truncate text-[11px] leading-tight font-medium text-muted-foreground">Versão 3.0</p>
                 </div>
               )}
             </Link>
@@ -288,12 +285,9 @@ export function Layout({ children }: LayoutProps) {
               isSidebarCollapsed ? 'px-2 py-3 space-y-3' : 'px-3 py-3 space-y-1',
             )}
           >
-            {!isSidebarCollapsed && isSearchingNavigation && navigationSections.length === 0 && (
-              <p className="px-2.5 py-6 text-center text-sm text-muted-foreground">Nenhum módulo encontrado.</p>
-            )}
 
             {navigationSections.map((section) => {
-              const sectionExpanded = isSearchingNavigation || expandedSectionId === section.id;
+              const sectionExpanded = expandedSectionId === section.id;
               const sectionActive = section.items.some((item) => isItemActive(location.pathname, item));
               const SectionIcon = section.icon;
 
@@ -346,7 +340,7 @@ export function Layout({ children }: LayoutProps) {
                     onClick={() => toggleSection(section.id)}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <SectionIcon className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-colors duration-150', sectionActive && 'text-primary')} />
+                      <SectionIcon className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-colors duration-150', sectionActive && 'text-foreground')} />
                       <span className="truncate">{section.title}</span>
                     </span>
                     <ChevronRight
@@ -368,7 +362,7 @@ export function Layout({ children }: LayoutProps) {
                       const parentDirectlyActive = item.children?.length
                         ? location.pathname === item.href && !item.children.some(child => isChildPathActive(location.pathname, child.href))
                         : active;
-                      const submenuExpanded = isSearchingNavigation || (expandedSubmenus[item.screenId] ?? false);
+                      const submenuExpanded = expandedSubmenus[item.screenId] ?? false;
                       const ItemIcon = item.icon;
 
                       if (item.children?.length) {
@@ -387,7 +381,7 @@ export function Layout({ children }: LayoutProps) {
                                 <ItemIcon
                                   className={cn(
                                     'h-4 w-4 shrink-0',
-                                    parentDirectlyActive ? 'text-sidebar-accent-foreground' : active ? 'text-primary' : 'text-sidebar-foreground',
+                                    parentDirectlyActive ? 'text-sidebar-accent-foreground' : active ? 'text-foreground' : 'text-sidebar-foreground',
                                   )}
                                 />
                               )}
@@ -419,7 +413,7 @@ export function Layout({ children }: LayoutProps) {
                                       childActive && 'bg-sidebar-accent font-bold text-sidebar-accent-foreground',
                                     )}
                                   >
-                                    <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full bg-border transition-colors duration-150', childActive && 'bg-primary')} />
+                                    <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full bg-border transition-colors duration-150', childActive && 'bg-muted-foreground')} />
                                     <span className="truncate">{child.name}</span>
                                   </Link>
                                 );
@@ -448,7 +442,7 @@ export function Layout({ children }: LayoutProps) {
                             />
                           )}
                           <span className="truncate">{item.name}</span>
-                          {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />}
+                          {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />}
                         </Link>
                       );
                     })}
@@ -471,7 +465,7 @@ export function Layout({ children }: LayoutProps) {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-10 w-10 rounded-[9px] text-primary hover:bg-muted"
+                      className="h-10 w-10 rounded-[9px] text-muted-foreground hover:bg-muted hover:text-foreground"
                       onClick={() => setIsSugestaoDialogOpen(true)}
                       aria-label="Sugerir melhoria"
                     >
@@ -483,25 +477,19 @@ export function Layout({ children }: LayoutProps) {
               ) : (
                 <Button
                   type="button"
-                  variant="outline"
-                  className="h-10 w-full justify-start gap-2.5 rounded-[9px] border-primary/30 bg-primary/5 text-sm font-semibold text-foreground hover:bg-primary/10"
+                  variant="ghost"
+                  className="h-9 w-full justify-start gap-2.5 rounded-[9px] px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={() => {
                     setSidebarOpen(false);
                     setIsSugestaoDialogOpen(true);
                   }}
                 >
-                  <Lightbulb className="h-4 w-4 shrink-0 text-primary" />
+                  <Lightbulb className="h-4 w-4 shrink-0" />
                   Sugerir melhoria
                 </Button>
               )
             ) : null}
-            <div className="flex items-center justify-between w-full">
-              {!isSidebarCollapsed ? (
-                <div className="flex items-center justify-between flex-1 text-[11px] text-muted-foreground pr-2">
-                  <span>Versão <strong className="text-foreground">v3.0</strong></span>
-                  <span className="font-mono text-[10px] text-muted-foreground">Beta</span>
-                </div>
-              ) : null}
+            <div className="flex items-center justify-end w-full">
 
               {/* Desktop Rail Mode Toggle Button */}
               <Tooltip>
@@ -570,39 +558,6 @@ export function Layout({ children }: LayoutProps) {
                 <Menu className="h-5 w-5" />
               </Button>
 
-              {/* Search input with Command Palette Trigger */}
-              <label className="hidden min-w-[240px] max-w-[380px] flex-1 items-center justify-between gap-2 rounded-lg border border-border bg-background px-3.5 py-2 text-xs text-foreground sm:flex transition-all hover:bg-card hover:border-primary/50 focus-within:bg-card focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 cursor-pointer shadow-2xs">
-                <span className="flex items-center gap-2 min-w-0 flex-1">
-                  <Search className="h-3.5 w-3.5 shrink-0 text-foreground/70" />
-                  <input
-                    aria-label="Buscar módulo"
-
-                    type="search"
-                    value={navigationSearch}
-                    onChange={(event) => setNavigationSearch(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        setIsCommandPaletteOpen(true);
-                      }
-                    }}
-                    placeholder="Pesquisar no SIAGES..."
-                    className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-medium text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
-                  />
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setIsCommandPaletteOpen(true);
-                  }}
-                  className="kbd-shortcut cursor-pointer hover:bg-muted/80"
-                  title="Abrir central de comandos (Ctrl+K)"
-                  aria-label="Abrir busca e comandos"
-                >
-                  Ctrl K
-                </button>
-              </label>
 
 
               <div className="min-w-0">
@@ -614,13 +569,22 @@ export function Layout({ children }: LayoutProps) {
               {/* dynamic page action buttons (eg sync) */}
               <div id="header-actions" className="flex items-center gap-2" />
 
-              <div
-                className="hidden max-w-[220px] items-center gap-1.5 rounded-md border border-border/80 bg-muted/40 px-2 py-1 text-[10px] font-semibold text-foreground sm:flex"
-                title={`Campus ativo: ${activeCampus.nome} — UASG ${activeCampus.codigo}`}
-              >
-                <Landmark className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span className="truncate">{activeCampus.nome}</span>
-              </div>
+              {/* Busca: só a lupa no cabeçalho; abre a central de comandos (Ctrl K) */}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setIsCommandPaletteOpen(true)}
+                    className="h-9 w-9 shrink-0 rounded-lg text-foreground/70 hover:bg-muted hover:text-foreground"
+                    aria-label="Abrir busca e comandos"
+                  >
+                    <Search className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Pesquisar no SIAGES (Ctrl K)</TooltipContent>
+              </Tooltip>
 
               {/* Notification Center */}
               <NotificationCenter
@@ -699,6 +663,10 @@ export function Layout({ children }: LayoutProps) {
                       </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setIsAssistantOpen(true)} className="gap-2">
+                      <Bot className="h-4 w-4 text-primary" />
+                      Assistente Gerencial IA
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setIsCommandPaletteOpen(true)} className="gap-2">
                       <Search className="h-4 w-4 text-primary" />
                       Buscar comandos (Ctrl+K)
@@ -756,13 +724,13 @@ export function Layout({ children }: LayoutProps) {
           <main
             className={cn(
               'min-h-0 flex-1 app-bg-soft animate-fade-in',
-              isFullScreenPage ? 'p-0 overflow-hidden flex flex-col' : 'p-4 sm:p-6 lg:p-8 overflow-y-auto'
+              isFullScreenPage ? 'p-0 overflow-hidden flex flex-col' : 'flex flex-col overflow-y-auto'
             )}
           >
             <div
               className={cn(
                 'mx-auto w-full',
-                isFullScreenPage ? 'max-w-none flex-1 flex flex-col min-h-0' : 'max-w-[1600px]'
+                isFullScreenPage ? 'max-w-none flex-1 flex flex-col min-h-0' : 'max-w-[1600px] flex-1 p-4 sm:p-6 lg:p-8'
               )}
             >
               <PageHeaderProvider value={pageHeaderRegistry}>
@@ -778,6 +746,18 @@ export function Layout({ children }: LayoutProps) {
                 </DataAvailabilityBoundary>
               </PageHeaderProvider>
             </div>
+            {!isFullScreenPage ? (
+              <footer
+                data-testid="app-institutional-footer"
+                className="mt-6 shrink-0 border-t border-border bg-card px-4 py-4 sm:px-6 lg:px-8"
+              >
+                <div className="mx-auto flex max-w-[1600px] items-center justify-center gap-3">
+                  <IfrnSignature height={40} />
+                  <span aria-hidden="true" className="h-5 w-px bg-border" />
+                  <span className="text-[11px] font-medium text-muted-foreground">SIAGES · Versão 3.0</span>
+                </div>
+              </footer>
+            ) : null}
           </main>
         </div>
 
@@ -881,7 +861,7 @@ export function Layout({ children }: LayoutProps) {
             </div>
           </DialogContent>
         </Dialog>
-        <AIAssistantWidget />
+        <AIAssistantWidget open={isAssistantOpen} onOpenChange={setIsAssistantOpen} hideLauncher />
       </div>
     </TooltipProvider>
   );

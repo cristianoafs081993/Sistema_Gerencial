@@ -1,8 +1,8 @@
 /* ============================================================
-   SIAGES — Design system "Céu"
-   Base tipográfica e de componentes derivada do Paretto Concursos,
-   com paleta clara e moderna: azul-céu como ação, superfícies
-   brancas com leve tom azulado e ciano como realce.
+   SIAGES — Design system institucional IFRN
+   Paleta derivada da marca dos Institutos Federais (verde Pantone
+   362 C, vermelho Pantone 187 C), com verde-escuro como ação, fundo
+   branco azulado e tipografia Manrope (referência: site da Expotec 2026).
    ============================================================ */
 
 /* 1. TYPOGRAPHY - Manrope (Interface) + IBM Plex Mono (Dados)
@@ -19,35 +19,36 @@
 @layer base {
   :root {
     /* === BASE / SURFACES === */
-    --background: 214 64% 98%;          /* #F6F9FD */
-    --foreground: 209 36% 17%;          /* #1B2B3A */
+    --background: 214 64% 98%;          /* #F6F9FD — branco levemente azulado */
+    --foreground: 159 57% 14%;          /* #0F3729 — verde-tinta */
 
     --card: 0 0% 100%;                  /* #FFFFFF */
-    --card-foreground: 209 36% 17%;
+    --card-foreground: 159 57% 14%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 209 36% 17%;
+    --popover-foreground: 159 57% 14%;
 
-    --border: 212 39% 90%;              /* #DDE6F0 */
-    --input: 212 39% 90%;
-    --ring: 208 79% 51%;                /* Azul-céu #1E88E5 */
+    --border: 147 13% 87%;              /* #D9E2DD */
+    --input: 147 13% 87%;
+    --ring: 130 54% 40%;                /* Verde IF #2F9E41 */
 
     --muted: 213 48% 95%;               /* #EEF3F9 */
-    --muted-foreground: 210 15% 42%;    /* #5B6B7B (5,5:1 sobre branco) */
+    --muted-foreground: 153 9% 38%;     /* #596B63 (5,4:1 sobre o fundo) */
 
     --secondary: 213 48% 95%;           /* #EEF3F9 */
-    --secondary-foreground: 209 36% 17%;
+    --secondary-foreground: 159 57% 14%;
 
     /* === AÇÃO / MARCA === */
-    --primary: 210 79% 46%;             /* #1976D2 — botões e links (4,6:1 com branco) */
+    --primary: 152 98% 19%;             /* #015F33 — botões e links (7,8:1 com branco) */
     --primary-foreground: 0 0% 100%;
 
-    --accent: 212 83% 95%;              /* #EAF3FD — hover e seleção suaves */
-    --accent-foreground: 212 80% 42%;   /* #1565C0 */
+    --accent: 144 25% 92%;              /* #E6F0EA — hover e seleção suaves */
+    --accent-foreground: 152 98% 19%;   /* #015F33 */
 
-    --brand-sky: 208 79% 51%;           /* #1E88E5 — barras, indicadores e gráficos */
-    --brand-cyan: 190 100% 43%;         /* #00B7DC — realce secundário */
-    --brand-navy: 209 72% 16%;          /* #0B2945 — somente superfícies escuras (painel do login) */
+    --brand-sky: 130 54% 40%;           /* #2F9E41 — verde IF: barras, indicadores e gráficos */
+    --brand-cyan: 212 80% 42%;          /* #1565C0 — azul do ícone SIAGES, realce secundário */
+    --brand-red: 358 78% 45%;           /* #CD191E — vermelho IF, só em filetes de marca */
+    --brand-navy: 159 57% 14%;          /* #0F3729 — superfícies escuras */
     --brand-navy-foreground: 0 0% 100%;
 
     /* === FEEDBACK SEMÂNTICO === */
@@ -65,30 +66,30 @@
 
     /* === SIDEBAR === */
     --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 210 15% 42%;
-    --sidebar-primary: 210 79% 46%;
+    --sidebar-foreground: 153 9% 38%;
+    --sidebar-primary: 152 98% 19%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 212 83% 95%;      /* #EAF3FD */
-    --sidebar-accent-foreground: 212 80% 42%;
-    --sidebar-border: 212 43% 93%;      /* #E6EDF5 */
-    --sidebar-ring: 208 79% 51%;
+    --sidebar-accent: 210 17% 95%;      /* #F0F2F5 — cinza claro neutro do item ativo */
+    --sidebar-accent-foreground: 159 57% 14%;
+    --sidebar-border: 140 12% 91%;      /* #E4EAE6 */
+    --sidebar-ring: 130 54% 40%;
 
-    /* === SOMBRAS (azuladas e leves) === */
-    --shadow-xs: 0 1px 2px 0 rgba(30, 80, 140, 0.04);
-    --shadow-sm: 0 1px 3px 0 rgba(30, 80, 140, 0.06), 0 1px 2px -1px rgba(30, 80, 140, 0.04);
-    --shadow-md: 0 8px 20px -10px rgba(30, 80, 140, 0.18), 0 2px 4px -2px rgba(30, 80, 140, 0.05);
-    --shadow-lg: 0 14px 28px -14px rgba(30, 80, 140, 0.22), 0 4px 8px -4px rgba(30, 80, 140, 0.06);
-    --shadow-xl: 0 22px 36px -18px rgba(30, 80, 140, 0.26);
-    --shadow-primary: 0 8px 20px -10px rgba(25, 118, 210, 0.55);
+    /* === SOMBRAS (esverdeadas e leves) === */
+    --shadow-xs: 0 1px 2px 0 rgba(15, 55, 41, 0.04);
+    --shadow-sm: 0 1px 3px 0 rgba(15, 55, 41, 0.06), 0 1px 2px -1px rgba(15, 55, 41, 0.04);
+    --shadow-md: 0 8px 20px -10px rgba(15, 55, 41, 0.18), 0 2px 4px -2px rgba(15, 55, 41, 0.05);
+    --shadow-lg: 0 14px 28px -14px rgba(15, 55, 41, 0.22), 0 4px 8px -4px rgba(15, 55, 41, 0.06);
+    --shadow-xl: 0 22px 36px -18px rgba(15, 55, 41, 0.26);
+    --shadow-primary: 0 8px 20px -10px rgba(1, 95, 51, 0.45);
 
     /* Superfícies translúcidas */
-    --glass-border: rgba(30, 80, 140, 0.08);
+    --glass-border: rgba(15, 55, 41, 0.08);
     --glass-bg: rgba(255, 255, 255, 0.96);
     --glass-highlight: rgba(255, 255, 255, 0.85);
 
     /* Gradientes */
-    --gradient-primary: linear-gradient(135deg, #1976D2 0%, #1E88E5 100%);
-    --gradient-accent:  linear-gradient(135deg, #1E88E5 0%, #00B7DC 100%);
+    --gradient-primary: linear-gradient(135deg, #015F33 0%, #2F9E41 100%);
+    --gradient-accent:  linear-gradient(135deg, #2F9E41 0%, #1565C0 100%);
     --gradient-warning: linear-gradient(135deg, #D08A1A 0%, #9A5C00 100%);
     --gradient-card:    linear-gradient(180deg, #FFFFFF 0%, #F6F9FD 100%);
   }
@@ -420,9 +421,19 @@
     100% { transform: translateX(300%); }
   }
 
+  /* Tela de abertura: anel girando em volta do ícone. */
+  .splash-ring {
+    transform-origin: 50% 50%;
+    animation: splash-spin 1.4s linear infinite;
+  }
+  @keyframes splash-spin {
+    to { transform: rotate(360deg); }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .skeleton { animation: none; }
     .loading-bar::after { animation: none; width: 100%; opacity: 0.5; }
+    .splash-ring { animation: none; }
   }
 }
 

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2, AlertTriangle } from 'lucide-react';
+
+import { AppSplash } from '@/components/design-system/AppSplash';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { env } from '@/lib/env';
@@ -208,11 +210,6 @@ export default function SuapCallback() {
     );
   }
 
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4 text-foreground">
-      <Loader2 className="h-10 w-10 text-emerald-600 animate-spin mb-4" />
-      <p className="text-sm font-semibold text-slate-600">Finalizando autenticação no SUAP...</p>
-      <p className="text-xs text-slate-400 mt-1">Carregando perfil e redirecionando...</p>
-    </div>
-  );
+  // Mesma tela de abertura do app enquanto o login via SUAP termina.
+  return <AppSplash label="Finalizando autenticação no SUAP" description="Carregando perfil e redirecionando..." />;
 }

@@ -33,6 +33,19 @@ O arquivo fica no bucket privado `siafi-capturas` (somente `application/pdf`, 40
 
 `extension_process_registry` guarda, por usuário (`tenant_id=auth.uid()`) e perfil do Chrome (`profile_id`, UUID gerado pela extensão), o último resumo de cada processo SUAP aberto: `process_key` (SUAP ID ou número), `suap_id`, `process_number` e `payload` (`process`, `fields`, `title`, `url`; até 256 KB, objeto JSON). Única por `(tenant_id, profile_id, process_key)`; `updated_at` é carimbado pelo servidor em insert/update. RLS permite ao usuário ler, inserir, atualizar e apagar somente os próprios registros; `anon` não tem acesso. A extensão lê só registros de outros perfis das últimas 12 h, apaga o registro ao fechar a aba e remove do próprio perfil o que tiver mais de 24 h. Migration `20261014150000`. Fluxo: [DATA_FLOW](../frontend/DATA_FLOW.md).
 
+### `campi_cadastro`
+
+- Cadastro dos campi do IFRN para documentos: `codigo_uasg` (PK, FK `licitacoes_pncp_uasgs`), `nome`, `cnpj` da filial (14 dígitos, único), `nome_receita`, endereço (`logradouro`, `numero`, `complemento`, `bairro`, `municipio`, `uf`, `cep`), `telefone`, `email`, `situacao_cadastral`, `fonte`, `atualizado_receita_em`, `updated_at` (trigger `stamp_campi_cadastro`).
+- Semeada com as 24 UASGs da lista interna; 19 CNPJs confirmados em consulta pública (Reitoria = matriz `10.877.412/0001-68`). Sem CNPJ: João Câmara, Parelhas, Touros, São Miguel e Umarizal.
+- RLS: SELECT para `authenticated`; escrita só `is_superadmin_jwt()`. Endereço gravado por **Atualizar campi pela Receita** (tela de Pregões), que consulta as filiais 0001–0030 na BrasilAPI e casa cada uma ao campus pelo nome fantasia. Migration `20261206174553_campi_cadastro.sql`.
+- Consumidores: minutas de ata e de contrato (`cadastroDoCampus`).
+
+### `extension_minuta_modelos`
+
+- Modelos de minuta de contrato criados pelo servidor nas configurações da extensão SIAGES: `id uuid`, `tenant_id` (`auth.uid()`), `tipo` (`contrato`), `nome` (1 a 120 caracteres), `texto` (máx. 256 KiB), `suap_modelo_id` (opcional, só dígitos: documento do SUAP clonado por "Criar no SUAP"), `created_at` e `updated_at` (trigger `stamp_extension_minuta_modelos`).
+- RLS: SELECT/INSERT/UPDATE/DELETE apenas do próprio `tenant_id`; `anon` sem acesso. Migration `20261206113745_extension_minuta_modelos.sql`.
+- Escrita: `popup.js` + `minuta-modelos.js` (REST com a sessão da extensão). Leitura: também `listarModelosMinutaContrato` na tela de Pregões do SIAGES.
+
 ### `extension_snippets`
 
 - Atalhos de texto da extensão SIAGES por usuário: `tenant_id` (PK, `auth.uid()`), `snippets jsonb` (objeto `{"/gatilho": "texto"}`, máx. 256 KiB) e `updated_at` (trigger `stamp_extension_snippets`).
@@ -1025,6 +1038,10 @@ Campos-chave:
 - `data_vigencia_final`
 - `raw_data`
 
+Consumido tambem por:
+
+- [minutasAtaRegistroPrecos.ts](../../src/services/minutasAtaRegistroPrecos.ts): le `numero_ata` da UASG no ano para sugerir o numero das novas minutas de ARP
+
 Observacoes operacionais:
 
 - a chave unica e `ata_key`, derivada de unidade gerenciadora e numero da ata
@@ -1728,3 +1745,34 @@ Consumido por:
 - [ImrDocumentacao.tsx](../../src/pages/ImrDocumentacao.tsx)
 - [ImrCompetenciaDetalhe.tsx](../../src/pages/ImrCompetenciaDetalhe.tsx)
 - [imr-upload-bridge.js](../../SUAP-Atividades-Scraper-1.9/imr-upload-bridge.js)
+
+## Módulo Projetos (ProTAD)
+
+Migration `20261207160000_projetos_protad.sql`. Todas as tabelas têm RLS com a mesma policy: leitura e escrita para quem `public.projetos_pode_acessar()` (superadmin ou membro de grupo com a tela `projetos` liberada). Nada é exposto ao `anon`. Gatilho `projetos_touch_updated_at` grava `updated_at`/`updated_by`. A migration já carrega o ProTAD (3 eixos, 16 metas, 108 entregas, orçamento, 2 parcelas e 30 indicadores) a partir do documento assinado; não grava dados pessoais da equipe.
+
+| Objeto | Uso |
+| --- | --- |
+| `projetos_programas` | Programa (`codigo` único, ex. `PROTAD`), vigência `inicio`/`fim`, `doa_percentual` e `fundacao` |
+| `projetos` | Eixo/projeto do programa e centro de custo (`codigo` por programa, `valor_doa`, `unidades_previstas` quando a implantação é por unidade) |
+| `projetos_metas` | Metas com `inicio_previsto`, `fim_previsto`, `valor_previsto` (já com DOA proporcional), `suspensa`; a situação (prevista, em andamento, atrasada, concluída) é calculada no cliente |
+| `projetos_entregas` | Entregas de cada meta (`letra`, `descricao`) com `concluida`, `concluida_em`, `responsavel` e evidência (`evidencia_url` http/https) |
+| `projetos_orcamento_itens` | Orçamento por item e `natureza` (inclui a linha `DOA FUNCERN`); soma por eixo = custo global do eixo |
+| `projetos_lancamentos` | Execução financeira registrada à mão: `data`, `valor > 0`, ligação opcional a `orcamento_item_id` e `meta_id`, documento e link do comprovante |
+| `projetos_parcelas` | Parcelas de desembolso do programa (`valor_previsto`, `previsao_rotulo`) e recebimento (`recebida_em`, `valor_recebido`, `documento`) |
+| `projetos_indicadores` | Indicadores I1–I30 com `metas` vinculadas, `valor_meta` e `valor_atual`; `projeto_id` nulo = indicador institucional |
+| `projetos_unidades` | Implantação por unidade (AMARES): campus, responsável local, `status` (`nao_iniciada`, `diagnostico`, `instalacao`, `testes`, `implantada`), aparelhos e pontos de luz previstos/automatizados, eletricista contratado |
+| `app_screens.projetos` | Tela `/projetos` no grupo `projetos` (não é só de admin; liberar por grupo em Controle de usuários) |
+
+Consumido por:
+- [projetos.ts (service)](../../src/services/projetos.ts)
+- [Projetos.tsx](../../src/pages/Projetos.tsx) e [ProjetoDetalhe.tsx](../../src/pages/ProjetoDetalhe.tsx)
+
+## Servidor MCP
+
+Migration `20261205200000_mcp_access_tokens.sql` (aditiva). Usada pela Edge Function `mcp`; detalhes em [MCP_SERVER](../integrations/MCP_SERVER.md).
+
+| Objeto | Uso |
+| --- | --- |
+| `mcp_access_tokens` | Tokens pessoais: só `token_hash` (SHA-256), `token_prefix`, validade, último uso e revogação. Criados por `create_mcp_token(token_name, valid_days)` (fase 1: só superadmin, 1 a 365 dias) e revogados por `revoke_mcp_token(target_id)` (dono ou superadmin). O navegador lê só as colunas descritivas dos próprios tokens; `token_hash` não tem `GRANT` para `authenticated` |
+| `mcp_session_cache` | Sessão Supabase do dono do token reaproveitada pela função; sem policies nem grants (só service role); apagada ao revogar |
+| `mcp_audit_log` | Uma linha por chamada de tool (usuário, token, tool, argumentos resumidos, sucesso, erro, duração). Leitura do próprio registro (superadmin vê todos); escrita só pela função |

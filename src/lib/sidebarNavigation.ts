@@ -4,6 +4,7 @@ import {
   Clock3,
   FileStack,
   FileText,
+  FolderKanban,
   Landmark,
   ScrollText,
   Settings2,
@@ -39,6 +40,7 @@ const groupIcons: Record<AppScreenGroupId, IconComponent> = {
   financeiro: Banknote,
   contratos: FileStack,
   licitacoes: ScrollText,
+  projetos: FolderKanban,
   energia: Zap,
   operacoes: Warehouse,
   refeitorio: UtensilsCrossed,
@@ -48,6 +50,10 @@ const groupIcons: Record<AppScreenGroupId, IconComponent> = {
 };
 
 const nestedNavigation: Record<string, NavigationLeaf[]> = {
+  'paineis-reservados': [
+    { name: 'RAP', href: '/paineis-reservados/rap', screenId: 'paineis-reservados-rap' },
+    { name: 'Contratos', href: '/paineis-reservados/contratos', screenId: 'paineis-reservados-contratos' },
+  ],
   planejamento: [
     { name: 'Campus', href: '/planejamento/campus', screenId: 'planejamento-campus' },
     { name: 'Sistêmico', href: '/planejamento/sistemico', screenId: 'planejamento-sistemico' },

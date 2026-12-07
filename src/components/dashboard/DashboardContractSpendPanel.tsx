@@ -178,11 +178,6 @@ export function ContractSpendView({
     }
   };
 
-  const contratosById = useMemo(
-    () => new Map(contratos.map((contrato) => [contrato.id, contrato])),
-    [contratos],
-  );
-
   const dialogContracts = useMemo(() => {
     const query = normalizeSearchText(favoriteSearch);
     return [...contratos]
@@ -216,11 +211,6 @@ export function ContractSpendView({
   const year = period.startDate.slice(0, 4);
   const hasData = chart.total > 0;
 
-  const oneOffMessage =
-    criterion === 'maiores' && chart.excludedOneOff > 0
-      ? `${chart.excludedOneOff} ${chart.excludedOneOff === 1 ? 'gasto pontual maior (ex.: repasse único) ficou' : 'gastos pontuais maiores (ex.: repasses únicos) ficaram'} em Outros para não achatar o gráfico.`
-      : null;
-
   const overflowMessage =
     chart.criterionMatches > chart.series.length && criterion === 'favoritos'
       ? `Mostrando os ${chart.series.length} de maior gasto entre ${chart.criterionMatches} favoritos.`
@@ -230,17 +220,56 @@ export function ContractSpendView({
     <ChartPanel
       className={cn('h-full', className)}
       title="Gasto mensal por contrato"
-      description={hasData ? `Faturas emitidas em ${year} · ${formatCurrency(chart.total)}` : `Faturas emitidas em ${year}`}
+      description={hasData ? undefined : `Faturas emitidas em ${year}`}
       loading={loading}
       heightClassName="h-[320px]"
       actions={
-        <Link
-          to={CONTRATOS_LINK[criterion]}
-          className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline"
-        >
-          Ver todos
-          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-        </Link>
+        <div className="flex items-center gap-1" role="group" aria-label="Ações do gasto por contrato" data-testid="contract-spend-actions">
+          {hasData ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Detalhar faturas"
+              title="Detalhar faturas"
+              onClick={() => openDetailForMonth(defaultDetailMonth)}
+              className="h-8 w-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <FileText className="h-4 w-4" aria-hidden />
+            </Button>
+          ) : null}
+          {hasData && onToggleFavorite ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={favoriteIds.size > 0 ? `Favoritar contratos (${favoriteIds.size} favoritos)` : 'Favoritar contratos'}
+              title="Favoritar contratos"
+              onClick={openFavoritesDialog}
+              className="relative h-8 w-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Star className={cn('h-4 w-4', favoriteIds.size > 0 && 'fill-current text-warning')} aria-hidden />
+              {favoriteIds.size > 0 ? (
+                <span
+                  aria-hidden
+                  className="absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-foreground px-1 text-[9px] font-bold leading-4 tabular-nums text-background"
+                >
+                  {favoriteIds.size}
+                </span>
+              ) : null}
+            </Button>
+          ) : null}
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Link to={CONTRATOS_LINK[criterion]} aria-label="Ver todos os contratos" title="Ver todos os contratos">
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </Link>
+          </Button>
+        </div>
       }
     >
       {!hasData ? (
@@ -255,47 +284,14 @@ export function ContractSpendView({
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center">
             <SegmentedControl
               aria-label="Critério dos contratos em destaque"
               options={CRITERION_OPTIONS}
               value={criterion}
               onChange={changeCriterion}
-              className="flex w-full [&>button]:flex-1 [&>button]:justify-center sm:inline-flex sm:w-auto"
+              className="inline-flex"
             />
-            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-label="Detalhar faturas"
-                onClick={() => openDetailForMonth(defaultDetailMonth)}
-                className="h-8 min-w-0 gap-1.5 text-xs font-semibold"
-              >
-                <FileText className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
-                <span className="sm:hidden">Faturas</span>
-                <span className="hidden sm:inline">Detalhar faturas</span>
-              </Button>
-              {onToggleFavorite ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-label={favoriteIds.size > 0 ? `Favoritar contratos (${favoriteIds.size} favoritos)` : 'Favoritar contratos'}
-                  onClick={openFavoritesDialog}
-                  className="h-8 min-w-0 gap-1.5 text-xs font-semibold"
-                >
-                  <Star className={cn('h-3.5 w-3.5 shrink-0 text-warning', favoriteIds.size > 0 && 'fill-current')} aria-hidden />
-                  <span className="sm:hidden">Favoritar</span>
-                  <span className="hidden sm:inline">Favoritar contratos</span>
-                  {favoriteIds.size > 0 ? (
-                    <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-foreground">
-                      {favoriteIds.size}
-                    </span>
-                  ) : null}
-                </Button>
-              ) : null}
-            </div>
           </div>
 
           <div className="h-[220px] cursor-pointer sm:h-[260px]" data-testid="contract-spend-chart">
@@ -363,8 +359,6 @@ export function ContractSpendView({
           <ul className="divide-y divide-border rounded-xl border border-border" aria-label="Legenda do gráfico">
             {chart.series.map((serie) => {
               const active = activeId === serie.contratoId;
-              const contratoRow = contratosById.get(serie.contratoId);
-              const isFav = favoriteIds.has(serie.contratoId);
               return (
                 <li key={serie.contratoId} className="flex items-center">
                   <button
@@ -383,29 +377,10 @@ export function ContractSpendView({
                       <span className="block truncate text-xs font-semibold text-foreground">{serie.shortName}</span>
                       <span className="block truncate text-[11px] text-muted-foreground">{serie.numero}</span>
                     </span>
-                    {!onToggleFavorite && criterion === 'favoritos' ? (
-                      <Star className="h-3 w-3 shrink-0 fill-current text-warning" aria-label="Favorito" />
-                    ) : null}
                     <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">
-                      {formatCompactCurrency(serie.total)}
+                      {formatCurrency(serie.total)}
                     </span>
                   </button>
-                  {onToggleFavorite && contratoRow ? (
-                    <button
-                      type="button"
-                      aria-pressed={isFav}
-                      aria-label={isFav ? `Remover contrato ${serie.numero} dos favoritos` : `Favoritar contrato ${serie.numero}`}
-                      title={isFav ? 'Remover dos favoritos' : 'Favoritar contrato'}
-                      disabled={isFavoritePending}
-                      onClick={() => void onToggleFavorite(contratoRow)}
-                      className={cn(
-                        'mr-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-warning/10 disabled:opacity-50',
-                        isFav ? 'text-warning hover:text-warning/80' : 'text-muted-foreground hover:text-warning',
-                      )}
-                    >
-                      <Star className={cn('h-3.5 w-3.5', isFav && 'fill-current')} aria-hidden />
-                    </button>
-                  ) : null}
                 </li>
               );
             })}
@@ -423,16 +398,22 @@ export function ContractSpendView({
                     </span>
                   </span>
                   <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">
-                    {formatCompactCurrency(chart.others.total)}
+                    {formatCurrency(chart.others.total)}
                   </span>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
             ) : null}
+            <li
+              className="flex items-center gap-2.5 bg-muted/40 px-3 py-2"
+              data-testid="contract-spend-total"
+            >
+              <span className="min-w-0 flex-1 text-xs font-semibold text-foreground">Faturas emitidas em {year}</span>
+              <span className="shrink-0 text-xs font-bold tabular-nums text-foreground">{formatCurrency(chart.total)}</span>
+            </li>
           </ul>
 
           {overflowMessage ? <p className="text-[11px] text-muted-foreground">{overflowMessage}</p> : null}
-          {oneOffMessage ? <p className="text-[11px] text-muted-foreground">{oneOffMessage}</p> : null}
         </div>
       )}
 

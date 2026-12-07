@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -35,7 +35,9 @@ vi.mock('@/components/suap/SuapSyncPanel', () => ({
   SuapSyncPanel: () => <div>Painel de integração SUAP</div>,
 }));
 vi.mock('@/components/ai/AIAssistantWidget', () => ({
-  AIAssistantWidget: () => <div>assistente-gerencial-widget</div>,
+  AIAssistantWidget: ({ open, hideLauncher }: { open?: boolean; hideLauncher?: boolean }) => (
+    <div>assistente-gerencial-widget:{open ? 'aberto' : 'fechado'}:{hideLauncher ? 'sem-botao' : 'com-botao'}</div>
+  ),
 }));
 
 
@@ -132,7 +134,7 @@ describe('Layout', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('assistente-gerencial-widget')).toBeInTheDocument();
+    expect(screen.getByText(/^assistente-gerencial-widget/)).toBeInTheDocument();
   });
 
   it('mostra o orgao do usuario autenticado no menu do perfil', () => {
@@ -158,6 +160,37 @@ describe('Layout', () => {
 
     expect(screen.getByText('IFRN Reitoria')).toBeInTheDocument();
     expect(screen.queryByText('IFRN Campus Currais Novos')).not.toBeInTheDocument();
+  });
+
+  it('abre o Assistente Gerencial pelo menu do usuário, sem botão flutuante', () => {
+    renderWithProviders(
+      <MemoryRouter>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('assistente-gerencial-widget:fechado:sem-botao')).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Abrir configurações do usuário' }), { key: 'ArrowDown' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Assistente Gerencial IA/ }));
+
+    expect(screen.getByText('assistente-gerencial-widget:aberto:sem-botao')).toBeInTheDocument();
+  });
+
+  it('mostra a versão abaixo do nome do sistema na sidebar', () => {
+    renderWithProviders(
+      <MemoryRouter>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Versão 3.0')).toBeInTheDocument();
+    const footer = screen.getByTestId('app-institutional-footer');
+    expect(within(footer).getByRole('img', { name: 'Instituto Federal do Rio Grande do Norte' })).toBeInTheDocument();
   });
 
   it('abre a configuração da integração SUAP pelo menu do usuário', () => {
@@ -234,7 +267,7 @@ describe('Layout', () => {
     expect(screen.getByText('Controle de usuários')).toBeInTheDocument();
   });
 
-  it('mantem a busca visual no header e expande submenus da sidebar', () => {
+  it('troca a barra de busca do header por uma lupa que abre a central de comandos', () => {
     renderWithProviders(
       <MemoryRouter>
         <Layout>
@@ -243,7 +276,9 @@ describe('Layout', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.change(screen.getByLabelText('Buscar módulo'), { target: { value: 'a' } });
+    expect(screen.queryByLabelText('Buscar módulo')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir busca e comandos' })).toBeInTheDocument();
+
     fireEvent.click(screen.getByText('Planejamento'));
 
     expect(screen.getByText('Campus')).toBeInTheDocument();
