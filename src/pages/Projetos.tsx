@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Banknote, CalendarClock, CheckCircle2, ChevronRight, Landmark, Loader2, Paperclip, TrendingUp, Wallet } from 'lucide-react';
+import { Banknote, CheckCircle2, ChevronRight, Landmark, Loader2, TrendingUp, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { LoadingState } from '@/components/design-system/LoadingState';
@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { diasParaFim, formatBRL, formatBRLCurto, formatDateBR, motivoSemaforo, parseValorBR, resumirProjeto, semaforo, situacaoMeta, toIsoDate, type ProjetoParcela } from '@/lib/projetos';
+import { formatBRL, formatBRLCurto, formatDateBR, motivoSemaforo, parseValorBR, resumirProjeto, semaforo, toIsoDate, type ProjetoParcela } from '@/lib/projetos';
 import { atualizarParcela, PROGRAMA_PADRAO } from '@/services/projetos';
 
 function ParcelaDialog({ parcela, onClose }: { parcela: ProjetoParcela; onClose: () => void }) {
@@ -95,6 +95,7 @@ function ParcelaDialog({ parcela, onClose }: { parcela: ProjetoParcela; onClose:
 export default function Projetos() {
   const { data, isLoading, error } = useProgramaQuery(PROGRAMA_PADRAO);
   const [parcelaEditando, setParcelaEditando] = useState<ProjetoParcela | null>(null);
+  const [desembolsoAberto, setDesembolsoAberto] = useState(false);
   const hoje = useMemo(() => new Date(), []);
 
   const eixos = useMemo(() => {
@@ -110,68 +111,6 @@ export default function Projetos() {
       });
       return { projeto, resumo, sinal: semaforo(resumo) };
     });
-  }, [data, hoje]);
-
-  const atencao = useMemo(() => {
-    if (!data) return [];
-    const codigoEixo = new Map(data.projetos.map((projeto) => [projeto.id, projeto.codigo]));
-    const itens: {
-      key: string;
-      tone: 'danger' | 'warning' | 'info';
-      texto: string;
-      href: string;
-    }[] = [];
-    data.metas.forEach((meta) => {
-      const lista = data.entregas.filter((entrega) => entrega.meta_id === meta.id);
-      const situacao = situacaoMeta(meta, lista, hoje);
-      const eixo = codigoEixo.get(meta.projeto_id) ?? '';
-      const href = `/projetos/${eixo}`;
-      const dias = diasParaFim(meta.fim_previsto, hoje);
-      const inicioDias = diasParaFim(meta.inicio_previsto, hoje);
-      if (situacao === 'atrasada') {
-        itens.push({
-          key: `${meta.id}-atr`,
-          tone: 'danger',
-          texto: `${meta.codigo} ${eixo} atrasada desde ${formatDateBR(meta.fim_previsto)}`,
-          href,
-        });
-      } else if (situacao !== 'concluida' && situacao !== 'suspensa' && dias >= 0 && dias <= 30) {
-        itens.push({
-          key: `${meta.id}-vence`,
-          tone: 'warning',
-          texto: `${meta.codigo} ${eixo} vence em ${dias} dia${dias === 1 ? '' : 's'}`,
-          href,
-        });
-      } else if (situacao === 'prevista' && inicioDias >= 0 && inicioDias <= 30) {
-        itens.push({
-          key: `${meta.id}-inicio`,
-          tone: 'info',
-          texto: `${meta.codigo} ${eixo} começa em ${formatDateBR(meta.inicio_previsto)}`,
-          href,
-        });
-      }
-    });
-    const semEvidencia = data.entregas.filter((entrega) => entrega.concluida && !entrega.evidencia_url).length;
-    if (semEvidencia > 0) {
-      itens.push({
-        key: 'sem-evidencia',
-        tone: 'warning',
-        texto: `${semEvidencia} entrega${semEvidencia === 1 ? '' : 's'} concluída${semEvidencia === 1 ? '' : 's'} sem evidência`,
-        href: '/projetos',
-      });
-    }
-    data.parcelas.forEach((parcela) => {
-      if (!parcela.recebida_em && diasParaFim(parcela.previsao, hoje) < 0) {
-        itens.push({
-          key: `parc-${parcela.id}`,
-          tone: 'danger',
-          texto: `${parcela.numero}ª parcela prevista para ${parcela.previsao_rotulo ?? formatDateBR(parcela.previsao)} ainda não recebida`,
-          href: '/projetos',
-        });
-      }
-    });
-    const ordem = { danger: 0, warning: 1, info: 2 };
-    return itens.sort((a, b) => ordem[a.tone] - ordem[b.tone]);
   }, [data, hoje]);
 
   if (isLoading) return <LoadingState label="Carregando projetos" />;
@@ -205,7 +144,7 @@ export default function Projetos() {
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <KpiTile icon={Landmark} color="#1565C0" label="Valor global" value={formatBRLCurto(global)} hint={`inclui DOA ${programa.fundacao ?? ''} de ${programa.doa_percentual}%`} />
         <KpiTile icon={TrendingUp} color="#F47230" label="Executado" value={formatBRLCurto(executado)} hint={global ? `${Math.round((executado / global) * 100)}% do global` : undefined} />
-        <KpiTile icon={Banknote} color="#00B7DC" label="Recebido" value={formatBRLCurto(recebido)} hint={`${data.parcelas.filter((p) => p.recebida_em).length} de ${data.parcelas.length} parcelas`} />
+        <KpiTile icon={Banknote} color="#00B7DC" label="Desembolso" onClick={() => setDesembolsoAberto(true)} value={formatBRLCurto(recebido)} hint={`recebido · ${data.parcelas.filter((p) => p.recebida_em).length} de ${data.parcelas.length} parcelas`} />
         <KpiTile
           icon={CheckCircle2}
           color="#2E9E6A"
@@ -250,35 +189,29 @@ export default function Projetos() {
         })}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <SectionPanel title="Precisa de atenção">
-          {atencao.length === 0 ? (
-            <EmptyNote>Nada pendente nos próximos 30 dias.</EmptyNote>
-          ) : (
-            <ul className="divide-y divide-border">
-              {atencao.slice(0, 12).map((item) => (
-                <li key={item.key}>
-                  <Link to={item.href} className="flex items-center gap-3 py-2.5 text-sm hover:text-primary">
-                    {item.tone === 'danger' ? (
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" aria-hidden />
-                    ) : item.key === 'sem-evidencia' ? (
-                      <Paperclip className="h-4 w-4 shrink-0 text-warning" aria-hidden />
-                    ) : (
-                      <CalendarClock className={item.tone === 'warning' ? 'h-4 w-4 shrink-0 text-warning' : 'h-4 w-4 shrink-0 text-info'} aria-hidden />
-                    )}
-                    <span className="min-w-0 flex-1">{item.texto}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </SectionPanel>
+      <SectionPanel title="Cronograma consolidado" description="Metas dos três eixos ao longo da vigência.">
+        <CronogramaTab programa={programa} metas={metasComEixo} entregas={data.entregas} hoje={hoje} />
+      </SectionPanel>
 
-        <SectionPanel title="Desembolso" description={`Parcelas repassadas à ${programa.fundacao ?? 'fundação'}. Toque para marcar como recebida.`}>
+      {indicadoresInstitucionais.length ? (
+        <SectionPanel title="Indicadores institucionais">
+          <IndicadoresTab indicadores={indicadoresInstitucionais} programaCodigo={programa.codigo} />
+        </SectionPanel>
+      ) : null}
+
+      <Dialog open={desembolsoAberto} onOpenChange={setDesembolsoAberto}>
+        <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg rounded-xl">
+          <DialogHeader>
+            <DialogTitle>Desembolso</DialogTitle>
+            <DialogDescription>{`Parcelas repassadas à ${programa.fundacao ?? 'fundação'}. Toque numa parcela para marcar como recebida.`}</DialogDescription>
+          </DialogHeader>
           <ul className="divide-y divide-border">
             {data.parcelas.map((parcela) => (
               <li key={parcela.id}>
-                <button type="button" className="flex w-full items-center gap-3 py-3 text-left" onClick={() => setParcelaEditando(parcela)}>
+                <button type="button" className="flex w-full items-center gap-3 py-3 text-left" onClick={() => {
+                    setDesembolsoAberto(false);
+                    setParcelaEditando(parcela);
+                  }}>
                   <Wallet className={parcela.recebida_em ? 'h-4 w-4 shrink-0 text-success' : 'h-4 w-4 shrink-0 text-warning'} aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{parcela.numero}ª parcela</span>
@@ -298,18 +231,8 @@ export default function Projetos() {
               </li>
             ))}
           </ul>
-        </SectionPanel>
-      </div>
-
-      <SectionPanel title="Cronograma consolidado" description="Metas dos três eixos ao longo da vigência.">
-        <CronogramaTab programa={programa} metas={metasComEixo} entregas={data.entregas} hoje={hoje} />
-      </SectionPanel>
-
-      {indicadoresInstitucionais.length ? (
-        <SectionPanel title="Indicadores institucionais">
-          <IndicadoresTab indicadores={indicadoresInstitucionais} programaCodigo={programa.codigo} />
-        </SectionPanel>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       {parcelaEditando ? <ParcelaDialog parcela={parcelaEditando} onClose={() => setParcelaEditando(null)} /> : null}
     </div>
