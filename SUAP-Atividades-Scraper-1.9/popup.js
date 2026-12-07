@@ -3535,3 +3535,14 @@ document.getElementById('btn-minuta-base')?.addEventListener('click', () => {
 minutaForm?.addEventListener('submit', (event) => { void saveMinutaModel(event); });
 renderMinutaModels();
 void loadMinutaModels();
+
+// Rodapé com a assinatura do IFRN: mostra a versão instalada da extensão.
+(() => {
+  const versionEl = document.getElementById('footer-version');
+  if (!versionEl) return;
+  try {
+    versionEl.textContent = chrome.runtime.getManifest().version;
+  } catch {
+    versionEl.remove();
+  }
+})();
