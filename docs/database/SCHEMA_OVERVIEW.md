@@ -201,6 +201,10 @@ Observacao: esses objetos sao criados pelo SQL embutido em [normativos-pipeline/
 
 - `user_favorites`
 
+### Projetos (ProTAD)
+
+`projetos_programas`, `projetos`, `projetos_metas`, `projetos_entregas`, `projetos_orcamento_itens`, `projetos_lancamentos`, `projetos_parcelas`, `projetos_indicadores` e `projetos_unidades` (migration `20261207160000`). Acesso por `projetos_pode_acessar()` (superadmin ou grupo com a tela `projetos`). Detalhes no TABLE_CATALOG, seção "Módulo Projetos (ProTAD)".
+
 ## Views identificadas nas migrations
 
 - `vw_conciliacao_documento_pf`
