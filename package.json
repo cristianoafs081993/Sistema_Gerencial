@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "check": "npm run lint && npm test && npm run build",
     "check:docs": "node scripts/check-docs-coverage.mjs",
+    "check:rls": "node scripts/check-rls-initplan.mjs",
     "generate:price-catalogs": "node scripts/generate-price-catalogs.mjs",
     "preview": "vite preview",
     "mobile:start": "npm --prefix mobile run start",

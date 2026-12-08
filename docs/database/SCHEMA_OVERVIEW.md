@@ -16,6 +16,21 @@ Conferência SIAFI: `siafi_liquidacao_analises` (jobs e snapshots) e `siafi_liqu
 Este documento e um mapa operacional do schema, nao um dicionario exaustivo de colunas.
 Para mudancas sensiveis, confirme sempre nas migrations em [supabase/migrations](../../supabase/migrations).
 
+## RLS: auth() sempre dentro de select
+
+Regra obrigatoria para toda politica de RLS nova ou alterada, em migration ou aplicada direto no Supabase: `auth.uid()`, `auth.jwt()`, `auth.role()`, `auth.email()` e `current_setting()` ficam dentro de `(select ...)`.
+
+- Certo: `using (user_id = (select auth.uid()))`, `with check (org_id = (select (auth.jwt() ->> 'org_id'))::uuid)`.
+- Errado: `using (user_id = auth.uid())`. O Postgres recalcula a funcao em cada linha lida, e o Supabase acusa o aviso de desempenho `auth_rls_initplan`.
+- Com o `select`, a funcao vira um InitPlan calculado uma vez por consulta. A logica e o resultado nao mudam.
+- Vale tambem dentro de subconsultas (`exists (select 1 from ... where m.user_id = (select auth.uid()))`) e de SQL montado com `execute format(...)`.
+
+Verificacao automatica:
+
+- `scripts/check-rls-initplan.mjs` le as migrations com versao maior que `BASELINE_VERSION` (20261208191927) e reprova CREATE POLICY ou ALTER POLICY com chamada solta. Roda no `npm test` por `src/__tests__/rlsInitplanGuard.test.ts`, portanto no Quality Gate do CI. Migrations ate a base ficam de fora porque as politicas delas ja foram corrigidas no banco (rls_wrap_auth_calls_batch1..4 em 03/12/2026, rls_initplan_fix_2026_12_07 e `20261208214032_rls_initplan_user_notification_reads`).
+- O CI nao tem acesso ao banco, e parte das mudancas e aplicada direto no Supabase. Por isso, depois de aplicar uma migration, rode [RLS_INITPLAN_CHECK.sql](RLS_INITPLAN_CHECK.sql) (so leitura) ou confira o advisor de performance: nenhuma linha em `public` e nenhum `auth_rls_initplan`.
+- Nao ha excecao: se uma politica precisar de outra forma, escreva-a com o `select` e explique na migration.
+
 ## Multi-Org (Multi-Tenant) — migration 20260712000000 / 20260712010000
 
 O sistema suporta múltiplos órgãos (tenants) completamente isolados. Cada usuário pertence a exatamente **um** órgão.
