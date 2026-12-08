@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { EmpenhoDialog } from '@/components/modals/EmpenhoDialog';
 import { requisicoesCompraService } from '@/services/requisicoesCompra';
+import { notificationReadsService } from '@/services/notificationReads';
 
 const STORAGE_KEY = 'siages-notifications-last-read';
 const MAX_EVENTS = 20;
@@ -174,11 +175,38 @@ export function NotificationCenter({
   const [lastReadTimestamp, setLastReadTimestamp] = useState<number>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? parseInt(saved, 10) : 0;
+      const parsed = saved ? parseInt(saved, 10) : 0;
+      return Number.isFinite(parsed) ? parsed : 0;
     } catch {
       return 0;
     }
   });
+
+  // A marcação local vale só para este navegador; a do Supabase acompanha o usuário em
+  // qualquer navegador ou aparelho. Usa a mais recente das duas.
+  useEffect(() => {
+    let cancelled = false;
+    notificationReadsService
+      .getLastRead()
+      .then((serverTimestamp) => {
+        if (cancelled || !serverTimestamp) return;
+        setLastReadTimestamp((current) => {
+          if (serverTimestamp <= current) return current;
+          try {
+            localStorage.setItem(STORAGE_KEY, serverTimestamp.toString());
+          } catch {
+            // Ignorar falha de storage local
+          }
+          return serverTimestamp;
+        });
+      })
+      .catch(() => {
+        // Sem conexão ou tabela indisponível: segue com a marcação local.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Consolidar empenhos, descentralizações e requisições enviadas ao fornecedor (máx 20 eventos)
   const allNotifications = useMemo<NotificationItem[]>(() => {
@@ -270,13 +298,18 @@ export function NotificationCenter({
   const hasUnread = unreadCount > 0;
 
   const markAllAsRead = () => {
-    const now = Date.now();
+    // Cobre também eventos com horário à frente do relógio desta máquina.
+    const newest = allNotifications.reduce((max, item) => Math.max(max, item.date.getTime()), 0);
+    const now = Math.max(Date.now(), newest);
     setLastReadTimestamp(now);
     try {
       localStorage.setItem(STORAGE_KEY, now.toString());
     } catch {
       // Ignorar falha de storage local
     }
+    notificationReadsService.setLastRead(now).catch(() => {
+      // A marcação local já foi salva; o servidor é sincronizado na próxima vez.
+    });
   };
 
   const handleEmpenhoClick = (empenho: Empenho) => {
