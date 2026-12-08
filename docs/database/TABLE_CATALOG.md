@@ -1638,7 +1638,7 @@ Retenção: só o snapshot da execução `success` mais recente por organizaçã
 
 ### Campos de sincronização em `atividades`
 `sync_source`, `suap_plan_id`, `suap_unit_code`, `suap_activity_id`, `campus_uasg`, `sync_active` e `sync_last_seen_run_id` permitem upsert idempotente e arquivamento lógico dos itens ausentes. A chave é composta também pela unidade SUAP, evitando colisão entre campi com o mesmo ID de atividade. Para registros `suap_plan_8`, `saldo_disponivel` é a fonte oficial do saldo exibido no drill-down do Dashboard.
-`origem_recurso_raw` guarda a origem como o Plano 8 mostra (ex.: `AD.20RL.231796.3`); o último segmento é o GND (3 custeio, 4 capital), já que `natureza_despesa` vem vazia do SUAP. É gravada por `apply_suap_plan_snapshot` e foi preenchida a partir do último snapshot aplicado (migration `20261208190000`). O painel da PROAD usa o campo para separar custeio e capital em "A descentralizar por campus e PTRES".
+`origem_recurso_raw` guarda a origem como o Plano 8 mostra (ex.: `AD.20RL.231796.3`); o último segmento é o GND (3 custeio, 4 capital), já que `natureza_despesa` vem vazia do SUAP. É gravada por `apply_suap_plan_snapshot` e foi preenchida a partir do último snapshot aplicado (migration `20261208191927`). O painel da PROAD usa o campo para separar custeio e capital em "A descentralizar por campus e PTRES".
 
 ### `suap_document_reviews`
 
