@@ -25,6 +25,7 @@ import {
 import { toast } from 'sonner';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { openGeminiKeyDialog } from '@/lib/geminiKeyRequired';
 import { useMaintenance } from '@/contexts/MaintenanceContext';
 import { useOptionalData } from '@/contexts/DataContext';
 import {
@@ -681,6 +682,10 @@ export function Layout({ children }: LayoutProps) {
                     <DropdownMenuItem onSelect={() => setIsSuapSettingsDialogOpen(true)} className="gap-2">
                       <FolderSync className="h-4 w-4 text-primary" />
                       Configurar integração com o SUAP
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => openGeminiKeyDialog()} className="gap-2">
+                      <KeyRound className="h-4 w-4 text-primary" />
+                      Chave do Gemini (IA)
                     </DropdownMenuItem>
                     {myPhoto.fotoUrl ? (
                       <DropdownMenuItem

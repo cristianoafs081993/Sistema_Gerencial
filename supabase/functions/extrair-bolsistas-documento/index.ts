@@ -6,6 +6,7 @@ import {
   jsonResponse,
 } from "../_shared/process_pdf_shared.ts";
 import { parseJsonResponse } from "../_shared/json_response.ts";
+import { contextGeminiKey, geminiKeyRequiredResponse, resolveGeminiKeyForUser, runWithGeminiKey } from "../_shared/gemini_key.ts";
 import {
   BOLSISTAS_RESPONSE_SCHEMA,
   buildBolsistasPrompt,
@@ -55,7 +56,8 @@ async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise
 }
 
 async function requestGemini(prompt: string, doc: DocumentInput) {
-  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY não configurada no Supabase.");
+  const apiKey = contextGeminiKey(GEMINI_API_KEY);
+  if (!apiKey) throw new Error("GEMINI_API_KEY não configurada no Supabase.");
   return await withTimeout(async (signal) => {
     const documentPart = doc.kind === "pdf"
       ? { inline_data: { mime_type: "application/pdf", data: doc.pdfBase64 } }
@@ -65,7 +67,7 @@ async function requestGemini(prompt: string, doc: DocumentInput) {
       {
         method: "POST",
         signal,
-        headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
+        headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }, documentPart] }],
           generationConfig: {
@@ -99,7 +101,9 @@ Deno.serve(async (req: Request) => {
   try {
     const token = getUserTokenFromRequest(req);
     if (!token) return jsonResponse({ error: "Unauthorized: missing user token" }, 401);
-    await authenticateUserFromToken(token);
+    const user = await authenticateUserFromToken(token);
+    const keyAccess = await resolveGeminiKeyForUser(user.id);
+    if (!keyAccess.allowed) return geminiKeyRequiredResponse(corsHeaders);
 
     const body = await req.json().catch(() => ({}));
     if (!body || typeof body !== "object") return jsonResponse({ error: "Corpo inválido." }, 400);
@@ -109,7 +113,7 @@ Deno.serve(async (req: Request) => {
     const expected = Number((body as any).expectedCount);
     const expectedCount = Number.isInteger(expected) && expected > 0 && expected < 1000 ? expected : undefined;
 
-    const { provider, raw } = await extract(buildBolsistasPrompt(title, processNumber, expectedCount), doc);
+    const { provider, raw } = await runWithGeminiKey(keyAccess, () => extract(buildBolsistasPrompt(title, processNumber, expectedCount), doc));
     // Somente contagens vao para o log: o conteudo tem CPF e dados bancarios.
     const result = normalizeBolsistasIaResponse(raw);
     console.info("[extrair-bolsistas-documento]", { provider, kind: doc.kind, found: result.bolsistas.length, discarded: result.discardedInvalidCpf });

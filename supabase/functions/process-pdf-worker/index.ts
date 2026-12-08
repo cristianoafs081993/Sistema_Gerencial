@@ -1,4 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import {
+  GeminiKeyRequiredError,
+  contextAllowsSharedFallbacks,
+  resolveGeminiKeyForUser,
+  runWithGeminiKey,
+} from "../_shared/gemini_key.ts";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import {
   WORKER_LEASE_SECONDS,
@@ -260,6 +266,8 @@ async function runOpenRouterFallback(
   contextText: string | null,
   partialPayloads: ExtractionPayload[] = [],
 ): Promise<boolean> {
+  // O OpenRouter usa a conta institucional: só vale para quem também usa a chave institucional do Gemini.
+  if (!contextAllowsSharedFallbacks()) return false;
   const openRouterContext = cleanString(contextText);
   if (!openRouterContext) return false;
 
@@ -496,6 +504,12 @@ async function loadEligibleDocumentPdfInput(job: ExtractionJobRow, processo: Pro
 }
 
 async function processJob(job: ExtractionJobRow) {
+  const keyAccess = await resolveGeminiKeyForUser(job.tenant_id);
+  if (!keyAccess.allowed) throw new GeminiKeyRequiredError();
+  return await runWithGeminiKey(keyAccess, () => processJobWithKey(job));
+}
+
+async function processJobWithKey(job: ExtractionJobRow) {
   const processo = await fetchProcessRecord(job.tenant_id, job.suap_id);
   const inputStartedAt = Date.now();
   await updateExtractionRun(job.current_run_id, {

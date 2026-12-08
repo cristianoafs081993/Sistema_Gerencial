@@ -239,6 +239,14 @@ Almoxarifado:
 - o fluxo deve proteger entrada, saída, transferência e custo médio da origem;
 - a UI deve cobrir estado vazio, filtros, cadastro de item e lançamento de movimento.
 
+## Chave do Gemini por usuário
+
+- `src/__tests__/geminiUserKeyMigration.test.ts`: política começa desligada, Currais Novos e org `ifrn-cn` na chave institucional, chave só no Vault, resolvedor só para `service_role` e as 17 funções de IA resolvendo a chave antes do Gemini.
+- `src/lib/__tests__/geminiKeyRequired.test.ts`: o aviso só reage a `403` de Edge Function com `GEMINI_KEY_REQUIRED`, não consome a resposta e não se repete em sequência.
+- `src/services/__tests__/geminiKey.test.ts`: formato, teste no Google pelo cabeçalho (nunca na URL) e RPCs de status, salvar e apagar.
+- `supabase/functions/_shared/gemini_key_test.ts` (Deno): chave própria vence a institucional, bloqueio sem chave, sem fallback OpenRouter institucional para chave própria e service role na chave institucional.
+- SQL validado em Postgres local (PGlite com stubs de `auth` e `vault`): regra por campus, sigla e org, exceção por usuário, troca, exclusão (inclusive do usuário) e reversão.
+
 ## Piloto SUAP por PDFs individuais
 
 Cobertura mínima obrigatória do piloto manual:

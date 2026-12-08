@@ -10,6 +10,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { UsageTelemetry } from '@/components/UsageTelemetry';
 import { AuthProvider } from '@/contexts/AuthContext';
+import { GeminiKeyHost } from '@/components/ai/GeminiKeyDialog';
 import { DataProvider } from '@/contexts/DataContext';
 import { lazyWithReload as lazy } from '@/lib/chunkReload';
 
@@ -149,6 +150,7 @@ const App = () => {
           <MaintenanceProvider>
             <Toaster />
             <Sonner />
+            <GeminiKeyHost />
             <BrowserRouter
               future={{
                 v7_startTransition: true,

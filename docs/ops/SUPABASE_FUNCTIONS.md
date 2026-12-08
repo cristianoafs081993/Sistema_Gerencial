@@ -6,6 +6,16 @@
 > supabase functions deploy <nome-da-funcao>
 > ```
 
+## Chave do Gemini por usuário (`_shared/gemini_key.ts`)
+
+Migration `20261207230000_ai_user_gemini_keys`. Toda Edge Function que chama o Gemini decide a chave por `resolveGeminiKeyForRequest(req)` ou `resolveGeminiKeyForUser(userId)`, que consultam a RPC `ai_resolver_chave_gemini` (só `service_role`):
+
+- `mode: "user"`: o usuário cadastrou a própria chave (Vault); ela é usada mesmo em Currais Novos.
+- `mode: "shared"`: chave institucional do ambiente (`GEMINI_API_KEY`/`GOOGLE_GENERATIVE_AI_API_KEY`/`GOOGLE_API_KEY`). Vale para campus SUAP 158366 (Currais Novos), contas sem campus SUAP na org `ifrn-cn`, `shared_user_ids`, chamadas internas com o service role e para todos enquanto `ai_key_policy.enforce_user_keys = false`.
+- `mode: "missing"`: política ligada e usuário fora da regra sem chave; a função responde `403` com `{ code: "GEMINI_KEY_REQUIRED", error }` e não chama o Gemini.
+
+Se a RPC falhar (por exemplo, migration ainda não aplicada), o resolvedor segue com a chave institucional. Workers (`process-pdf-worker`, `analisar-liquidacao-siafi-worker`) resolvem pelo `tenant_id` do job e carregam a chave por `runWithGeminiKey`/`contextGeminiKey` (AsyncLocalStorage); sem chave, o job falha com `GEMINI_KEY_REQUIRED`, sem novas tentativas. Quem usa chave própria não cai no fallback OpenRouter institucional (`contextAllowsSharedFallbacks`). `pesquisar-precos` não bloqueia: devolve os preços sem a reordenação da IA e informa `aiRankingSkipped`. `analisar-liquidacao-siafi` só exige a chave ao iniciar ou repetir a análise (consultas de estado e captura não chamam IA). `sync-precos-referencia` segue com a chave institucional (só superadmin/cron). `consultor` passou a ter o código no repositório (antes só existia publicado, v45). A chave nunca vai para log nem para resposta.
+
 ## Functions identificadas no repo
 
 ### `ingest-email-csv`

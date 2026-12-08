@@ -189,6 +189,9 @@ Contratos do espelho Comprasnet usam `contratos_api_campus_scope`: contratos dir
 
 Observacao: esses objetos sao criados pelo SQL embutido em [normativos-pipeline/pipeline/ingest.py](../../normativos-pipeline/pipeline/ingest.py), nao pelas migrations principais inspecionadas nesta rodada. O fluxo e o backlog ficam em [NORMATIVOS_CONSULTOR_INGESTION.md](../integrations/NORMATIVOS_CONSULTOR_INGESTION.md).
 
+### Chave do Gemini por usuário
+`ai_key_policy` (política única) e `ai_user_api_keys` (referência ao segredo no Vault). Detalhes em `TABLE_CATALOG.md`.
+
 ### Autorizacao de telas
 
 - `screen_groups`

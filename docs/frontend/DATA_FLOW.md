@@ -250,6 +250,10 @@ Observacoes:
 - **Diálogo de Esclarecimento Técnico**: quando a descrição da demanda for preliminar ou vaga, o agente retorna perguntas objetivas e botões de sugestões rápidas no chat; ao responder ou clicar na sugestão, o contexto anterior é unificado contextualmente e a cotação prossegue sem perda de dados
 - **GovFlow Core SDK & Conciliação Orçamentária/Contratual**: o sistema conta com a biblioteca em `src/sdk/` com módulos de Orçamento, Empenhos, Descentralizações, Contratos e Conciliação. Na Edge Function `assistente-gerencial`, quando a pergunta cita uma Origem de Recurso/PTRES (ex: `231798`), o backend consulta diretamente o conjunto completo de atividades do SUAP, notas de crédito do SIAFI e notas de empenho daquele PTRES. O algoritmo de conciliação trilateral separa o saldo do planejamento no SUAP (`Planejado - Empenhado`) do saldo financeiro real no SIAFI (`Descentralizado - Empenhado`), identificando a nível de Plano Interno (PI) quais empenhos foram emitidos sem previsão de atividade correspondente no Plano 8 e munindo a IA com o diagnóstico contábil exato.
 
+### Chave do Gemini (IA)
+Menu do usuário > "Chave do Gemini (IA)" abre `GeminiKeyDialog` (`src/components/ai/GeminiKeyDialog.tsx`), que usa `src/services/geminiKey.ts`: testa a chave no Google (`GET /v1beta/models` com `x-goog-api-key`) e salva pela RPC `ai_salvar_minha_chave`; depois disso o navegador só vê os 4 últimos caracteres. O cliente Supabase (`src/lib/supabase.ts` e `extensionSupabase.ts`) passa por `createGeminiKeyAwareFetch`: um `403` de `/functions/v1/` com `code: GEMINI_KEY_REQUIRED` dispara um aviso com o botão "Cadastrar chave", sem alterar a resposta. Chamadas com `fetch` direto usam `notifyIfGeminiKeyRequired` (ex.: `ConsultorSessions`, que agora envia o token da sessão).
+
+
 ### Energia Campus
 
 `App.tsx` -> `EnergiaCampus.tsx` -> `energiaCampusService` -> `energia_import_runs` / `energia_consumo_faturas` / `energia_solar_geracao` / `energia_contratos` / `energia_contrato_execucoes`

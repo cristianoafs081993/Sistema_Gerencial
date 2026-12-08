@@ -1,3 +1,4 @@
+import { effectiveGeminiKey, geminiKeyRequiredResponse, resolveGeminiKeyForRequest } from '../_shared/gemini_key.ts';
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -296,7 +297,9 @@ Deno.serve(async (request) => {
       });
     }
 
-    const geminiApiKey = getGeminiApiKey();
+    const keyAccess = await resolveGeminiKeyForRequest(request);
+    if (!keyAccess.allowed) return geminiKeyRequiredResponse(corsHeaders);
+    const geminiApiKey = effectiveGeminiKey(keyAccess, getGeminiApiKey());
     if (!geminiApiKey) {
       return jsonResponse(
         {

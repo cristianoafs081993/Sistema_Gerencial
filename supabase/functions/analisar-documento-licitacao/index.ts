@@ -6,6 +6,7 @@ import {
   jsonResponse,
 } from "../_shared/process_pdf_shared.ts";
 import { parseJsonResponse } from "../_shared/json_response.ts";
+import { contextGeminiKey, geminiKeyRequiredResponse, resolveGeminiKeyForUser, runWithGeminiKey } from "../_shared/gemini_key.ts";
 
 type ReviewType = "tr" | "etp";
 
@@ -76,14 +77,15 @@ function buildPrompt(documentType: ReviewType, title: string, processNumber: str
 }
 
 async function requestGemini(prompt: string, pdfBase64: string) {
-  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY não configurada no Supabase.");
+  const apiKey = contextGeminiKey(GEMINI_API_KEY);
+  if (!apiKey) throw new Error("GEMINI_API_KEY não configurada no Supabase.");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 120000);
   try {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`, {
       method: "POST",
       signal: controller.signal,
-      headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
+      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{
           role: "user",
@@ -208,7 +210,9 @@ Deno.serve(async (req: Request) => {
   try {
     const token = getUserTokenFromRequest(req);
     if (!token) return jsonResponse({ error: "Unauthorized: missing user token" }, 401);
-    await authenticateUserFromToken(token);
+    const user = await authenticateUserFromToken(token);
+    const keyAccess = await resolveGeminiKeyForUser(user.id);
+    if (!keyAccess.allowed) return geminiKeyRequiredResponse(corsHeaders);
     const body = await req.json();
     const documentType = body?.documentType === "etp" || body?.documentType === "tr" ? body.documentType as ReviewType : null;
     const title = cleanText(body?.documentTitle, 4000);
@@ -219,7 +223,7 @@ Deno.serve(async (req: Request) => {
     if (pageCount && (pageCount < 1 || pageCount > MAX_PAGES)) return jsonResponse({ error: "O PDF deve possuir no máximo 200 páginas." }, 413);
     const pdfBase64 = decodePdf(body?.pdfBase64);
     const checkedAt = new Date().toISOString();
-    const response = await requestReview(documentType, title, processNumber, pageCount, pdfBase64);
+    const response = await runWithGeminiKey(keyAccess, () => requestReview(documentType, title, processNumber, pageCount, pdfBase64));
     return jsonResponse(normalizeReview(response.parsed, documentType, checkedAt, response.grounding));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

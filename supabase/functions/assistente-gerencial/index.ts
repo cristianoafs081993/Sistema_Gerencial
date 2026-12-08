@@ -13,6 +13,7 @@ import {
   type ContextSection,
   type HistoryMessage,
 } from './domain.ts';
+import { effectiveGeminiKey, geminiKeyRequiredResponse, resolveGeminiKeyForUser } from '../_shared/gemini_key.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -280,7 +281,9 @@ Deno.serve(async (req) => {
       return json({ error: 'Mensagem obrigatoria.' }, 400);
     }
 
-    const apiKey = getGeminiApiKey();
+    const keyAccess = await resolveGeminiKeyForUser(user.id);
+    if (!keyAccess.allowed) return geminiKeyRequiredResponse(corsHeaders);
+    const apiKey = effectiveGeminiKey(keyAccess, getGeminiApiKey());
     if (!apiKey) {
       return json({ error: 'GEMINI_API_KEY nao configurada no ambiente da Edge Function.' }, 503);
     }

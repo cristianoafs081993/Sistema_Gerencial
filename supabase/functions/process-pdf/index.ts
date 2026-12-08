@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { geminiKeyRequiredResponse, resolveGeminiKeyForUser } from "../_shared/gemini_key.ts";
 import {
   authenticateUserFromToken,
   cleanString,
@@ -41,6 +42,8 @@ Deno.serve(async (req: Request) => {
     if (!token) return jsonResponse({ error: "Unauthorized: missing user token" }, 401);
 
     const user = await authenticateUserFromToken(token);
+    const keyAccess = await resolveGeminiKeyForUser(user.id);
+    if (!keyAccess.allowed) return geminiKeyRequiredResponse(corsHeaders);
     const body = await req.json();
     const suap_id = cleanString(body?.suap_id);
     const extraction_context = cleanString(body?.extraction_context);

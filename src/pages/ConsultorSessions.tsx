@@ -21,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useAuth } from '@/contexts/AuthContext';
 import { getSupabaseEnv, getSupabaseFunctionUrl } from '@/lib/env';
+import { notifyIfGeminiKeyRequired } from '@/lib/geminiKeyRequired';
+import { supabase } from '@/lib/supabase';
 import {
   clearConsultorSessions,
   createConsultorSession,
@@ -305,6 +307,9 @@ export default function ConsultorSessions() {
     try {
       const functionUrl = getSupabaseFunctionUrl('consultor');
       const { anonKey } = getSupabaseEnv();
+      // O token do usuário permite usar a chave do Gemini dele (ou a institucional do campus).
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token || anonKey;
       const activeFileMeta = [...nextMessages].reverse().find((message) => message.attachedFile?.text)?.attachedFile;
       const metadataPayload = metadataFilters.servico ? { servicos: [metadataFilters.servico] } : null;
 
@@ -313,7 +318,7 @@ export default function ConsultorSessions() {
         headers: {
           'Content-Type': 'application/json',
           apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
+          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
           messages: nextMessages.slice(-10).map((message) => ({ role: message.role, content: message.content })),
@@ -325,6 +330,9 @@ export default function ConsultorSessions() {
       });
 
       if (!response.ok) {
+        if (await notifyIfGeminiKeyRequired(response)) {
+          throw new Error('Cadastre sua chave do Gemini para usar o Consultor Jurídico.');
+        }
         const errorText = await response.text();
         throw new Error(`Consultor HTTP ${response.status}: ${errorText || 'sem detalhes'}`);
       }

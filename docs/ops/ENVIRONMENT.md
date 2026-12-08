@@ -76,6 +76,10 @@ A tela LC le paginas de PDF sem camada de texto com `tesseract.js` (ver [LC.md](
 
 ## Variaveis necessarias em funcoes e integracoes
 
+### Chave do Gemini por usuário
+Nenhuma variável nova. A chave institucional continua em `GEMINI_API_KEY` (ou `GOOGLE_GENERATIVE_AI_API_KEY`/`GOOGLE_API_KEY`) e vale para Currais Novos e chamadas internas. As chaves dos demais ficam no Supabase Vault. Ligar ou desligar a exigência: `update public.ai_key_policy set enforce_user_keys = true|false where id;`.
+
+
 ### `suap-token-exchange`
 
 Necessarias no ambiente do Supabase:
