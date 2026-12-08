@@ -16,6 +16,10 @@ const price = (id: string, role: 'atual' | 'equivalente') => ({
   notes: null,
   source_url: 'https://example.com',
   checked_at: '2026-12-07',
+  price_source: 'oficial' as const,
+  auto_update: true,
+  last_synced_at: null,
+  last_sync_status: null,
   sort_order: 1,
 });
 

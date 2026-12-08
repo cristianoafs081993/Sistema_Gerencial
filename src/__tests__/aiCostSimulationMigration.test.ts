@@ -34,10 +34,24 @@ describe('migration da simulação de custo da IA', () => {
   });
 
   it('semeia o modelo atual e alternativas de cada provedor com fonte e data', () => {
-    for (const id of ['gemini-2.5-flash-lite', 'gpt-5.4-mini', 'gpt-5.4-nano', 'claude-haiku-5-5', 'claude-sonnet-5-5', 'mistral-ocr3-small4']) {
+    for (const id of [
+      'gemini-2.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-pro', 'gpt-5.4-mini', 'gpt-5.4-nano', 'claude-haiku-5-5',
+      'claude-sonnet-5-5', 'mistral-ocr3-small4', 'amazon-nova-lite', 'amazon-nova-2-lite', 'deepseek-flash-ocr',
+      'qwen3.7-plus', 'kimi-k3.1-pro', 'glm-ocr-5.3-flash',
+    ]) {
       expect(migrationSql).toContain(`('${id}',`);
     }
     expect(migrationSql).toContain("'https://ai.google.dev/gemini-api/docs/pricing', '2026-12-07'");
+  });
+});
+
+describe('atualização diária dos preços', () => {
+  it('guarda histórico e agenda a atualização com segredo do Vault', () => {
+    expect(migrationSql).toContain('create table if not exists public.ai_model_price_history');
+    expect(migrationSql).toContain("perform vault.create_secret(gen_random_uuid()::text||gen_random_uuid()::text,'ai_price_sync_secret'");
+    expect(migrationSql).toContain("select cron.schedule('ai-price-sync-daily','23 9 * * *','select public.dispatch_ai_price_sync();');");
+    expect(migrationSql).toContain('revoke all on function public.validate_ai_price_sync_secret(text) from public,anon,authenticated;');
+    expect(migrationSql).toContain('update public.ai_model_prices set auto_update = false where litellm_key is null;');
   });
 });
 

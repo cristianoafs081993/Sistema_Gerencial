@@ -14,6 +14,10 @@ export type AiModelPrice = {
   notes: string | null;
   source_url: string;
   checked_at: string;
+  price_source: 'oficial' | 'litellm' | 'manual';
+  auto_update: boolean;
+  last_synced_at: string | null;
+  last_sync_status: string | null;
   sort_order: number;
 };
 
@@ -64,6 +68,26 @@ export async function fetchAiCostSimulation(from: string, to: string): Promise<A
     })),
     rows: (result.rows ?? []).map((row) => ({ ...row, usd: Number(row.usd) })),
   };
+}
+
+/** Busca agora os preços mais recentes (o mesmo que o agendamento diário faz). Só o superadmin. */
+export async function syncAiModelPrices(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.functions.invoke('sync-ai-model-prices', { body: {} });
+  if (error) throw new Error(error.message);
+  return (data as { summary?: Record<string, number> })?.summary ?? {};
+}
+
+export const PRICE_SOURCE_LABELS: Record<AiModelPrice['price_source'], string> = {
+  oficial: 'página oficial',
+  litellm: 'lista do LiteLLM',
+  manual: 'manual',
+};
+
+/** Linha curta sobre de onde veio o preço e quando foi conferido. */
+export function priceFreshness(price: AiModelPrice) {
+  const date = price.checked_at.split('-').reverse().join('/');
+  const automatic = price.auto_update ? 'atualizado todo dia' : 'sem atualização automática';
+  return `Conferido em ${date}, ${automatic}`;
 }
 
 export type ModelSummary = {

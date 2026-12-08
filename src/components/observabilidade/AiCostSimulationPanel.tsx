@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { LoadingState } from '@/components/design-system/LoadingState';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
@@ -13,8 +15,10 @@ import {
   formatUsd,
   groupCost,
   monthLabel,
+  priceFreshness,
   ROLE_LABELS,
   summarizeByModel,
+  syncAiModelPrices,
   type AiCostSimulation,
 } from '@/services/aiCostService';
 import { campusLabel } from '@/services/usageReportService';
@@ -31,6 +35,9 @@ export function AiCostSimulationPanel({ from, to }: Props) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [rate, setRate] = useState(String(DEFAULT_USD_BRL).replace('.', ','));
   const [priceId, setPriceId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -49,7 +56,22 @@ export function AiCostSimulationPanel({ from, to }: Props) {
     return () => {
       active = false;
     };
-  }, [from, to]);
+  }, [from, to, reloadKey]);
+
+  const syncPrices = useCallback(async () => {
+    setSyncing(true);
+    setSyncMessage(null);
+    try {
+      const summary = await syncAiModelPrices();
+      const changed = summary.atualizado ?? 0;
+      setSyncMessage(changed ? `${changed} preço(s) atualizado(s).` : 'Nenhum preço mudou.');
+      setReloadKey((key) => key + 1);
+    } catch (error) {
+      setSyncMessage(`Não foi possível atualizar agora: ${(error as Error).message}`);
+    } finally {
+      setSyncing(false);
+    }
+  }, []);
 
   const usdBrl = Number(rate.replace(',', '.')) || DEFAULT_USD_BRL;
   const models = useMemo(() => (simulation ? summarizeByModel(simulation) : []), [simulation]);
@@ -85,6 +107,12 @@ export function AiCostSimulationPanel({ from, to }: Props) {
       <SectionPanel
         title="Custo da IA se a chave do Gemini for paga"
         description="Quanto o uso de IA do período custaria em cada provedor. Valores sem impostos nem IOF."
+        actions={
+          <Button type="button" variant="outline" size="sm" onClick={syncPrices} disabled={syncing}>
+            <RefreshCw className={syncing ? 'mr-2 h-4 w-4 animate-spin' : 'mr-2 h-4 w-4'} />
+            Atualizar preços agora
+          </Button>
+        }
       >
         <div className="flex flex-wrap items-end gap-4">
           <label className="space-y-1.5">
@@ -97,6 +125,7 @@ export function AiCostSimulationPanel({ from, to }: Props) {
               : 'Uso medido pelos tokens que o Gemini devolve em cada chamada.'}
           </p>
         </div>
+        {syncMessage ? <p className="mt-3 text-xs text-text-secondary">{syncMessage}</p> : null}
       </SectionPanel>
 
       <DataTablePanel title="Por modelo" description="Clique numa linha para ver o custo por usuário, campus e mês.">
@@ -120,6 +149,7 @@ export function AiCostSimulationPanel({ from, to }: Props) {
                 <TableCell className="text-sm font-medium">
                   {model.price.label}
                   {model.price.notes ? <span className="block text-xs font-normal text-text-secondary">{model.price.notes}</span> : null}
+                  <span className="block text-[11px] font-normal text-text-secondary">{priceFreshness(model.price)}</span>
                 </TableCell>
                 <TableCell>
                   <Badge variant={model.price.role === 'atual' ? 'default' : 'outline'}>{ROLE_LABELS[model.price.role]}</Badge>
@@ -173,8 +203,8 @@ export function AiCostSimulationPanel({ from, to }: Props) {
       ) : null}
 
       <p className="text-xs text-text-secondary">
-        Preços das páginas oficiais de Google, OpenAI, Anthropic e Mistral, conferidos em{' '}
-        {simulation.prices[0]?.checked_at.split('-').reverse().join('/') ?? '—'}. O superadministrador pode atualizá-los na tabela ai_model_prices.
+        Os preços partem das páginas oficiais de cada provedor e são conferidos todo dia na lista pública de preços do LiteLLM.
+        Mudança maior que cinco vezes o valor atual não é aplicada sozinha: o preço anterior fica até alguém conferir.
       </p>
     </div>
   );

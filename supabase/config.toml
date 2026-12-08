@@ -96,6 +96,10 @@ verify_jwt = true
 [functions.cleanup-suap-pdfs]
 verify_jwt = false
 
+# Internal cron secret (Vault) or superadmin JWT, validated in handler.
+[functions.sync-ai-model-prices]
+verify_jwt = false
+
 # Internal cron secret or service_role, validated in handler.
 [functions.cleanup-siafi-capturas]
 verify_jwt = false

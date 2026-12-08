@@ -1024,3 +1024,9 @@ Uso:
 Dependências: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, opcional `EMAIL_REPLY_TO`.
 Configuração: `verify_jwt = false` em `supabase/config.toml`.
 Deploy: `supabase functions deploy imr-notificar-fornecedor --no-verify-jwt`.
+
+### `sync-ai-model-prices`
+
+- [sync-ai-model-prices/index.ts](../../supabase/functions/sync-ai-model-prices/index.ts), lógica em [_shared/ai_price_sync.ts](../../supabase/functions/_shared/ai_price_sync.ts).
+- Atualiza `ai_model_prices` com a lista pública de preços do LiteLLM (`model_prices_and_context_window.json` no GitHub). Aceita o novo preço só entre 1/5 e 5 vezes o atual; fora disso, ou se o modelo sumir ou vier zerado, mantém o último valor e grava o motivo em `last_sync_status`. Cada mudança vai para `ai_model_price_history`. Modelos `manual` ou com `auto_update = false` não mudam.
+- Autenticação: `x-sync-secret` validado por `validate_ai_price_sync_secret` (cron diário) ou JWT de superadmin (botão na tela Uso do sistema). `verify_jwt = false`.
