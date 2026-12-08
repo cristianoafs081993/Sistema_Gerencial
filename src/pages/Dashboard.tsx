@@ -36,6 +36,7 @@ import {
 import { DEFAULT_SUAP_PLAN_UNIT, getSuapPlanUnitsForCampus } from '@/lib/suapPlanUnits';
 import { isReitoriaUasg, scopeAtividadesToCampus, scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
 import { DashboardCampiHeatmap } from '@/components/dashboard/DashboardCampiHeatmap';
+import { DashboardSaldoADescentralizar } from '@/components/dashboard/DashboardSaldoADescentralizar';
 import { useData } from '@/contexts/DataContext';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
@@ -1894,7 +1895,12 @@ export default function Dashboard({ view = 'corrente' }: { view?: DashboardView 
             resumoForaDoPlano={resumoForaDoPlano}
             resumoPessoal={resumoPessoal}
             semDescentralizacao={escopoProad}
-            campiHeatmap={escopoProad ? <DashboardCampiHeatmap /> : undefined}
+            campiHeatmap={escopoProad ? (
+              <>
+                <DashboardCampiHeatmap />
+                <DashboardSaldoADescentralizar />
+              </>
+            ) : undefined}
             dadosPorOrigem={dadosPorOrigem}
             dadosMensais={dadosMensais}
             contractSpendPanel={<DashboardContractSpendPanel campusUasg={campusUasg} period={contractExpensePeriod} />}
