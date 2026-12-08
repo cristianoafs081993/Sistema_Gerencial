@@ -14,7 +14,7 @@
 - `ai_model_price_history`: cada mudança de preço feita pela atualização automática (novo e anterior, `source`, `recorded_at`). Leitura por qualquer autenticado.
 - Atualização: cron `ai-price-sync-daily` (09:23 UTC) chama `dispatch_ai_price_sync()`, que aciona a Edge Function `sync-ai-model-prices` com o segredo `ai_price_sync_secret` do Vault.
 - `ai_usage_events`: uma linha por chamada de IA com os tokens devolvidos pelo provedor (`input_tokens`, `output_tokens`, `thinking_tokens`, `document_tokens`), `user_id`, `feature`, `provider`, `model`, `key_source` (siages ou usuario), `job_id`, `run_id`. Gravada só pelas Edge Functions (service role); SELECT do superadmin ou do próprio usuário.
-- `get_ai_cost_simulation(date, date)`: custo por mês, usuário, campus e modelo. Usa `ai_usage_events` quando há uso medido e, antes disso, estima pelas `process_extraction_runs`. Superadmin vê todos; os demais, só o próprio uso. Migration `20261208150000`.
+- `get_ai_cost_simulation(date, date)`: custo por mês, usuário, campus e modelo. Usa `ai_usage_events` quando há uso medido e, antes disso, estima pelas `process_extraction_runs`. Superadmin vê todos; os demais, só o próprio uso. Migration `20261208023339`.
 
 ## Sugestões de melhoria
 

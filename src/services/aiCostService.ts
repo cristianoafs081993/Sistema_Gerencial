@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 
-// Contrato de public.get_ai_cost_simulation (migration 20261208150000_ai_cost_simulation.sql).
+// Contrato de public.get_ai_cost_simulation (migration 20261208023339_ai_cost_simulation.sql).
 export type AiModelPrice = {
   id: string;
   provider: string;

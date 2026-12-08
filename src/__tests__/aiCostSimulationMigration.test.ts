@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const migrationSql = readFileSync(
-  join(process.cwd(), 'supabase/migrations/20261208150000_ai_cost_simulation.sql'),
+  join(process.cwd(), 'supabase/migrations/20261208023339_ai_cost_simulation.sql'),
   'utf8',
 );
 const workerSource = readFileSync(join(process.cwd(), 'supabase/functions/process-pdf-worker/index.ts'), 'utf8');
