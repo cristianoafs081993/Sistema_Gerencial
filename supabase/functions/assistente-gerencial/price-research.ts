@@ -15,7 +15,9 @@ export type Candidate = {
   documentSha256?: string; compatibility: 'COMPATIVEL' | 'COMPATIVEL_COM_RESSALVA' | 'INCOMPATIVEL' | 'NAO_IDENTIFICADO';
   technicalJustification?: string; requirements?: Requirement[]; priceKind: 'homologado' | 'estimado' | 'nao_verificado';
 };
-type Options = { fetch?: typeof fetch; now?: () => number; embeddingModel?: string; model?: string; budgetMs?: number };
+// onUsage recebe cada resposta do Gemini para o registro de uso da IA; falhas nele são ignoradas.
+type UsageListener = (kind: 'generate' | 'embedding', model: string, data: unknown, text?: string) => void | Promise<void>;
+type Options = { fetch?: typeof fetch; now?: () => number; embeddingModel?: string; model?: string; budgetMs?: number; onUsage?: UsageListener };
 const string = (value: unknown) => String(value ?? '').trim();
 const rows = (value: unknown): Row[] => Array.isArray(value) ? value.filter((r): r is Row => !!r && typeof r === 'object') : [];
 export const normalize = (value: unknown) => string(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/(\d),(\d)/g, '$1.$2');
@@ -117,6 +119,9 @@ export async function executeConversationalPriceResearch(db: PriceDatabase, dema
   const embeddingModel = options.embeddingModel || 'gemini-embedding-001';
   const warnings = new Set<string>();
   const documents = new Map<string, Uint8Array>();
+  async function reportUsage(kind: 'generate' | 'embedding', usedModel: string, data: unknown, text?: string) {
+    try { await options.onUsage?.(kind, usedModel, data, text); } catch { /* registro de uso é opcional */ }
+  }
   async function http(url: string, init: RequestInit = {}) {
     const remaining = deadline - now();
     if (remaining <= 0) throw new Error('Limite de tempo da pesquisa atingido.');
@@ -143,6 +148,7 @@ export async function executeConversationalPriceResearch(db: PriceDatabase, dema
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } }),
         });
+        await reportUsage('generate', m, data);
         return JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
       } catch (err) {
         lastError = err;
@@ -157,6 +163,7 @@ export async function executeConversationalPriceResearch(db: PriceDatabase, dema
           model: `models/${embeddingModel}`, content: { parts: [{ text: query }] }, outputDimensionality: 768, taskType: 'RETRIEVAL_QUERY',
         }),
       });
+      await reportUsage('embedding', embeddingModel, data, query);
       const v = data?.embedding?.values;
       if (Array.isArray(v) && v.length === 768 && v.every(Number.isFinite)) return v;
     } catch { /* lexical retrieval remains available */ }

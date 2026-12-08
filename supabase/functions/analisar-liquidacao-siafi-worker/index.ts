@@ -4,6 +4,7 @@ import { adminClient, hashBytes, invoiceKey, responseJson } from '../_shared/sia
 import { arr, obj, str, authorizedPdfPath, finalizeChecklist, sortChecklist, checklistResult, NORM_REFERENCES, type SourceDescriptor, type PaymentKind, type ChecklistItem } from '../_shared/siafi_checklist.ts';
 import { buildStructuredPrompt } from '../_shared/siafi_analysis_prompt.ts';
 import { pdfPageTexts } from '../_shared/siafi_pdf_text.ts';
+import { logGeminiUsage } from '../_shared/ai_usage_log.ts';
 declare const EdgeRuntime: { waitUntil(task:Promise<unknown>):void };
 
 const MAX_PDF_BYTES=40*1024*1024;
@@ -25,7 +26,7 @@ async function fetchNorms(): Promise<SourceDescriptor[]> {
   }));
   return outcomes.flatMap(outcome=>outcome.status==='fulfilled' && outcome.value ? [outcome.value] : []);
 }
-async function gemini(prompt: string, parts: unknown[], deadline:number) {
+async function gemini(prompt: string, parts: unknown[], deadline:number, userId:string|null) {
   const key=Deno.env.get('GEMINI_API_KEY') || Deno.env.get('GOOGLE_GENERATIVE_AI_API_KEY') || Deno.env.get('GOOGLE_API_KEY');
   if (!key) throw new Error('Configure a chave Gemini da análise no Supabase.');
   const models=[...new Set([Deno.env.get('GEMINI_LIQUIDACAO_MODEL') || Deno.env.get('GEMINI_VISION_MODEL') || 'gemini-2.5-flash-lite','gemini-2.5-flash-lite','gemini-2.5-flash'])];
@@ -37,6 +38,7 @@ async function gemini(prompt: string, parts: unknown[], deadline:number) {
       const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt},...parts]}],generationConfig:{temperature:0.1,responseMimeType:'application/json',maxOutputTokens:32768,...(/^gemini-2\.5-flash/.test(model)?{thinkingConfig:{thinkingBudget:0}}:{})}}),signal:AbortSignal.timeout(remaining)});
       if (!response.ok) throw new Error(`Gemini indisponível (HTTP ${response.status}).`);
       const data=await response.json(), candidate=obj(arr(data.candidates)[0]);
+      await logGeminiUsage('conferencia_liquidacao',model,data,userId);
       if (candidate.finishReason==='MAX_TOKENS') throw new Error('A resposta excedeu o limite. Restrinja os documentos/competência e tente novamente.');
       const text=arr(obj(candidate.content).parts).map(part=>str(obj(part).text)).join('').replace(/^```(?:json)?\s*|\s*```$/g,'').trim();
       const raw=JSON.parse(text);
@@ -80,7 +82,7 @@ async function execute(runId: string) {
     sources.push(...await fetchNorms());
     const {error:progressError}=await admin.from('siafi_liquidacao_analises').update({progresso:'Conferindo documentos, valores e pré-docs'}).eq('id',runId).eq('status','processing').eq('attempts',run.attempts);
     if (progressError) throw progressError;
-    const {raw,model}=await gemini(buildStructuredPrompt(input,sources),parts,deadline);
+    const {raw,model}=await gemini(buildStructuredPrompt(input,sources),parts,deadline,str(run.tenant_id) || null);
     const {data:previous,error:previousError}=await admin.from('siafi_liquidacao_analises').select('id,result_snapshot').eq('tenant_id',run.tenant_id).eq('processo_id',run.processo_id).eq('status','completed').lt('created_at',run.created_at).order('created_at',{ascending:false});
     if (previousError) throw previousError;
     // Match the same DH and scope; another invoice/competence is not a correction.

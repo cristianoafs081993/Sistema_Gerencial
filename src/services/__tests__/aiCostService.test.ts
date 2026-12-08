@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { buildAiUsageRow, extractGeminiUsage, recordAiUsage } from '../../../supabase/functions/_shared/ai_usage';
-import { groupCost, summarizeByModel, type AiCostSimulation } from '../aiCostService';
+import { featureLabel, groupCost, summarizeByModel, type AiCostSimulation } from '../aiCostService';
 
 const price = (id: string, role: 'atual' | 'equivalente') => ({
   id,
@@ -67,6 +67,23 @@ describe('aiCostService', () => {
     const byMonth = groupCost(simulation, 'lite', 'month', (r) => r.month);
     expect(byMonth.map((g) => g.key)).toEqual(['2026-09', '2026-10']);
     expect(groupCost(simulation, 'lite', 'campus', () => 'CN')[0].usd).toBeCloseTo(1);
+  });
+
+  it('agrupa por função, juntando as etapas da extração de PDF e contando chamadas', () => {
+    const withFeatures: AiCostSimulation = {
+      ...simulation,
+      rows: [
+        { ...row('2026-12', 'a', 'lite', 0.4), feature: undefined },
+        { ...row('2026-12', 'a', 'lite', 0.1, 'medido'), feature: 'extracao_pdf_bloco' },
+        { ...row('2026-12', 'b', 'lite', 0.3, 'medido'), feature: 'assistente_gerencial' },
+      ],
+    };
+    const byFeature = groupCost(withFeatures, 'lite', 'feature', (r) => featureLabel(r.feature));
+    expect(byFeature.map((g) => [g.label, Number(g.usd.toFixed(2)), g.calls])).toEqual([
+      ['Extração de PDF do SUAP', 0.5, 6],
+      ['Assistente gerencial', 0.3, 3],
+    ]);
+    expect(featureLabel('funcao_nova')).toBe('funcao nova');
   });
 });
 

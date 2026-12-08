@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 
-// Contrato de public.get_ai_cost_simulation (migration 20261208023339_ai_cost_simulation.sql).
+// Contrato de public.get_ai_cost_simulation (migrations 20261208023339_ai_cost_simulation.sql
+// e 20261208120000_ai_cost_simulation_by_feature.sql).
 export type AiModelPrice = {
   id: string;
   provider: string;
@@ -28,6 +29,8 @@ export type AiCostRow = {
   campus_uasg: string;
   price_id: string;
   basis: 'estimado' | 'medido';
+  /** Função do SIAGES que fez a chamada (ai_usage_events.feature). */
+  feature?: string;
   runs: number;
   calls: number;
   pages: number;
@@ -115,22 +118,57 @@ export function summarizeByModel(simulation: AiCostSimulation): ModelSummary[] {
   });
 }
 
-export type GroupTotal = { key: string; label: string; usd: number; runs: number; pages: number };
+/** Nome de cada função que usa IA. As três etapas da extração de PDF aparecem juntas. */
+export const FEATURE_LABELS: Record<string, string> = {
+  extracao_pdf: 'Extração de PDF do SUAP',
+  extracao_pdf_bloco: 'Extração de PDF do SUAP',
+  extracao_pdf_conferencia_notas: 'Extração de PDF do SUAP',
+  conferencia_liquidacao: 'Conferência da liquidação',
+  analise_prints_siafi: 'Análise de prints do SIAFI',
+  revisao_documento_licitacao: 'Revisão de ETP e TR',
+  extracao_bolsistas: 'Lista de bolsistas',
+  assistente_gerencial: 'Assistente gerencial',
+  pesquisa_precos_assistente: 'Pesquisa de preços no assistente',
+  pesquisa_precos: 'Pesquisa de preços',
+  embeddings_precos_referencia: 'Índice da base de preços',
+  contrato_licitacao: 'Minuta de contrato',
+  mapa_riscos_licitacao: 'Mapa de riscos',
+  etp_comprasnet: 'ETP Compras.gov.br',
+  etp_servicos_continuos: 'ETP de serviços contínuos',
+  etp_texto_secao: 'Texto de seção do ETP',
+  etp_sugestao_respostas: 'Sugestões para o ETP',
+  termo_referencia_compras: 'Termo de referência',
+  termo_referencia_sugestao_respostas: 'Sugestões para o TR',
+};
 
-/** Soma de um modelo agrupada por usuário, campus ou mês. */
+export function featureLabel(feature: string | null | undefined) {
+  const key = feature || 'extracao_pdf';
+  return FEATURE_LABELS[key] ?? key.replace(/_/g, ' ');
+}
+
+export type GroupTotal = { key: string; label: string; usd: number; runs: number; calls: number; pages: number };
+
+/** Soma de um modelo agrupada por usuário, campus, mês ou função. */
 export function groupCost(
   simulation: AiCostSimulation,
   priceId: string,
-  by: 'user' | 'campus' | 'month',
+  by: 'user' | 'campus' | 'month' | 'feature',
   labelFor: (row: AiCostRow) => string,
 ): GroupTotal[] {
   const groups = new Map<string, GroupTotal>();
   for (const row of simulation.rows) {
     if (row.price_id !== priceId) continue;
-    const key = by === 'user' ? row.user_id ?? 'sem-usuario' : by === 'campus' ? row.campus_uasg : row.month;
-    const current = groups.get(key) ?? { key, label: labelFor(row), usd: 0, runs: 0, pages: 0 };
+    const key = by === 'user'
+      ? row.user_id ?? 'sem-usuario'
+      : by === 'campus'
+        ? row.campus_uasg
+        : by === 'feature'
+          ? featureLabel(row.feature)
+          : row.month;
+    const current = groups.get(key) ?? { key, label: labelFor(row), usd: 0, runs: 0, calls: 0, pages: 0 };
     current.usd += row.usd;
     current.runs += Number(row.runs) || 0;
+    current.calls += Number(row.calls) || 0;
     current.pages += Number(row.pages) || 0;
     groups.set(key, current);
   }

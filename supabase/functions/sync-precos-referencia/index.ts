@@ -1,6 +1,7 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { isSuperAdminEmail } from '../../../src/lib/authz.ts';
 import { mapReference, syncWindow, validatePage, type RawRow } from './core.ts';
+import { logEmbeddingUsage } from '../_shared/ai_usage_log.ts';
 
 const corsHeaders = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sync-secret', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -42,13 +43,15 @@ Deno.serve(async (req) => {
     let updated = 0;
     for (let start = 0; start < (data || []).length && Date.now() < deadline - 20000; start += 25) {
       const batch = data!.slice(start, start + 25);
+      const texts: string[] = batch.map(r => [r.descricao_item,r.descricao_detalhada,r.marca].filter(Boolean).join(' ').slice(0, 12000));
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:batchEmbedContents?key=${apiKey}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({ requests: batch.map(r => ({ model: `models/${model}`, outputDimensionality: 768,
-          taskType: 'RETRIEVAL_DOCUMENT', content: { parts: [{ text: [r.descricao_item,r.descricao_detalhada,r.marca].filter(Boolean).join(' ').slice(0, 12000) }] } })) }),
+        body: JSON.stringify({ requests: texts.map(text => ({ model: `models/${model}`, outputDimensionality: 768,
+          taskType: 'RETRIEVAL_DOCUMENT', content: { parts: [{ text }] } })) }),
       });
       if (!response.ok) throw new Error(`Embeddings HTTP ${response.status}; lote permanece pendente.`);
       const payload = await response.json();
+      await logEmbeddingUsage('embeddings_precos_referencia', model, texts);
       if (!Array.isArray(payload.embeddings) || payload.embeddings.length !== batch.length) throw new Error('Resposta de embeddings incompleta.');
       for (let n = 0; n < batch.length; n++) {
         const values = payload.embeddings[n]?.values;

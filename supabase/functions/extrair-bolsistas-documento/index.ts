@@ -6,6 +6,7 @@ import {
   jsonResponse,
 } from "../_shared/process_pdf_shared.ts";
 import { parseJsonResponse } from "../_shared/json_response.ts";
+import { logGeminiUsage } from "../_shared/ai_usage_log.ts";
 import {
   BOLSISTAS_RESPONSE_SCHEMA,
   buildBolsistasPrompt,
@@ -54,7 +55,7 @@ async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise
   }
 }
 
-async function requestGemini(prompt: string, doc: DocumentInput) {
+async function requestGemini(prompt: string, doc: DocumentInput, userId: string | null) {
   if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY não configurada no Supabase.");
   return await withTimeout(async (signal) => {
     const documentPart = doc.kind === "pdf"
@@ -78,6 +79,7 @@ async function requestGemini(prompt: string, doc: DocumentInput) {
       },
     );
     const payload = await response.json().catch(() => ({}));
+    await logGeminiUsage("extracao_bolsistas", GEMINI_MODEL, payload, userId);
     if (!response.ok) throw new Error(cleanText(payload?.error?.message) || `Gemini respondeu HTTP ${response.status}.`);
     const text = payload?.candidates?.flatMap((candidate: any) => candidate?.content?.parts || [])
       .map((part: any) => typeof part?.text === "string" ? part.text : "")
@@ -88,8 +90,8 @@ async function requestGemini(prompt: string, doc: DocumentInput) {
   });
 }
 
-async function extract(prompt: string, doc: DocumentInput) {
-  return { provider: "gemini", raw: await requestGemini(prompt, doc) };
+async function extract(prompt: string, doc: DocumentInput, userId: string | null) {
+  return { provider: "gemini", raw: await requestGemini(prompt, doc, userId) };
 }
 
 Deno.serve(async (req: Request) => {
@@ -99,7 +101,7 @@ Deno.serve(async (req: Request) => {
   try {
     const token = getUserTokenFromRequest(req);
     if (!token) return jsonResponse({ error: "Unauthorized: missing user token" }, 401);
-    await authenticateUserFromToken(token);
+    const user = await authenticateUserFromToken(token);
 
     const body = await req.json().catch(() => ({}));
     if (!body || typeof body !== "object") return jsonResponse({ error: "Corpo inválido." }, 400);
@@ -109,7 +111,7 @@ Deno.serve(async (req: Request) => {
     const expected = Number((body as any).expectedCount);
     const expectedCount = Number.isInteger(expected) && expected > 0 && expected < 1000 ? expected : undefined;
 
-    const { provider, raw } = await extract(buildBolsistasPrompt(title, processNumber, expectedCount), doc);
+    const { provider, raw } = await extract(buildBolsistasPrompt(title, processNumber, expectedCount), doc, user.id);
     // Somente contagens vao para o log: o conteudo tem CPF e dados bancarios.
     const result = normalizeBolsistasIaResponse(raw);
     console.info("[extrair-bolsistas-documento]", { provider, kind: doc.kind, found: result.bolsistas.length, discarded: result.discardedInvalidCpf });

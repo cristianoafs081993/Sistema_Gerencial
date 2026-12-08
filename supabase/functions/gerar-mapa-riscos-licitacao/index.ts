@@ -1,4 +1,5 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+import { logGeminiUsage, userIdFromRequest } from '../_shared/ai_usage_log.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -170,6 +171,7 @@ serve(async (req) => {
     }
 
     const payload = await response.json();
+    await logGeminiUsage('mapa_riscos_licitacao', model, payload, userIdFromRequest(req));
     const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
     const parsed = JSON.parse(extractJsonObject(text));
     const risks = normalizeRisks(parsed.risks);

@@ -1,4 +1,5 @@
 import { authenticateAnalysis, handleStructuredAnalysis } from '../_shared/siafi_analysis_backend.ts';
+import { logGeminiUsage } from '../_shared/ai_usage_log.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -140,6 +141,7 @@ async function callGemini(
   screenshots: ScreenshotPayload[],
   geminiApiKey: string,
   model: string,
+  userId: string,
 ) {
   const geminiResponse = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`,
@@ -165,6 +167,7 @@ async function callGemini(
   );
 
   const responseBody = await geminiResponse.json();
+  await logGeminiUsage('analise_prints_siafi', model, responseBody, userId);
   if (!geminiResponse.ok) {
     const errorMessage =
       typeof responseBody?.error?.message === 'string'
@@ -186,13 +189,14 @@ async function callGeminiWithFallback(
   screenshots: ScreenshotPayload[],
   geminiApiKey: string,
   modelCandidates: string[],
+  userId: string,
 ) {
   const errors: string[] = [];
 
   for (const model of modelCandidates) {
     try {
       return {
-        content: await callGemini(prompt, screenshots, geminiApiKey, model),
+        content: await callGemini(prompt, screenshots, geminiApiKey, model, userId),
         model,
       };
     } catch (error) {
@@ -244,6 +248,7 @@ Deno.serve(async (request) => {
       screenshots,
       geminiApiKey,
       getModelCandidates(),
+      auth.user.id,
     );
     const parsed = parseGeminiJson(content);
     return jsonResponse(normalizeResult(parsed, screenshots.length, model));

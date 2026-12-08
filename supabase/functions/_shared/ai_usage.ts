@@ -17,7 +17,7 @@ export type GeminiUsage = {
   documentTokens: number;
 };
 
-type InsertClient = {
+export type InsertClient = {
   from: (table: string) => {
     insert: (row: Record<string, unknown>) => PromiseLike<{ error: { message: string } | null }>;
   };

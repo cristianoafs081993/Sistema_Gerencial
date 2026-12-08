@@ -1,3 +1,5 @@
+import { logGeminiUsage, userIdFromRequest } from '../_shared/ai_usage_log.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -1332,7 +1334,7 @@ function uniqueFields(fields: DraftField[]) {
   return unique;
 }
 
-async function callGemini(prompt: string, geminiApiKey: string, model: string) {
+async function callGemini(prompt: string, geminiApiKey: string, model: string, userId: string | null = null) {
   const geminiResponse = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`,
     {
@@ -1356,6 +1358,7 @@ async function callGemini(prompt: string, geminiApiKey: string, model: string) {
   );
 
   const responseBody = await geminiResponse.json();
+  await logGeminiUsage('termo_referencia_compras', model, responseBody, userId);
 
   if (!geminiResponse.ok) {
     const errorMessage =
@@ -1374,13 +1377,18 @@ async function callGemini(prompt: string, geminiApiKey: string, model: string) {
   return content;
 }
 
-async function callGeminiWithFallback(prompt: string, geminiApiKey: string, modelCandidates: string[]) {
+async function callGeminiWithFallback(
+  prompt: string,
+  geminiApiKey: string,
+  modelCandidates: string[],
+  userId: string | null = null,
+) {
   const errors: string[] = [];
 
   for (const model of modelCandidates) {
     try {
       return {
-        content: await callGemini(prompt, geminiApiKey, model),
+        content: await callGemini(prompt, geminiApiKey, model, userId),
         model,
       };
     } catch (error) {
@@ -1398,9 +1406,10 @@ async function generateSection(
   totalSections: number,
   geminiApiKey: string,
   modelCandidates: string[],
+  userId: string | null,
 ) {
   const prompt = buildSectionPrompt(request, blocks, sectionIndex, totalSections);
-  const { content, model } = await callGeminiWithFallback(prompt, geminiApiKey, modelCandidates);
+  const { content, model } = await callGeminiWithFallback(prompt, geminiApiKey, modelCandidates, userId);
 
   try {
     return {
@@ -1507,7 +1516,7 @@ Deno.serve(async (request) => {
 
       for (let index = 0; index < sections.length; index += 1) {
         sectionResults.push(
-          await generateSection(body, sections[index], index, sections.length, geminiApiKey, modelCandidates),
+          await generateSection(body, sections[index], index, sections.length, geminiApiKey, modelCandidates, userIdFromRequest(request)),
         );
       }
     }

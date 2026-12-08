@@ -1,3 +1,5 @@
+import { logGeminiUsage, userIdFromRequest } from '../_shared/ai_usage_log.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -222,7 +224,7 @@ function normalizeSuggestionResult(raw: Record<string, unknown>, questions: EtpQ
   };
 }
 
-async function callGemini(prompt: string, geminiApiKey: string, model: string) {
+async function callGemini(prompt: string, geminiApiKey: string, model: string, userId: string | null = null) {
   const geminiResponse = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`,
     {
@@ -236,6 +238,7 @@ async function callGemini(prompt: string, geminiApiKey: string, model: string) {
   );
 
   const responseBody = await geminiResponse.json();
+  await logGeminiUsage('etp_sugestao_respostas', model, responseBody, userId);
   if (!geminiResponse.ok) {
     const errorMessage =
       typeof responseBody?.error?.message === 'string'
@@ -252,13 +255,18 @@ async function callGemini(prompt: string, geminiApiKey: string, model: string) {
   return content;
 }
 
-async function callGeminiWithFallback(prompt: string, geminiApiKey: string, modelCandidates: string[]) {
+async function callGeminiWithFallback(
+  prompt: string,
+  geminiApiKey: string,
+  modelCandidates: string[],
+  userId: string | null = null,
+) {
   const errors: string[] = [];
 
   for (const model of modelCandidates) {
     try {
       return {
-        content: await callGemini(prompt, geminiApiKey, model),
+        content: await callGemini(prompt, geminiApiKey, model, userId),
         model,
       };
     } catch (error) {
@@ -308,7 +316,7 @@ Deno.serve(async (request) => {
     }
 
     const prompt = buildPrompt({ ...body, contextSnippets: evidenceSnippets }, questions);
-    const { content, model } = await callGeminiWithFallback(prompt, geminiApiKey, getModelCandidates());
+    const { content, model } = await callGeminiWithFallback(prompt, geminiApiKey, getModelCandidates(), userIdFromRequest(request));
     const parsed = parseGeminiJson(content);
     return jsonResponse(normalizeSuggestionResult(parsed, questions, model));
   } catch (error) {

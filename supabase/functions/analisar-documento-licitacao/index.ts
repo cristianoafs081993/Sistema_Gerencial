@@ -6,6 +6,7 @@ import {
   jsonResponse,
 } from "../_shared/process_pdf_shared.ts";
 import { parseJsonResponse } from "../_shared/json_response.ts";
+import { logGeminiUsage } from "../_shared/ai_usage_log.ts";
 
 type ReviewType = "tr" | "etp";
 
@@ -75,7 +76,7 @@ function buildPrompt(documentType: ReviewType, title: string, processNumber: str
   return `Você é um revisor técnico de documentos de contratação pública federal no Brasil. Analise o PDF anexado como ${label}.\n\nDocumento: ${title}\nProcesso: ${processNumber || "não informado"}\nPáginas informadas: ${pageCount || "não informado"}\n\nBase oficial mínima: ${OFFICIAL_SOURCES.map((source) => `${source.title} (${source.url})`).join("; ")}. ${onlineInstruction} Não use bases locais, tabelas internas, memória do sistema ou fontes comerciais.\n\nChecklist principal: ${checklist}\n\nRegras: diferencie ausência comprovada de informação não localizada; considere exceções e justificativas previstas nas normas; não invente fatos, valores, artigos ou fontes; não produza opinião jurídica definitiva; priorize achados verificáveis no PDF; proponha correção apenas quando houver base e evidência; indique página quando possível. Se a evidência for insuficiente, registre isso em limitations e use status insufficient_evidence. Em valores de texto do JSON, escape quebras de linha, tabulações e outros caracteres de controle como \\n, \\t e \\u0000; nunca insira esses caracteres literalmente dentro de uma string.\n\nRetorne exclusivamente JSON válido neste formato: {"documentType":"tr|etp","checkedAt":"ISO-8601","status":"critical|attention|no_major_finding|insufficient_evidence","summary":"...","counts":{"critical":0,"high":0,"medium":0,"low":0},"findings":[{"id":"...","severity":"critical|high|medium|low","category":"...","title":"...","page":1,"excerpt":"...","problem":"...","recommendation":"...","suggestedText":"...","confidence":"high|medium|low","legalBases":[{"title":"...","reference":"...","url":"https://..."}]}],"sources":[{"title":"...","reference":"...","url":"https://..."}],"limitations":["..."]}.`;
 }
 
-async function requestGemini(prompt: string, pdfBase64: string) {
+async function requestGemini(prompt: string, pdfBase64: string, userId: string | null) {
   if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY não configurada no Supabase.");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 120000);
@@ -100,6 +101,7 @@ async function requestGemini(prompt: string, pdfBase64: string) {
       }),
     });
     const payload = await response.json().catch(() => ({}));
+    await logGeminiUsage("revisao_documento_licitacao", MODEL, payload, userId);
     if (!response.ok) throw new Error(cleanText(payload?.error?.message) || `Gemini respondeu HTTP ${response.status}.`);
     const text = payload?.candidates?.flatMap((candidate: any) => candidate?.content?.parts || [])
       .map((part: any) => typeof part?.text === "string" ? part.text : "")
@@ -118,8 +120,9 @@ async function requestReview(
   processNumber: string,
   pageCount: number | undefined,
   pdfBase64: string,
+  userId: string | null,
 ) {
-  return await requestGemini(buildPrompt(documentType, title, processNumber, pageCount), pdfBase64);
+  return await requestGemini(buildPrompt(documentType, title, processNumber, pageCount), pdfBase64, userId);
 }
 function sourceFromValue(value: unknown, checkedAt: string) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -208,7 +211,7 @@ Deno.serve(async (req: Request) => {
   try {
     const token = getUserTokenFromRequest(req);
     if (!token) return jsonResponse({ error: "Unauthorized: missing user token" }, 401);
-    await authenticateUserFromToken(token);
+    const user = await authenticateUserFromToken(token);
     const body = await req.json();
     const documentType = body?.documentType === "etp" || body?.documentType === "tr" ? body.documentType as ReviewType : null;
     const title = cleanText(body?.documentTitle, 4000);
@@ -219,7 +222,7 @@ Deno.serve(async (req: Request) => {
     if (pageCount && (pageCount < 1 || pageCount > MAX_PAGES)) return jsonResponse({ error: "O PDF deve possuir no máximo 200 páginas." }, 413);
     const pdfBase64 = decodePdf(body?.pdfBase64);
     const checkedAt = new Date().toISOString();
-    const response = await requestReview(documentType, title, processNumber, pageCount, pdfBase64);
+    const response = await requestReview(documentType, title, processNumber, pageCount, pdfBase64, user.id);
     return jsonResponse(normalizeReview(response.parsed, documentType, checkedAt, response.grounding));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

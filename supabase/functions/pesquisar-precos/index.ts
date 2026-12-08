@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4';
+import { logGeminiUsage } from '../_shared/ai_usage_log.ts';
 
 const COMPRAS_API_BASE = 'https://dadosabertos.compras.gov.br';
 const DEFAULT_LIMIT = 100;
@@ -578,7 +579,7 @@ function mapCandidate(item: SearchItem, row: PriceApiRow, sourceUrl: string): Ra
   };
 }
 
-async function rankWithGemini(item: SearchItem, candidates: RankedCandidate[]) {
+async function rankWithGemini(item: SearchItem, candidates: RankedCandidate[], userId: string | null) {
   const apiKey = Deno.env.get('GEMINI_API_KEY')
     ?? Deno.env.get('GOOGLE_GENERATIVE_AI_API_KEY')
     ?? Deno.env.get('GOOGLE_API_KEY');
@@ -631,6 +632,7 @@ ${JSON.stringify(candidates.slice(0, MAX_CANDIDATES_FOR_AI).map((candidate) => (
       );
       if (!response.ok) continue;
       const payload = await response.json() as Record<string, unknown>;
+      await logGeminiUsage('pesquisa_precos', m, payload, userId);
       const text = ((payload.candidates as Array<Record<string, unknown>> | undefined)?.[0]
         ?.content as Record<string, unknown> | undefined)?.parts as Array<Record<string, unknown>> | undefined;
       const parsed = JSON.parse(String(text?.[0]?.text ?? '{}')) as {
@@ -659,7 +661,7 @@ ${JSON.stringify(candidates.slice(0, MAX_CANDIDATES_FOR_AI).map((candidate) => (
   return candidates;
 }
 
-async function searchOne(item: SearchItem, limit: number, filters: SearchFilters = {}) {
+async function searchOne(item: SearchItem, limit: number, filters: SearchFilters = {}, userId: string | null = null) {
   if (!/^\d{4,9}$/.test(item.catalogCode)) {
     return { localId: item.localId, candidates: [], error: 'Código CATMAT/CATSER inválido.' };
   }
@@ -675,7 +677,7 @@ async function searchOne(item: SearchItem, limit: number, filters: SearchFilters
   const initiallyRanked = Array.from(unique.values())
     .sort((left, right) => right.aiScore - left.aiScore)
     .slice(0, MAX_CANDIDATES_FOR_AI);
-  const aiRanked = await rankWithGemini(item, initiallyRanked);
+  const aiRanked = await rankWithGemini(item, initiallyRanked, userId);
   const selected = aiRanked
     .sort((left, right) => {
       if (left.unitCompatible !== right.unitCompatible) return left.unitCompatible ? -1 : 1;
@@ -797,6 +799,7 @@ async function validateUser(request: Request) {
   });
   const { data, error } = await client.auth.getUser(authorization.slice(7));
   if (error || !data.user) throw new HttpError('Sessão inválida ou expirada.', 401);
+  return data.user.id;
 }
 
 Deno.serve(async (request) => {
@@ -808,7 +811,7 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
 
   try {
-    await validateUser(request);
+    const userId = await validateUser(request);
     const body = await request.json() as SearchRequest;
     const items = Array.isArray(body.items) ? body.items.slice(0, MAX_ITEMS) : [];
     if (items.length === 0) return jsonResponse({ error: 'Envie ao menos um item para pesquisa.' }, 400);
@@ -818,7 +821,7 @@ Deno.serve(async (request) => {
     const results = [];
     for (let index = 0; index < items.length; index += 3) {
       results.push(...await Promise.all(
-        items.slice(index, index + 3).map((item) => searchOne(item, limit, filters).catch((error) => ({
+        items.slice(index, index + 3).map((item) => searchOne(item, limit, filters, userId).catch((error) => ({
           localId: item.localId,
           candidates: [],
           error: error instanceof Error ? error.message : String(error),

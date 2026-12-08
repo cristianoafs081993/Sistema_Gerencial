@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { executeConversationalPriceResearch } from './price-research.ts';
+import { logEmbeddingUsage, logGeminiUsage } from '../_shared/ai_usage_log.ts';
 import {
   assessDemandClarity,
   buildGerencialAnalysis,
@@ -193,7 +194,7 @@ function extractGeminiText(responseBody: Record<string, unknown>) {
     .trim();
 }
 
-async function callGemini(prompt: string, apiKey: string, model: string) {
+async function callGemini(prompt: string, apiKey: string, model: string, userId: string) {
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
     {
@@ -208,6 +209,7 @@ async function callGemini(prompt: string, apiKey: string, model: string) {
     },
   );
   const data = await response.json() as Record<string, unknown>;
+  await logGeminiUsage('assistente_gerencial', model, data, userId);
 
   if (!response.ok) {
     const error = data.error as { message?: string } | undefined;
@@ -222,14 +224,14 @@ async function callGemini(prompt: string, apiKey: string, model: string) {
   return text;
 }
 
-async function callGeminiWithFallback(prompt: string, apiKey: string) {
+async function callGeminiWithFallback(prompt: string, apiKey: string, userId: string) {
   const errors: string[] = [];
 
   for (const model of getModelCandidates()) {
     try {
       return {
         model,
-        text: await callGemini(prompt, apiKey, model),
+        text: await callGemini(prompt, apiKey, model, userId),
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'erro desconhecido';
@@ -355,7 +357,13 @@ Deno.serve(async (req) => {
         demandItems,
         apiKey,
         user.email || 'Agente Responsavel',
-        { model: Deno.env.get('GEMINI_PRICE_RESEARCH_MODEL') || 'gemini-3.8-flash', embeddingModel: Deno.env.get('PRICE_EMBEDDING_MODEL') || 'gemini-embedding-001' },
+        {
+          model: Deno.env.get('GEMINI_PRICE_RESEARCH_MODEL') || 'gemini-3.8-flash',
+          embeddingModel: Deno.env.get('PRICE_EMBEDDING_MODEL') || 'gemini-embedding-001',
+          onUsage: (kind, usedModel, data, text) => kind === 'embedding'
+            ? logEmbeddingUsage('pesquisa_precos_assistente', usedModel, [text ?? ''], user.id)
+            : logGeminiUsage('pesquisa_precos_assistente', usedModel, data, user.id),
+        },
       );
 
       const prompt = buildPriceResearchPrompt({
@@ -365,7 +373,7 @@ Deno.serve(async (req) => {
         userEmail: user.email || null,
       });
 
-      const { model, text } = await callGeminiWithFallback(prompt, apiKey);
+      const { model, text } = await callGeminiWithFallback(prompt, apiKey, user.id);
       const parsed = parseSuggestions(text);
 
       return json({
@@ -500,7 +508,7 @@ Deno.serve(async (req) => {
       sources,
       userEmail: user.email || null,
     });
-    const { model, text } = await callGeminiWithFallback(prompt, apiKey);
+    const { model, text } = await callGeminiWithFallback(prompt, apiKey, user.id);
     const parsed = parseSuggestions(text);
     const warnings = sections
       .map((section) => section.warning)

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   DEFAULT_USD_BRL,
+  featureLabel,
   fetchAiCostSimulation,
   formatBrl,
   formatUsd,
@@ -28,6 +29,7 @@ type Props = { from: string; to: string };
 /**
  * Quanto o uso de IA do SIAGES custaria em cada provedor se a chave do Gemini deixasse
  * de ser gratuita. Antes do registro de tokens, o uso é estimado pelas extrações de PDF.
+ * Cada função que chama a IA grava os tokens usados, e a tela mostra o custo por função.
  */
 export function AiCostSimulationPanel({ from, to }: Props) {
   const [simulation, setSimulation] = useState<AiCostSimulation | null>(null);
@@ -90,6 +92,10 @@ export function AiCostSimulationPanel({ from, to }: Props) {
     () => (simulation && selectedId ? groupCost(simulation, selectedId, 'month', (row) => monthLabel(row.month)) : []),
     [simulation, selectedId],
   );
+  const byFeature = useMemo(
+    () => (simulation && selectedId ? groupCost(simulation, selectedId, 'feature', (row) => featureLabel(row.feature)) : []),
+    [simulation, selectedId],
+  );
   const hasEstimate = simulation?.rows.some((row) => row.basis === 'estimado') ?? false;
 
   if (loading) return <LoadingState label="Calculando o custo da IA..." />;
@@ -121,14 +127,14 @@ export function AiCostSimulationPanel({ from, to }: Props) {
           </label>
           <p className="max-w-2xl text-xs text-text-secondary">
             {hasEstimate
-              ? 'Até o registro de tokens entrar no ar, o uso é estimado pelas extrações de PDF do SUAP (páginas, blocos e conferência de notas). Os tokens por página dos outros provedores também são estimados.'
-              : 'Uso medido pelos tokens que o Gemini devolve em cada chamada.'}
+              ? 'Antes do registro de tokens, só a extração de PDF do SUAP entra, estimada por páginas, blocos e conferência de notas. Desde então, cada função que usa IA grava os tokens que o Gemini devolve. Os tokens por página dos outros provedores são estimados.'
+              : 'Uso medido pelos tokens que o Gemini devolve em cada chamada, em todas as funções que usam IA.'}
           </p>
         </div>
         {syncMessage ? <p className="mt-3 text-xs text-text-secondary">{syncMessage}</p> : null}
       </SectionPanel>
 
-      <DataTablePanel title="Por modelo" description="Clique numa linha para ver o custo por usuário, campus e mês.">
+      <DataTablePanel title="Por modelo" description="Clique numa linha para ver o custo por função, usuário, campus e mês.">
         <Table>
           <TableHeader>
             <TableRow>
@@ -172,18 +178,19 @@ export function AiCostSimulationPanel({ from, to }: Props) {
       </DataTablePanel>
 
       {selected && simulation.rows.length ? (
-        <div className="grid gap-6 xl:grid-cols-3">
+        <div className="grid gap-6 xl:grid-cols-2">
           {[
-            { title: 'Por usuário', rows: byUser },
-            { title: 'Por campus', rows: byCampus },
-            { title: 'Por mês', rows: byMonth },
+            { title: 'Por função', rows: byFeature, countLabel: 'Chamadas', count: 'calls' as const },
+            { title: 'Por usuário', rows: byUser, countLabel: 'Extrações', count: 'runs' as const },
+            { title: 'Por campus', rows: byCampus, countLabel: 'Extrações', count: 'runs' as const },
+            { title: 'Por mês', rows: byMonth, countLabel: 'Extrações', count: 'runs' as const },
           ].map((group) => (
             <DataTablePanel key={group.title} title={`${group.title} · ${selected.price.label}`}>
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{group.title.replace('Por ', '')}</TableHead>
-                    <TableHead className="text-right">Extrações</TableHead>
+                    <TableHead className="text-right">{group.countLabel}</TableHead>
                     <TableHead className="text-right">Custo</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -191,7 +198,7 @@ export function AiCostSimulationPanel({ from, to }: Props) {
                   {group.rows.map((row) => (
                     <TableRow key={row.key}>
                       <TableCell className="text-sm">{row.label}</TableCell>
-                      <TableCell className="text-right font-mono">{row.runs}</TableCell>
+                      <TableCell className="text-right font-mono">{row[group.count]}</TableCell>
                       <TableCell className="text-right font-mono">{formatBrl(row.usd * usdBrl)}</TableCell>
                     </TableRow>
                   ))}

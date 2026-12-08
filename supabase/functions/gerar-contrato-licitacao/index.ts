@@ -1,3 +1,5 @@
+import { logGeminiUsage, userIdFromRequest } from '../_shared/ai_usage_log.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -252,6 +254,7 @@ Deno.serve(async (request) => {
     );
 
     const responseBody = await geminiResponse.json();
+    await logGeminiUsage('contrato_licitacao', model, responseBody, userIdFromRequest(request));
 
     if (!geminiResponse.ok) {
       const errorMessage =

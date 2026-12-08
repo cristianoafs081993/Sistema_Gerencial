@@ -1,3 +1,5 @@
+import { logGeminiUsage } from '../_shared/ai_usage_log.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -121,6 +123,8 @@ async function requireAuthenticatedUser(request: Request) {
     headers: { apikey: anonKey, Authorization: authorization },
   });
   if (!response.ok) throw new Error('Sessão do SIAGES inválida ou expirada.');
+  const user = await response.json().catch(() => null) as { id?: unknown } | null;
+  return typeof user?.id === 'string' ? user.id : null;
 }
 
 function parseGeminiJson(content: string): Record<string, unknown> {
@@ -279,23 +283,24 @@ function buildPrompt(request: EtpRequest, questions: EtpQuestion[]) {
   ].join('\n\n');
 }
 
-async function callGemini(prompt: string, key: string, model: string) {
+async function callGemini(prompt: string, key: string, model: string, userId: string | null) {
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.25, responseMimeType: 'application/json' } }),
   });
   const body = await response.json();
+  await logGeminiUsage('etp_comprasnet', model, body, userId);
   if (!response.ok) throw new Error(typeof body?.error?.message === 'string' ? body.error.message : 'O Gemini recusou a geração do ETP.');
   const text = extractGeminiText(body as Record<string, unknown>);
   if (!text) throw new Error('A resposta do Gemini veio vazia.');
   return text;
 }
 
-async function callGeminiWithFallback(prompt: string, key: string, models: string[]) {
+async function callGeminiWithFallback(prompt: string, key: string, models: string[], userId: string | null) {
   const errors: string[] = [];
   for (const model of models) {
-    try { return { content: await callGemini(prompt, key, model), model }; }
+    try { return { content: await callGemini(prompt, key, model, userId), model }; }
     catch (error) { errors.push(`${model}: ${error instanceof Error ? error.message : 'falha desconhecida'}`); }
   }
   throw new Error(`Não foi possível gerar o ETP com os modelos configurados. ${errors.join(' | ')}`);
@@ -304,14 +309,14 @@ async function callGeminiWithFallback(prompt: string, key: string, models: strin
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    await requireAuthenticatedUser(request);
+    const userId = await requireAuthenticatedUser(request);
     const body = await request.json() as EtpRequest;
     const questions = normalizeQuestions(body);
     if (!questions.length) return jsonResponse({ status: 'blocked', title: 'Estudo Técnico Preliminar', warnings: [], missingRequiredFields: [], fields: [], blockedReason: 'As seções textuais do ETP não foram enviadas.' });
 
     const key = getGeminiApiKey();
     if (!key) return jsonResponse(normalizeAiResult({}, body, questions, 'fallback-local'));
-    const result = await callGeminiWithFallback(buildPrompt(body, questions), key, getModelCandidates());
+    const result = await callGeminiWithFallback(buildPrompt(body, questions), key, getModelCandidates(), userId);
     return jsonResponse(normalizeAiResult(parseGeminiJson(result.content), body, questions, result.model));
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erro inesperado ao gerar o ETP do Comprasnet.';

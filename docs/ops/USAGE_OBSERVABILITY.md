@@ -59,7 +59,8 @@ São dados de uso de servidores identificados por e-mail. Finalidade: gestão e 
 
 Migration `20261208023339_ai_cost_simulation.sql`. A tela Uso do sistema mostra quanto o uso de IA do período custaria em cada provedor se a chave do Gemini deixasse de ser gratuita.
 
-- Uso medido: `process-pdf-worker` grava em `ai_usage_events` os tokens que o Gemini devolve em cada chamada.
+- Uso medido: toda função que chama o Gemini grava em `ai_usage_events` os tokens devolvidos em cada chamada, com a função no campo `feature`. `process-pdf-worker` usa `recordAiUsage` (`_shared/ai_usage.ts`); as demais usam `logGeminiUsage`, `logEmbeddingUsage` e `userIdFromRequest` (`_shared/ai_usage_log.ts`). Embeddings não devolvem a contagem: estima-se 4 caracteres por token. O teste `src/__tests__/aiUsageCoverage.test.ts` falha se surgir chamada ao Gemini sem registro.
+- Migration `20261208120000_ai_cost_simulation_by_feature.sql`: `get_ai_cost_simulation` devolve `feature` em cada linha (estimativas antigas aparecem como `extracao_pdf`), e a tela mostra o custo por função.
 - Antes do registro existir, o uso é estimado por `process_extraction_runs`: PDF leve (até 10 páginas e 2 MB) = 1 chamada; pesado = blocos de 5 páginas com 1 de sobreposição; mais a conferência de notas no PDF inteiro quando a extração termina com até 1 nota. Prompt de 900 tokens (1.700 na conferência) e 500 de saída por chamada.
 - Para os outros provedores, a parte de PDF é recalculada por `tokens_per_pdf_page` de `ai_model_prices` (Gemini 2.5 = 258; demais estimados).
 - Preços iniciais conferidos em 7 e 8/12/2026 nas páginas oficiais (Amazon Nova, Kimi e Qwen 3.8 Flash pela lista do LiteLLM, porque a página oficial não mostrou a tabela). Depois, `sync-ai-model-prices` confere todo dia na lista do LiteLLM; Qwen 3.7 Plus e GLM-4.6V ficam manuais. Valores sem impostos nem IOF.
