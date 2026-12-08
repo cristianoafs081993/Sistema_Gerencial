@@ -184,7 +184,7 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError }:
         <p className="py-6 text-center text-sm text-muted-foreground">Nenhum planejamento{rotuloGrupo} nos campi.</p>
       ) : (
         <>
-          <div className="-mx-4 overflow-x-auto px-4 sm:-mx-5 sm:px-5">
+          <div className="overflow-x-auto">
             <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
               <thead>
                 <tr className="text-xs text-muted-foreground">
