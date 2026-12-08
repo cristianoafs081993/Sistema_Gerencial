@@ -815,6 +815,29 @@ Finalidade:
 
 ## Preferencias de usuario
 
+### `user_notification_reads`
+
+Finalidade:
+
+- guarda ate quando o usuario marcou as notificacoes do sino como lidas, valendo em qualquer navegador ou aparelho
+
+Campos-chave:
+
+- `user_id` (chave primaria, padrao `auth.uid()`)
+- `last_read_at`
+- `updated_at`
+
+Consumido por:
+
+- [notificationReads.ts](../../src/services/notificationReads.ts)
+- [NotificationCenter.tsx](../../src/components/notifications/NotificationCenter.tsx)
+- app celular: [notificationReads.ts](../../mobile/src/services/notificationReads.ts)
+
+Observacoes operacionais:
+
+- RLS: cada usuario le, insere e atualiza apenas o proprio registro
+- migration `20261208130000_create_user_notification_reads.sql`; sem a tabela, o sino usa so a marcacao local
+
 ### `user_favorites`
 
 Finalidade:

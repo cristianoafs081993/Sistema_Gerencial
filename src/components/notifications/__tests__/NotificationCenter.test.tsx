@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,15 @@ vi.mock('react-router-dom', async () => {
     useNavigate: () => mockNavigate,
   };
 });
+
+const { getLastReadMock, setLastReadMock } = vi.hoisted(() => ({
+  getLastReadMock: vi.fn(async () => 0),
+  setLastReadMock: vi.fn(async () => undefined),
+}));
+
+vi.mock('@/services/notificationReads', () => ({
+  notificationReadsService: { getLastRead: getLastReadMock, setLastRead: setLastReadMock },
+}));
 
 vi.mock('@/components/modals/EmpenhoDialog', () => ({
   EmpenhoDialog: ({ open, empenho }: { open: boolean; empenho: Empenho | null }) =>
@@ -146,6 +155,8 @@ function notificationTitles() {
 describe('NotificationCenter', () => {
   afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
+    getLastReadMock.mockReset().mockResolvedValue(0);
+    setLastReadMock.mockReset().mockResolvedValue(undefined);
     localStorage.clear();
     mockNavigate.mockReset();
   });
@@ -387,5 +398,27 @@ describe('NotificationCenter', () => {
     expect(notificationTitles()[0]).toBe('Empenho 2026NE000103');
     expect(screen.getByTestId('notification-unread-badge')).toHaveTextContent('1');
     expect(localStorage.getItem('siages-notifications-last-read')).toBe(String(Date.now()));
+  });
+  it('usa a leitura salva no servidor quando este navegador ainda não marcou como lidas', async () => {
+    getLastReadMock.mockResolvedValueOnce(new Date('2026-09-01T00:00:00Z').getTime());
+    renderComponent();
+    await waitFor(() => expect(screen.queryByTestId('notification-unread-badge')).not.toBeInTheDocument());
+    expect(localStorage.getItem('siages-notifications-last-read')).toBe(String(new Date('2026-09-01T00:00:00Z').getTime()));
+  });
+
+  it('salva a leitura no servidor ao marcar como lidas', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-08-21T12:00:00Z').getTime());
+    renderComponent();
+    fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
+    fireEvent.click(screen.getByTitle('Marcar todas como lidas'));
+    expect(setLastReadMock).toHaveBeenCalledWith(new Date('2026-08-21T12:00:00Z').getTime());
+  });
+
+  it('marca como lidos até eventos com horário à frente do relógio local', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-08-01T00:00:00Z').getTime());
+    renderComponent();
+    fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
+    fireEvent.click(screen.getByTitle('Marcar todas como lidas'));
+    expect(screen.queryByTestId('notification-unread-badge')).not.toBeInTheDocument();
   });
 });

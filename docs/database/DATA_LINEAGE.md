@@ -243,6 +243,13 @@ Mostrar a linhagem operacional dos dados de forma curta:
   - `contratos`
 - observacao: favoritos sao pessoais por `user_id`; o filtro `Favoritos` nas telas usa apenas os IDs do usuario autenticado e nao altera os dados originais de empenhos ou contratos.
 
+### Leitura das notificacoes do sino
+
+- acao do usuario: botao "Marcar lidas" no [NotificationCenter.tsx](../../src/components/notifications/NotificationCenter.tsx) e no app celular
+- persistencia: [notificationReads.ts](../../src/services/notificationReads.ts) (web) e [notificationReads.ts](../../mobile/src/services/notificationReads.ts) (app), com copia local em `localStorage`/AsyncStorage
+- tabela: `user_notification_reads`
+- observacao: ao abrir, vale a marcacao mais recente entre a local e a do servidor; eventos com data ate `last_read_at` contam como lidos.
+
 ### Documentos habeis
 
 - arquivo de documentos/situacoes/itens

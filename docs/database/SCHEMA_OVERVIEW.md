@@ -201,6 +201,7 @@ Observacao: esses objetos sao criados pelo SQL embutido em [normativos-pipeline/
 ### Preferencias de usuario
 
 - `user_favorites`
+- `user_notification_reads`
 
 ### Projetos (ProTAD)
 

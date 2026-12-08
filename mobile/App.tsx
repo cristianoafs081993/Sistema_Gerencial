@@ -27,6 +27,7 @@ import { LoginScreen } from './src/screens/LoginScreen';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import { secoesOrcamento, type AppAccess } from './src/services/access';
 import { fetchNotifications } from './src/services/api';
+import { loadLastRead, saveLastRead } from './src/services/notificationReads';
 
 function initialsFromEmail(email?: string | null): string {
   const name = (email || '').split('@')[0].replace(/[^a-zA-Z.-_ ]/g, '');
@@ -78,13 +79,26 @@ function AuthenticatedApp({ access, email, onSignOut }: AuthenticatedAppProps) {
     loadNotifications();
   }, [loadNotifications]);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadLastRead().then((saved) => {
+      if (!cancelled && saved) setLastReadTimestamp((current) => Math.max(current, saved));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const unreadCount = useMemo(() => {
     if (lastReadTimestamp === 0) return notifications.length;
     return notifications.filter((n) => n.date.getTime() > lastReadTimestamp).length;
   }, [notifications, lastReadTimestamp]);
 
   const handleMarkAllAsRead = () => {
-    setLastReadTimestamp(Date.now());
+    const newest = notifications.reduce((max, n) => Math.max(max, n.date.getTime()), 0);
+    const now = Math.max(Date.now(), newest);
+    setLastReadTimestamp(now);
+    void saveLastRead(now);
   };
 
   const handleNavigateToContratosAlert = () => {
