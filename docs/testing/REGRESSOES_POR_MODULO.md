@@ -350,6 +350,7 @@ Ver [cenários e validação remota](../ops/PNCP_CONTRACT_SYNC.md).
 - contratos da Reitoria entram somente por empenho/fatura do campus selecionado; os detalhes filtram itens financeiros relacionados
 - a migration `20260907150000_add_user_campus_scope.sql` deve ser validada com métricas pré/pós de Currais Novos, ausência de nulos e teste RLS entre dois campi
 - no painel da PROAD, cada campus do mapa "Execução por campus" abre `/painel-campus/:uasg` só para o escopo PROAD ou superadministrador; a PROAD não é clicável e a rota segue a permissão do Dashboard (`DashboardCampiHeatmap.test.tsx`, `PainelCampus.test.tsx`)
+- a matriz "A descentralizar por campus e PTRES" subtrai o descentralizado do planejado por campus e PTRES, separa custeio e capital pelo GND da origem do SUAP e pela natureza da nota, usa o saldo da conta quando importado e exclui Reitoria, folha da DIGPE e PTRES 230446 (`saldoADescentralizar.test.ts`, `DashboardSaldoADescentralizar.test.tsx`)
 
 ## Geração de Despacho de Liquidação (SUAP)
 
