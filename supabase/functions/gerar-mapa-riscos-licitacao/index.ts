@@ -1,4 +1,5 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+import { effectiveGeminiKey, geminiKeyRequiredResponse, resolveGeminiKeyForRequest } from '../_shared/gemini_key.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -125,10 +126,13 @@ serve(async (req) => {
 
   try {
     const request = await req.json() as RiskMapRequest;
-    const apiKey =
+    const keyAccess = await resolveGeminiKeyForRequest(req);
+    if (!keyAccess.allowed) return geminiKeyRequiredResponse(corsHeaders);
+    const apiKey = effectiveGeminiKey(keyAccess,
       Deno.env.get('GEMINI_API_KEY') ||
       Deno.env.get('GOOGLE_GENERATIVE_AI_API_KEY') ||
-      Deno.env.get('GOOGLE_API_KEY');
+      Deno.env.get('GOOGLE_API_KEY') ||
+      null);
 
     if (!apiKey) {
       return jsonResponse({ error: 'GEMINI_API_KEY nao configurado.' }, 500);

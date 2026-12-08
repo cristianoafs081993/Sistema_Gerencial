@@ -16,6 +16,14 @@
 - `ai_usage_events`: uma linha por chamada de IA com os tokens devolvidos pelo provedor (`input_tokens`, `output_tokens`, `thinking_tokens`, `document_tokens`), `user_id`, `feature`, `provider`, `model`, `key_source` (siages ou usuario), `job_id`, `run_id`. Gravada só pelas Edge Functions (service role); SELECT do superadmin ou do próprio usuário.
 - `get_ai_cost_simulation(date, date)`: custo por mês, usuário, campus e modelo. Usa `ai_usage_events` quando há uso medido e, antes disso, estima pelas `process_extraction_runs`. Superadmin vê todos; os demais, só o próprio uso. Migration `20261208023339`.
 
+## Chave do Gemini por usuário (migration `20261207230000`)
+
+### `ai_key_policy`
+Linha única (`id = true`). `enforce_user_keys` (padrão `false`) liga a exigência de chave própria; `shared_campus_uasgs` (padrão `{158366}`), `shared_org_slugs` (padrão `{ifrn-cn}`, só para contas sem campus SUAP) e `shared_user_ids` definem quem usa a chave institucional. RLS: leitura e alteração só por superadmin.
+
+### `ai_user_api_keys`
+Uma linha por usuário: `vault_secret_id` (segredo no Supabase Vault), `key_hint` (4 últimos caracteres), datas. RLS: o usuário lê a própria linha; sem escrita direta. Gravação só pelas RPCs `ai_salvar_minha_chave(p_api_key)` e `ai_apagar_minha_chave()`; `ai_minha_chave_status()` devolve situação sem a chave; `ai_resolver_chave_gemini(p_user_id)` (só `service_role`) devolve a chave às Edge Functions. Apagar a linha ou o usuário apaga o segredo do Vault (gatilho).
+
 ## Sugestões de melhoria
 
 - `sugestoes_melhoria`: ideias, problemas e dúvidas enviados pelo botão "Sugerir melhoria" do menu lateral (`tipo` ideia/problema/duvida, `descricao`, `pagina_path`, `pagina_nome`, `captura_path`, `user_agent`, `status` recebida/em_analise/feita, `status_updated_at`, `resposta`). `user_id`, `user_email`, `org_id` e `campus_uasg` são preenchidos pelo trigger `sugestoes_melhoria_before_write`, que também força `status = 'recebida'` no envio e impede o superadmin de alterar o conteúdo do autor. `user_id` sem FK para preservar o histórico.

@@ -1,3 +1,4 @@
+import { effectiveGeminiKey, geminiKeyRequiredResponse, resolveGeminiKeyForRequest } from '../_shared/gemini_key.ts';
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -309,7 +310,9 @@ Deno.serve(async (request) => {
     const questions = normalizeQuestions(body);
     if (!questions.length) return jsonResponse({ status: 'blocked', title: 'Estudo Técnico Preliminar', warnings: [], missingRequiredFields: [], fields: [], blockedReason: 'As seções textuais do ETP não foram enviadas.' });
 
-    const key = getGeminiApiKey();
+    const keyAccess = await resolveGeminiKeyForRequest(request);
+    if (!keyAccess.allowed) return geminiKeyRequiredResponse(corsHeaders);
+    const key = effectiveGeminiKey(keyAccess, getGeminiApiKey());
     if (!key) return jsonResponse(normalizeAiResult({}, body, questions, 'fallback-local'));
     const result = await callGeminiWithFallback(buildPrompt(body, questions), key, getModelCandidates());
     return jsonResponse(normalizeAiResult(parseGeminiJson(result.content), body, questions, result.model));

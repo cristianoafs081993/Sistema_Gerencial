@@ -1,13 +1,14 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 
 import { getSupabaseEnv } from '@/lib/env';
+import { createGeminiKeyAwareFetch } from '@/lib/geminiKeyRequired';
 
 /** Cliente descartável para uma ação iniciada pela extensão, sem refresh token. */
 export function createExtensionSupabaseClient(accessToken: string): SupabaseClient {
   const { url, anonKey } = getSupabaseEnv();
   return createClient(url, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    global: { headers: { Authorization: `Bearer ${accessToken}` }, fetch: createGeminiKeyAwareFetch((...args) => fetch(...args)) },
   });
 }
 

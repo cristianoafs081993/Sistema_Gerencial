@@ -84,6 +84,11 @@ Credenciais necessárias:
 
 - `SUPABASE_SERVICE_ROLE_KEY` no ambiente da Edge Function
 
+## Chave do Gemini por usuário
+
+Edge Functions de IA aceitam a chave institucional ou a chave própria do usuário (Supabase Vault), conforme `ai_key_policy`. Sem chave quando exigida, respondem `403` com `{ "code": "GEMINI_KEY_REQUIRED", "error": "..." }`. RPCs para o navegador: `ai_minha_chave_status`, `ai_salvar_minha_chave(p_api_key)`, `ai_apagar_minha_chave`. A tela testa a chave no Google com `GET https://generativelanguage.googleapis.com/v1beta/models?pageSize=1` e o cabeçalho `x-goog-api-key` (consulta gratuita). Detalhes em `docs/ops/SUPABASE_FUNCTIONS.md`.
+
+
 ## 2. Supabase REST fallback
 
 Uso:

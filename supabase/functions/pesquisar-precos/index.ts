@@ -1,4 +1,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4';
+import {
+  GEMINI_KEY_REQUIRED_CODE,
+  GEMINI_KEY_REQUIRED_MESSAGE,
+  contextGeminiKey,
+  resolveGeminiKeyForUser,
+  runWithGeminiKey,
+} from '../_shared/gemini_key.ts';
 
 const COMPRAS_API_BASE = 'https://dadosabertos.compras.gov.br';
 const DEFAULT_LIMIT = 100;
@@ -579,9 +586,15 @@ function mapCandidate(item: SearchItem, row: PriceApiRow, sourceUrl: string): Ra
 }
 
 async function rankWithGemini(item: SearchItem, candidates: RankedCandidate[]) {
-  const apiKey = Deno.env.get('GEMINI_API_KEY')
-    ?? Deno.env.get('GOOGLE_GENERATIVE_AI_API_KEY')
-    ?? Deno.env.get('GOOGLE_API_KEY');
+  let apiKey: string | null;
+  try {
+    apiKey = contextGeminiKey(Deno.env.get('GEMINI_API_KEY')
+      ?? Deno.env.get('GOOGLE_GENERATIVE_AI_API_KEY')
+      ?? Deno.env.get('GOOGLE_API_KEY'));
+  } catch {
+    // Sem chave própria fora de Currais Novos: a pesquisa segue sem a classificação por IA.
+    return candidates;
+  }
   if (!apiKey || candidates.length === 0) return candidates;
 
   const model = Deno.env.get('GEMINI_PRICE_RESEARCH_MODEL') ?? 'gemini-3.8-flash';
@@ -797,6 +810,7 @@ async function validateUser(request: Request) {
   });
   const { data, error } = await client.auth.getUser(authorization.slice(7));
   if (error || !data.user) throw new HttpError('Sessão inválida ou expirada.', 401);
+  return data.user;
 }
 
 Deno.serve(async (request) => {
@@ -808,23 +822,27 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
 
   try {
-    await validateUser(request);
+    const user = await validateUser(request);
+    const keyAccess = await resolveGeminiKeyForUser(user.id);
     const body = await request.json() as SearchRequest;
     const items = Array.isArray(body.items) ? body.items.slice(0, MAX_ITEMS) : [];
     if (items.length === 0) return jsonResponse({ error: 'Envie ao menos um item para pesquisa.' }, 400);
     const limit = Math.max(3, Math.min(100, Number(body.limit ?? DEFAULT_LIMIT)));
     const filters = normalizeFilters(body.filters);
 
-    const results = [];
-    for (let index = 0; index < items.length; index += 3) {
-      results.push(...await Promise.all(
-        items.slice(index, index + 3).map((item) => searchOne(item, limit, filters).catch((error) => ({
-          localId: item.localId,
-          candidates: [],
-          error: error instanceof Error ? error.message : String(error),
-        }))),
-      ));
-    }
+    const results = await runWithGeminiKey(keyAccess, async () => {
+      const collected = [];
+      for (let index = 0; index < items.length; index += 3) {
+        collected.push(...await Promise.all(
+          items.slice(index, index + 3).map((item) => searchOne(item, limit, filters).catch((error) => ({
+            localId: item.localId,
+            candidates: [],
+            error: error instanceof Error ? error.message : String(error),
+          }))),
+        ));
+      }
+      return collected;
+    });
 
     const client = createClient(requireEnv('SUPABASE_URL'), requireEnv('SUPABASE_SERVICE_ROLE_KEY'), {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -834,7 +852,9 @@ Deno.serve(async (request) => {
       await resolvePncpSearchUrls(client, allCandidates);
     }
 
-    return jsonResponse({ results });
+    return jsonResponse(keyAccess.allowed
+      ? { results }
+      : { results, aiRankingSkipped: { code: GEMINI_KEY_REQUIRED_CODE, message: GEMINI_KEY_REQUIRED_MESSAGE } });
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500;
     return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, status);

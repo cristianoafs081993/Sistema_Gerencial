@@ -3,6 +3,7 @@ import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import { dedupeInvoices, mergeInvoiceLists, normalizeInvoiceList, reconcileGrossValue, type InvoiceRecord } from "./invoice_utils.ts";
 import { planRetry } from "./process_pdf_retry.ts";
 import { recordAiUsage, type AiUsageContext } from "./ai_usage.ts";
+import { contextGeminiKey } from "./gemini_key.ts";
 
 export const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
 export const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
@@ -462,12 +463,13 @@ export async function callGeminiWithPdfBytes(
   prompt = EXTRACTION_PROMPT,
   usageContext: AiUsageContext | null = null,
 ) {
-  if (!GEMINI_API_KEY) throw new Error("Missing environment variable: GEMINI_API_KEY");
+  const geminiApiKey = contextGeminiKey(GEMINI_API_KEY);
+  if (!geminiApiKey) throw new Error("Missing environment variable: GEMINI_API_KEY");
   const base64Pdf = pdfBytesToBase64(pdfBytes);
   const contextSection = cleanString(contextText)
     ? `\n\nContexto textual ja extraido do processo:\n${String(contextText).slice(0, OPENROUTER_CONTEXT_LIMIT)}`
     : "";
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
 
   console.time(`[process-pdf-worker] gemini:${label}`);
   try {

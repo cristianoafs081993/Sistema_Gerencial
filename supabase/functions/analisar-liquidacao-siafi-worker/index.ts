@@ -4,6 +4,7 @@ import { adminClient, hashBytes, invoiceKey, responseJson } from '../_shared/sia
 import { arr, obj, str, authorizedPdfPath, finalizeChecklist, sortChecklist, checklistResult, NORM_REFERENCES, type SourceDescriptor, type PaymentKind, type ChecklistItem } from '../_shared/siafi_checklist.ts';
 import { buildStructuredPrompt } from '../_shared/siafi_analysis_prompt.ts';
 import { pdfPageTexts } from '../_shared/siafi_pdf_text.ts';
+import { GeminiKeyRequiredError, contextGeminiKey, resolveGeminiKeyForUser, runWithGeminiKey } from '../_shared/gemini_key.ts';
 declare const EdgeRuntime: { waitUntil(task:Promise<unknown>):void };
 
 const MAX_PDF_BYTES=40*1024*1024;
@@ -26,7 +27,7 @@ async function fetchNorms(): Promise<SourceDescriptor[]> {
   return outcomes.flatMap(outcome=>outcome.status==='fulfilled' && outcome.value ? [outcome.value] : []);
 }
 async function gemini(prompt: string, parts: unknown[], deadline:number) {
-  const key=Deno.env.get('GEMINI_API_KEY') || Deno.env.get('GOOGLE_GENERATIVE_AI_API_KEY') || Deno.env.get('GOOGLE_API_KEY');
+  const key=contextGeminiKey(Deno.env.get('GEMINI_API_KEY') || Deno.env.get('GOOGLE_GENERATIVE_AI_API_KEY') || Deno.env.get('GOOGLE_API_KEY'));
   if (!key) throw new Error('Configure a chave Gemini da análise no Supabase.');
   const models=[...new Set([Deno.env.get('GEMINI_LIQUIDACAO_MODEL') || Deno.env.get('GEMINI_VISION_MODEL') || 'gemini-2.5-flash-lite','gemini-2.5-flash-lite','gemini-2.5-flash'])];
   const failures:string[]=[];
@@ -57,6 +58,8 @@ async function execute(runId: string) {
   const run=arr(claimed).map(obj)[0];
   if (!run) return;
   try {
+    const keyAccess=await resolveGeminiKeyForUser(str(run.tenant_id) || null);
+    if (!keyAccess.allowed) throw new GeminiKeyRequiredError();
     const input=obj(run.input_snapshot), sources: SourceDescriptor[]=[], parts: unknown[]=[];
     let total=0;
     for (const candidate of arr(input.fontes)) {
@@ -80,7 +83,7 @@ async function execute(runId: string) {
     sources.push(...await fetchNorms());
     const {error:progressError}=await admin.from('siafi_liquidacao_analises').update({progresso:'Conferindo documentos, valores e pré-docs'}).eq('id',runId).eq('status','processing').eq('attempts',run.attempts);
     if (progressError) throw progressError;
-    const {raw,model}=await gemini(buildStructuredPrompt(input,sources),parts,deadline);
+    const {raw,model}=await runWithGeminiKey(keyAccess,()=>gemini(buildStructuredPrompt(input,sources),parts,deadline));
     const {data:previous,error:previousError}=await admin.from('siafi_liquidacao_analises').select('id,result_snapshot').eq('tenant_id',run.tenant_id).eq('processo_id',run.processo_id).eq('status','completed').lt('created_at',run.created_at).order('created_at',{ascending:false});
     if (previousError) throw previousError;
     // Match the same DH and scope; another invoice/competence is not a correction.

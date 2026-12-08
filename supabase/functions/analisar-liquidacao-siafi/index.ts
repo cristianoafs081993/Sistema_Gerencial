@@ -1,4 +1,5 @@
 import { authenticateAnalysis, handleStructuredAnalysis } from '../_shared/siafi_analysis_backend.ts';
+import { effectiveGeminiKey, geminiKeyRequiredResponse, resolveGeminiKeyForUser } from '../_shared/gemini_key.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -215,8 +216,12 @@ Deno.serve(async (request) => {
   try {
     const auth = await authenticateAnalysis(request);
     const body = await request.json();
+    const action = String(body?.action ?? '');
+    const startsAiWork = !(body?.action || body?.captura) || action === 'start' || action === 'retry';
+    const keyAccess = startsAiWork ? await resolveGeminiKeyForUser(auth.user.id) : null;
+    if (keyAccess && !keyAccess.allowed) return geminiKeyRequiredResponse(corsHeaders);
     if (body?.action || body?.captura) return jsonResponse(await handleStructuredAnalysis(auth, body));
-    const geminiApiKey = getGeminiApiKey();
+    const geminiApiKey = keyAccess ? effectiveGeminiKey(keyAccess, getGeminiApiKey()) : getGeminiApiKey();
     if (!geminiApiKey) {
       return jsonResponse(
         { error: 'A funcao de analise precisa de GEMINI_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY ou GOOGLE_API_KEY configurada no Supabase.' },
