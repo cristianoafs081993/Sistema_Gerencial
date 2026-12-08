@@ -506,7 +506,10 @@ export async function callGeminiWithPdfBytes(
       }
     });
 
-    await recordAiUsage(supabase, usageContext, "google", GEMINI_MODEL, response);
+    const usageWithKeySource = usageContext
+      ? { ...usageContext, keySource: geminiApiKey === GEMINI_API_KEY ? "siages" as const : "usuario" as const }
+      : usageContext;
+    await recordAiUsage(supabase, usageWithKeySource, "google", GEMINI_MODEL, response);
     const rawText = response?.candidates?.[0]?.content?.parts?.find((part: { text?: string }) => typeof part?.text === "string")?.text ?? "{}";
     try {
       const extracted = normalizePayload(normalizeJson(rawText), processoNumeroAtual);

@@ -63,4 +63,9 @@ describe('chave própria do Gemini por usuário', () => {
     expect(worker).toContain('contextAllowsSharedFallbacks()');
     expect(read('supabase/functions/_shared/process_pdf_shared.ts')).toContain('contextGeminiKey(GEMINI_API_KEY)');
   });
+
+  it('o registro de tokens marca quando a extração usou a chave própria', () => {
+    const shared = read('supabase/functions/_shared/process_pdf_shared.ts');
+    expect(shared).toMatch(/keySource: geminiApiKey === GEMINI_API_KEY \? "siages"/);
+  });
 });
