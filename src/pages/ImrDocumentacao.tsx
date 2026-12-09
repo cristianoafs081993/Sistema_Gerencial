@@ -8,9 +8,9 @@ import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkeleton';
 import { MobileCardList, MobileDataCard } from '@/components/design-system/ResponsiveDataView';
+import { ImrAbrirMesDialog } from '@/components/imr/ImrAbrirMesDialog';
 import { ImrChecklistModelosDialog } from '@/components/imr/ImrChecklistModelosDialog';
 import { ImrContratoConfigDialog } from '@/components/imr/ImrContratoConfigDialog';
-import { COMPETENCIA_STATUS_META } from '@/components/imr/imrStatusUi';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,6 +47,7 @@ export default function ImrDocumentacaoPage() {
   const [contratos, setContratos] = useState<ImrContrato[]>([]);
   const [loading, setLoading] = useState(true);
   const [openingBatch, setOpeningBatch] = useState(false);
+  const [abrirMesOpen, setAbrirMesOpen] = useState(false);
 
   const [configDialogOpen, setConfigDialogOpen] = useState(false);
   const [modelosDialogOpen, setModelosDialogOpen] = useState(false);
@@ -94,12 +95,6 @@ export default function ImrDocumentacaoPage() {
     setSearchParams({}, { replace: true });
   }, [searchParams, contratos, loading, navigate, setSearchParams]);
 
-  const competenciaPorContrato = useMemo(() => {
-    const map = new Map<string, ImrCompetencia>();
-    for (const comp of competencias) map.set(comp.imr_contrato_id, comp);
-    return map;
-  }, [competencias]);
-
   const filteredContratos = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return contratos;
@@ -117,19 +112,17 @@ export default function ImrDocumentacaoPage() {
     return contratos.filter((c) => c.ativo && !openedIds.has(c.id));
   }, [contratos, competencias]);
 
-  const handleOpenBatch = async () => {
-    if (activeContractsWithoutComp.length === 0) {
-      toast.info('Todos os contratos ativos já possuem competência aberta neste mês.');
-      return;
-    }
+  const handleOpenBatch = async (imrContratoIds: string[]) => {
+    if (imrContratoIds.length === 0) return;
     setOpeningBatch(true);
     try {
       const result = await imrDocumentacaoService.openCompetenciasEmLote({
         ano,
         mes,
-        imrContratoIds: activeContractsWithoutComp.map((c) => c.id),
+        imrContratoIds,
       });
       toast.success(`${result.created.length} competência(s) aberta(s) para ${formatCompetenciaLabel(ano, mes).short}.`);
+      setAbrirMesOpen(false);
       await loadData();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Erro ao abrir competências do mês.');
@@ -200,7 +193,7 @@ export default function ImrDocumentacaoPage() {
             <Button
               type="button"
               className="max-sm:min-w-0 max-sm:flex-1 max-sm:px-3"
-              onClick={handleOpenBatch}
+              onClick={() => setAbrirMesOpen(true)}
               disabled={openingBatch || activeContractsWithoutComp.length === 0}
             >
               {openingBatch ? (
@@ -259,35 +252,22 @@ export default function ImrDocumentacaoPage() {
 
       <DataTablePanel
         title="Contratos na Documentação IMR"
-        description={`Toque num contrato para ver os dados, as medições e o checklist. A coluna de medição mostra ${formatCompetenciaLabel(ano, mes).long}.`}
+        description="Toque num contrato para ver os dados, as medições e o checklist."
         mobile={
           <MobileCardList
             isEmpty={filteredContratos.length === 0}
             empty={contratos.length === 0 ? 'Nenhum contrato configurado ainda. Toque em "Contrato" para começar.' : 'Nenhum contrato encontrado.'}
           >
-            {filteredContratos.map((c) => {
-              const comp = competenciaPorContrato.get(c.id);
-              const meta = comp ? COMPETENCIA_STATUS_META[comp.status] : null;
-              return (
-                <MobileDataCard
-                  key={c.id}
-                  badges={<Badge variant={c.ativo ? 'success' : 'secondary'}>{c.ativo ? 'Ativo' : 'Inativo'}</Badge>}
-                  title={`Contrato ${c.contrato_numero}`}
-                  subtitle={c.fornecedor_nome}
-                  value={`${(c.itens || []).length} itens`}
-                  valueLabel="Checklist"
-                  fields={[
-                    {
-                      label: `Medição ${formatCompetenciaLabel(ano, mes).short}`,
-                      value: meta ? <Badge variant={meta.variant}>{meta.label}</Badge> : 'Não aberta',
-                      full: true,
-                    },
-                  ]}
-                  ariaLabel={`Abrir contrato ${c.contrato_numero}`}
-                  onClick={() => navigate(`/imr-documentacao/contrato/${c.id}`)}
-                />
-              );
-            })}
+            {filteredContratos.map((c) => (
+              <MobileDataCard
+                key={c.id}
+                badges={c.ativo ? undefined : <Badge variant="secondary">Inativo</Badge>}
+                title={`Contrato ${c.contrato_numero}`}
+                subtitle={c.fornecedor_nome}
+                ariaLabel={`Abrir contrato ${c.contrato_numero}`}
+                onClick={() => navigate(`/imr-documentacao/contrato/${c.id}`)}
+              />
+            ))}
           </MobileCardList>
         }
       >
@@ -295,59 +275,53 @@ export default function ImrDocumentacaoPage() {
           <TableHeader>
             <TableRow>
               <TableHead>Contrato / Fornecedor</TableHead>
-              <TableHead>Checklist</TableHead>
-              <TableHead>Medição {formatCompetenciaLabel(ano, mes).short}</TableHead>
-              <TableHead>Status</TableHead>
               <TableHead className="w-8" aria-label="Abrir" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredContratos.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={2} className="h-28 text-center text-sm text-muted-foreground">
                   {contratos.length === 0
                     ? 'Nenhum contrato configurado ainda. Clique em "Configurar contrato" para começar.'
                     : 'Nenhum contrato encontrado.'}
                 </TableCell>
               </TableRow>
             ) : (
-              filteredContratos.map((c) => {
-                const comp = competenciaPorContrato.get(c.id);
-                const meta = comp ? COMPETENCIA_STATUS_META[comp.status] : null;
-                return (
-                  <TableRow
-                    key={c.id}
-                    className="cursor-pointer hover:bg-accent/50"
-                    onClick={() => navigate(`/imr-documentacao/contrato/${c.id}`)}
-                  >
-                    <TableCell>
-                      <div className="font-semibold text-foreground">Contrato {c.contrato_numero}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {c.fornecedor_nome}
-                        {c.fornecedor_cnpj ? ` · ${formatCnpj(c.fornecedor_cnpj)}` : ''}
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{(c.itens || []).length} documento(s)</TableCell>
-                    <TableCell>
-                      {meta ? (
-                        <Badge variant={meta.variant}>{meta.label}</Badge>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">Não aberta</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={c.ativo ? 'success' : 'secondary'}>{c.ativo ? 'Ativo' : 'Inativo'}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <ChevronRight className="inline h-4 w-4 text-muted-foreground" aria-hidden />
-                    </TableCell>
-                  </TableRow>
-                );
-              })
+              filteredContratos.map((c) => (
+                <TableRow
+                  key={c.id}
+                  className="cursor-pointer hover:bg-accent/50"
+                  onClick={() => navigate(`/imr-documentacao/contrato/${c.id}`)}
+                >
+                  <TableCell>
+                    <div className="flex items-center gap-2 font-semibold text-foreground">
+                      Contrato {c.contrato_numero}
+                      {!c.ativo && <Badge variant="secondary">Inativo</Badge>}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {c.fornecedor_nome}
+                      {c.fornecedor_cnpj ? ` · ${formatCnpj(c.fornecedor_cnpj)}` : ''}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <ChevronRight className="inline h-4 w-4 text-muted-foreground" aria-hidden />
+                  </TableCell>
+                </TableRow>
+              ))
             )}
           </TableBody>
         </Table>
       </DataTablePanel>
+
+      <ImrAbrirMesDialog
+        open={abrirMesOpen}
+        onOpenChange={setAbrirMesOpen}
+        contratos={activeContractsWithoutComp}
+        mesLabel={formatCompetenciaLabel(ano, mes).short}
+        submitting={openingBatch}
+        onConfirm={handleOpenBatch}
+      />
 
       <ImrChecklistModelosDialog
         open={modelosDialogOpen}

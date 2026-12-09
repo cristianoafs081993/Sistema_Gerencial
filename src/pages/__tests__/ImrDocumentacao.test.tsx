@@ -25,6 +25,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 const listCompetenciasMock = vi.fn<() => Promise<ImrCompetencia[]>>();
 const listContratosConfigMock = vi.fn<() => Promise<ImrContrato[]>>();
 const openCompetenciasForAllActiveContractsMock = vi.fn();
+const openCompetenciasEmLoteMock = vi.fn();
 
 const listChecklistModelosMock = vi.fn().mockResolvedValue([]);
 
@@ -34,6 +35,7 @@ vi.mock('@/services/imrDocumentacaoService', () => ({
     listCompetencias: (...args: unknown[]) => listCompetenciasMock(...(args as [])),
     listContratosConfig: (...args: unknown[]) => listContratosConfigMock(...(args as [])),
     openCompetenciasForAllActiveContracts: (...args: unknown[]) => openCompetenciasForAllActiveContractsMock(...args),
+    openCompetenciasEmLote: (...args: unknown[]) => openCompetenciasEmLoteMock(...args),
     listContratosApiCandidates: vi.fn().mockResolvedValue([]),
     listPrepostosForContratoApi: vi.fn().mockResolvedValue([]),
     deleteContratoConfig: vi.fn().mockResolvedValue(undefined),
@@ -127,7 +129,7 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
     listContratosConfigMock.mockResolvedValue([sampleContrato]);
   });
 
-  it('lista só os contratos, sem seletor Contratos/Medições, com a medição do mês em cada linha', async () => {
+  it('lista só os contratos, sem seletor Contratos/Medições, só com número e fornecedor em cada linha', async () => {
     render(
       <MemoryRouter>
         <ImrDocumentacaoPage />
@@ -141,7 +143,8 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
     await waitFor(() => expect(screen.getByText('Contratos na Documentação IMR')).toBeInTheDocument());
     const row = screen.getByText('Contrato 15/2025').closest('tr');
     expect(row).not.toBeNull();
-    expect(within(row as HTMLElement).getByText('Em conferência')).toBeInTheDocument();
+    expect(within(row as HTMLElement).queryByText('Em conferência')).not.toBeInTheDocument();
+    expect(within(row as HTMLElement).queryByText('Ativo')).not.toBeInTheDocument();
     expect(screen.queryByText(/joao@alpha\.com\.br/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Portal Fornecedor (SUAP)' })).toHaveAttribute('target', '_blank');
   });
@@ -155,6 +158,30 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
 
     fireEvent.click(await screen.findByText('Contrato 15/2025'));
     expect(mockNavigate).toHaveBeenCalledWith('/imr-documentacao/contrato/cfg-1');
+  });
+
+  it('"Abrir mês" deixa escolher quais contratos terão a medição aberta', async () => {
+    const outro: ImrContrato = { ...sampleContrato, id: 'cfg-2', contrato_numero: '20/2026', fornecedor_nome: 'Beta Ltda' };
+    listCompetenciasMock.mockResolvedValue([]);
+    listContratosConfigMock.mockResolvedValue([sampleContrato, outro]);
+    openCompetenciasEmLoteMock.mockResolvedValue({ created: [{}], skippedCount: 0 });
+
+    render(
+      <MemoryRouter>
+        <ImrDocumentacaoPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /abrir mês \(2\)/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(openCompetenciasEmLoteMock).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Contrato 15/2025' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abrir 1 contrato' }));
+
+    await waitFor(() =>
+      expect(openCompetenciasEmLoteMock).toHaveBeenCalledWith(expect.objectContaining({ imrContratoIds: ['cfg-2'] })),
+    );
   });
 });
 
@@ -182,7 +209,9 @@ describe('ImrDocumentacaoPage no celular', () => {
     await waitFor(() => expect(screen.getAllByTestId('mobile-data-card')).toHaveLength(1));
     const card = screen.getByTestId('mobile-data-card');
     expect(within(card).getByText('Contrato 15/2025')).toBeInTheDocument();
-    expect(within(card).getByText('Pronta para SUAP')).toBeInTheDocument();
+    expect(within(card).queryByText('Pronta para SUAP')).not.toBeInTheDocument();
+    expect(within(card).queryByText('Ativo')).not.toBeInTheDocument();
+    expect(within(card).queryByText(/itens/)).not.toBeInTheDocument();
 
     fireEvent.click(card);
     expect(mockNavigate).toHaveBeenCalledWith('/imr-documentacao/contrato/cfg-1');
