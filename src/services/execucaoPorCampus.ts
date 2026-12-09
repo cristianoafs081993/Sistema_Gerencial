@@ -1,5 +1,4 @@
 import { supabase } from '@/lib/supabase';
-import { fetchAllSupabasePages } from '@/lib/supabasePagination';
 import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { ALL_SUAP_PLAN_UNITS } from '@/lib/suapPlanUnits';
 import { isReitoriaUasg, scopeEmpenhosToCampus } from '@/lib/reitoriaProadScope';
@@ -78,12 +77,6 @@ export type ExecucaoCampus = {
 /** Mesma origem que o painel exclui das descentralizações e do empenhado. */
 const PTRES_EXCLUIDO = '230446';
 
-const ATIVIDADES_SELECT = 'campus_uasg,suap_unit_code,sync_source,sync_active,valor_total,origem_recurso';
-const EMPENHOS_SELECT = 'campus_uasg,numero,valor,valor_liquidado,valor_liquidado_oficial,origem_recurso,natureza_despesa,plano_interno,status';
-
-const DESCENTRALIZACOES_SELECT = 'campus_uasg,dimensao,origem_recurso,plano_interno,descricao,valor';
-const CONTA_SALDOS_SELECT = 'campus_uasg,ptres,valor';
-const DOCUMENTOS_HABEIS_SELECT = 'id,empenho_numero,data_emissao,valor_original';
 
 const toNumber = (value: number | string | null | undefined) => Number(value ?? 0) || 0;
 
@@ -226,46 +219,46 @@ export function buildExecucaoPorCampus({
     .filter((item) => item.descentralizado > 0 || item.empenhado > 0);
 }
 
+/** Linha devolvida pela função `execucao_por_campus` (um registro por campus, já agregado no banco). */
+export type ExecucaoCampusRpcRow = {
+  campus_uasg: string;
+  descentralizado: number | string | null;
+  empenhado: number | string | null;
+  liquidado: number | string | null;
+};
+
+/** Monta o mapa a partir do que o banco calculou: nome, percentuais e a lista de campi ficam aqui. */
+export function montarExecucaoPorCampus(rows: ExecucaoCampusRpcRow[]): ExecucaoCampus[] {
+  const porCampus = new Map(rows.map((row) => [row.campus_uasg, row]));
+  return IFRN_CAMPUSES
+    .filter(({ codigo }) => !isReitoriaUasg(codigo))
+    .map(({ codigo }) => {
+      const row = porCampus.get(codigo);
+      const descentralizado = toNumber(row?.descentralizado);
+      const empenhado = toNumber(row?.empenhado);
+      const liquidado = toNumber(row?.liquidado);
+      return {
+        campusUasg: codigo,
+        nome: nomeCampusExecucao(codigo),
+        descentralizado,
+        empenhado,
+        liquidado,
+        percentualEmpenhado: percentualVelocimetro(empenhado, descentralizado),
+        percentualLiquidado: percentualVelocimetro(liquidado, descentralizado),
+      };
+    })
+    .filter((item) => item.descentralizado > 0 || item.empenhado > 0);
+}
+
 export const execucaoPorCampusService = {
+  /**
+   * O cálculo roda no banco (`execucao_por_campus`, migration 20261209145135): o navegador recebe uma linha
+   * por campus em vez de baixar atividades, empenhos, descentralizações e documentos hábeis inteiros.
+   * `buildExecucaoPorCampus` acima é a especificação executável dessas regras (testes) e não é usada em runtime.
+   */
   async getAll(): Promise<ExecucaoCampus[]> {
-    const [atividades, empenhos, descentralizacoes, contaSaldos, documentosHabeis] = await Promise.all([
-      fetchAllSupabasePages<AtividadeExecucaoRow>((from, to) => supabase
-        .from('atividades')
-        .select(ATIVIDADES_SELECT)
-        .order('id', { ascending: true })
-        .range(from, to)),
-      fetchAllSupabasePages<EmpenhoExecucaoRow>((from, to) => supabase
-        .from('empenhos')
-        .select(EMPENHOS_SELECT)
-        .eq('tipo', 'exercicio')
-        .order('id', { ascending: true })
-        .range(from, to)),
-      fetchAllSupabasePages<DescentralizacaoExecucaoRow>((from, to) => supabase
-        .from('descentralizacoes')
-        .select(DESCENTRALIZACOES_SELECT)
-        .order('id', { ascending: true })
-        .range(from, to)),
-      fetchAllSupabasePages<ContaSaldoExecucaoRow>((from, to) => supabase
-        .from('descentralizacoes_conta_saldos')
-        .select(CONTA_SALDOS_SELECT)
-        .order('id', { ascending: true })
-        .range(from, to)),
-      fetchAllSupabasePages<DocumentoHabilExecucaoRow>((from, to) => supabase
-        .from('documentos_habeis')
-        .select(DOCUMENTOS_HABEIS_SELECT)
-        .not('empenho_numero', 'is', null)
-        .order('id', { ascending: true })
-        .range(from, to)),
-    ]);
-    for (const result of [atividades, empenhos, descentralizacoes, contaSaldos, documentosHabeis]) {
-      if (result.error) throw result.error;
-    }
-    return buildExecucaoPorCampus({
-      atividades: atividades.data ?? [],
-      empenhos: empenhos.data ?? [],
-      descentralizacoes: descentralizacoes.data ?? [],
-      contaSaldos: contaSaldos.data ?? [],
-      documentosHabeis: documentosHabeis.data ?? [],
-    });
+    const { data, error } = await supabase.rpc('execucao_por_campus');
+    if (error) throw error;
+    return montarExecucaoPorCampus((data ?? []) as ExecucaoCampusRpcRow[]);
   },
 };

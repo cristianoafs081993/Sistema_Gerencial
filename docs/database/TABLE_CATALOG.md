@@ -1812,3 +1812,16 @@ Migration `20261205200000_mcp_access_tokens.sql` (aditiva). Usada pela Edge Func
 | `mcp_access_tokens` | Tokens pessoais: só `token_hash` (SHA-256), `token_prefix`, validade, último uso e revogação. Criados por `create_mcp_token(token_name, valid_days)` (fase 1: só superadmin, 1 a 365 dias) e revogados por `revoke_mcp_token(target_id)` (dono ou superadmin). O navegador lê só as colunas descritivas dos próprios tokens; `token_hash` não tem `GRANT` para `authenticated` |
 | `mcp_session_cache` | Sessão Supabase do dono do token reaproveitada pela função; sem policies nem grants (só service role); apagada ao revogar |
 | `mcp_audit_log` | Uma linha por chamada de tool (usuário, token, tool, argumentos resumidos, sucesso, erro, duração). Leitura do próprio registro (superadmin vê todos); escrita só pela função |
+
+## Agregações por campus do painel da PROAD
+
+Funções `SECURITY INVOKER` (a RLS de `atividades`, `empenhos`, `descentralizacoes`, `descentralizacoes_conta_saldos` e `documentos_habeis` vale para quem chama), com `EXECUTE` só para `authenticated`. Migration `20261209145135`. Substituem o cálculo que o navegador fazia depois de baixar as tabelas inteiras.
+
+| Objeto | Uso |
+| --- | --- |
+| `execucao_por_campus()` | Uma linha por campus (sem a Reitoria): `descentralizado` (saldo das contas quando importado, senão as notas, sem o PTRES 230446), `empenhado` (NEs do exercício não canceladas, sem 230446, só PTRES do plano do campus e sem folha) e `liquidado` (documento hábil da NE, senão `valor_liquidado_oficial`, senão `valor_liquidado`). Alimenta o mapa "Execução por campus" |
+| `saldo_a_descentralizar_por_pi()` | Uma linha por campus, PTRES e plano interno com planejado e descentralizado (total, custeio e capital) e `sem_descentralizacao`. Fora: folha (PTRES só da DIGPE, unidade SUAP 6) e PTRES 230446. O GND vem do último segmento de `atividades.origem_recurso_raw` e da natureza da nota. Alimenta a matriz "A descentralizar por campus e PTRES" |
+| `atividades_plano_vigente()` | Atividades não arquivadas e, se vierem do Plano 8 (`sync_source = suap_plan_8`), só da unidade consolidada da UG. Base das duas funções acima |
+| `suap_unidade_consolidada_do_campus(uasg)` | Unidade SUAP principal de cada UG (Reitoria: PROAD, `5`). Repete `getConsolidatedSuapPlanUnitsForCampus`; há teste comparando os dois |
+| `plano_interno_codigo(texto)` | Primeira palavra do plano interno ("L20RLP23AEN - DIAE-Ações..." vira "L20RLP23AEN"); vazio vira "Sem PI" |
+| `normalizar_empenho_numero(texto)` | Mesma regra de `normalizeEmpenhoNumero` (maiúsculas, só `0-9A-Z`, termina em `AAAANEnnnnnn` quando casa) |
