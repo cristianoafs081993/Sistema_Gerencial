@@ -56,6 +56,26 @@ const mapDescentralizacaoRow = (item: DescentralizacaoRow): Descentralizacao => 
     updatedAt: new Date(item.updated_at),
 });
 
+const toInsertPayload = (
+    descentralizacao: Omit<Descentralizacao, 'id' | 'createdAt' | 'updatedAt'>,
+    campusUasg?: string,
+) => ({
+    ...(campusUasg ? { campus_uasg: campusUasg } : {}),
+    dimensao: descentralizacao.dimensao,
+    dimensao_id: descentralizacao.dimensaoId || null,
+    nota_credito: descentralizacao.notaCredito || null,
+    operacao_tipo: descentralizacao.operacaoTipo || null,
+    origem_recurso: descentralizacao.origemRecurso,
+    origem_recurso_id: descentralizacao.origemRecursoId || null,
+    natureza_despesa: descentralizacao.naturezaDespesa || '',
+    natureza_despesa_id: descentralizacao.naturezaDespesaId || null,
+    plano_interno: descentralizacao.planoInterno,
+    plano_interno_id: descentralizacao.planoInternoId || null,
+    data_emissao: descentralizacao.dataEmissao ? descentralizacao.dataEmissao.toISOString().split('T')[0] : null,
+    descricao: descentralizacao.descricao || '',
+    valor: descentralizacao.valor,
+});
+
 export const descentralizacoesService = {
     async getAll(campusUasg = DEFAULT_IFRN_CAMPUS_UASG): Promise<Descentralizacao[]> {
         const { data, error } = await fetchAllSupabasePages<DescentralizacaoRow>((from, to) => supabase
@@ -92,28 +112,31 @@ export const descentralizacoesService = {
     ): Promise<Descentralizacao> {
         const { data, error } = await supabase
             .from('descentralizacoes')
-            .insert({
-                ...(campusUasg ? { campus_uasg: campusUasg } : {}),
-                dimensao: descentralizacao.dimensao,
-                dimensao_id: descentralizacao.dimensaoId || null,
-                nota_credito: descentralizacao.notaCredito || null,
-                operacao_tipo: descentralizacao.operacaoTipo || null,
-                origem_recurso: descentralizacao.origemRecurso,
-                origem_recurso_id: descentralizacao.origemRecursoId || null,
-                natureza_despesa: descentralizacao.naturezaDespesa || '',
-                natureza_despesa_id: descentralizacao.naturezaDespesaId || null,
-                plano_interno: descentralizacao.planoInterno,
-                plano_interno_id: descentralizacao.planoInternoId || null,
-                data_emissao: descentralizacao.dataEmissao ? descentralizacao.dataEmissao.toISOString().split('T')[0] : null,
-                descricao: descentralizacao.descricao || '',
-                valor: descentralizacao.valor,
-            })
+            .insert(toInsertPayload(descentralizacao, campusUasg))
             .select(DESCENTRALIZACOES_SELECT)
             .single();
 
         if (error) throw error;
 
         return mapDescentralizacaoRow(data as DescentralizacaoRow);
+    },
+
+    /**
+     * Insere várias linhas de um mesmo campus em uma única requisição (importação em lote).
+     * É atômico: se uma linha violar a chave única, nenhuma do lote é gravada e o erro (código 23505)
+     * é lançado — quem chama decide se refaz linha a linha.
+     */
+    async createMany(
+        descentralizacoes: Array<Omit<Descentralizacao, 'id' | 'createdAt' | 'updatedAt'>>,
+        campusUasg: string,
+    ): Promise<void> {
+        if (descentralizacoes.length === 0) return;
+
+        const { error } = await supabase
+            .from('descentralizacoes')
+            .insert(descentralizacoes.map((item) => toInsertPayload(item, campusUasg)));
+
+        if (error) throw error;
     },
 
     async update(id: string, descentralizacao: Partial<Descentralizacao>): Promise<void> {
