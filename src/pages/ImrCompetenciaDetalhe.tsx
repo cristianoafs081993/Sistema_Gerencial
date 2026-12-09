@@ -314,7 +314,7 @@ export default function ImrCompetenciaDetalhePage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => navigate('/imr-documentacao')}
+              onClick={() => navigate(`/imr-documentacao/contrato/${competencia.imr_contrato_id}`)}
             >
               <ArrowLeft className="mr-1.5 h-4 w-4" />
               Voltar

@@ -317,6 +317,46 @@ export const imrDocumentacaoService = {
     };
   },
 
+  /** Tela do contrato no módulo IMR: configuração (com checklist) e todas as medições do contrato. */
+  async getContratoImrDetalhe(
+    imrContratoId: string,
+  ): Promise<{ contrato: ImrContrato | null; competencias: ImrCompetencia[] }> {
+    const { data: contratoRow, error: contratoError } = await supabase
+      .from('imr_contratos')
+      .select(`
+        *,
+        itens:imr_contrato_itens_padrao (*)
+      `)
+      .eq('id', imrContratoId)
+      .maybeSingle();
+    if (contratoError) throw contratoError;
+    if (!contratoRow) return { contrato: null, competencias: [] };
+    const contrato = contratoRow as ImrContrato;
+
+    const { data, error } = await supabase
+      .from('imr_competencias')
+      .select(`
+        *,
+        documentos:imr_competencia_documentos (*)
+      `)
+      .eq('imr_contrato_id', imrContratoId)
+      .order('ano', { ascending: false })
+      .order('mes', { ascending: false });
+    if (error) throw error;
+
+    return {
+      contrato: {
+        ...contrato,
+        itens: (contrato.itens || []).slice().sort((a, b) => a.sort_order - b.sort_order),
+      },
+      competencias: ((data || []) as ImrCompetencia[]).map((comp) => ({
+        ...comp,
+        contrato,
+        documentos: (comp.documentos || []).slice().sort((a, b) => a.sort_order - b.sort_order),
+      })),
+    };
+  },
+
   async listCompetencias(params: { ano: number; mes: number; campusUasg?: string }): Promise<ImrCompetencia[]> {
     let query = supabase
       .from('imr_competencias')

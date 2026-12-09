@@ -408,4 +408,6 @@ Extensão 1.9.59: `suapRdExtension.test.ts` confirma que o worker reconhece a un
 
 ## Documentação Mensal IMR
 
-- `src/components/imr/__tests__/ImrContratoConfigDialog.test.tsx`: garante que o editor de checklist de documentos renderiza linhas em tabela (`Table`, sem cards "Linha #N"), desabilita os metadados SUAP ao desmarcar o checkbox da linha e mantém adição, reordenação e remoção de linhas.
+- `src/components/imr/__tests__/ImrContratoConfigDialog.test.tsx`: garante que o editor de checklist de documentos renderiza linhas em tabela (`Table`, sem cards "Linha #N"), esconde os metadados SUAP de cada linha atrás da engrenagem (`Configurar SUAP da linha N`), desabilita esses campos ao desmarcar o checkbox da linha e mantém adição, reordenação e remoção de linhas.
+- `src/pages/__tests__/ImrDocumentacao.test.tsx`: lista só contratos (sem seletor Contratos/Medições), mostra a situação da medição do mês na linha/card e navega para `/imr-documentacao/contrato/:id` ao clicar.
+- `src/pages/__tests__/ImrContratoDetalhe.test.tsx`: tela do contrato mostra dados só para leitura, medições (clique abre a conferência) e checklist; `Editar checklist` abre o editor sem os campos que vêm da API.

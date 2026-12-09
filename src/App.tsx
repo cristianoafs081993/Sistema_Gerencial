@@ -27,6 +27,7 @@ const Empenhos = lazy(() => import('./pages/Empenhos'));
 const Contratos = lazy(() => import('./pages/Contratos'));
 const ImrDocumentacao = lazy(() => import('./pages/ImrDocumentacao'));
 const ImrCompetenciaDetalhe = lazy(() => import('./pages/ImrCompetenciaDetalhe'));
+const ImrContratoDetalhe = lazy(() => import('./pages/ImrContratoDetalhe'));
 const PortalFornecedorImr = lazy(() => import('./pages/PortalFornecedorImr'));
 const PortalFornecedorSuap = lazy(() => import('./pages/PortalFornecedorSuap'));
 const RequisicaoCompra = lazy(() => import('./pages/RequisicaoCompra'));
@@ -200,6 +201,7 @@ const App = () => {
                   <Route path="/empenhos" element={<Empenhos />} />
                   <Route path="/contratos" element={<Contratos />} />
                   <Route path="/imr-documentacao" element={<ImrDocumentacao />} />
+                  <Route path="/imr-documentacao/contrato/:imrContratoId" element={<ImrContratoDetalhe />} />
                   <Route path="/imr-documentacao/:competenciaId" element={<ImrCompetenciaDetalhe />} />
                   <Route path="/requisicao-compra" element={<RequisicaoCompra />} />
                   <Route path="/refeitorio" element={<Navigate replace to="/requisicao-compra" />} />

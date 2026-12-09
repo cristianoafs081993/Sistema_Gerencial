@@ -277,14 +277,18 @@ export function ImrContratoConfigDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b border-border bg-card px-6 py-4">
-          <DialogTitle>{editingContrato ? `Editar contrato ${editingContrato.contrato_numero}` : 'Configurar contrato para coleta IMR'}</DialogTitle>
+          <DialogTitle>
+            {editingContrato ? `Checklist de documentos · Contrato ${editingContrato.contrato_numero}` : 'Configurar contrato para coleta IMR'}
+          </DialogTitle>
           <DialogDescription>
-            Defina o checklist mensal que o fornecedor enviará e os metadados usados para anexar automaticamente no SUAP (como no atalho up).
+            {editingContrato
+              ? 'Defina o que o fornecedor envia todo mês, quem pode enviar e como cada documento vai para o SUAP. Os dados do contrato vêm do Contratos.gov.br e não são editados aqui.'
+              : 'Defina o checklist mensal que o fornecedor enviará e os metadados usados para anexar automaticamente no SUAP (como no atalho up).'}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-6">
             {!editingContrato && (
               <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-2">
                 <Label htmlFor="imr-contrato-api-select">Importar dados de contrato vigente (Comprasnet)</Label>
@@ -308,55 +312,65 @@ export function ImrContratoConfigDialog({
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-contrato-numero">Número do contrato *</Label>
-                <Input
-                  id="imr-contrato-numero"
-                  value={contratoNumero}
-                  onChange={(e) => setContratoNumero(e.target.value)}
-                  placeholder="Ex.: 05/2026"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5 lg:col-span-2">
-                <Label htmlFor="imr-fornecedor-nome">Razão social do fornecedor *</Label>
-                <Input
-                  id="imr-fornecedor-nome"
-                  value={fornecedorNome}
-                  onChange={(e) => setFornecedorNome(e.target.value)}
-                  placeholder="Nome da empresa contratada"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-fornecedor-cnpj">CNPJ do fornecedor</Label>
-                <Input
-                  id="imr-fornecedor-cnpj"
-                  value={fornecedorCnpj}
-                  onChange={(e) => setFornecedorCnpj(e.target.value)}
-                  placeholder="00.000.000/0001-00"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-preposto-nome">Nome do preposto</Label>
-                <Input
-                  id="imr-preposto-nome"
-                  value={prepostoNome}
-                  onChange={(e) => setPrepostoNome(e.target.value)}
-                  placeholder="Responsável pelos envios"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-preposto-email">E-mail do preposto</Label>
-                <Input
-                  id="imr-preposto-email"
-                  type="email"
-                  value={prepostoEmail}
-                  onChange={(e) => setPrepostoEmail(e.target.value)}
-                  placeholder="preposto@empresa.com.br"
-                />
-              </div>
+            <div className={editingContrato ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
+              {!editingContrato && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="imr-contrato-numero">Número do contrato *</Label>
+                  <Input
+                    id="imr-contrato-numero"
+                    value={contratoNumero}
+                    onChange={(e) => setContratoNumero(e.target.value)}
+                    placeholder="Ex.: 05/2026"
+                    required
+                  />
+                </div>
+              )}
+              {!editingContrato && (
+                <div className="space-y-1.5 lg:col-span-2">
+                  <Label htmlFor="imr-fornecedor-nome">Razão social do fornecedor *</Label>
+                  <Input
+                    id="imr-fornecedor-nome"
+                    value={fornecedorNome}
+                    onChange={(e) => setFornecedorNome(e.target.value)}
+                    placeholder="Nome da empresa contratada"
+                    required
+                  />
+                </div>
+              )}
+              {!editingContrato && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="imr-fornecedor-cnpj">CNPJ do fornecedor</Label>
+                  <Input
+                    id="imr-fornecedor-cnpj"
+                    value={fornecedorCnpj}
+                    onChange={(e) => setFornecedorCnpj(e.target.value)}
+                    placeholder="00.000.000/0001-00"
+                  />
+                </div>
+              )}
+              {!editingContrato && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="imr-preposto-nome">Nome do preposto</Label>
+                  <Input
+                    id="imr-preposto-nome"
+                    value={prepostoNome}
+                    onChange={(e) => setPrepostoNome(e.target.value)}
+                    placeholder="Responsável pelos envios"
+                  />
+                </div>
+              )}
+              {!editingContrato && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="imr-preposto-email">E-mail do preposto</Label>
+                  <Input
+                    id="imr-preposto-email"
+                    type="email"
+                    value={prepostoEmail}
+                    onChange={(e) => setPrepostoEmail(e.target.value)}
+                    placeholder="preposto@empresa.com.br"
+                  />
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="imr-dia-vencimento">Dia limite no mês seguinte</Label>
                 <Input
@@ -368,15 +382,17 @@ export function ImrContratoConfigDialog({
                   onChange={(e) => setDiaVencimento(Number(e.target.value) || 5)}
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-processo-padrao">Processo SUAP padrão (opcional)</Label>
-                <Input
-                  id="imr-processo-padrao"
-                  value={suapProcessoPadrao}
-                  onChange={(e) => setSuapProcessoPadrao(e.target.value)}
-                  placeholder="23035.000123.2026-00"
-                />
-              </div>
+              {!editingContrato && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="imr-processo-padrao">Processo SUAP padrão (opcional)</Label>
+                  <Input
+                    id="imr-processo-padrao"
+                    value={suapProcessoPadrao}
+                    onChange={(e) => setSuapProcessoPadrao(e.target.value)}
+                    placeholder="23035.000123.2026-00"
+                  />
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="imr-processo-id-padrao">ID SUAP padrão (opcional)</Label>
                 <Input
@@ -402,16 +418,18 @@ export function ImrContratoConfigDialog({
               </p>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="imr-objeto">Objeto resumido</Label>
-              <Textarea
-                id="imr-objeto"
-                rows={2}
-                value={objeto}
-                onChange={(e) => setObjeto(e.target.value)}
-                placeholder="Descrição resumida dos serviços prestados"
-              />
-            </div>
+            {!editingContrato && (
+              <div className="space-y-1.5">
+                <Label htmlFor="imr-objeto">Objeto resumido</Label>
+                <Textarea
+                  id="imr-objeto"
+                  rows={2}
+                  value={objeto}
+                  onChange={(e) => setObjeto(e.target.value)}
+                  placeholder="Descrição resumida dos serviços prestados"
+                />
+              </div>
+            )}
 
             <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3">
               <div>
@@ -421,7 +439,7 @@ export function ImrContratoConfigDialog({
               <Switch checked={ativo} onCheckedChange={setAtivo} aria-label="Contrato ativo" />
             </div>
 
-            <div className="space-y-3 border-t border-border pt-4">
+            <div className={editingContrato ? 'order-first space-y-3' : 'space-y-3 border-t border-border pt-4'}>
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Checklist mensal de documentos ({items.length})</h3>

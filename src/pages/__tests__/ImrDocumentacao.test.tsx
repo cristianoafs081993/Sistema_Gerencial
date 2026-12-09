@@ -124,7 +124,7 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
     listContratosConfigMock.mockResolvedValue([sampleContrato]);
   });
 
-  it('renderiza competências mensais, KPIs e navega para conferência ao clicar em Conferir', async () => {
+  it('lista só os contratos, sem seletor Contratos/Medições, com a medição do mês em cada linha', async () => {
     render(
       <MemoryRouter>
         <ImrDocumentacaoPage />
@@ -132,36 +132,26 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
     );
 
     expect(await screen.findByText('Documentação IMR')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /medições do mês/i }));
-    expect(screen.getAllByText(/Contrato 15\/2025/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Alpha Serviços Ltda/i).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('group', { name: 'Visões do módulo IMR' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /medições do mês/i })).not.toBeInTheDocument();
 
-    const conferirButtons = screen.getAllByRole('button', { name: /conferir/i });
-    fireEvent.click(conferirButtons[0]);
-
-    expect(mockNavigate).toHaveBeenCalledWith('/imr-documentacao/comp-1');
+    await waitFor(() => expect(screen.getByText('Contratos na Documentação IMR')).toBeInTheDocument());
+    const row = screen.getByText('Contrato 15/2025').closest('tr');
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByText('Em conferência')).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText(/joao@alpha\.com\.br/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Portal Fornecedor (SUAP)' })).toHaveAttribute('target', '_blank');
   });
 
-  it('abre em Contratos, a primeira aba, com Medições em segundo', async () => {
+  it('abre a tela do contrato ao clicar na linha', async () => {
     render(
       <MemoryRouter>
         <ImrDocumentacaoPage />
       </MemoryRouter>,
     );
 
-    await screen.findByText('Documentação IMR');
-
-    const tabs = within(screen.getByRole('group', { name: 'Visões do módulo IMR' })).getAllByRole('button');
-    expect(tabs[0]).toHaveTextContent(/contratos/i);
-    expect(tabs[0]).toHaveAttribute('aria-pressed', 'true');
-    expect(tabs[1]).toHaveTextContent(/medições/i);
-    expect(tabs[1]).not.toHaveTextContent(/entregas/i);
-
-    await waitFor(() => {
-      expect(screen.getByText('Contratos habilitados para coleta IMR')).toBeInTheDocument();
-      expect(screen.getAllByText(/joao@alpha\.com\.br/i).length).toBeGreaterThan(0);
-    });
+    fireEvent.click(await screen.findByText('Contrato 15/2025'));
+    expect(mockNavigate).toHaveBeenCalledWith('/imr-documentacao/contrato/cfg-1');
   });
 });
 
@@ -179,23 +169,20 @@ describe('ImrDocumentacaoPage no celular', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: originalWidth });
   });
 
-  it('mostra em cards as medições contadas nos filtros de situação', async () => {
+  it('mostra os contratos em cards e abre a tela do contrato ao tocar', async () => {
     render(
       <MemoryRouter>
         <ImrDocumentacaoPage />
       </MemoryRouter>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: /medições/i }));
     await waitFor(() => expect(screen.getAllByTestId('mobile-data-card')).toHaveLength(1));
-    expect(screen.getByText('Contrato 15/2025')).toBeInTheDocument();
+    const card = screen.getByTestId('mobile-data-card');
+    expect(within(card).getByText('Contrato 15/2025')).toBeInTheDocument();
+    expect(within(card).getByText('Pronta para SUAP')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Prontas para SUAP (1)' }));
-    expect(screen.getAllByTestId('mobile-data-card')).toHaveLength(1);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Anexadas no SUAP (0)' }));
-    expect(screen.queryByTestId('mobile-data-card')).not.toBeInTheDocument();
-    expect(screen.getByText('Nenhuma medição encontrada para esta competência e filtros.')).toBeInTheDocument();
+    fireEvent.click(card);
+    expect(mockNavigate).toHaveBeenCalledWith('/imr-documentacao/contrato/cfg-1');
   });
 
   it('abre o Portal Fornecedor na mesma janela, sem nova aba', async () => {
