@@ -1,9 +1,8 @@
-import { Fragment, useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Loader2, Plus, Settings, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -16,20 +15,20 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import {
   formatCnpj,
   formatSuapAccessIdentifier,
+  checklistModeloToItems,
   IMR_CHECKLIST_PRESETS,
-  IMR_SUAP_TIPO_CONFERENCIA_SUGESTOES,
-  IMR_SUAP_TIPO_DOCUMENTO_SUGESTOES,
   normalizeCnpjDigits,
   parseAuthorizedSuapIdentifiers,
+  type ImrChecklistModelo,
   type ImrContrato,
   type ImrItemPadraoInput,
   type ImrPresetKey,
 } from '@/lib/imrDocumentacao';
+import { ImrChecklistItemsEditor } from '@/components/imr/ImrChecklistItemsEditor';
 import {
   imrDocumentacaoService,
   type ContratoApiPrepostoInfo,
@@ -74,10 +73,11 @@ export function ImrContratoConfigDialog({
   const [suapProcessoPadrao, setSuapProcessoPadrao] = useState('');
   const [suapProcessoIdPadrao, setSuapProcessoIdPadrao] = useState('');
   const [ativo, setAtivo] = useState(true);
-  const [presetKey, setPresetKey] = useState<ImrPresetKey>('demo');
+  // Valor do seletor de modelo: `m:<id>` (modelo salvo) ou `p:<chave>` (modelo pronto do sistema).
+  const [modelKey, setModelKey] = useState<string>('p:demo');
+  const [modelos, setModelos] = useState<ImrChecklistModelo[]>([]);
   const [items, setItems] = useState<ImrItemPadraoInput[]>(() => buildPresetItems('demo'));
   const [saving, setSaving] = useState(false);
-  const [openSuapIndex, setOpenSuapIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -104,9 +104,33 @@ export function ImrContratoConfigDialog({
     };
   }, [open, campusUasg, editingContrato, initialContratoApiId]);
 
+  // Modelos salvos do campus. Ao configurar um contrato novo, o modelo padrão já vem aplicado.
   useEffect(() => {
     if (!open) return;
-    setOpenSuapIndex(null);
+    let active = true;
+    imrDocumentacaoService
+      .listChecklistModelos(campusUasg)
+      .then((list) => {
+        if (!active) return;
+        setModelos(list);
+        if (!editingContrato) {
+          const padrao = list.find((m) => m.padrao);
+          if (padrao) {
+            setModelKey(`m:${padrao.id}`);
+            setItems(checklistModeloToItems(padrao));
+          }
+        }
+      })
+      .catch(() => {
+        if (active) setModelos([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, campusUasg, editingContrato]);
+
+  useEffect(() => {
+    if (!open) return;
     if (editingContrato) {
       setSelectedContratoApiId(editingContrato.contrato_api_id || '');
       setContratoNumero(editingContrato.contrato_numero);
@@ -140,7 +164,7 @@ export function ImrContratoConfigDialog({
       setSuapProcessoPadrao('');
       setSuapProcessoIdPadrao('');
       setAtivo(true);
-      setPresetKey('demo');
+      setModelKey('p:demo');
       setItems(buildPresetItems('demo'));
     }
   }, [open, editingContrato, initialContratoApiId]);
@@ -165,59 +189,18 @@ export function ImrContratoConfigDialog({
     if (found) applyApiContractSelection(found);
   };
 
-  const handleApplyPreset = (nextPreset: ImrPresetKey) => {
-    setPresetKey(nextPreset);
-    setItems(buildPresetItems(nextPreset));
-    setOpenSuapIndex(null);
-  };
-
-  const updateItem = (index: number, patch: Partial<ImrItemPadraoInput>) => {
-    setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)));
-  };
-
-  const moveItem = (index: number, direction: -1 | 1) => {
-    const target = index + direction;
-    if (target < 0 || target >= items.length) return;
-    setOpenSuapIndex((current) => {
-      if (current === index) return target;
-      if (current === target) return index;
-      return current;
-    });
-    setItems((prev) => {
-      const next = prev.slice();
-      const [moved] = next.splice(index, 1);
-      next.splice(target, 0, moved);
-      return next.map((it, idx) => ({ ...it, sort_order: idx + 1 }));
-    });
-  };
-
-  const addItem = () => {
-    setItems((prev) => [
-      ...prev,
-      {
-        sort_order: prev.length + 1,
-        titulo: '',
-        instrucoes: '',
-        formatos_aceitos: 'ambos',
-        obrigatorio: true,
-        anexar_no_suap: true,
-        planilha_acao_suap: 'converter_pdf',
-        suap_tipo_conferencia: 'Cópia Simples',
-        suap_tipo_documento: 'Documentação Complementar',
-        suap_assunto_template: '{documento} - {competencia}',
-        ativo: true,
-      },
-    ]);
-    setOpenSuapIndex(items.length);
-  };
-
-  const removeItem = (index: number) => {
-    setOpenSuapIndex((current) => {
-      if (current === null || current < index) return current;
-      if (current === index) return null;
-      return current - 1;
-    });
-    setItems((prev) => prev.filter((_, i) => i !== index).map((it, idx) => ({ ...it, sort_order: idx + 1 })));
+  const handleApplyModel = (key: string) => {
+    if (key.startsWith('m:')) {
+      const modelo = modelos.find((m) => m.id === key.slice(2));
+      if (!modelo) return;
+      setModelKey(key);
+      setItems(checklistModeloToItems(modelo));
+      return;
+    }
+    const preset = key.slice(2) as ImrPresetKey;
+    if (!IMR_CHECKLIST_PRESETS[preset]) return;
+    setModelKey(key);
+    setItems(buildPresetItems(preset));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -277,14 +260,18 @@ export function ImrContratoConfigDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b border-border bg-card px-6 py-4">
-          <DialogTitle>{editingContrato ? `Editar contrato ${editingContrato.contrato_numero}` : 'Configurar contrato para coleta IMR'}</DialogTitle>
+          <DialogTitle>
+            {editingContrato ? `Checklist de documentos · Contrato ${editingContrato.contrato_numero}` : 'Configurar contrato para coleta IMR'}
+          </DialogTitle>
           <DialogDescription>
-            Defina o checklist mensal que o fornecedor enviará e os metadados usados para anexar automaticamente no SUAP (como no atalho up).
+            {editingContrato
+              ? 'Defina o que o fornecedor envia todo mês, quem pode enviar e como cada documento vai para o SUAP. Os dados do contrato vêm do Contratos.gov.br e não são editados aqui.'
+              : 'Defina o checklist mensal que o fornecedor enviará e os metadados usados para anexar automaticamente no SUAP (como no atalho up).'}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-6">
             {!editingContrato && (
               <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-2">
                 <Label htmlFor="imr-contrato-api-select">Importar dados de contrato vigente (Comprasnet)</Label>
@@ -308,75 +295,53 @@ export function ImrContratoConfigDialog({
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-contrato-numero">Número do contrato *</Label>
-                <Input
-                  id="imr-contrato-numero"
-                  value={contratoNumero}
-                  onChange={(e) => setContratoNumero(e.target.value)}
-                  placeholder="Ex.: 05/2026"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5 lg:col-span-2">
-                <Label htmlFor="imr-fornecedor-nome">Razão social do fornecedor *</Label>
-                <Input
-                  id="imr-fornecedor-nome"
-                  value={fornecedorNome}
-                  onChange={(e) => setFornecedorNome(e.target.value)}
-                  placeholder="Nome da empresa contratada"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-fornecedor-cnpj">CNPJ do fornecedor</Label>
-                <Input
-                  id="imr-fornecedor-cnpj"
-                  value={fornecedorCnpj}
-                  onChange={(e) => setFornecedorCnpj(e.target.value)}
-                  placeholder="00.000.000/0001-00"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-preposto-nome">Nome do preposto</Label>
-                <Input
-                  id="imr-preposto-nome"
-                  value={prepostoNome}
-                  onChange={(e) => setPrepostoNome(e.target.value)}
-                  placeholder="Responsável pelos envios"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-preposto-email">E-mail do preposto</Label>
-                <Input
-                  id="imr-preposto-email"
-                  type="email"
-                  value={prepostoEmail}
-                  onChange={(e) => setPrepostoEmail(e.target.value)}
-                  placeholder="preposto@empresa.com.br"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-dia-vencimento">Dia limite no mês seguinte</Label>
-                <Input
-                  id="imr-dia-vencimento"
-                  type="number"
-                  min={1}
-                  max={28}
-                  value={diaVencimento}
-                  onChange={(e) => setDiaVencimento(Number(e.target.value) || 5)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-processo-padrao">Processo SUAP padrão (opcional)</Label>
-                <Input
-                  id="imr-processo-padrao"
-                  value={suapProcessoPadrao}
-                  onChange={(e) => setSuapProcessoPadrao(e.target.value)}
-                  placeholder="23035.000123.2026-00"
-                />
-              </div>
+            <div className={editingContrato ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
+              {!editingContrato && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="imr-contrato-numero">Número do contrato *</Label>
+                  <Input
+                    id="imr-contrato-numero"
+                    value={contratoNumero}
+                    onChange={(e) => setContratoNumero(e.target.value)}
+                    placeholder="Ex.: 05/2026"
+                    required
+                  />
+                </div>
+              )}
+              {!editingContrato && (
+                <div className="space-y-1.5 lg:col-span-2">
+                  <Label htmlFor="imr-fornecedor-nome">Razão social do fornecedor *</Label>
+                  <Input
+                    id="imr-fornecedor-nome"
+                    value={fornecedorNome}
+                    onChange={(e) => setFornecedorNome(e.target.value)}
+                    placeholder="Nome da empresa contratada"
+                    required
+                  />
+                </div>
+              )}
+              {!editingContrato && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="imr-fornecedor-cnpj">CNPJ do fornecedor</Label>
+                  <Input
+                    id="imr-fornecedor-cnpj"
+                    value={fornecedorCnpj}
+                    onChange={(e) => setFornecedorCnpj(e.target.value)}
+                    placeholder="00.000.000/0001-00"
+                  />
+                </div>
+              )}
+              {!editingContrato && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="imr-processo-padrao">Processo SUAP padrão (opcional)</Label>
+                  <Input
+                    id="imr-processo-padrao"
+                    value={suapProcessoPadrao}
+                    onChange={(e) => setSuapProcessoPadrao(e.target.value)}
+                    placeholder="23035.000123.2026-00"
+                  />
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="imr-processo-id-padrao">ID SUAP padrão (opcional)</Label>
                 <Input
@@ -402,16 +367,18 @@ export function ImrContratoConfigDialog({
               </p>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="imr-objeto">Objeto resumido</Label>
-              <Textarea
-                id="imr-objeto"
-                rows={2}
-                value={objeto}
-                onChange={(e) => setObjeto(e.target.value)}
-                placeholder="Descrição resumida dos serviços prestados"
-              />
-            </div>
+            {!editingContrato && (
+              <div className="space-y-1.5">
+                <Label htmlFor="imr-objeto">Objeto resumido</Label>
+                <Textarea
+                  id="imr-objeto"
+                  rows={2}
+                  value={objeto}
+                  onChange={(e) => setObjeto(e.target.value)}
+                  placeholder="Descrição resumida dos serviços prestados"
+                />
+              </div>
+            )}
 
             <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3">
               <div>
@@ -421,217 +388,41 @@ export function ImrContratoConfigDialog({
               <Switch checked={ativo} onCheckedChange={setAtivo} aria-label="Contrato ativo" />
             </div>
 
-            <div className="space-y-3 border-t border-border pt-4">
-              <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className={editingContrato ? 'order-first space-y-3' : 'space-y-3 border-t border-border pt-4'}>
+              <div>
                 <div>
                   <h3 className="text-base font-bold text-foreground">Checklist mensal de documentos ({items.length})</h3>
                   <p className="text-xs text-muted-foreground">
                     Cada linha vira um slot de upload para o fornecedor e um item da fila de anexação no SUAP. Toque na engrenagem da linha para ajustar tipo, conferência e assunto no SUAP.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Select value={presetKey} onValueChange={(v) => handleApplyPreset(v as ImrPresetKey)}>
-                    <SelectTrigger className="w-[260px]" aria-label="Modelo de checklist">
-                      <SelectValue placeholder="Aplicar modelo pronto" />
+              </div>
+
+              <ImrChecklistItemsEditor
+                items={items}
+                onChange={setItems}
+                toolbar={
+                  <Select value={editingContrato ? '' : modelKey} onValueChange={handleApplyModel}>
+                    <SelectTrigger className="w-[260px] max-sm:w-full" aria-label="Modelo de checklist">
+                      <SelectValue placeholder={editingContrato ? 'Trocar por um modelo' : 'Aplicar modelo'} />
                     </SelectTrigger>
                     <SelectContent>
+                      {modelos.map((m) => (
+                        <SelectItem key={m.id} value={`m:${m.id}`}>
+                          {m.nome}
+                          {m.padrao ? ' (padrão)' : ''}
+                        </SelectItem>
+                      ))}
                       {Object.entries(IMR_CHECKLIST_PRESETS).map(([key, preset]) => (
-                        <SelectItem key={key} value={key}>
+                        <SelectItem key={key} value={`p:${key}`}>
                           {preset.label}
+                          {modelos.length > 0 ? ' (pronto)' : ''}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                  <Button type="button" variant="outline" size="sm" onClick={addItem}>
-                    <Plus className="mr-1.5 h-4 w-4" />
-                    Adicionar linha
-                  </Button>
-                </div>
-              </div>
-
-              <div className="overflow-hidden rounded-xl border border-border bg-card">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="w-8 px-2 text-center">#</TableHead>
-                      <TableHead className="px-2">Nome do documento *</TableHead>
-                      <TableHead className="w-px px-2 text-right">Ações</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {items.map((item, idx) => {
-                      const rowKey = item.id || `new-${idx}`;
-                      const suapOpen = openSuapIndex === idx;
-                      const panelId = `imr-suap-panel-${idx}`;
-                      return (
-                        <Fragment key={rowKey}>
-                          <TableRow className={suapOpen ? 'border-b-0 bg-muted/40 hover:bg-muted/40' : undefined}>
-                            <TableCell className="px-2 py-2 text-center font-mono text-xs font-semibold text-muted-foreground">
-                              {idx + 1}
-                            </TableCell>
-                            <TableCell className="px-2 py-2">
-                              <Input
-                                className="h-9 min-w-0 text-sm"
-                                value={item.titulo}
-                                onChange={(e) => updateItem(idx, { titulo: e.target.value })}
-                                placeholder="Ex.: Folha de Pagamento Analítica"
-                                aria-label={`Nome do documento ${idx + 1}`}
-                              />
-                            </TableCell>
-                            <TableCell className="px-1 py-2 text-right whitespace-nowrap sm:px-2">
-                              <div className="inline-flex items-center justify-end gap-0.5">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="hidden h-8 w-8 sm:inline-flex"
-                                  onClick={() => moveItem(idx, -1)}
-                                  disabled={idx === 0}
-                                  aria-label="Mover para cima"
-                                >
-                                  <ArrowUp className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="hidden h-8 w-8 sm:inline-flex"
-                                  onClick={() => moveItem(idx, 1)}
-                                  disabled={idx === items.length - 1}
-                                  aria-label="Mover para baixo"
-                                >
-                                  <ArrowDown className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant={suapOpen ? 'secondary' : 'ghost'}
-                                  size="icon"
-                                  className={`h-8 w-8 ${item.anexar_no_suap ? 'text-primary' : 'text-muted-foreground'}`}
-                                  onClick={() => setOpenSuapIndex(suapOpen ? null : idx)}
-                                  aria-expanded={suapOpen}
-                                  aria-controls={panelId}
-                                  aria-label={`Configurar SUAP da linha ${idx + 1}`}
-                                  title={item.anexar_no_suap ? 'Configurar anexação no SUAP' : 'Não anexa no SUAP (toque para configurar)'}
-                                >
-                                  <Settings className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-destructive hover:text-destructive"
-                                  onClick={() => removeItem(idx)}
-                                  disabled={items.length <= 1}
-                                  aria-label="Remover linha"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                          {suapOpen && (
-                            <TableRow className="bg-muted/40 hover:bg-muted/40" data-suap-panel>
-                              <TableCell colSpan={3} className="px-3 pb-4 pt-1 sm:px-4 [&:has([role=checkbox])]:pr-3 sm:[&:has([role=checkbox])]:pr-4">
-                                <div id={panelId} className="space-y-3">
-                                  <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2">
-                                    <Label htmlFor={`imr-suap-anexar-${idx}`} className="text-sm font-medium">
-                                      Anexar automaticamente no SUAP
-                                    </Label>
-                                    <Checkbox
-                                      id={`imr-suap-anexar-${idx}`}
-                                      checked={item.anexar_no_suap}
-                                      onCheckedChange={(checked) => updateItem(idx, { anexar_no_suap: Boolean(checked) })}
-                                      aria-label={`Anexar automaticamente no SUAP na linha ${idx + 1}`}
-                                    />
-                                  </div>
-                                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                    <div className="space-y-1">
-                                      <Label className="text-xs text-muted-foreground" htmlFor={`imr-suap-tipo-${idx}`}>
-                                        Tipo de documento (SUAP)
-                                      </Label>
-                                      <Input
-                                        id={`imr-suap-tipo-${idx}`}
-                                        className="h-9 text-sm"
-                                        list="imr-suap-tipos-doc"
-                                        value={item.suap_tipo_documento}
-                                        onChange={(e) => updateItem(idx, { suap_tipo_documento: e.target.value })}
-                                        disabled={!item.anexar_no_suap}
-                                        aria-label={`Tipo de documento SUAP da linha ${idx + 1}`}
-                                      />
-                                    </div>
-                                    <div className="space-y-1">
-                                      <Label className="text-xs text-muted-foreground">Conferência (SUAP)</Label>
-                                      <Select
-                                        value={item.suap_tipo_conferencia}
-                                        onValueChange={(v) => updateItem(idx, { suap_tipo_conferencia: v })}
-                                        disabled={!item.anexar_no_suap}
-                                      >
-                                        <SelectTrigger className="h-9 text-sm" aria-label={`Conferência SUAP da linha ${idx + 1}`}>
-                                          <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                          {IMR_SUAP_TIPO_CONFERENCIA_SUGESTOES.map((conf) => (
-                                            <SelectItem key={conf} value={conf}>
-                                              {conf}
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                    </div>
-                                    <div className="space-y-1 sm:col-span-2">
-                                      <Label className="text-xs text-muted-foreground" htmlFor={`imr-suap-assunto-${idx}`}>
-                                        Assunto no SUAP (use {'{documento}'} e {'{competencia}'})
-                                      </Label>
-                                      <Input
-                                        id={`imr-suap-assunto-${idx}`}
-                                        className="h-9 text-sm"
-                                        value={item.suap_assunto_template}
-                                        onChange={(e) => updateItem(idx, { suap_assunto_template: e.target.value })}
-                                        disabled={!item.anexar_no_suap}
-                                        placeholder="{documento} - {competencia}"
-                                        aria-label={`Assunto no SUAP da linha ${idx + 1}`}
-                                      />
-                                    </div>
-                                  </div>
-                                  <div className="flex gap-2 sm:hidden">
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      className="flex-1"
-                                      onClick={() => moveItem(idx, -1)}
-                                      disabled={idx === 0}
-                                    >
-                                      <ArrowUp className="mr-1.5 h-3.5 w-3.5" />
-                                      Subir linha
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      className="flex-1"
-                                      onClick={() => moveItem(idx, 1)}
-                                      disabled={idx === items.length - 1}
-                                    >
-                                      <ArrowDown className="mr-1.5 h-3.5 w-3.5" />
-                                      Descer linha
-                                    </Button>
-                                  </div>
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          )}
-                        </Fragment>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-              <datalist id="imr-suap-tipos-doc">
-                {IMR_SUAP_TIPO_DOCUMENTO_SUGESTOES.map((tipo) => (
-                  <option key={tipo} value={tipo} />
-                ))}
-              </datalist>
+                }
+              />
             </div>
           </div>
 

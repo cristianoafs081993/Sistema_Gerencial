@@ -257,7 +257,7 @@ A migration `20261007130000_add_rd_registration_date_to_movements.sql` acrescent
 
 A migration `20261204120000_create_imr_documentacao.sql` cria o módulo de entrega mensal de documentos pelos fornecedores para emissão do IMR, conferência pelo fiscal e anexação automática em fila no processo SUAP:
 
-- Tabelas: `imr_contratos`, `imr_contrato_itens_padrao`, `imr_competencias`, `imr_competencia_documentos`, `imr_documento_eventos` (append-only) e `imr_suap_upload_batches` (escopo por `requested_by = auth.uid()`).
+- Tabelas: `imr_contratos`, `imr_contrato_itens_padrao`, `imr_checklist_modelos` + `imr_checklist_modelo_itens` (modelos de checklist por campus, copiados para o contrato), `imr_competencias`, `imr_competencia_documentos`, `imr_documento_eventos` (append-only) e `imr_suap_upload_batches` (escopo por `requested_by = auth.uid()`).
 - Storage privado `imr-fornecedor-docs` (limite 40 MB; MIME types PDF, XLSX, XLS, CSV e ODS), sem policies `anon`: fornecedores operam exclusivamente via Signed URLs emitidas pela Edge Function `fornecedor-imr-portal`.
 - Função `can_manage_imr_documentacao()` libera acesso autenticado por órgão/campus para superadmin, grupos `diretores`/`fiscais-de-contratos`/`fiscal-contratos`/`teste` ou permissão explícita na tela `imr-documentacao`.
 - Registra a tela `imr-documentacao` (`/imr-documentacao`, grupo `contratos`) em `app_screens`, `org_module_permissions` e `user_group_screen_permissions`.

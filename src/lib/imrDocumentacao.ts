@@ -60,6 +60,49 @@ export interface ImrContrato {
   itens?: ImrItemPadrao[];
 }
 
+/** Modelo de checklist reutilizável (por campus). Contratos recebem uma cópia dos itens. */
+export interface ImrChecklistModeloItem {
+  id: string;
+  modelo_id: string;
+  sort_order: number;
+  titulo: string;
+  anexar_no_suap: boolean;
+  suap_tipo_conferencia: string;
+  suap_tipo_documento: string;
+  suap_assunto_template: string;
+}
+
+export interface ImrChecklistModelo {
+  id: string;
+  org_id: string;
+  campus_uasg: string;
+  nome: string;
+  padrao: boolean;
+  created_at?: string;
+  updated_at?: string;
+  itens?: ImrChecklistModeloItem[];
+}
+
+/** Converte os itens de um modelo em linhas novas de checklist de contrato (sem id: são cópias). */
+export function checklistModeloToItems(modelo: Pick<ImrChecklistModelo, 'itens'>): ImrItemPadraoInput[] {
+  return (modelo.itens || [])
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((item, idx) => ({
+      sort_order: idx + 1,
+      titulo: item.titulo,
+      instrucoes: '',
+      formatos_aceitos: 'ambos',
+      obrigatorio: true,
+      anexar_no_suap: item.anexar_no_suap,
+      planilha_acao_suap: 'converter_pdf',
+      suap_tipo_conferencia: item.suap_tipo_conferencia,
+      suap_tipo_documento: item.suap_tipo_documento,
+      suap_assunto_template: item.suap_assunto_template,
+      ativo: true,
+    }));
+}
+
 export interface ImrCompetencia {
   id: string;
   org_id: string;
