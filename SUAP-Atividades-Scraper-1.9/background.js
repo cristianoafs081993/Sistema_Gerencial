@@ -41,6 +41,13 @@ const PROCESS_BOX_SYNC_STORAGE_KEY = 'siages-process-box-sync-state';
 const PROCESS_BOX_SYNC = globalThis.SuapeScheduledProcessSync;
 const SETTINGS_PAGE_PATH = 'popup.html';
 const SETTINGS_WINDOW_SOURCE = 'siages-extension-settings';
+const SUMMARY_BLOCKS_POLICY_SOURCE = 'siages-extension-summary-blocks-policy';
+const SUMMARY_BLOCKS_POLICY_STORAGE_KEY = 'siages-summary-blocks-policy';
+const SUMMARY_BLOCKS_POLICY_SETTING_KEY = 'extension_summary_blocks_policy';
+const VALID_SUMMARY_BLOCK_IDS = [
+  'beneficiario', 'rps-nps', 'documento-pagamento', 'dados-bancarios',
+  'retencoes-empenhos', 'conclusao', 'caminho-processo', 'lista-credores',
+];
 const SIAFI_HOST = 'siafi.tesouro.gov.br';
 
 let refreshInFlight = null;
@@ -444,6 +451,37 @@ async function handleAuthMessage(message, sender) {
     return { session: null };
   }
   throw new Error('Operação de autenticação desconhecida.');
+}
+
+function normalizeSummaryBlocksPolicyHidden(raw) {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) && raw.value && typeof raw.value === 'object'
+    ? raw.value
+    : raw;
+  const list = Array.isArray(source)
+    ? source
+    : Array.isArray(source?.hiddenBlocks)
+      ? source.hiddenBlocks
+      : [];
+  return VALID_SUMMARY_BLOCK_IDS.filter((id) => list.includes(id));
+}
+
+async function fetchSummaryBlocksPolicy() {
+  try {
+    const session = await refreshSessionIfNeeded().catch(() => null);
+    const bearer = session?.accessToken || SUPABASE_KEY;
+    const rows = await fetchSupabaseRest(
+      `system_settings?select=value&key=eq.${encodeURIComponent(SUMMARY_BLOCKS_POLICY_SETTING_KEY)}&limit=1`,
+      bearer,
+    );
+    const hiddenBlocks = normalizeSummaryBlocksPolicyHidden(Array.isArray(rows) ? rows[0]?.value : null);
+    await chrome.storage.local.set({
+      [SUMMARY_BLOCKS_POLICY_STORAGE_KEY]: { hiddenBlocks, updatedAt: Date.now() },
+    }).catch(() => undefined);
+    return { hiddenBlocks };
+  } catch {
+    const stored = await chrome.storage.local.get(SUMMARY_BLOCKS_POLICY_STORAGE_KEY).catch(() => ({}));
+    return { hiddenBlocks: normalizeSummaryBlocksPolicyHidden(stored?.[SUMMARY_BLOCKS_POLICY_STORAGE_KEY]) };
+  }
 }
 
 async function lookupSiafiDeductionProcess(processNumber) {
@@ -1330,6 +1368,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     void handleAuthMessage(message, sender)
       .then((result) => sendResponse({ ok: true, ...result }))
       .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha na autenticação da extensão.' }));
+    return true;
+  }
+  if (message?.source === SUMMARY_BLOCKS_POLICY_SOURCE && message.type === 'get-policy') {
+    if (sender?.id && sender.id !== chrome.runtime.id) {
+      sendResponse({ ok: false, error: 'Origem não autorizada.' });
+      return undefined;
+    }
+    void fetchSummaryBlocksPolicy()
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch(() => sendResponse({ ok: false, error: 'Falha ao consultar visibilidade dos blocos.' }));
     return true;
   }
   if (message?.source === 'siages-siafi-deduction' && message.type === 'lookup-process') {

@@ -324,6 +324,84 @@ describe('process-document 1.9', () => {
     }
   });
 
+  it('aplica a política do superadmin aos demais usuários no Resumo sem restringir o próprio superadmin', async () => {
+    const testWindow = window as typeof window & {
+      SiagesUserPreferences?: unknown;
+      chrome?: { storage: { onChanged: { addListener: ReturnType<typeof vi.fn> } } };
+    };
+    const previousSession = localValues['siages-extension-session'];
+    localValues['siages-summary-blocks-policy'] = { hiddenBlocks: ['dados-bancarios'] };
+    const snapshotEvent = (frame: HTMLIFrameElement) => new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: {
+        source: 'siages',
+        type: 'siages:suap-process-snapshot',
+        version: 1,
+        payload: {
+          fallback: { suapId: '321', processNumber: '23035.000001.2026-11' },
+          process: {
+            suapId: '321',
+            numProcesso: '23035.000001.2026-11',
+            status: 'success',
+            beneficiario: 'Fornecedor Alfa',
+            cpfCnpj: '12345678000190',
+            assunto: 'Servico',
+            dadosCompletos: {
+              val_nf: '1.250,00',
+              dados_bancarios: { banco: 'Banco do Brasil', agencia: '1234', conta: '5678-9' },
+              empenhos: ['2026NE000001'],
+            },
+          },
+        },
+      },
+    });
+
+    try {
+      // Usuário comum: Dados bancários fica oculto pela política administrativa.
+      localValues['siages-extension-session'] = {
+        accessToken: 'user-token',
+        refreshToken: 'refresh',
+        expiresAt: Date.now() / 1000 + 3600,
+        user: { email: 'servidor@ifrn.edu.br' },
+      };
+      const api = loadProcessScript({ withPreferences: true });
+      await api.installToolkit();
+      await waitFor(() => expect(document.getElementById('siages-suap-finance-frame')).toBeTruthy());
+      const frame = document.getElementById('siages-suap-finance-frame') as HTMLIFrameElement;
+      window.dispatchEvent(snapshotEvent(frame));
+
+      const summary = document.querySelector('[data-panel="summary"]')!;
+      await waitFor(() => expect(summary).toHaveTextContent('Fornecedor Alfa'));
+      expect(summary).not.toHaveTextContent('Banco do Brasil');
+
+      // Atualização ao vivo da política administrativa (ocultando todos os blocos).
+      const listeners = testWindow.chrome!.storage.onChanged.addListener.mock.calls.map(([listener]) => listener as (changes: object, area: string) => void);
+      listeners.forEach((listener) => listener({
+        'siages-summary-blocks-policy': {
+          newValue: {
+            hiddenBlocks: ['beneficiario', 'rps-nps', 'documento-pagamento', 'dados-bancarios', 'retencoes-empenhos', 'conclusao', 'caminho-processo', 'lista-credores'],
+          },
+        },
+      }, 'local'));
+      expect(summary).toHaveTextContent('Os blocos do Resumo estão ocultos por configuração do administrador.');
+
+      // Superadmin: continua enxergando Dados bancários mesmo com a política para outros usuários ativa.
+      localValues['siages-extension-session'] = {
+        accessToken: 'admin-token',
+        refreshToken: 'refresh',
+        expiresAt: Date.now() / 1000 + 3600,
+        user: { email: 'cristiano.cnrn@gmail.com', app_metadata: { role: 'superadmin' } },
+      };
+      listeners.forEach((listener) => listener({ 'siages-extension-session': { newValue: localValues['siages-extension-session'] } }, 'local'));
+      await waitFor(() => expect(summary).toHaveTextContent('Banco do Brasil'));
+    } finally {
+      localValues['siages-extension-session'] = previousSession;
+      delete localValues['siages-summary-blocks-policy'];
+      delete testWindow.SiagesUserPreferences;
+    }
+  });
+
   it('copia o assunto direto dos Dados gerais do SUAP e não o repete no Resumo', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });

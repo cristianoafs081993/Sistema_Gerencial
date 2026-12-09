@@ -16,10 +16,14 @@
   const SECTIONS_COLLAPSED_KEY = 'siages-toolkit-sections-collapsed';
   const SNIPPETS_KEY = 'siages-snippets';
   // Preferências do popup (user-preferences.js): textos do despacho de liquidação
-  // (null = padrão do SIAGES) e blocos da aba Resumo que o servidor escolheu ocultar.
+  // (null = padrão do SIAGES) e blocos da aba Resumo ocultados pelo usuário ou pelo superadmin.
   const userPreferencesApi = globalThis.SiagesUserPreferences || null;
+  const SUMMARY_BLOCKS_POLICY_KEY = userPreferencesApi?.SUMMARY_BLOCKS_POLICY_KEY || 'siages-summary-blocks-policy';
+  const SUMMARY_BLOCKS_POLICY_SOURCE = 'siages-extension-summary-blocks-policy';
   let despachoModelo = null;
   let hiddenSummaryBlocks = new Set();
+  let policyHiddenSummaryBlocks = new Set();
+  let isSuperAdminUser = false;
   const PROCESS_STATE_KEY_PREFIX = 'siages-process-state:';
   const PROCESS_MAPPING_KEY_PREFIX = 'siages-process-mapping:';
   const PROCESS_STEP_KEY_PREFIX = 'siages-process-step:';
@@ -998,7 +1002,23 @@
     }
     container.appendChild(status);
   }
-  const isSummaryBlockVisible = (blockId) => !hiddenSummaryBlocks.has(blockId);
+  function isSuperAdminSession(session) {
+    const user = session?.user;
+    return Boolean(session?.accessToken && user && (
+      String(user.email || '').trim().toLowerCase() === 'cristiano.cnrn@gmail.com' ||
+      user.app_metadata?.role === 'superadmin' || user.app_metadata?.is_superadmin === true
+    ));
+  }
+  function updateSuperAdminState(session) {
+    const next = isSuperAdminSession(session);
+    if (next === isSuperAdminUser) return;
+    isSuperAdminUser = next;
+    if (document.getElementById(ROOT_ID)) renderSummary();
+  }
+  const isSummaryBlockVisible = (blockId) => (
+    !hiddenSummaryBlocks.has(blockId) &&
+    (isSuperAdminUser || !policyHiddenSummaryBlocks.has(blockId))
+  );
   function renderSummary(snapshot = state.snapshot) {
     const container = panel('summary'); if (!container) return;
     container.innerHTML = ''; renderSyncStatus(container);
@@ -1081,8 +1101,19 @@
     if (isSummaryBlockVisible('caminho-processo')) renderProcessFlow(container);
     if (isSummaryBlockVisible('lista-credores')) renderLcCard(container);
     // Tudo oculto: explica onde reativar, em vez de deixar a aba vazia.
-    if (hiddenSummaryBlocks.size && !container.querySelector('.suape-section, .suape-flow-card')) {
-      container.appendChild(createElement('div', 'suape-empty suape-summary-hidden-note', 'Os blocos do Resumo estão ocultos. Escolha quais mostrar no popup da extensão, em “Painel do processo”.'));
+    const effectiveHidden = isSuperAdminUser
+      ? hiddenSummaryBlocks
+      : new Set([...hiddenSummaryBlocks, ...policyHiddenSummaryBlocks]);
+    if (effectiveHidden.size && !container.querySelector('.suape-section, .suape-flow-card')) {
+      const allBlockedByPolicy = !isSuperAdminUser && userPreferencesApi &&
+        policyHiddenSummaryBlocks.size >= userPreferencesApi.SUMMARY_BLOCKS.length;
+      container.appendChild(createElement(
+        'div',
+        'suape-empty suape-summary-hidden-note',
+        allBlockedByPolicy
+          ? 'Os blocos do Resumo estão ocultos por configuração do administrador.'
+          : 'Os blocos do Resumo estão ocultos. Escolha quais mostrar no popup da extensão, em “Painel do processo”.',
+      ));
     }
   }
 
@@ -1095,6 +1126,34 @@
     hiddenSummaryBlocks = nextHidden;
     // Com o painel já aberto, a escolha feita no popup vale na hora.
     if (changed && document.getElementById(ROOT_ID)) renderSummary();
+  }
+
+  function applySummaryBlocksPolicy(raw) {
+    const list = userPreferencesApi?.normalizeSummaryBlocksPolicy
+      ? userPreferencesApi.normalizeSummaryBlocksPolicy(raw)
+      : (Array.isArray(raw) ? raw : Array.isArray(raw?.hiddenBlocks) ? raw.hiddenBlocks : []);
+    const nextPolicyHidden = new Set(list);
+    const changed = nextPolicyHidden.size !== policyHiddenSummaryBlocks.size ||
+      [...nextPolicyHidden].some((blockId) => !policyHiddenSummaryBlocks.has(blockId));
+    policyHiddenSummaryBlocks = nextPolicyHidden;
+    if (changed && !isSuperAdminUser && document.getElementById(ROOT_ID)) renderSummary();
+  }
+
+  function refreshSummaryBlocksPolicy() {
+    if (typeof globalThis.chrome?.runtime?.sendMessage !== 'function') return;
+    try {
+      globalThis.chrome.runtime.sendMessage(
+        { source: SUMMARY_BLOCKS_POLICY_SOURCE, type: 'get-policy' },
+        (response) => {
+          void globalThis.chrome?.runtime?.lastError;
+          if (response?.ok && Array.isArray(response.hiddenBlocks)) {
+            applySummaryBlocksPolicy(response.hiddenBlocks);
+          }
+        },
+      );
+    } catch {
+      // Ignora quando o contexto da extensão for recarregado.
+    }
   }
 
   function renderProcessFlow(container) {
@@ -1456,6 +1515,8 @@
     }
     if (form.dataset.authStatusRequest !== requestId) return;
     const isAuthenticated = Boolean(session?.accessToken);
+    state.authSession = isAuthenticated ? session : null;
+    updateSuperAdminState(session);
     form.dataset.authenticated = isAuthenticated ? 'true' : 'false';
 
     const connectedBox = form.querySelector('[data-auth-connected-box]');
@@ -2307,16 +2368,21 @@
   async function installToolkit() {
     if (!getProcessId() || document.getElementById(ROOT_ID)) return;
     const processMappingKey = getProcessMappingKey();
-    const [theme, collapsed, storedSnippets, selectedMappingId, storedCollapsedSections, storedPreferences] = await Promise.all([
+    const [theme, collapsed, storedSnippets, selectedMappingId, storedCollapsedSections, storedPreferences, storedPolicy, initialSession] = await Promise.all([
       storageGet('local', THEME_KEY, 'dark'),
       storageGet('local', COLLAPSED_KEY, false),
       storageGet('sync', SNIPPETS_KEY, null),
       storageGet('local', processMappingKey, ''),
       storageGet('local', SECTIONS_COLLAPSED_KEY, []),
       userPreferencesApi ? storageGet('sync', userPreferencesApi.STORAGE_KEY, null) : null,
+      storageGet('local', SUMMARY_BLOCKS_POLICY_KEY, null),
+      globalThis.SiagesExtensionAuth?.getSession ? globalThis.SiagesExtensionAuth.getSession().catch(() => null) : null,
     ]);
     // Antes do primeiro desenho, para os blocos ocultos não piscarem no Resumo.
+    updateSuperAdminState(initialSession);
     applyUserPreferences(storedPreferences);
+    applySummaryBlocksPolicy(storedPolicy);
+    refreshSummaryBlocksPolicy();
     const hasPersistedProcessState = await restorePersistedProcessState();
     state.theme = theme === 'light' ? 'light' : 'dark';
     state.collapsed = isScannedDocumentPage() ? true : Boolean(collapsed);
@@ -2345,6 +2411,16 @@
   globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => { if (area === 'sync' && changes[SNIPPETS_KEY]) { state.snippets = changes[SNIPPETS_KEY].newValue || { ...DEFAULT_SNIPPETS }; renderShortcuts(); } });
   if (userPreferencesApi) void storageGet('sync', userPreferencesApi.STORAGE_KEY, null).then(applyUserPreferences);
   globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
+    if (area === 'local' && changes?.[SUMMARY_BLOCKS_POLICY_KEY]) {
+      applySummaryBlocksPolicy(changes[SUMMARY_BLOCKS_POLICY_KEY].newValue);
+    }
+    if (area === 'local' && changes?.['siages-extension-session']) {
+      if (globalThis.SiagesExtensionAuth?.getSession) {
+        void globalThis.SiagesExtensionAuth.getSession().then(updateSuperAdminState).catch(() => updateSuperAdminState(null));
+      } else {
+        updateSuperAdminState(changes['siages-extension-session'].newValue);
+      }
+    }
     const change = userPreferencesApi && area === 'sync' ? changes?.[userPreferencesApi.STORAGE_KEY] : null;
     if (change) applyUserPreferences(change.newValue);
   });

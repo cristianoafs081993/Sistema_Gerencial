@@ -156,11 +156,59 @@ function createSuapFetch({ loginRequired = false, withoutPapeis = false }: { log
   });
 }
 
-function openPopup({ stored, tabUrl = 'https://example.com', loginRequired = false, withoutPapeis = false, campusUasg }: { stored?: unknown; tabUrl?: string; loginRequired?: boolean; withoutPapeis?: boolean; campusUasg?: string } = {}) {
+function openPopup({
+  stored,
+  tabUrl = 'https://example.com',
+  loginRequired = false,
+  withoutPapeis = false,
+  campusUasg,
+  session = null,
+  policyHiddenBlocks,
+}: {
+  stored?: unknown;
+  tabUrl?: string;
+  loginRequired?: boolean;
+  withoutPapeis?: boolean;
+  campusUasg?: string;
+  session?: unknown;
+  policyHiddenBlocks?: string[];
+} = {}) {
   document.body.innerHTML = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)![1];
   const sync: Record<string, unknown> = stored ? { [KEY]: stored } : {};
   const local: Record<string, unknown> = campusUasg ? { 'siages-user-campus-uasg': campusUasg } : {};
-  const fetchMock = createSuapFetch({ loginRequired, withoutPapeis });
+  let remotePolicyHidden = Array.isArray(policyHiddenBlocks) ? [...policyHiddenBlocks] : [];
+  const savedPolicyPayloads: Array<Record<string, unknown>> = [];
+  const suapFetch = createSuapFetch({ loginRequired, withoutPapeis });
+  const fetchMock = vi.fn(async (rawUrl: string, init?: RequestInit) => {
+    const url = new URL(String(rawUrl));
+    if (url.pathname.endsWith('/rest/v1/system_settings')) {
+      const method = (init?.method || 'GET').toUpperCase();
+      if (method === 'POST') {
+        const body = JSON.parse(String(init?.body || '{}')) as { value?: { hiddenBlocks?: string[] } };
+        savedPolicyPayloads.push(body as Record<string, unknown>);
+        remotePolicyHidden = Array.isArray(body.value?.hiddenBlocks) ? [...body.value.hiddenBlocks] : [];
+        return {
+          ok: true,
+          status: 200,
+          redirected: false,
+          url: url.href,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => [{ key: 'extension_summary_blocks_policy', value: { hiddenBlocks: remotePolicyHidden } }],
+          text: async () => JSON.stringify([{ key: 'extension_summary_blocks_policy', value: { hiddenBlocks: remotePolicyHidden } }]),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        redirected: false,
+        url: url.href,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => [{ value: { hiddenBlocks: remotePolicyHidden } }],
+        text: async () => JSON.stringify([{ value: { hiddenBlocks: remotePolicyHidden } }]),
+      };
+    }
+    return suapFetch(rawUrl);
+  });
   vi.stubGlobal('chrome', {
     runtime: { sendMessage: vi.fn(async () => ({ ok: true })) },
     storage: {
@@ -177,11 +225,11 @@ function openPopup({ stored, tabUrl = 'https://example.com', loginRequired = fal
     },
     tabs: { query: vi.fn().mockResolvedValue([{ id: 5, url: tabUrl }]) },
   });
-  vi.stubGlobal('SiagesExtensionAuth', { getSession: vi.fn().mockResolvedValue(null) });
+  vi.stubGlobal('SiagesExtensionAuth', { getSession: vi.fn().mockResolvedValue(session) });
   vi.stubGlobal('fetch', fetchMock);
   window.eval(preferencesScript);
   new Function(script)();
-  return { sync, local, stored: () => sync[KEY] as StoredPreferences, fetchMock };
+  return { sync, local, stored: () => sync[KEY] as StoredPreferences, fetchMock, savedPolicyPayloads };
 }
 
 beforeEach(() => localStorage.clear());
@@ -743,6 +791,54 @@ it('marca e desmarca os blocos da aba Resumo do painel do processo', async () =>
   await waitFor(() => expect(stored().hiddenSummaryBlocks).toEqual([]));
   await waitFor(() => expect(document.querySelector('[data-nav-badge="process-panel"]')?.hasAttribute('hidden')).toBe(true));
   expect(checkbox('dados-bancarios').checked).toBe(true);
+});
+
+it('exibe o bloco de visibilidade para outros usuários só para superadmin, salva no sistema e filtra a lista dos demais usuários', async () => {
+  const superadminSession = {
+    accessToken: 'superadmin-token',
+    user: { email: 'cristiano.cnrn@gmail.com', app_metadata: { role: 'superadmin' } },
+  };
+  const { savedPolicyPayloads, local } = openPopup({
+    session: superadminSession,
+    policyHiddenBlocks: ['caminho-processo'],
+  });
+  (document.querySelector('.nav-item[data-section="process-panel"]') as HTMLButtonElement).click();
+
+  await waitFor(() => expect(element('summary-blocks-policy-panel').hidden).toBe(false));
+  const policyCheckbox = (id: string) => document.querySelector(`#summary-blocks-policy input[data-block="${id}"]`) as HTMLInputElement;
+  await waitFor(() => expect(policyCheckbox('caminho-processo')?.checked).toBe(false));
+  expect(policyCheckbox('beneficiario').checked).toBe(true);
+  // O próprio superadmin continua vendo todos os 8 blocos no card superior.
+  expect(document.querySelectorAll('#summary-blocks input[type="checkbox"]')).toHaveLength(8);
+
+  policyCheckbox('lista-credores').click();
+  await waitFor(() => expect(savedPolicyPayloads).toHaveLength(1));
+  expect(savedPolicyPayloads[0]).toMatchObject({
+    key: 'extension_summary_blocks_policy',
+    value: { hiddenBlocks: ['caminho-processo', 'lista-credores'] },
+    updated_by: 'cristiano.cnrn@gmail.com',
+  });
+  await waitFor(() => expect(element('summary-blocks-policy-message').textContent).toBe('Visibilidade atualizada: 6 de 8 blocos visíveis para os outros usuários.'));
+  expect(local['siages-summary-blocks-policy']).toMatchObject({ hiddenBlocks: ['caminho-processo', 'lista-credores'] });
+
+  element('btn-summary-blocks-policy-all').click();
+  await waitFor(() => expect(savedPolicyPayloads).toHaveLength(2));
+  expect(savedPolicyPayloads[1]).toMatchObject({ value: { hiddenBlocks: [] } });
+  expect(policyCheckbox('caminho-processo').checked).toBe(true);
+
+  // Para usuário comum: o card administrativo fica oculto e o card pessoal mostra apenas os blocos liberados.
+  document.body.innerHTML = '';
+  const regular = openPopup({
+    session: { accessToken: 'user-token', user: { email: 'servidor@ifrn.edu.br' } },
+    policyHiddenBlocks: ['caminho-processo', 'lista-credores'],
+  });
+  (document.querySelector('.nav-item[data-section="process-panel"]') as HTMLButtonElement).click();
+  expect(element('summary-blocks-policy-panel').hidden).toBe(true);
+  await waitFor(() => expect(document.querySelectorAll('#summary-blocks input[type="checkbox"]')).toHaveLength(6));
+  expect(document.querySelector('#summary-blocks input[data-block="caminho-processo"]')).toBeNull();
+  expect(document.querySelector('#summary-blocks input[data-block="lista-credores"]')).toBeNull();
+  element('btn-summary-blocks-policy-all').click();
+  expect(regular.savedPolicyPayloads).toHaveLength(0);
 });
 
 it('não oferece a seção quando o módulo de preferências não está disponível', async () => {

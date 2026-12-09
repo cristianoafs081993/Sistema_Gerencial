@@ -327,6 +327,20 @@ describe('preferências do servidor na extensão', () => {
     expect(api.normalize({ hiddenSummaryBlocks: 'processo' }).hiddenSummaryBlocks).toEqual([]);
   });
 
+  it('normaliza a política administrativa de blocos visíveis para os outros usuários', () => {
+    const policyApi = api as unknown as {
+      SUMMARY_BLOCKS_POLICY_KEY: string;
+      SUMMARY_BLOCKS_POLICY_SETTING_KEY: string;
+      normalizeSummaryBlocksPolicy: (raw: unknown) => string[];
+    };
+    expect(policyApi.SUMMARY_BLOCKS_POLICY_KEY).toBe('siages-summary-blocks-policy');
+    expect(policyApi.SUMMARY_BLOCKS_POLICY_SETTING_KEY).toBe('extension_summary_blocks_policy');
+    expect(policyApi.normalizeSummaryBlocksPolicy(null)).toEqual([]);
+    expect(policyApi.normalizeSummaryBlocksPolicy(['lista-credores', 'inexistente', 'conclusao', 'conclusao'])).toEqual(['conclusao', 'lista-credores']);
+    expect(policyApi.normalizeSummaryBlocksPolicy({ hiddenBlocks: ['caminho-processo', 'processo'] })).toEqual(['caminho-processo']);
+    expect(policyApi.normalizeSummaryBlocksPolicy({ value: { hiddenBlocks: ['dados-bancarios', 'beneficiario'] } })).toEqual(['beneficiario', 'dados-bancarios']);
+  });
+
   it('volta aos padrões quando o armazenamento falha', async () => {
     const preferences = await api.load({ get: vi.fn().mockRejectedValue(new Error('indisponível')) });
     expect(preferences.forwardShortcuts[0].shortcut).toBe('encdg');

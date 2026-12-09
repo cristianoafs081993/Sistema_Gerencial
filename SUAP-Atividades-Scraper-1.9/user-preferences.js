@@ -205,6 +205,20 @@
     Object.freeze({ id: 'lista-credores', label: 'Lista de credores', description: 'Situação da LC do processo' }),
   ]);
   const SUMMARY_BLOCK_IDS = SUMMARY_BLOCKS.map((block) => block.id);
+  const SUMMARY_BLOCKS_POLICY_KEY = 'siages-summary-blocks-policy';
+  const SUMMARY_BLOCKS_POLICY_SETTING_KEY = 'extension_summary_blocks_policy';
+
+  function normalizeSummaryBlocksPolicy(raw) {
+    const source = raw && typeof raw === 'object' && !Array.isArray(raw) && raw.value && typeof raw.value === 'object'
+      ? raw.value
+      : raw;
+    const list = Array.isArray(source)
+      ? source
+      : Array.isArray(source?.hiddenBlocks)
+        ? source.hiddenBlocks
+        : [];
+    return SUMMARY_BLOCK_IDS.filter((id) => list.includes(id));
+  }
 
   const singleLine = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
   const multiLine = (value, max) => String(value ?? '')
@@ -842,6 +856,9 @@
     DESPACHO_TEMPLATE_FIELDS,
     DESPACHO_VARIABLES,
     SUMMARY_BLOCKS,
+    SUMMARY_BLOCKS_POLICY_KEY,
+    SUMMARY_BLOCKS_POLICY_SETTING_KEY,
+    normalizeSummaryBlocksPolicy,
     normalize,
     normalizeShortcut,
     normalizeForwardShortcut,

@@ -67,7 +67,8 @@ O arquivo fica no bucket privado `siafi-capturas` (somente `application/pdf`, 40
 ## Configurações do sistema (`system_settings`)
 
 `system_settings` armazena configurações operacionais globais da aplicação em chave/valor JSONB (`key text PRIMARY KEY`, `value jsonb`, `description text`, `updated_at timestamptz`, `updated_by text`).
-- RLS: Leitura pública (`public`, anônimo e autenticado) para que a aplicação e visitantes consultem configurações globais como o modo de manutenção (`key = 'maintenance_mode'`).
+- Chaves conhecidas: `maintenance_mode` (modo de manutenção do sistema) e `extension_summary_blocks_policy` (`{ "hiddenBlocks": [...] }`, blocos da aba Resumo do painel do processo da extensão ocultos para usuários comuns, gerenciado pelo superadministrador em **Painel do processo**).
+- RLS: Leitura pública (`public`, anônimo e autenticado) para que a aplicação, visitantes e a extensão consultem configurações globais.
 - Escrita/Atualização: Restrita estritamente a superadministradores autenticados (`public.is_superadmin_jwt()`).
 - Migration `20261103080000_create_system_settings.sql`.
 

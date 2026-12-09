@@ -51,6 +51,7 @@ const siafiFillButton = document.getElementById('btn-siafi-fill');
 const siafiResumeButton = document.getElementById('btn-siafi-resume');
 const siafiFillStatus = document.getElementById('siafi-fill-status');
 const syncSection = document.getElementById('sync-section');
+const summaryBlocksPolicyPanel = document.getElementById('summary-blocks-policy-panel');
 let canViewSync = false;
 let authStatusRequest = 0;
 
@@ -408,7 +409,9 @@ function updateSyncAccess(session) {
   const wasAllowed = canViewSync;
   canViewSync = allowed;
   syncSection.hidden = !allowed;
+  if (summaryBlocksPolicyPanel) summaryBlocksPolicyPanel.hidden = !allowed;
   updateNavVisibility();
+  Promise.resolve().then(() => handleSummaryBlocksPolicyAccessChange(session)).catch(() => {});
   if (!allowed) {
     rdUnit = null;
     processBoxSyncStatus.textContent = '';
@@ -3239,17 +3242,28 @@ const processPanelView = document.getElementById('process-panel-view');
 const navProcessPanelItem = document.getElementById('nav-process-panel');
 const summaryBlocksEl = document.getElementById('summary-blocks');
 const summaryBlocksMessage = document.getElementById('summary-blocks-message');
+const summaryBlocksAllButton = document.getElementById('btn-summary-blocks-all');
+const summaryBlocksPolicyEl = document.getElementById('summary-blocks-policy');
+const summaryBlocksPolicyMessage = document.getElementById('summary-blocks-policy-message');
+const summaryBlocksPolicyAllButton = document.getElementById('btn-summary-blocks-policy-all');
+let summaryBlocksPolicyHidden = [];
+let summaryBlocksPolicyRequest = 0;
 
-function renderSummaryBlocks() {
-  if (!summaryBlocksEl || !userPreferences) return;
-  const hidden = new Set(userPreferences.hiddenSummaryBlocks);
-  summaryBlocksEl.replaceChildren(...preferencesApi.SUMMARY_BLOCKS.map((block) => {
+function getAllowedSummaryBlocks() {
+  if (!preferencesApi) return [];
+  if (canViewSync) return preferencesApi.SUMMARY_BLOCKS;
+  const blocked = new Set(summaryBlocksPolicyHidden);
+  return preferencesApi.SUMMARY_BLOCKS.filter((block) => !blocked.has(block.id));
+}
+
+function buildSummaryBlockOptions(blocks, hiddenSet) {
+  return blocks.map((block) => {
     const option = document.createElement('label');
     option.className = 'block-option';
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.dataset.block = block.id;
-    checkbox.checked = !hidden.has(block.id);
+    checkbox.checked = !hiddenSet.has(block.id);
     const text = document.createElement('span');
     const name = document.createElement('strong');
     name.textContent = block.label;
@@ -3258,16 +3272,143 @@ function renderSummaryBlocks() {
     text.append(name, description);
     option.append(checkbox, text);
     return option;
-  }));
-  const total = preferencesApi.SUMMARY_BLOCKS.length;
-  setNavBadge('process-panel', hidden.size ? `${total - hidden.size}/${total}` : '', 'muted');
+  });
+}
+
+function renderSummaryBlocks() {
+  if (!summaryBlocksEl || !userPreferences || !preferencesApi) return;
+  const availableBlocks = getAllowedSummaryBlocks();
+  const hidden = new Set(userPreferences.hiddenSummaryBlocks);
+  if (!availableBlocks.length) {
+    const empty = document.createElement('p');
+    empty.className = 'helper';
+    empty.textContent = 'Nenhum bloco do Resumo está liberado pelo administrador.';
+    summaryBlocksEl.replaceChildren(empty);
+    if (summaryBlocksAllButton) summaryBlocksAllButton.disabled = true;
+    setNavBadge('process-panel', `0/${preferencesApi.SUMMARY_BLOCKS.length}`, 'muted');
+    return;
+  }
+  if (summaryBlocksAllButton) summaryBlocksAllButton.disabled = false;
+  summaryBlocksEl.replaceChildren(...buildSummaryBlockOptions(availableBlocks, hidden));
+  const total = availableBlocks.length;
+  const visibleCount = availableBlocks.filter((block) => !hidden.has(block.id)).length;
+  setNavBadge('process-panel', visibleCount < total ? `${visibleCount}/${total}` : '', 'muted');
+}
+
+function renderSummaryBlocksPolicy() {
+  if (!summaryBlocksPolicyEl || !preferencesApi) return;
+  const hidden = new Set(summaryBlocksPolicyHidden);
+  summaryBlocksPolicyEl.replaceChildren(...buildSummaryBlockOptions(preferencesApi.SUMMARY_BLOCKS, hidden));
+}
+
+async function cacheSummaryBlocksPolicy(hiddenBlocks) {
+  if (!preferencesApi?.SUMMARY_BLOCKS_POLICY_KEY || !chrome?.storage?.local?.set) return;
+  try {
+    await chrome.storage.local.set({
+      [preferencesApi.SUMMARY_BLOCKS_POLICY_KEY]: { hiddenBlocks, updatedAt: Date.now() },
+    });
+  } catch {
+    // Cache local é opcional.
+  }
+}
+
+async function loadSummaryBlocksPolicy(session) {
+  if (!preferencesApi) return;
+  const request = ++summaryBlocksPolicyRequest;
+  const policyKey = preferencesApi.SUMMARY_BLOCKS_POLICY_KEY;
+  if (policyKey && chrome?.storage?.local?.get) {
+    try {
+      const stored = await chrome.storage.local.get(policyKey);
+      if (request !== summaryBlocksPolicyRequest) return;
+      if (stored && policyKey in stored) {
+        summaryBlocksPolicyHidden = preferencesApi.normalizeSummaryBlocksPolicy(stored[policyKey]);
+        renderSummaryBlocks();
+        renderSummaryBlocksPolicy();
+      }
+    } catch {
+      // Ignora falha no cache local.
+    }
+  }
+  if (!session?.accessToken) return;
+  const settingKey = preferencesApi.SUMMARY_BLOCKS_POLICY_SETTING_KEY || 'extension_summary_blocks_policy';
+  try {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/system_settings?select=value&key=eq.${encodeURIComponent(settingKey)}&limit=1`, {
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${session.accessToken}`,
+      },
+    });
+    if (!response.ok || request !== summaryBlocksPolicyRequest) return;
+    const rows = await response.json().catch(() => null);
+    if (request !== summaryBlocksPolicyRequest || !Array.isArray(rows)) return;
+    summaryBlocksPolicyHidden = preferencesApi.normalizeSummaryBlocksPolicy(rows[0]?.value);
+    void cacheSummaryBlocksPolicy(summaryBlocksPolicyHidden);
+    renderSummaryBlocks();
+    renderSummaryBlocksPolicy();
+  } catch {
+    // Mantém o cache local quando a consulta oscilar.
+  }
+}
+
+function handleSummaryBlocksPolicyAccessChange(session) {
+  if (!preferencesApi) return;
+  if (!canViewSync && summaryBlocksPolicyMessage) setFormMessage(summaryBlocksPolicyMessage, '');
+  renderSummaryBlocks();
+  renderSummaryBlocksPolicy();
+  if (session?.accessToken) void loadSummaryBlocksPolicy(session);
+}
+
+async function saveSummaryBlocksPolicy(hiddenBlocks) {
+  if (!canViewSync || !preferencesApi) return;
+  const normalized = preferencesApi.normalizeSummaryBlocksPolicy(hiddenBlocks);
+  const settingKey = preferencesApi.SUMMARY_BLOCKS_POLICY_SETTING_KEY || 'extension_summary_blocks_policy';
+  try {
+    const session = await getStoredExtensionSession();
+    if (!session?.accessToken) throw new Error('Entre no SIAGES para alterar os blocos visíveis para os outros usuários.');
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/system_settings?on_conflict=key`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${session.accessToken}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=representation',
+      },
+      body: JSON.stringify({
+        key: settingKey,
+        value: { hiddenBlocks: normalized },
+        description: 'Blocos da aba Resumo do painel do processo visíveis para usuários comuns na extensão',
+        updated_at: new Date().toISOString(),
+        updated_by: session.user?.email || null,
+      }),
+    });
+    if (!response.ok) {
+      const body = await response.text().catch(() => '');
+      let detail = '';
+      try { detail = JSON.parse(body)?.message || ''; } catch { /* Resposta sem JSON. */ }
+      throw new Error(detail || `Não foi possível salvar a configuração para os outros usuários (HTTP ${response.status}).`);
+    }
+    summaryBlocksPolicyHidden = normalized;
+    await cacheSummaryBlocksPolicy(normalized);
+    renderSummaryBlocksPolicy();
+    renderSummaryBlocks();
+    const total = preferencesApi.SUMMARY_BLOCKS.length;
+    const visible = total - normalized.length;
+    setFormMessage(summaryBlocksPolicyMessage, visible
+      ? `Visibilidade atualizada: ${visible} de ${total} blocos visíveis para os outros usuários.`
+      : 'Todos os blocos ocultos para os outros usuários.');
+  } catch (error) {
+    setFormMessage(summaryBlocksPolicyMessage, formatExtensionAuthError(error), true);
+    renderSummaryBlocksPolicy();
+  }
 }
 
 async function saveSummaryBlocks(hiddenSummaryBlocks) {
   try {
     await persistPreferences({ ...userPreferences, hiddenSummaryBlocks });
-    const total = preferencesApi.SUMMARY_BLOCKS.length;
-    const visible = total - userPreferences.hiddenSummaryBlocks.length;
+    const availableBlocks = getAllowedSummaryBlocks();
+    const total = availableBlocks.length;
+    const hidden = new Set(userPreferences.hiddenSummaryBlocks);
+    const visible = availableBlocks.filter((block) => !hidden.has(block.id)).length;
     setFormMessage(summaryBlocksMessage, visible
       ? `Resumo atualizado: ${visible} de ${total} blocos visíveis.`
       : 'Todos os blocos ocultos. O Resumo vai mostrar um aviso para reativá-los aqui.');
@@ -3283,7 +3424,23 @@ summaryBlocksEl?.addEventListener('change', () => {
     .map((checkbox) => checkbox.dataset.block);
   void saveSummaryBlocks(hidden);
 });
-document.getElementById('btn-summary-blocks-all')?.addEventListener('click', () => { void saveSummaryBlocks([]); });
+summaryBlocksAllButton?.addEventListener('click', () => { void saveSummaryBlocks([]); });
+summaryBlocksPolicyPanel?.addEventListener('click', (event) => {
+  if (canViewSync) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+summaryBlocksPolicyEl?.addEventListener('change', () => {
+  if (!canViewSync) return;
+  const hidden = Array.from(summaryBlocksPolicyEl.querySelectorAll('input[type="checkbox"][data-block]'))
+    .filter((checkbox) => !checkbox.checked)
+    .map((checkbox) => checkbox.dataset.block);
+  void saveSummaryBlocksPolicy(hidden);
+});
+summaryBlocksPolicyAllButton?.addEventListener('click', () => {
+  if (!canViewSync) return;
+  void saveSummaryBlocksPolicy([]);
+});
 
 function handleForwardCampusChange() {
   const campusId = cleanSingleLine(forwardFields.campus?.value);
@@ -3328,8 +3485,19 @@ async function initializeTemplates() {
     return;
   }
   userPreferences = await preferencesApi.load(chrome.storage.sync);
+  if (preferencesApi.SUMMARY_BLOCKS_POLICY_KEY && chrome?.storage?.local?.get) {
+    try {
+      const storedPolicy = await chrome.storage.local.get(preferencesApi.SUMMARY_BLOCKS_POLICY_KEY);
+      if (storedPolicy && preferencesApi.SUMMARY_BLOCKS_POLICY_KEY in storedPolicy) {
+        summaryBlocksPolicyHidden = preferencesApi.normalizeSummaryBlocksPolicy(storedPolicy[preferencesApi.SUMMARY_BLOCKS_POLICY_KEY]);
+      }
+    } catch {
+      // Ignora falha ao ler cache local.
+    }
+  }
   renderShortcutLists();
   renderSummaryBlocks();
+  renderSummaryBlocksPolicy();
   renderDespachoModels();
   await applyCampusDefaultForward();
 }
@@ -3343,7 +3511,14 @@ document.getElementById('btn-despacho-cancel')?.addEventListener('click', closeD
 document.getElementById('btn-despacho-reset')?.addEventListener('click', () => { if (despachoEditing) void restoreDespachoModel(despachoEditing); });
 Object.values(despachoFields).forEach((field) => field?.addEventListener('focus', () => { despachoLastField = field; }));
 chrome.storage?.onChanged?.addListener((changes, area) => {
-  if (!preferencesApi || area !== 'sync' || !changes?.[preferencesApi.STORAGE_KEY]) return;
+  if (!preferencesApi) return;
+  if (area === 'local' && preferencesApi.SUMMARY_BLOCKS_POLICY_KEY && changes?.[preferencesApi.SUMMARY_BLOCKS_POLICY_KEY]) {
+    summaryBlocksPolicyHidden = preferencesApi.normalizeSummaryBlocksPolicy(changes[preferencesApi.SUMMARY_BLOCKS_POLICY_KEY].newValue);
+    renderSummaryBlocks();
+    renderSummaryBlocksPolicy();
+    return;
+  }
+  if (area !== 'sync' || !changes?.[preferencesApi.STORAGE_KEY]) return;
   // Mudança feita em outro perfil ou janela: atualiza a lista sem apagar o que está sendo digitado.
   userPreferences = preferencesApi.normalize(changes[preferencesApi.STORAGE_KEY].newValue);
   renderShortcutLists();
