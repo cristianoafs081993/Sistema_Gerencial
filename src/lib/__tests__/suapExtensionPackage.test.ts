@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.123');
+    expect(manifest.version).toBe('1.9.124');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -384,10 +384,11 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(backgroundScript).toContain('chrome?.action?.onClicked');
     expect(backgroundScript).toContain('setPopup');
     expect(popupHtml).toContain('id="workspace-header"');
-    expect(popupHtml).toContain('id="btn-close-settings"');
+    expect(popupHtml).not.toContain('id="btn-close-settings"');
     expect(popupHtml).toContain('id="btn-expand-fullscreen"');
     expect(popupHtml).toContain('id="btn-header-user-menu"');
     expect(popupHtml).toContain('id="header-user-dropdown"');
+    expect(popupHtml).not.toContain('header-user-session-pill');
     expect(popupHtml).toContain('<span class="brand-badge">Extensão</span>');
     expect(popupHtml).toContain('<a class="brand-mark" href="https://www.siages.com.br"');
     expect(popupHtml).not.toContain('class="sidebar-footer"');

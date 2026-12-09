@@ -125,7 +125,7 @@ it('mostra uma seção por vez, sem item Conta na sidebar e começando em Atalho
   expect(document.querySelector('.nav-item[data-section="account"]')).toBeNull();
   expect(activeViews()).toEqual(['snippets']);
   expect(navItem('snippets').getAttribute('aria-current')).toBe('page');
-  expect(element('header-account-presence').dataset.state).toBe('connected');
+  expect(element('extension-auth-user').dataset.state).toBe('connected');
   expect(element('extension-auth-avatar').textContent).toBe('U');
   expect(element('extension-auth-user-name').textContent).toBe('usuario');
   await waitFor(() => expect(document.querySelector('[data-nav-badge="snippets"]')?.textContent).toBe('4'));
@@ -141,7 +141,7 @@ it('reabre a última seção escolhida e migra a chave antiga account para Atalh
   openPopup(null);
   expect(activeViews()).toEqual(['snippets']);
   await waitFor(() => expect(element('extension-auth-form').hidden).toBe(false));
-  expect(element('header-account-presence').dataset.state).toBe('disconnected');
+  expect(element('extension-auth-user').dataset.state).toBe('disconnected');
   expect(activeViews()).toEqual(['snippets']);
 });
 
@@ -216,51 +216,26 @@ it('reabre o submenu salvo e migra a chave antiga templates para Encaminhamentos
   expect(navItem('templates-forwards').getAttribute('aria-current')).toBe('page');
 });
 
-it('exibe cabeçalho igual ao sistema (sem filtro/busca, com selo Extensão e menu do usuário) e botão Fechar no modo tela cheia', async () => {
+it('exibe cabeçalho igual ao sistema (sem filtro/busca, sem botão Fechar, sem Sessão conectada, com selo Extensão e menu do usuário)', async () => {
   openPopup(user, { search: '?mode=full&sourceTabId=42&sourceWindowId=7', withPreferences: true });
   await waitFor(() => expect(element('extension-auth-user').hidden).toBe(false));
   expect(document.documentElement.dataset.mode).toBe('full');
   expect(document.title).toBe('SIAGES — Configurações');
   expect(element('workspace-header').hidden).toBe(false);
-  expect(element('btn-close-settings').hidden).toBe(false);
+  expect(document.getElementById('btn-close-settings')).toBeNull();
   expect(element('btn-expand-fullscreen').hidden).toBe(true);
   expect(document.querySelector('.brand-badge')?.textContent).toBe('Extensão');
   const brandLink = document.querySelector<HTMLAnchorElement>('a.brand-mark');
   expect(brandLink?.getAttribute('href')).toBe('https://www.siages.com.br');
   expect(brandLink?.getAttribute('target')).toBe('_blank');
   expect(document.querySelector('.sidebar-footer')).toBeNull();
+  expect(element('header-user-dropdown').textContent).not.toContain('Sessão conectada');
   expect(element('workspace-header').querySelector('[aria-label*="busca" i], [aria-label*="filtro" i]')).toBeNull();
   expect(element('workspace-section-title').classList.contains('sr-only')).toBe(true);
   expect(element('workspace-section-title').textContent).toBe('Atalhos de texto');
 
   navItem('process-panel').click();
   expect(element('workspace-section-title').textContent).toBe('Painel do processo');
-});
-
-it('fecha a aba de configurações devolvendo o foco para a aba de origem e trata fallback/ausência da origem', async () => {
-  const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => undefined);
-  const { windowsUpdate, tabsUpdate, tabsRemove } = openPopup(user, {
-    search: '?mode=full&sourceTabId=42&sourceWindowId=7',
-    tabsById: { 42: { id: 42, url: 'https://suap.ifrn.edu.br/processo/1/', windowId: 7 } },
-    currentTab: { id: 99, url: 'chrome-extension://test/popup.html?mode=full&sourceTabId=42&sourceWindowId=7' },
-  });
-
-  element('btn-close-settings').click();
-  await waitFor(() => expect(tabsRemove).toHaveBeenCalledWith(99));
-  expect(windowsUpdate).toHaveBeenCalledWith(7, { focused: true });
-  expect(tabsUpdate).toHaveBeenCalledWith(42, { active: true });
-  expect(closeSpy).not.toHaveBeenCalled();
-
-  const fallback = openPopup(user, {
-    search: '?mode=full&sourceTabId=404',
-    tabsById: {},
-    currentTab: null,
-    withTabsRemove: false,
-  });
-  element('btn-close-settings').click();
-  await waitFor(() => expect(closeSpy).toHaveBeenCalledOnce());
-  expect(fallback.tabsUpdate).not.toHaveBeenCalled();
-  closeSpy.mockRestore();
 });
 
 it('entra em modo tela cheia automaticamente quando aberto como options_ui em aba', async () => {
@@ -284,7 +259,7 @@ it('mostra botão de expandir no modo popup do SIAFI e abre aba cheia preservand
   });
   expect(document.documentElement.dataset.mode).toBe('popup');
   expect(element('workspace-header').hidden).toBe(false);
-  expect(element('btn-close-settings').hidden).toBe(true);
+  expect(document.getElementById('btn-close-settings')).toBeNull();
   expect(element('btn-expand-fullscreen').hidden).toBe(false);
 
   navItem('snippets').click();
@@ -313,8 +288,8 @@ it('mantém a seção escolhida ao expandir de uma aba SIAFI sem perder Favoreci
   expect(activeViews()).toEqual(['templates-forwards']);
 });
 
-it('atualiza o contexto da aba aberta sem perder o rascunho digitado e atualiza origem de captura e fechamento', async () => {
-  const { emitRuntimeMessage, tabsUpdate, windowsUpdate, tabsRemove } = openPopup(user, {
+it('atualiza o contexto da aba aberta sem perder o rascunho digitado e atualiza origem de captura', async () => {
+  const { emitRuntimeMessage } = openPopup(user, {
     search: '?mode=full&sourceTabId=42&sourceWindowId=7&section=templates-documents',
     withPreferences: true,
     tabsById: {
@@ -340,11 +315,6 @@ it('atualiza o contexto da aba aberta sem perder o rascunho digitado e atualiza 
   await waitFor(() =>
     expect((element('document-template-id') as HTMLInputElement).value).toBe('1026154'),
   );
-
-  element('btn-close-settings').click();
-  await waitFor(() => expect(tabsRemove).toHaveBeenCalledWith(99));
-  expect(windowsUpdate).toHaveBeenCalledWith(8, { focused: true });
-  expect(tabsUpdate).toHaveBeenCalledWith(77, { active: true });
 });
 
 it('inicia todas as seções diretamente nos cards, sem view-header nem badge antes dos painéis, preservando acessibilidade', () => {

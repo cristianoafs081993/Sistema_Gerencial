@@ -31,8 +31,6 @@ const headerDropdownUserName = document.getElementById('header-dropdown-user-nam
 const headerDropdownUserEmail = document.getElementById('header-dropdown-user-email');
 const headerUserMenuButton = document.getElementById('btn-header-user-menu');
 const headerUserDropdown = document.getElementById('header-user-dropdown');
-const headerAccountPresence = document.getElementById('header-account-presence');
-const headerAccountPresenceLabel = document.getElementById('header-account-presence-label');
 const headerAuthFeedback = document.getElementById('header-auth-feedback');
 const extensionAuthCampusField = document.getElementById('extension-auth-campus-field');
 const extensionUserCampusSelect = document.getElementById('extension-user-campus-select');
@@ -89,7 +87,6 @@ const navAccountPresence = document.getElementById('nav-account-presence');
 const popupContent = document.getElementById('popup-content');
 const workspaceHeader = document.getElementById('workspace-header');
 const workspaceSectionTitle = document.getElementById('workspace-section-title');
-const closeSettingsButton = document.getElementById('btn-close-settings');
 const expandFullscreenButton = document.getElementById('btn-expand-fullscreen');
 const extensionAuthAvatar = document.getElementById('extension-auth-avatar');
 
@@ -123,7 +120,6 @@ function applyViewMode(nextMode) {
   const isFull = resolved === 'full';
   document.documentElement.dataset.mode = resolved;
   if (workspaceHeader) workspaceHeader.hidden = false;
-  if (closeSettingsButton) closeSettingsButton.hidden = !isFull;
   if (expandFullscreenButton) expandFullscreenButton.hidden = isFull;
   document.title = isFull ? 'SIAGES — Configurações' : 'SIAGES';
 }
@@ -171,34 +167,6 @@ async function getTargetTab() {
   } catch {
     return null;
   }
-}
-
-async function closeSettingsView() {
-  if (sourceTabId !== null && typeof chrome?.tabs?.get === 'function' && typeof chrome?.tabs?.update === 'function') {
-    try {
-      const sourceTab = await Promise.resolve(chrome.tabs.get(sourceTabId));
-      if (sourceTab?.id != null && !isOwnExtensionTab(sourceTab)) {
-        if (sourceTab.windowId != null && typeof chrome?.windows?.update === 'function') {
-          await Promise.resolve(chrome.windows.update(sourceTab.windowId, { focused: true })).catch(() => undefined);
-        }
-        await Promise.resolve(chrome.tabs.update(sourceTab.id, { active: true })).catch(() => undefined);
-      }
-    } catch {
-      // Aba de origem não existe mais.
-    }
-  }
-  if (typeof chrome?.tabs?.getCurrent === 'function' && typeof chrome?.tabs?.remove === 'function') {
-    try {
-      const currentTab = await Promise.resolve(chrome.tabs.getCurrent());
-      if (currentTab?.id != null) {
-        await Promise.resolve(chrome.tabs.remove(currentTab.id));
-        return;
-      }
-    } catch {
-      // Cai para window.close().
-    }
-  }
-  window.close?.();
 }
 
 async function expandToFullTab() {
@@ -305,16 +273,7 @@ function setUserMenuOpen(open) {
 
 function setAccountPresence(state) {
   if (navAccountPresence) navAccountPresence.dataset.state = state;
-  if (headerAccountPresence) headerAccountPresence.dataset.state = state;
-  if (headerAccountPresenceLabel) {
-    const labels = {
-      connected: 'Sessão conectada',
-      disconnected: 'Desconectado',
-      unknown: 'Verificação pendente',
-      checking: 'Verificando sessão…',
-    };
-    headerAccountPresenceLabel.textContent = labels[state] || 'Verificando sessão…';
-  }
+  if (extensionAuthUser) extensionAuthUser.dataset.state = state;
 }
 
 const rdNavState = { unit: '', all: '' };
@@ -344,7 +303,6 @@ navSubmenuToggles.forEach((toggle) => {
     setSubmenuExpanded(toggle, !expanded);
   });
 });
-closeSettingsButton?.addEventListener('click', () => { void closeSettingsView(); });
 expandFullscreenButton?.addEventListener('click', () => { void expandToFullTab(); });
 headerUserMenuButton?.addEventListener('click', (event) => {
   event.stopPropagation();
