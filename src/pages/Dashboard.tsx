@@ -26,6 +26,7 @@ import {
 import {
   getOrigensDePessoal,
   getOrigensDoPlano,
+  isOrigemNoPlano,
   isAtividadeDePessoal,
   isEmpenhoDePessoal,
   isOrigemRecursoIgnoradaNoEmpenhado,
@@ -1210,6 +1211,10 @@ export default function Dashboard({ view = 'corrente' }: { view?: DashboardView 
     return Array.from(planos).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
   }, [atividades, empenhos, descentralizacoes]);
 
+  // PTRES do plano do campus: os cards, velocímetros e gráficos só consideram o que foi planejado.
+  // Descentralizações e empenhos de TED ou fontes externas continuam nas listas de detalhamento.
+  const origensDoPlano = useMemo(() => getOrigensDoPlano(atividades), [atividades]);
+
   const filteredData = useMemo(() => {
     const filteredAtividades = atividades.filter((atividade) => {
       const matchPlano = matchesPlanoInternoFilter({
@@ -1257,6 +1262,7 @@ export default function Dashboard({ view = 'corrente' }: { view?: DashboardView 
 
     const filteredDescentralizacoes = descentralizacoes.filter((descentralizacao) => {
       if (isExcludedDescentralizacaoOrigem(descentralizacao.origemRecurso)) return false;
+      if (!isOrigemNoPlano(descentralizacao.origemRecurso, origensDoPlano)) return false;
       const matchPlano = matchesPlanoInternoFilter({
         planoInterno: descentralizacao.planoInterno,
         filterValue: filterPlanoInterno,
@@ -1272,15 +1278,19 @@ export default function Dashboard({ view = 'corrente' }: { view?: DashboardView 
       empenhosRap: filteredEmpenhosRap,
       descentralizacoes: filteredDescentralizacoes,
     };
-  }, [atividades, empenhos, descentralizacoes, filterPlanoInterno, filterOrigem, filterUnidade, dateStart, dateEnd]);
+  }, [atividades, empenhos, descentralizacoes, origensDoPlano, filterPlanoInterno, filterOrigem, filterUnidade, dateStart, dateEnd]);
 
   const dashboardDescentralizacoes = useMemo(
-    () => descentralizacoes.filter((d) => !isExcludedDescentralizacaoOrigem(d.origemRecurso)),
-    [descentralizacoes],
+    () => descentralizacoes.filter(
+      (d) => !isExcludedDescentralizacaoOrigem(d.origemRecurso) && isOrigemNoPlano(d.origemRecurso, origensDoPlano),
+    ),
+    [descentralizacoes, origensDoPlano],
   );
   const dashboardContaDescentralizacoes = useMemo(
-    () => contaDescentralizacoes.filter((c) => !isExcludedDescentralizacaoOrigem(c.ptres)),
-    [contaDescentralizacoes],
+    () => contaDescentralizacoes.filter(
+      (c) => !isExcludedDescentralizacaoOrigem(c.ptres) && isOrigemNoPlano(c.ptres, origensDoPlano),
+    ),
+    [contaDescentralizacoes, origensDoPlano],
   );
 
   const resumoDescentralizacoes = useMemo(
@@ -1306,7 +1316,6 @@ export default function Dashboard({ view = 'corrente' }: { view?: DashboardView 
   // A origem externa permanece no detalhamento, sem compor os indicadores de execução.
   // Empenhos de PTRES que não constam do plano do campus (TED, fontes externas) ficam
   // num indicador próprio para não inflar o "Empenhado x Planejado".
-  const origensDoPlano = useMemo(() => getOrigensDoPlano(atividades), [atividades]);
   const { noPlano: empenhosNoPlano, foraDoPlano: empenhosForaDoPlano } = useMemo(
     () => splitEmpenhosPorPlano(
       filteredData.empenhosCorrente.filter(

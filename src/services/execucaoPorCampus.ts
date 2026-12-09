@@ -15,6 +15,7 @@ import {
   getOrigensDoPlano,
   isAtividadeDePessoal,
   isEmpenhoDePessoal,
+  isOrigemNoPlano,
   isOrigemRecursoIgnoradaNoEmpenhado,
   splitEmpenhosPorPlano,
 } from '@/utils/empenhosForaDoPlano';
@@ -110,7 +111,7 @@ const groupByCampus = <T extends { campus_uasg: string | null }>(rows: T[]) => {
 /**
  * Reproduz os velocímetros "Empenhado / Descentralizado" e "Liquidado / Descentralizado" do painel de
  * cada campus. Descentralizado: saldo das contas quando importado, senão a soma das descentralizações,
- * sem o PTRES 230446 (`buildDescentralizacaoSummaryRows`). Empenhado: o do card de execução (plano
+ * só dos PTRES do plano do campus (TED e outras fontes externas ficam de fora) e sem o PTRES 230446 (`buildDescentralizacaoSummaryRows`). Empenhado: o do card de execução (plano
  * consolidado, na Reitoria só a PROAD; sem folha, NE cancelada, PTRES fora do plano e 230446). Liquidado:
  * documento hábil vinculado à NE quando existe, senão a coluna oficial do SIAFI, senão o liquidado local,
  * na mesma ordem de `calculateDashboardLiquidadoTotal`.
@@ -182,21 +183,26 @@ export function buildExecucaoPorCampus({
       }),
       codigo,
     );
-    const { noPlano } = splitEmpenhosPorPlano(empenhos, getOrigensDoPlano(atividades));
+    const origensDoPlano = getOrigensDoPlano(atividades);
+    const { noPlano } = splitEmpenhosPorPlano(empenhos, origensDoPlano);
     const paraSoma = noPlano.filter((empenho) => !isEmpenhoDePessoal(empenho, origensDePessoal));
     const empenhado = paraSoma.reduce((sum, empenho) => sum + empenho.valor, 0);
     const liquidado = paraSoma.reduce((sum, empenho) => sum + empenho.liquidado, 0);
 
     const descentralizado = getFilteredDescentralizacaoSummaryTotal({
       rows: buildDescentralizacaoSummaryRows({
-        descentralizacoes: (descentralizacoesPorCampus.get(codigo) ?? []).map((row) => ({
+        descentralizacoes: (descentralizacoesPorCampus.get(codigo) ?? [])
+          .filter((row) => isOrigemNoPlano(row.origem_recurso, origensDoPlano))
+          .map((row) => ({
           dimensao: row.dimensao ?? '',
           origemRecurso: row.origem_recurso ?? '',
           planoInterno: row.plano_interno ?? undefined,
           descricao: row.descricao ?? undefined,
           valor: toNumber(row.valor),
         }) as Descentralizacao),
-        contaSaldos: (contaSaldosPorCampus.get(codigo) ?? []).map((row) => ({
+        contaSaldos: (contaSaldosPorCampus.get(codigo) ?? [])
+          .filter((row) => isOrigemNoPlano(row.ptres, origensDoPlano))
+          .map((row) => ({
           ptres: String(row.ptres ?? ''),
           valor: toNumber(row.valor),
         }) as ContaDescentralizacaoSaldo),

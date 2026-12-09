@@ -21,6 +21,15 @@ export function getOrigensDoPlano(atividades: Pick<Atividade, 'origemRecurso'>[]
   return new Set(atividades.map((atividade) => normalizeOrigem(atividade.origemRecurso)).filter(Boolean));
 }
 
+/**
+ * Diz se um PTRES pertence ao plano do campus. Vale para descentralizações e saldos de conta: notas de
+ * crédito de TED ou de outras fontes externas continuam na lista, mas não entram nos cards, velocímetros
+ * e rankings do painel. Sem plano sincronizado, tudo conta (mesma regra de `splitEmpenhosPorPlano`).
+ */
+export function isOrigemNoPlano(origem: string | null | undefined, origensDoPlano: Set<string>) {
+  return origensDoPlano.size === 0 || origensDoPlano.has(normalizeOrigem(origem));
+}
+
 export function splitEmpenhosPorPlano<T extends Pick<Empenho, 'origemRecurso'>>(
   empenhos: T[],
   origensDoPlano: Set<string>,

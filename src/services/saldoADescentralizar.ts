@@ -93,7 +93,7 @@ const repartir = (valor: number, pesos: { custeio: number; capital: number }): V
 /**
  * Matriz campus × PTRES do que falta descentralizar: planejado no Plano 8 do SUAP menos o
  * descentralizado (saldo das contas quando importado, senão a soma das notas de crédito, como no
- * card "Descentralizado"). Fica de fora a folha (PTRES só da DIGPE), o PTRES 230446 e a própria
+ * card "Descentralizado"), só nos PTRES que o campus planejou. Fica de fora a folha (PTRES só da DIGPE), o PTRES 230446 e a própria
  * Reitoria, que é quem descentraliza.
  */
 export function buildSaldoADescentralizar({
@@ -144,8 +144,10 @@ export function buildSaldoADescentralizar({
     .filter(({ codigo }) => !isReitoriaUasg(codigo))
     .map(({ codigo }) => {
       const planejadoDoCampus = planejado.get(codigo) ?? new Map<string, ValoresPorGrupo>();
-      const notas = notasPorCampus.get(codigo) ?? [];
-      const contas = contasPorCampus.get(codigo) ?? [];
+      // Só os PTRES planejados pelo campus: notas de TED e outras fontes externas não entram na matriz.
+      const doPlano = (ptres: string | null) => planejadoDoCampus.has(String(ptres ?? '').trim());
+      const notas = (notasPorCampus.get(codigo) ?? []).filter((row) => doPlano(row.origem_recurso));
+      const contas = (contasPorCampus.get(codigo) ?? []).filter((row) => doPlano(row.ptres));
 
       // Peso de custeio e capital de cada PTRES nas notas de crédito do campus.
       const pesosNotas = new Map<string, { custeio: number; capital: number }>();
@@ -177,7 +179,7 @@ export function buildSaldoADescentralizar({
         descentralizadoPorPtres.set(ptres, (descentralizadoPorPtres.get(ptres) ?? 0) + row.valor);
       });
 
-      const ptresDoCampus = new Set([...planejadoDoCampus.keys(), ...descentralizadoPorPtres.keys()]);
+      const ptresDoCampus = new Set(planejadoDoCampus.keys());
       const celulas = Array.from(ptresDoCampus).sort().map((ptres) => {
         const plan = planejadoDoCampus.get(ptres) ?? vazio();
         const valor = descentralizadoPorPtres.get(ptres) ?? 0;

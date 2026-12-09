@@ -308,7 +308,7 @@ describe('Dashboard', () => {
     mockedUseData.mockReturnValue({
       atividades: [
         makeAtividade({ id: 'atividade-en', dimensao: 'EN - Ensino', tipoAtividade: 'sistemico', valorTotal: 200 }),
-        makeAtividade({ id: 'atividade-ad', dimensao: 'AD - Administracao', tipoAtividade: 'campus', valorTotal: 100, componenteFuncional: 'Gestao', planoInterno: 'PI-AD' }),
+        makeAtividade({ id: 'atividade-ad', dimensao: 'AD - Administracao', tipoAtividade: 'campus', valorTotal: 100, componenteFuncional: 'Gestao', planoInterno: 'PI-AD', origemRecurso: 'ADM' }),
       ],
       empenhos: [
         makeEmpenho({
@@ -1623,6 +1623,31 @@ describe('Dashboard', () => {
       expect(screen.getByTestId('current-pago')).toHaveTextContent(/^100$/);
     },
   );
+
+  it('so soma no descentralizado os PTRES do plano do campus (TED fica de fora)', () => {
+    const base = mockedUseData.mock.results.at(-1)?.value ?? mockedUseData();
+    mockedUseData.mockReturnValue({
+      ...base,
+      atividades: [makeAtividade({ id: 'ativ-plano', origemRecurso: '231796', valorTotal: 500 })],
+      empenhos: [
+        makeEmpenho({ id: 'emp-plano', numero: '2026NE000100', origemRecurso: '231796', valor: 300 }),
+        makeEmpenho({ id: 'emp-ted', numero: '2026NE000200', origemRecurso: '229503', valor: 900 }),
+      ],
+      descentralizacoes: [
+        makeDescentralizacao({ id: 'desc-plano', origemRecurso: '231796', valor: 450 }),
+        makeDescentralizacao({ id: 'desc-ted', origemRecurso: '229503', valor: 12000 }),
+      ],
+      contaDescentralizacoes: [],
+    });
+
+    render(<Dashboard />);
+
+    expect(screen.getByTestId('current-planejado')).toHaveTextContent(/^500$/);
+    expect(screen.getByTestId('current-descentralizado')).toHaveTextContent(/^450$/);
+    expect(screen.getByTestId('current-empenhado')).toHaveTextContent(/^300$/);
+    // Os empenhos do TED continuam contados na lista.
+    expect(screen.getByTestId('current-empenhos-corrente')).toHaveTextContent('2');
+  });
 
   it('consolida o planejado de todas as unidades SUAP da UG e permite recortar por unidade', () => {
     mockedUseData.mockReturnValue({
