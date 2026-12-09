@@ -434,6 +434,20 @@ describe('ImportacaoDados', () => {
       );
     });
 
+    it('grava NCs diferentes com a mesma data, PI, PTRES, natureza e valor no mesmo campus', async () => {
+      testState.optionalIsSuperAdmin = true;
+      const { descentralizacoesService } = await import('@/services/descentralizacoes');
+
+      await openHandler()([
+        { ...baseRow, ncitemfavorecido: '152711' },
+        { ...baseRow, nc: '158155264352026NC000003', ncitemfavorecido: '152711' },
+      ]);
+
+      const [[lote, campus]] = vi.mocked(descentralizacoesService.createMany).mock.calls;
+      expect(campus).toBe('152711');
+      expect(lote.map((item) => item.notaCredito)).toEqual(['2026NC000002', '2026NC000003']);
+    });
+
     it('nao grava duas vezes a mesma linha repetida dentro do arquivo', async () => {
       testState.optionalIsSuperAdmin = true;
       const { descentralizacoesService } = await import('@/services/descentralizacoes');
