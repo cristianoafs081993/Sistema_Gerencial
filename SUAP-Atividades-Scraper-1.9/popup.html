@@ -22,17 +22,47 @@
     a { color: var(--primary); text-underline-offset: 3px; }
     svg { flex-shrink: 0; }
 
-    /* Estrutura: menu lateral fixo, barra superior no modo tela cheia e conteúdo com rolagem própria */
+    /* Estrutura: menu lateral fixo, cabeçalho alinhado ao SIAGES web e conteúdo com rolagem própria */
     .shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); height: 100%; }
     html[data-mode="popup"] .shell { grid-template-columns: 248px minmax(0, 1fr); }
-    .sidebar { display: flex; flex-direction: column; min-height: 0; padding: 16px 10px 0; background: var(--card); border-right: 1px solid var(--border); }
+    .sidebar { display: flex; flex-direction: column; min-height: 0; padding: 0; background: var(--card); border-right: 1px solid #d9e2dd; }
     .workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
-    .workspace-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; height: 54px; padding: 0 32px; background: var(--card); border-bottom: 1px solid var(--border); }
-    .workspace-title { font-size: 14px; font-weight: 800; letter-spacing: -.01em; color: var(--foreground); }
-    .close-button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 14px; }
-    .workspace-footer { display: flex; align-items: center; justify-content: center; gap: 12px; flex-shrink: 0; height: 72px; padding: 0 24px; background: var(--card); border-top: 1px solid var(--border); }
+    .workspace-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; height: 64px; padding: 0 32px; background: var(--card); border-bottom: 1px solid #d9e2dd; }
+    html[data-mode="popup"] .workspace-header { padding: 0 18px; }
+    .workspace-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .workspace-header-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .close-button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 12px; }
+    .header-user-menu { position: relative; display: flex; align-items: center; }
+    .header-user-trigger { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px 4px 12px; border: 0; border-left: 1px solid #d9e2dd; border-radius: 0 8px 8px 0; background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+    .header-user-trigger:hover, .header-user-trigger[aria-expanded="true"] { background: var(--muted); }
+    .header-user-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 999px; background: #015f33; color: #fff; font-size: 12px; font-weight: 700; user-select: none; }
+    .header-user-info { display: flex; flex-direction: column; text-align: right; min-width: 0; max-width: 220px; }
+    .header-user-name { font-size: 12px; font-weight: 600; line-height: 1.15; color: #0f3729; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .header-user-email { font-size: 10px; font-weight: 500; line-height: 1.3; color: #596b63; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .header-user-chevron { color: #596b63; transition: transform .15s ease; }
+    .header-user-trigger[aria-expanded="true"] .header-user-chevron { transform: rotate(180deg); }
+    .header-user-dropdown { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: 272px; padding: 6px; border: 1px solid #d9e2dd; border-radius: 12px; background: var(--card); box-shadow: 0 14px 36px -12px rgba(15, 55, 41, .2); }
+    .header-user-dropdown-head { padding: 8px 8px 10px; }
+    .header-user-dropdown-name { margin: 0; font-size: 13.5px; font-weight: 700; line-height: 1.25; color: #0f3729; overflow-wrap: anywhere; }
+    .header-user-dropdown-email { margin: 2px 0 0; font-size: 11.5px; color: #596b63; overflow-wrap: anywhere; }
+    .header-user-session-pill { display: flex; align-items: center; gap: 7px; margin-top: 10px; padding: 5px 8px; border: 1px solid #d9e2dd; border-radius: 7px; background: #f6f9fd; font-size: 11px; font-weight: 600; color: #0f3729; }
+    .header-user-session-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: #c5d0dc; }
+    .header-user-session-dot[data-state="connected"] { background: #015f33; }
+    .header-user-session-dot[data-state="disconnected"] { background: #8b9aab; }
+    .header-user-session-dot[data-state="unknown"] { background: #d9921c; }
+    .header-user-campus { display: block; margin: 10px 0 0; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #596b63; }
+    .header-user-campus select { margin-top: 4px; padding: 6px 8px; border-color: #d9e2dd; border-radius: 7px; background: var(--background); font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; color: #0f3729; }
+    .header-user-feedback { margin: 8px 0 0; font-size: 11.5px; line-height: 1.4; color: #596b63; }
+    .header-user-feedback:empty { display: none; }
+    .header-user-separator { height: 1px; margin: 4px -6px; background: #d9e2dd; }
+    .header-user-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 7px 10px; border: 0; border-radius: 7px; background: transparent; color: #0f3729; font: inherit; font-size: 12.5px; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+    .header-user-item:hover { background: var(--muted); color: #0f3729; }
+    .header-user-item.is-danger { color: var(--danger); }
+    .header-user-item.is-danger:hover { background: #fdecec; color: var(--danger); }
+    html[data-mode="popup"] .header-user-info { max-width: 150px; }
+    .workspace-footer { display: flex; align-items: center; justify-content: center; gap: 12px; flex-shrink: 0; height: 72px; padding: 0 24px; background: var(--card); border-top: 1px solid #d9e2dd; }
     .workspace-footer img { height: 34px; width: auto; display: block; }
-    .workspace-footer .footer-divider { width: 1px; height: 20px; background: var(--border); }
+    .workspace-footer .footer-divider { width: 1px; height: 20px; background: #d9e2dd; }
     .workspace-footer .footer-label { font-size: 11px; font-weight: 500; color: var(--muted-foreground); }
     html[data-mode="popup"] .workspace-footer { gap: 10px; }
     html[data-mode="popup"] .workspace-footer img { height: 28px; }
@@ -53,15 +83,25 @@
       html[data-mode="full"] .workspace-header { padding: 0 18px; }
       html[data-mode="full"] .content { padding: 20px 18px 28px; }
     }
+    @media (max-width: 560px) {
+      .header-user-info, .header-user-chevron { display: none; }
+    }
 
-    /* Marca */
-    .brand { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 14px; }
-    .brand-mark { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .brand-mark img { width: 28px; height: 28px; object-fit: contain; }
-    h1 { margin: 0; color: var(--primary); font-size: 19px; font-weight: 800; letter-spacing: -.5px; }
+    /* Marca: igual ao cabeçalho da sidebar do SIAGES web (filete IF + logo + SIAGES + selo Extensão + versão) */
+    .brand { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; height: 64px; padding: 0 16px; border-bottom: 1px solid #d9e2dd; background: var(--card); }
+    .brand::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, #2f9e41 0 88%, #cd191e 88%); }
+    .brand-mark { display: flex; align-items: center; gap: 11px; min-width: 0; color: inherit; text-decoration: none; border-radius: 8px; }
+    .brand-mark:hover h1 { color: #015f33; }
+    .brand-mark img { width: 32px; height: 32px; object-fit: contain; flex-shrink: 0; }
+    html[data-mode="popup"] .brand-mark img { width: 28px; height: 28px; }
+    .brand-copy { min-width: 0; flex: 1; }
+    .brand-title-row { display: flex; align-items: center; gap: 6px; }
+    h1 { margin: 0; color: #0f3729; font-size: 18px; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
+    .brand-badge { padding: 2px 6px; border-radius: 6px; background: #e6f0ea; color: #015f33; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; line-height: 1.2; white-space: nowrap; }
+    .brand-version { margin: 3px 0 0; font-size: 11px; font-weight: 500; line-height: 1.15; color: #596b63; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* Menu lateral */
-    .nav { display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; overflow-y: auto; }
+    .nav { display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; overflow-y: auto; padding: 12px 10px 16px; }
     .nav-label { margin: 14px 10px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted-foreground); }
     .nav > .nav-label:first-child { margin-top: 0; }
     .nav-group { display: flex; flex-direction: column; gap: 2px; }
@@ -92,13 +132,6 @@
     .presence[data-state="connected"] { background: var(--success); }
     .presence[data-state="disconnected"] { background: #8b9aab; }
     .presence[data-state="unknown"] { background: #d9921c; }
-
-    .sidebar-footer { display: flex; flex-direction: column; justify-content: center; gap: 6px; flex-shrink: 0; height: 72px; margin-top: 10px; padding: 0 8px; border-top: 1px solid var(--border); }
-    .portal-link { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-decoration: none; }
-    .portal-link:hover { text-decoration: underline; }
-    .shortcut-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.6; }
-    .keys { white-space: nowrap; }
-    kbd { padding: 0 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--card); font-family: inherit; font-size: 10.5px; font-weight: 700; }
 
     /* Seções: só a escolhida no menu aparece */
     .view:not(.is-active) { display: none; }
@@ -141,7 +174,8 @@
     html:has(#extension-auth-form:not([hidden])) .workspace-footer { display: none !important; }
     html:has(#extension-auth-form:not([hidden])) .workspace { flex: 1; height: auto; }
     html:has(#extension-auth-form:not([hidden])) .content { display: flex; align-items: center; justify-content: center; overflow: visible; padding: 24px 16px; }
-    html:has(#extension-auth-form:not([hidden])) .account-card { width: 100%; max-width: 440px; margin: 0 auto; }
+    html:has(#extension-auth-form:not([hidden])) .view { display: none; }
+    html:has(#extension-auth-form:not([hidden])) .account-card { display: block; width: 100%; max-width: 440px; margin: 0 auto; }
     html:has(#extension-auth-form:not([hidden])) .account-card > .panel { padding: 32px; border-color: var(--login-border); border-radius: 16px; box-shadow: 0 24px 60px -28px rgba(15, 55, 41, .28); }
     html[data-mode="popup"]:has(#extension-auth-form:not([hidden])) .account-card > .panel { padding: 24px 28px; }
     html:has(#extension-auth-form:not([hidden])) #extension-auth-status:not([data-error="true"]) { display: none; }
@@ -305,20 +339,25 @@
   <div class="shell">
   <aside class="sidebar">
     <header class="brand">
-      <div class="brand-mark"><img src="logo-transparent.png" alt="Logo do SIAGES"><h1>SIAGES</h1></div>
+      <a class="brand-mark" href="https://www.siages.com.br" target="_blank" rel="noopener noreferrer" title="Abrir SIAGES">
+        <img src="logo-transparent.png" alt="Logo do SIAGES">
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1>SIAGES</h1>
+            <span class="brand-badge">Extensão</span>
+          </div>
+          <p class="brand-version">Versão <span id="brand-version"></span></p>
+        </div>
+      </a>
       <button id="btn-expand-fullscreen" type="button" class="icon-button expand-button" title="Abrir em tela cheia" aria-label="Abrir em tela cheia" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg></button>
     </header>
     <nav class="nav" aria-label="Seções da extensão">
       <p class="nav-label">Geral</p>
-      <button type="button" class="nav-item is-active" data-section="account" aria-current="page">
-        <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span class="presence" id="nav-account-presence" data-state="checking"></span></span>
-        <span class="nav-text">Conta</span>
-      </button>
       <button type="button" class="nav-item" id="nav-siafi" data-section="siafi" hidden>
         <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg></span>
         <span class="nav-text">Favorecidos SIAFI</span>
       </button>
-      <button type="button" class="nav-item" data-section="snippets">
+      <button type="button" class="nav-item is-active" data-section="snippets" aria-current="page">
         <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg></span>
         <span class="nav-text">Atalhos de texto</span>
         <span class="nav-badge" data-nav-badge="snippets" data-tone="muted" hidden></span>
@@ -372,22 +411,77 @@
         </button>
       </div>
     </nav>
-    <footer class="sidebar-footer">
-      <a class="portal-link" href="https://www.siages.com.br" target="_blank" rel="noopener noreferrer">Abrir SIAGES<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
-      <p class="shortcut-hint">Comandos nas páginas <span class="keys"><kbd>Ctrl</kbd> + <kbd>K</kbd></span></p>
-    </footer>
   </aside>
 
   <div class="workspace">
-  <header id="workspace-header" class="workspace-header" hidden>
-    <span id="workspace-section-title" class="workspace-title">Sua conta</span>
-    <button id="btn-close-settings" type="button" class="secondary close-button" aria-label="Fechar configurações">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-      <span>Fechar</span>
-    </button>
+  <header id="workspace-header" class="workspace-header">
+    <div class="workspace-header-left">
+      <span id="workspace-section-title" class="sr-only">Atalhos de texto</span>
+    </div>
+    <div class="workspace-header-actions">
+      <button id="btn-close-settings" type="button" class="secondary close-button" aria-label="Fechar configurações" hidden>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        <span>Fechar</span>
+      </button>
+      <div id="extension-auth-user" class="header-user-menu" hidden>
+        <button id="btn-header-user-menu" type="button" class="header-user-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="header-user-dropdown" aria-label="Abrir configurações do usuário">
+          <span id="extension-auth-avatar" class="header-user-avatar" aria-hidden="true"></span>
+          <span class="header-user-info">
+            <span id="extension-auth-user-name" class="header-user-name"></span>
+            <span id="extension-auth-user-email" class="header-user-email"></span>
+          </span>
+          <svg class="header-user-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="header-user-dropdown" class="header-user-dropdown" role="menu" hidden>
+          <div class="header-user-dropdown-head">
+            <p id="header-dropdown-user-name" class="header-user-dropdown-name"></p>
+            <p id="header-dropdown-user-email" class="header-user-dropdown-email"></p>
+            <div class="header-user-session-pill">
+              <span id="header-account-presence" class="header-user-session-dot" data-state="checking" aria-hidden="true"></span>
+              <span id="header-account-presence-label">Verificando sessão…</span>
+            </div>
+            <label id="extension-auth-campus-field" class="header-user-campus" hidden>
+              Campus dos dados (UASG)
+              <select id="extension-user-campus-select" aria-label="Campus vinculado (UASG)">
+                <option value="158366">158366 — Currais Novos</option>
+                <option value="158155">158155 — Reitoria</option>
+                <option value="158371">158371 — Apodi</option>
+                <option value="158370">158370 — Caicó</option>
+                <option value="154839">154839 — Canguaretama</option>
+                <option value="154838">154838 — Ceará-Mirim</option>
+                <option value="158367">158367 — Ipanguaçu</option>
+                <option value="158373">158373 — João Câmara</option>
+                <option value="158887">158887 — Lajes</option>
+                <option value="158375">158375 — Macau</option>
+                <option value="158365">158365 — Mossoró</option>
+                <option value="158369">158369 — Natal - Central</option>
+                <option value="152711">152711 — Natal - Cidade Alta</option>
+                <option value="158368">158368 — Natal - Zona Norte</option>
+                <option value="152757">152757 — Nova Cruz</option>
+                <option value="158882">158882 — Parelhas</option>
+                <option value="152756">152756 — Parnamirim</option>
+                <option value="158374">158374 — Pau dos Ferros</option>
+                <option value="158372">158372 — Santa Cruz</option>
+                <option value="154582">154582 — São Gonçalo do Amarante</option>
+                <option value="158897">158897 — São Miguel</option>
+                <option value="154840">154840 — São Paulo do Potengi</option>
+                <option value="158896">158896 — Touros</option>
+                <option value="158898">158898 — Umarizal</option>
+              </select>
+            </label>
+            <p id="header-auth-feedback" class="header-user-feedback" role="status" aria-live="polite"></p>
+          </div>
+          <div class="header-user-separator" role="separator"></div>
+          <button id="btn-extension-sign-out" type="button" class="header-user-item is-danger" role="menuitem">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+            Sair
+          </button>
+        </div>
+      </div>
+    </div>
   </header>
   <main id="popup-content" class="content">
-  <section class="view account-card is-active" data-section="account" aria-labelledby="extension-auth-title">
+  <section class="view account-card" data-section="account" aria-labelledby="extension-auth-title">
     <h2 id="extension-auth-title" class="sr-only">Sua conta</h2>
     <div class="panel">
       <form id="extension-auth-form" class="auth-form" hidden>
@@ -403,43 +497,6 @@
         <div class="login-divider" role="separator" aria-label="ou"><span>ou</span></div>
         <button id="btn-extension-sign-in-suap" type="button" class="login-suap"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.92a1 1 0 0 0-.02-1.84L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg>Entrar com SUAP</button>
       </form>
-      <div id="extension-auth-user" class="account-user" hidden>
-        <span id="extension-auth-avatar" class="avatar" aria-hidden="true"></span>
-        <div class="account-identity">
-          <span class="account-label">Conectado como</span>
-          <span id="extension-auth-user-email"></span>
-        </div>
-        <button id="btn-extension-sign-out" type="button" class="secondary">Sair</button>
-      </div>
-      <label id="extension-auth-campus-field" class="account-campus" hidden>
-        Campus vinculado (UASG)
-        <select id="extension-user-campus-select" aria-label="Campus vinculado (UASG)">
-          <option value="158366">158366 — Currais Novos</option>
-          <option value="158155">158155 — Reitoria</option>
-          <option value="158371">158371 — Apodi</option>
-          <option value="158370">158370 — Caicó</option>
-          <option value="154839">154839 — Canguaretama</option>
-          <option value="154838">154838 — Ceará-Mirim</option>
-          <option value="158367">158367 — Ipanguaçu</option>
-          <option value="158373">158373 — João Câmara</option>
-          <option value="158887">158887 — Lajes</option>
-          <option value="158375">158375 — Macau</option>
-          <option value="158365">158365 — Mossoró</option>
-          <option value="158369">158369 — Natal - Central</option>
-          <option value="152711">152711 — Natal - Cidade Alta</option>
-          <option value="158368">158368 — Natal - Zona Norte</option>
-          <option value="152757">152757 — Nova Cruz</option>
-          <option value="158882">158882 — Parelhas</option>
-          <option value="152756">152756 — Parnamirim</option>
-          <option value="158374">158374 — Pau dos Ferros</option>
-          <option value="158372">158372 — Santa Cruz</option>
-          <option value="154582">154582 — São Gonçalo do Amarante</option>
-          <option value="158897">158897 — São Miguel</option>
-          <option value="154840">154840 — São Paulo do Potengi</option>
-          <option value="158896">158896 — Touros</option>
-          <option value="158898">158898 — Umarizal</option>
-        </select>
-      </label>
       <p id="extension-auth-status" class="helper" role="status" aria-live="polite">Verificando sua sessão…</p>
     </div>
     <p class="login-supplier">É fornecedor contratado? <a href="https://www.siages.com.br/portal-fornecedor" target="_blank" rel="noopener noreferrer">Portal do Fornecedor</a></p>
@@ -474,7 +531,7 @@
     <p class="helper">Para linhas já preenchidas, selecione a lista correspondente e use “Concluir linhas abertas”.</p>
   </section>
 
-  <section class="view" id="snippets-panel" data-section="snippets" aria-labelledby="snippets-title">
+  <section class="view is-active" id="snippets-panel" data-section="snippets" aria-labelledby="snippets-title">
     <h2 id="snippets-title" class="sr-only">Atalhos de texto</h2>
     <div class="panel">
       <h3 id="snippet-form-title">Novo atalho</h3>

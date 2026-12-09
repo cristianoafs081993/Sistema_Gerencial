@@ -25,7 +25,15 @@ const rdForceFull = document.getElementById('rd-force-full');
 let rdUnit = null;
 const extensionAuthForm = document.getElementById('extension-auth-form');
 const extensionAuthUser = document.getElementById('extension-auth-user');
+const extensionAuthUserName = document.getElementById('extension-auth-user-name');
 const extensionAuthUserEmail = document.getElementById('extension-auth-user-email');
+const headerDropdownUserName = document.getElementById('header-dropdown-user-name');
+const headerDropdownUserEmail = document.getElementById('header-dropdown-user-email');
+const headerUserMenuButton = document.getElementById('btn-header-user-menu');
+const headerUserDropdown = document.getElementById('header-user-dropdown');
+const headerAccountPresence = document.getElementById('header-account-presence');
+const headerAccountPresenceLabel = document.getElementById('header-account-presence-label');
+const headerAuthFeedback = document.getElementById('header-auth-feedback');
 const extensionAuthCampusField = document.getElementById('extension-auth-campus-field');
 const extensionUserCampusSelect = document.getElementById('extension-user-campus-select');
 const extensionAuthEmailInput = document.getElementById('extension-auth-email');
@@ -54,10 +62,10 @@ let siafiActiveTab = null;
 
 // Menu lateral: mostra uma seção por vez e reabre a última escolhida.
 // A seção desejada só aparece quando está disponível (SIAFI aberto, superadmin);
-// até lá, o popup exibe a conta.
+// até lá, o popup exibe Atalhos de texto.
 const SECTION_STORAGE_KEY = 'siages-popup-section';
-const DEFAULT_SECTION = 'account';
-const SECTION_ALIASES = { templates: 'templates-forwards' };
+const DEFAULT_SECTION = 'snippets';
+const SECTION_ALIASES = { templates: 'templates-forwards', account: 'snippets' };
 const SETTINGS_WINDOW_SOURCE = 'siages-extension-settings';
 const SECTION_TITLES = {
   account: 'Sua conta',
@@ -114,7 +122,8 @@ function applyViewMode(nextMode) {
   viewMode = resolved;
   const isFull = resolved === 'full';
   document.documentElement.dataset.mode = resolved;
-  if (workspaceHeader) workspaceHeader.hidden = !isFull;
+  if (workspaceHeader) workspaceHeader.hidden = false;
+  if (closeSettingsButton) closeSettingsButton.hidden = !isFull;
   if (expandFullscreenButton) expandFullscreenButton.hidden = isFull;
   document.title = isFull ? 'SIAGES — Configurações' : 'SIAGES';
 }
@@ -287,8 +296,25 @@ function setNavBadge(section, text = '', tone = 'info') {
   if (text) badge.dataset.tone = tone;
 }
 
+function setUserMenuOpen(open) {
+  if (!headerUserDropdown || !headerUserMenuButton) return;
+  const next = Boolean(open);
+  headerUserDropdown.hidden = !next;
+  headerUserMenuButton.setAttribute('aria-expanded', String(next));
+}
+
 function setAccountPresence(state) {
   if (navAccountPresence) navAccountPresence.dataset.state = state;
+  if (headerAccountPresence) headerAccountPresence.dataset.state = state;
+  if (headerAccountPresenceLabel) {
+    const labels = {
+      connected: 'Sessão conectada',
+      disconnected: 'Desconectado',
+      unknown: 'Verificação pendente',
+      checking: 'Verificando sessão…',
+    };
+    headerAccountPresenceLabel.textContent = labels[state] || 'Verificando sessão…';
+  }
 }
 
 const rdNavState = { unit: '', all: '' };
@@ -320,6 +346,22 @@ navSubmenuToggles.forEach((toggle) => {
 });
 closeSettingsButton?.addEventListener('click', () => { void closeSettingsView(); });
 expandFullscreenButton?.addEventListener('click', () => { void expandToFullTab(); });
+headerUserMenuButton?.addEventListener('click', (event) => {
+  event.stopPropagation();
+  const open = headerUserMenuButton.getAttribute('aria-expanded') === 'true';
+  setUserMenuOpen(!open);
+});
+document.addEventListener('click', (event) => {
+  if (!headerUserDropdown || headerUserDropdown.hidden) return;
+  if (extensionAuthUser?.contains(event.target)) return;
+  setUserMenuOpen(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !headerUserDropdown || headerUserDropdown.hidden) return;
+  const hadFocus = extensionAuthUser?.contains(document.activeElement);
+  setUserMenuOpen(false);
+  if (hadFocus) headerUserMenuButton?.focus();
+});
 initializeViewMode();
 renderSection();
 
@@ -360,17 +402,27 @@ function setExtensionAuthStatus(message, isError = false, isNotice = false) {
   extensionAuthStatus.dataset.error = String(isError);
   if (isNotice) extensionAuthStatus.dataset.notice = 'true';
   else delete extensionAuthStatus.dataset.notice;
+  if (headerAuthFeedback) {
+    headerAuthFeedback.textContent = (isError || isNotice) ? message : '';
+    headerAuthFeedback.dataset.error = String(isError);
+  }
 }
 
 function renderExtensionAccount(session) {
   const connected = Boolean(session?.accessToken);
+  const email = session?.user?.email || '';
+  const displayName = email ? email.split('@')[0] : 'Usuário';
   extensionAuthForm.hidden = connected;
   extensionAuthUser.hidden = !connected;
+  if (!connected) setUserMenuOpen(false);
   if (extensionAuthCampusField) extensionAuthCampusField.hidden = !connected;
-  extensionAuthUserEmail.textContent = connected ? session.user?.email || 'Conta SIAGES conectada' : '';
+  if (extensionAuthUserName) extensionAuthUserName.textContent = connected ? displayName : '';
+  extensionAuthUserEmail.textContent = connected ? (email || 'Conta SIAGES conectada') : '';
+  if (headerDropdownUserName) headerDropdownUserName.textContent = connected ? displayName : '';
+  if (headerDropdownUserEmail) headerDropdownUserEmail.textContent = connected ? (email || 'Conta SIAGES conectada') : '';
   // Modelos de minuta ficam na conta do SIAGES: recarrega ao entrar ou sair.
   Promise.resolve().then(() => loadMinutaModels()).catch(() => {});
-  if (extensionAuthAvatar) extensionAuthAvatar.textContent = connected ? (session.user?.email || 'S').trim().charAt(0).toUpperCase() : '';
+  if (extensionAuthAvatar) extensionAuthAvatar.textContent = connected ? (email || 'U').trim().charAt(0).toUpperCase() : '';
   setAccountPresence(connected ? 'connected' : 'disconnected');
   if (extensionUserCampusSelect) {
     extensionUserCampusSelect.value = session?.campusUasg || '158366';
@@ -562,6 +614,7 @@ extensionAuthForm.addEventListener('submit', (event) => {
   if (!extensionSignInButton.disabled) void signInExtension();
 });
 extensionSignOutButton.addEventListener('click', async () => {
+  setUserMenuOpen(false);
   authStatusRequest += 1;
   updateSyncAccess(null);
   try {
@@ -3041,7 +3094,7 @@ async function resolveCampusDefaultForward({ required = false, uasg = '' } = {})
   const campusUasg = uasg || await getConfiguredCampusUasg();
   const sigla = preferencesApi.campusSiglaForUasg(campusUasg);
   if (!sigla) {
-    if (required) throw new Error('O campus vinculado em “Sua conta” não tem Direção-Geral própria. Crie o atalho com o botão +.');
+    if (required) throw new Error('O campus vinculado à sua conta não tem Direção-Geral própria. Crie o atalho com o botão +.');
     return null;
   }
   const fallback = preferencesApi.cloneDefaultForward();
@@ -3360,7 +3413,7 @@ let minutaLoaded = false;
 
 async function minutaFetchRest(path, options = {}) {
   const session = await getStoredExtensionSession();
-  if (!session?.accessToken) throw new Error('Entre no SIAGES em "Sua conta" para criar e editar modelos de minuta.');
+  if (!session?.accessToken) throw new Error('Entre no SIAGES para criar e editar modelos de minuta.');
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...options,
     headers: {
@@ -3398,7 +3451,7 @@ function renderMinutaModels() {
     empty.className = 'helper';
     empty.textContent = minutaLoaded
       ? 'Nenhum modelo seu ainda. O SIAGES usa o texto padrão até você criar um.'
-      : 'Entre no SIAGES em "Sua conta" para ver seus modelos.';
+      : 'Entre no SIAGES para ver seus modelos.';
     minutaListEl.replaceChildren(empty);
     return;
   }
@@ -3536,14 +3589,16 @@ minutaForm?.addEventListener('submit', (event) => { void saveMinutaModel(event);
 renderMinutaModels();
 void loadMinutaModels();
 
-// Rodapé com a assinatura do IFRN: mostra a versão instalada da extensão.
+// Cabeçalho da marca e rodapé: mostram a versão instalada da extensão.
 (() => {
-  const versionEl = document.getElementById('footer-version');
-  if (!versionEl) return;
+  const versionEls = [document.getElementById('footer-version'), document.getElementById('brand-version')].filter(Boolean);
+  if (!versionEls.length) return;
   try {
-    versionEl.textContent = chrome.runtime.getManifest().version;
+    const version = chrome.runtime.getManifest().version;
+    versionEls.forEach((el) => { el.textContent = version; });
   } catch {
-    versionEl.remove();
+    document.getElementById('footer-version')?.remove();
+    document.querySelector('.brand-version')?.remove();
   }
 })();
 

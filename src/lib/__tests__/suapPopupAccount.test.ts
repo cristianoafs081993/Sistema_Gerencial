@@ -71,15 +71,43 @@ it('mostra somente o formulário sem sessão e separa a sincronização da conta
   expect(element('nav-sync-group').hidden).toBe(true);
 });
 
-it('oculta o formulário na sessão ativa e identifica a conta conectada', async () => {
+it('oculta o formulário na sessão ativa e identifica a conta conectada no cabeçalho', async () => {
   setup(connected);
   await waitFor(() => expect(element('extension-auth-user').hidden).toBe(false));
   expect(element('extension-auth-form').hidden).toBe(true);
+  expect(element('workspace-header').contains(element('extension-auth-user'))).toBe(true);
+  expect(document.querySelector('.nav-item[data-section="account"]')).toBeNull();
+  expect(document.querySelector('.brand-badge')?.textContent).toBe('Extensão');
+  expect(element('extension-auth-user-name').textContent).toBe('usuario');
   expect(element('extension-auth-user-email').textContent).toBe('usuario@example.com');
   expect(document.getElementById('extension-auth-badge')).toBeNull();
-  expect(element('nav-account-presence').dataset.state).toBe('connected');
+  expect(element('header-account-presence').dataset.state).toBe('connected');
   expect(element('extension-auth-campus-field').hidden).toBe(false);
   expect((element('extension-user-campus-select') as HTMLSelectElement).value).toBe('158366');
+});
+
+it('abre e fecha o menu do usuário no cabeçalho por clique, clique fora e tecla Escape', async () => {
+  setup(connected);
+  await waitFor(() => expect(element('extension-auth-user').hidden).toBe(false));
+  const trigger = element('btn-header-user-menu');
+  const dropdown = element('header-user-dropdown');
+
+  expect(dropdown.hidden).toBe(true);
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+  trigger.click();
+  expect(dropdown.hidden).toBe(false);
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+  document.body.click();
+  expect(dropdown.hidden).toBe(true);
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+  trigger.click();
+  expect(dropdown.hidden).toBe(false);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(dropdown.hidden).toBe(true);
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
 });
 
 it('permite vincular e alterar o campus (UASG) do usuário no popup quando autenticado', async () => {
@@ -144,7 +172,7 @@ it('oferece recuperação quando a verificação da sessão falha', async () => 
   await waitFor(() => expect(element('extension-auth-form').hidden).toBe(false));
   auth.getSession.mockRejectedValue(new Error('Não foi possível verificar a sessão.'));
   changeSession();
-  await waitFor(() => expect(element('nav-account-presence').dataset.state).toBe('unknown'));
+  await waitFor(() => expect(element('header-account-presence').dataset.state).toBe('unknown'));
   expect(element('extension-auth-status').textContent).toBe('Não foi possível verificar a sessão.');
   expect(element('extension-auth-form').hidden).toBe(false);
   expect(element('extension-auth-status').dataset.error).toBe('true');

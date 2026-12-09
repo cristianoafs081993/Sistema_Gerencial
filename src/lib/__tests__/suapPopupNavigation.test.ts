@@ -119,36 +119,38 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-it('mostra uma seção por vez, começando pela conta', async () => {
-  openPopup(user);
+it('mostra uma seção por vez, sem item Conta na sidebar e começando em Atalhos de texto', async () => {
+  openPopup(user, { withPreferences: true });
   await waitFor(() => expect(element('extension-auth-user').hidden).toBe(false));
-  expect(activeViews()).toEqual(['account']);
-  expect(navItem('account').getAttribute('aria-current')).toBe('page');
-  expect(element('nav-account-presence').dataset.state).toBe('connected');
-  expect(element('extension-auth-avatar').textContent).toBe('U');
-
-  navItem('snippets').click();
+  expect(document.querySelector('.nav-item[data-section="account"]')).toBeNull();
   expect(activeViews()).toEqual(['snippets']);
   expect(navItem('snippets').getAttribute('aria-current')).toBe('page');
-  expect(navItem('account').hasAttribute('aria-current')).toBe(false);
+  expect(element('header-account-presence').dataset.state).toBe('connected');
+  expect(element('extension-auth-avatar').textContent).toBe('U');
+  expect(element('extension-auth-user-name').textContent).toBe('usuario');
   await waitFor(() => expect(document.querySelector('[data-nav-badge="snippets"]')?.textContent).toBe('4'));
+
+  navItem('process-panel').click();
+  expect(activeViews()).toEqual(['process-panel']);
+  expect(navItem('process-panel').getAttribute('aria-current')).toBe('page');
+  expect(navItem('snippets').hasAttribute('aria-current')).toBe(false);
 });
 
-it('reabre a última seção escolhida', async () => {
-  localStorage.setItem(SECTION_KEY, 'snippets');
+it('reabre a última seção escolhida e migra a chave antiga account para Atalhos de texto', async () => {
+  localStorage.setItem(SECTION_KEY, 'account');
   openPopup(null);
   expect(activeViews()).toEqual(['snippets']);
   await waitFor(() => expect(element('extension-auth-form').hidden).toBe(false));
-  expect(element('nav-account-presence').dataset.state).toBe('disconnected');
+  expect(element('header-account-presence').dataset.state).toBe('disconnected');
   expect(activeViews()).toEqual(['snippets']);
 });
 
-it('esconde o menu de sincronização para quem não é superadmin e cai na conta', async () => {
+it('esconde o menu de sincronização para quem não é superadmin e cai em Atalhos de texto', async () => {
   localStorage.setItem(SECTION_KEY, 'rds');
   openPopup(user);
   await waitFor(() => expect(element('extension-auth-user').hidden).toBe(false));
   expect(element('nav-sync-group').hidden).toBe(true);
-  expect(activeViews()).toEqual(['account']);
+  expect(activeViews()).toEqual(['snippets']);
 });
 
 it('restaura a seção de sincronização salva quando o superadmin é confirmado e sinaliza pendências no menu', async () => {
@@ -160,14 +162,17 @@ it('restaura a seção de sincronização salva quando o superadmin é confirmad
   await waitFor(() => expect(document.querySelector('[data-nav-badge="rds"]')?.textContent).toBe('Coletando'));
 });
 
-it('volta para a conta ao sair estando numa seção de sincronização', async () => {
+it('volta para Atalhos de texto e fecha o menu do usuário ao sair estando numa seção de sincronização', async () => {
   openPopup(admin);
   await waitFor(() => expect(element('nav-sync-group').hidden).toBe(false));
   navItem('plan').click();
   expect(activeViews()).toEqual(['plan']);
+  element('btn-header-user-menu').click();
+  expect(element('header-user-dropdown').hidden).toBe(false);
   element('btn-extension-sign-out').click();
+  expect(element('header-user-dropdown').hidden).toBe(true);
   expect(element('nav-sync-group').hidden).toBe(true);
-  expect(activeViews()).toEqual(['account']);
+  expect(activeViews()).toEqual(['snippets']);
   expect(document.querySelector('[data-nav-badge="process-box"]')?.hasAttribute('hidden')).toBe(true);
 });
 
@@ -211,17 +216,25 @@ it('reabre o submenu salvo e migra a chave antiga templates para Encaminhamentos
   expect(navItem('templates-forwards').getAttribute('aria-current')).toBe('page');
 });
 
-it('exibe barra superior com título e botão Fechar no modo tela cheia', () => {
-  openPopup(user, { search: '?mode=full&sourceTabId=42&sourceWindowId=7' });
+it('exibe cabeçalho igual ao sistema (sem filtro/busca, com selo Extensão e menu do usuário) e botão Fechar no modo tela cheia', async () => {
+  openPopup(user, { search: '?mode=full&sourceTabId=42&sourceWindowId=7', withPreferences: true });
+  await waitFor(() => expect(element('extension-auth-user').hidden).toBe(false));
   expect(document.documentElement.dataset.mode).toBe('full');
   expect(document.title).toBe('SIAGES — Configurações');
   expect(element('workspace-header').hidden).toBe(false);
   expect(element('btn-close-settings').hidden).toBe(false);
   expect(element('btn-expand-fullscreen').hidden).toBe(true);
-  expect(element('workspace-section-title').textContent).toBe('Sua conta');
-
-  navItem('snippets').click();
+  expect(document.querySelector('.brand-badge')?.textContent).toBe('Extensão');
+  const brandLink = document.querySelector<HTMLAnchorElement>('a.brand-mark');
+  expect(brandLink?.getAttribute('href')).toBe('https://www.siages.com.br');
+  expect(brandLink?.getAttribute('target')).toBe('_blank');
+  expect(document.querySelector('.sidebar-footer')).toBeNull();
+  expect(element('workspace-header').querySelector('[aria-label*="busca" i], [aria-label*="filtro" i]')).toBeNull();
+  expect(element('workspace-section-title').classList.contains('sr-only')).toBe(true);
   expect(element('workspace-section-title').textContent).toBe('Atalhos de texto');
+
+  navItem('process-panel').click();
+  expect(element('workspace-section-title').textContent).toBe('Painel do processo');
 });
 
 it('fecha a aba de configurações devolvendo o foco para a aba de origem e trata fallback/ausência da origem', async () => {
@@ -270,7 +283,8 @@ it('mostra botão de expandir no modo popup do SIAFI e abre aba cheia preservand
         : undefined,
   });
   expect(document.documentElement.dataset.mode).toBe('popup');
-  expect(element('workspace-header').hidden).toBe(true);
+  expect(element('workspace-header').hidden).toBe(false);
+  expect(element('btn-close-settings').hidden).toBe(true);
   expect(element('btn-expand-fullscreen').hidden).toBe(false);
 
   navItem('snippets').click();
