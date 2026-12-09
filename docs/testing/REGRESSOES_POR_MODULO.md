@@ -402,3 +402,7 @@ Extensão 1.9.59: `suapRdExtension.test.ts` confirma que o worker reconhece a un
 - `Layout.test.tsx` cobre o rodapé institucional da página (`app-institutional-footer`, logo oficial do IFRN) e a busca do cabeçalho reduzida a uma lupa (`Abrir busca e comandos`) que abre a central de comandos; o campus fica só no menu do usuário.
 - `Dashboard.test.tsx`: o painel principal (`/`) não tem mais o seletor Orçamento/RAP/Contratos e o botão de filtros vai para o cabeçalho (`HeaderActions`, só ícone); as visões de RAP e Contratos abrem em `/paineis-reservados/rap` e `/paineis-reservados/contratos` (`Dashboard view=...`), tela `paineis-reservados` só do superadministrador em Administração.
 - Validar manualmente o login em 360px (rodapé com as duas marcas numa linha) e em desktop.
+
+## Documentação Mensal IMR
+
+- `src/components/imr/__tests__/ImrContratoConfigDialog.test.tsx`: garante que o editor de checklist de documentos renderiza linhas em tabela (`Table`, sem cards "Linha #N"), desabilita os metadados SUAP ao desmarcar o checkbox da linha e mantém adição, reordenação e remoção de linhas.

@@ -242,7 +242,7 @@ O popup Suape 1.9.56 separa atividades e RDs em seções nomeadas. As RDs têm g
 
 ### Documentação Mensal IMR (`src/components/imr/`)
 
-- `ImrContratoConfigDialog`: modal de configuração de contrato IMR com importação de `contratos_api`/prepostos, escolha de presets de checklist e editor de linhas (formatos aceitos, ação de planilha no SUAP e metadados SUAP).
+- `ImrContratoConfigDialog`: modal de configuração de contrato IMR (`max-w-6xl`) com importação de `contratos_api`/prepostos, escolha de presets de checklist e editor tabular em linhas (`Table`) com número, nome do documento, metadados SUAP (tipo, conferência, assunto), checkbox de anexação automática e ações inline de reordenar/remover.
 - `ImrDocumentoPreviewSheet`: drawer de inspeção do documento enviado pelo fornecedor com visualização de PDF via Signed URL, preview tabular de planilhas XLSX/XLS/CSV/ODS (`parseSpreadsheetPreview`) e ações de parecer fiscal (OK, Pedir ajuste com motivo, N/A).
 - `ImrLinkFornecedorDialog`: modal de compartilhamento do link revogável `/portal-fornecedor/imr/:token`, controle de validade/revogação e envio de convite ou pendências por e-mail (`imr-notificar-fornecedor`).
 - `imrStatusUi.ts`: mapeamento canônico de badges e rótulos de status de competência, revisão fiscal e upload no SUAP usando exclusivamente tokens semânticos do Design System Céu.
