@@ -8,7 +8,7 @@ import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkele
 import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { ImrContratoConfigDialog } from '@/components/imr/ImrContratoConfigDialog';
 import { ImrLinkFornecedorDialog } from '@/components/imr/ImrLinkFornecedorDialog';
-import { COMPETENCIA_STATUS_META, formatIsoDateBr } from '@/components/imr/imrStatusUi';
+import { COMPETENCIA_STATUS_META } from '@/components/imr/imrStatusUi';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -160,22 +160,38 @@ export default function ImrContratoDetalhePage() {
           <InfoField label="Fornecedor" value={contrato.fornecedor_nome} />
           <InfoField label="CNPJ" value={contrato.fornecedor_cnpj ? formatCnpj(contrato.fornecedor_cnpj) : ''} />
           <InfoField label="Objeto" value={contrato.objeto} full />
-          <InfoField
-            label="Preposto"
-            value={
-              contrato.preposto_nome || contrato.preposto_email ? (
-                <>
-                  {contrato.preposto_nome}
-                  {contrato.preposto_email ? (
-                    <span className="block text-xs text-muted-foreground">{contrato.preposto_email}</span>
-                  ) : null}
-                </>
-              ) : (
-                ''
-              )
-            }
-          />
           <InfoField label="Processo" value={contrato.suap_processo_padrao} />
+        </dl>
+      </SectionPanel>
+
+      <SectionPanel
+        title={`Checklist de documentos (${itens.length})`}
+        description="O que o fornecedor envia todo mês e como cada documento vai para o SUAP."
+        actions={
+          <Button type="button" variant="outline" size="sm" onClick={() => setChecklistOpen(true)}>
+            <ListChecks className="mr-1.5 h-4 w-4" />
+            Editar checklist
+          </Button>
+        }
+      >
+        {itens.length === 0 ? (
+          <p className="m-0 text-sm text-muted-foreground">Nenhum documento no checklist.</p>
+        ) : (
+          <ol className="m-0 space-y-1.5 p-0">
+            {itens.map((item, idx) => (
+              <li key={item.id || idx} className="flex items-baseline gap-2 text-sm text-foreground">
+                <span className="w-5 shrink-0 text-right font-mono text-xs text-muted-foreground">{idx + 1}</span>
+                <span className="min-w-0 flex-1">
+                  {item.titulo}
+                  {!item.anexar_no_suap && <span className="ml-1.5 text-xs text-muted-foreground">(não vai para o SUAP)</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+        <dl className="m-0 mt-4 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-2">
+          <InfoField label="ID do processo no SUAP" value={contrato.suap_processo_id_padrao} />
+          <InfoField label="Acesso pelo SUAP" value={acessos.length > 0 ? acessos.join(', ') : 'Ninguém liberado'} />
         </dl>
       </SectionPanel>
 
@@ -253,7 +269,7 @@ export default function ImrContratoDetalhePage() {
                       <Badge variant={meta.variant}>{meta.label}</Badge>
                     </span>
                     <span className="text-xs text-muted-foreground sm:ml-auto">
-                      Prazo {formatIsoDateBr(comp.prazo_entrega)} · Enviados {summary.enviados}/{summary.total} · OK {summary.aprovados}/{summary.total}
+                      Enviados {summary.enviados}/{summary.total} · OK {summary.aprovados}/{summary.total}
                     </span>
                   </button>
                   <Button
@@ -273,38 +289,6 @@ export default function ImrContratoDetalhePage() {
             })}
           </ul>
         )}
-      </SectionPanel>
-
-      <SectionPanel
-        title={`Checklist de documentos (${itens.length})`}
-        description="O que o fornecedor envia todo mês e como cada documento vai para o SUAP."
-        actions={
-          <Button type="button" variant="outline" size="sm" onClick={() => setChecklistOpen(true)}>
-            <ListChecks className="mr-1.5 h-4 w-4" />
-            Editar checklist
-          </Button>
-        }
-      >
-        {itens.length === 0 ? (
-          <p className="m-0 text-sm text-muted-foreground">Nenhum documento no checklist.</p>
-        ) : (
-          <ol className="m-0 space-y-1.5 p-0">
-            {itens.map((item, idx) => (
-              <li key={item.id || idx} className="flex items-baseline gap-2 text-sm text-foreground">
-                <span className="w-5 shrink-0 text-right font-mono text-xs text-muted-foreground">{idx + 1}</span>
-                <span className="min-w-0 flex-1">
-                  {item.titulo}
-                  {!item.anexar_no_suap && <span className="ml-1.5 text-xs text-muted-foreground">(não vai para o SUAP)</span>}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
-        <dl className="m-0 mt-4 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-3">
-          <InfoField label="Dia limite no mês seguinte" value={`Dia ${contrato.dia_vencimento_mensal}`} />
-          <InfoField label="ID do processo no SUAP" value={contrato.suap_processo_id_padrao} />
-          <InfoField label="Acesso pelo SUAP" value={acessos.length > 0 ? acessos.join(', ') : 'Ninguém liberado'} />
-        </dl>
       </SectionPanel>
 
       <div className="flex justify-end">

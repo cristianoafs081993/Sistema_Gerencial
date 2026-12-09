@@ -350,40 +350,6 @@ export function ImrContratoConfigDialog({
               )}
               {!editingContrato && (
                 <div className="space-y-1.5">
-                  <Label htmlFor="imr-preposto-nome">Nome do preposto</Label>
-                  <Input
-                    id="imr-preposto-nome"
-                    value={prepostoNome}
-                    onChange={(e) => setPrepostoNome(e.target.value)}
-                    placeholder="Responsável pelos envios"
-                  />
-                </div>
-              )}
-              {!editingContrato && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="imr-preposto-email">E-mail do preposto</Label>
-                  <Input
-                    id="imr-preposto-email"
-                    type="email"
-                    value={prepostoEmail}
-                    onChange={(e) => setPrepostoEmail(e.target.value)}
-                    placeholder="preposto@empresa.com.br"
-                  />
-                </div>
-              )}
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-dia-vencimento">Dia limite no mês seguinte</Label>
-                <Input
-                  id="imr-dia-vencimento"
-                  type="number"
-                  min={1}
-                  max={28}
-                  value={diaVencimento}
-                  onChange={(e) => setDiaVencimento(Number(e.target.value) || 5)}
-                />
-              </div>
-              {!editingContrato && (
-                <div className="space-y-1.5">
                   <Label htmlFor="imr-processo-padrao">Processo SUAP padrão (opcional)</Label>
                   <Input
                     id="imr-processo-padrao"

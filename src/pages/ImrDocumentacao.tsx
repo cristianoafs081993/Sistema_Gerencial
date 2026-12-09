@@ -102,7 +102,7 @@ export default function ImrDocumentacaoPage() {
     const q = search.trim().toLowerCase();
     if (!q) return contratos;
     return contratos.filter((c) =>
-      [c.contrato_numero, c.fornecedor_nome, c.fornecedor_cnpj, c.preposto_nome, c.preposto_email, c.objeto]
+      [c.contrato_numero, c.fornecedor_nome, c.fornecedor_cnpj, c.objeto]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
@@ -237,7 +237,7 @@ export default function ImrDocumentacaoPage() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por contrato, fornecedor, CNPJ ou preposto..."
+            placeholder="Buscar por contrato, fornecedor ou CNPJ..."
             className="pl-9"
             aria-label="Buscar contrato"
           />
@@ -282,7 +282,6 @@ export default function ImrDocumentacaoPage() {
           <TableHeader>
             <TableRow>
               <TableHead>Contrato / Fornecedor</TableHead>
-              <TableHead>Preposto</TableHead>
               <TableHead>Checklist</TableHead>
               <TableHead>Medição {formatCompetenciaLabel(ano, mes).short}</TableHead>
               <TableHead>Status</TableHead>
@@ -292,7 +291,7 @@ export default function ImrDocumentacaoPage() {
           <TableBody>
             {filteredContratos.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="h-28 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={5} className="h-28 text-center text-sm text-muted-foreground">
                   {contratos.length === 0
                     ? 'Nenhum contrato configurado ainda. Clique em "Configurar contrato" para começar.'
                     : 'Nenhum contrato encontrado.'}
@@ -314,10 +313,6 @@ export default function ImrDocumentacaoPage() {
                         {c.fornecedor_nome}
                         {c.fornecedor_cnpj ? ` · ${formatCnpj(c.fornecedor_cnpj)}` : ''}
                       </div>
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      <div>{c.preposto_nome || '-'}</div>
-                      <div className="text-muted-foreground">{c.preposto_email || ''}</div>
                     </TableCell>
                     <TableCell className="font-mono text-xs">{(c.itens || []).length} documento(s)</TableCell>
                     <TableCell>

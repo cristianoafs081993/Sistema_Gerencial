@@ -139,7 +139,7 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
     const row = screen.getByText('Contrato 15/2025').closest('tr');
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText('Em conferência')).toBeInTheDocument();
-    expect(within(row as HTMLElement).getByText(/joao@alpha\.com\.br/i)).toBeInTheDocument();
+    expect(screen.queryByText(/joao@alpha\.com\.br/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Portal Fornecedor (SUAP)' })).toHaveAttribute('target', '_blank');
   });
 

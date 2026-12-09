@@ -184,6 +184,10 @@ describe('ImrContratoDetalhePage (/imr-documentacao/contrato/:id)', () => {
     expect(getContratoImrDetalheMock).toHaveBeenCalledWith('cfg-1');
     expect(screen.getByText('Serviço de Limpeza e Conservação')).toBeInTheDocument();
     expect(screen.getByText('12.345.678/0001-90')).toBeInTheDocument();
+    expect(screen.queryByText('João Preposto')).not.toBeInTheDocument();
+    expect(screen.queryByText(/dia limite/i)).not.toBeInTheDocument();
+    const headings = screen.getAllByText(/^(Checklist de documentos|Medições) \(\d+\)$/).map((el) => el.textContent);
+    expect(headings).toEqual(['Checklist de documentos (1)', 'Medições (1)']);
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 
     expect(screen.getByText('Medições (1)')).toBeInTheDocument();
@@ -206,6 +210,7 @@ describe('ImrContratoDetalhePage (/imr-documentacao/contrato/:id)', () => {
     expect(within(dialog).queryByLabelText(/e-mail do preposto/i)).not.toBeInTheDocument();
     expect(within(dialog).queryByLabelText(/objeto resumido/i)).not.toBeInTheDocument();
     expect(within(dialog).getByLabelText('Nome do documento 1')).toHaveValue('Folha de Pagamento');
-    expect(within(dialog).getByLabelText(/dia limite/i)).toHaveValue(5);
+    expect(within(dialog).queryByLabelText(/dia limite/i)).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/preposto/i)).not.toBeInTheDocument();
   });
 });
