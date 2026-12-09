@@ -78,7 +78,7 @@ describe('ImrContratoConfigDialog', () => {
     saveContratoConfigMock.mockResolvedValue(sampleEditingContrato);
   });
 
-  it('renderiza o checklist em linhas de tabela (e não em cards) com reordenação, adição, remoção e toggle de SUAP', async () => {
+  it('renderiza o checklist em linhas de tabela (e não em cards) com reordenação, adição, remoção e dados do SUAP atrás da engrenagem', async () => {
     render(
       <ImrContratoConfigDialog
         open
@@ -94,7 +94,11 @@ describe('ImrContratoConfigDialog', () => {
     const table = screen.getByRole('table');
     expect(screen.queryByText('Linha #1')).not.toBeInTheDocument();
 
-    const getBodyRows = () => within(table).getAllByRole('row').slice(1);
+    const getBodyRows = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .filter((row) => !row.hasAttribute('data-suap-panel'));
     expect(getBodyRows()).toHaveLength(2);
 
     expect(within(getBodyRows()[0]).getByLabelText('Nome do documento 1')).toHaveValue(
@@ -102,13 +106,25 @@ describe('ImrContratoConfigDialog', () => {
     );
     expect(within(getBodyRows()[1]).getByLabelText('Nome do documento 2')).toHaveValue('Guia FGTS Digital');
 
+    // Campos do SUAP ficam escondidos atrás da engrenagem de cada linha
+    expect(screen.queryByLabelText('Tipo de documento SUAP da linha 1')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Assunto no SUAP da linha 1')).not.toBeInTheDocument();
+
+    const gear = within(getBodyRows()[0]).getByRole('button', { name: 'Configurar SUAP da linha 1' });
+    expect(gear).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(gear);
+    expect(gear).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Tipo de documento SUAP da linha 1')).toHaveValue('Folha de Pagamento');
+    expect(screen.getByLabelText('Assunto no SUAP da linha 1')).toHaveValue('Folha de Pagamento - {competencia}');
+
     // Desmarcar SUAP na linha 1 desabilita os campos de metadados SUAP daquela linha
-    const suapCheckbox = within(getBodyRows()[0]).getByRole('checkbox', {
-      name: 'Anexar automaticamente no SUAP na linha 1',
-    });
-    fireEvent.click(suapCheckbox);
-    expect(within(getBodyRows()[0]).getByLabelText('Tipo de documento SUAP da linha 1')).toBeDisabled();
-    expect(within(getBodyRows()[0]).getByLabelText('Assunto no SUAP da linha 1')).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Anexar automaticamente no SUAP na linha 1' }));
+    expect(screen.getByLabelText('Tipo de documento SUAP da linha 1')).toBeDisabled();
+    expect(screen.getByLabelText('Assunto no SUAP da linha 1')).toBeDisabled();
+
+    // Fechar a engrenagem esconde o painel de novo
+    fireEvent.click(gear);
+    expect(screen.queryByLabelText('Tipo de documento SUAP da linha 1')).not.toBeInTheDocument();
 
     // Mover linha 2 para cima
     fireEvent.click(within(getBodyRows()[1]).getByRole('button', { name: 'Mover para cima' }));
@@ -120,6 +136,8 @@ describe('ImrContratoConfigDialog', () => {
     // Adicionar linha
     fireEvent.click(screen.getByRole('button', { name: /adicionar linha/i }));
     expect(getBodyRows()).toHaveLength(3);
+    // A linha nova já abre com o painel do SUAP visível
+    expect(screen.getByLabelText('Tipo de documento SUAP da linha 3')).toBeInTheDocument();
 
     // Remover linha adicionada
     fireEvent.click(within(getBodyRows()[2]).getByRole('button', { name: 'Remover linha' }));

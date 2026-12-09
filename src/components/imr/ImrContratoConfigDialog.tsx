@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, Loader2, Plus, Settings, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -77,6 +77,7 @@ export function ImrContratoConfigDialog({
   const [presetKey, setPresetKey] = useState<ImrPresetKey>('demo');
   const [items, setItems] = useState<ImrItemPadraoInput[]>(() => buildPresetItems('demo'));
   const [saving, setSaving] = useState(false);
+  const [openSuapIndex, setOpenSuapIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -105,6 +106,7 @@ export function ImrContratoConfigDialog({
 
   useEffect(() => {
     if (!open) return;
+    setOpenSuapIndex(null);
     if (editingContrato) {
       setSelectedContratoApiId(editingContrato.contrato_api_id || '');
       setContratoNumero(editingContrato.contrato_numero);
@@ -166,6 +168,7 @@ export function ImrContratoConfigDialog({
   const handleApplyPreset = (nextPreset: ImrPresetKey) => {
     setPresetKey(nextPreset);
     setItems(buildPresetItems(nextPreset));
+    setOpenSuapIndex(null);
   };
 
   const updateItem = (index: number, patch: Partial<ImrItemPadraoInput>) => {
@@ -175,6 +178,11 @@ export function ImrContratoConfigDialog({
   const moveItem = (index: number, direction: -1 | 1) => {
     const target = index + direction;
     if (target < 0 || target >= items.length) return;
+    setOpenSuapIndex((current) => {
+      if (current === index) return target;
+      if (current === target) return index;
+      return current;
+    });
     setItems((prev) => {
       const next = prev.slice();
       const [moved] = next.splice(index, 1);
@@ -200,9 +208,15 @@ export function ImrContratoConfigDialog({
         ativo: true,
       },
     ]);
+    setOpenSuapIndex(items.length);
   };
 
   const removeItem = (index: number) => {
+    setOpenSuapIndex((current) => {
+      if (current === null || current < index) return current;
+      if (current === index) return null;
+      return current - 1;
+    });
     setItems((prev) => prev.filter((_, i) => i !== index).map((it, idx) => ({ ...it, sort_order: idx + 1 })));
   };
 
@@ -270,7 +284,7 @@ export function ImrContratoConfigDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          <div className="flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
             {!editingContrato && (
               <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-2">
                 <Label htmlFor="imr-contrato-api-select">Importar dados de contrato vigente (Comprasnet)</Label>
@@ -412,7 +426,7 @@ export function ImrContratoConfigDialog({
                 <div>
                   <h3 className="text-base font-bold text-foreground">Checklist mensal de documentos ({items.length})</h3>
                   <p className="text-xs text-muted-foreground">
-                    Cada linha vira um slot de upload para o fornecedor e um item da fila de anexação no SUAP. No assunto, use {'{documento}'} e {'{competencia}'}.
+                    Cada linha vira um slot de upload para o fornecedor e um item da fila de anexação no SUAP. Toque na engrenagem da linha para ajustar tipo, conferência e assunto no SUAP.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -439,121 +453,177 @@ export function ImrContratoConfigDialog({
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="w-10 px-2 text-center">#</TableHead>
-                      <TableHead className="min-w-[210px] px-2">Nome do documento *</TableHead>
-                      <TableHead className="min-w-[165px] px-2">Tipo (SUAP)</TableHead>
-                      <TableHead className="min-w-[145px] px-2">Conferência (SUAP)</TableHead>
-                      <TableHead className="min-w-[195px] px-2" title="Variáveis: {documento}, {competencia}">
-                        Assunto no SUAP
-                      </TableHead>
-                      <TableHead className="w-16 px-2 text-center" title="Anexar automaticamente no SUAP">
-                        SUAP
-                      </TableHead>
-                      <TableHead className="w-24 px-2 text-right">Ações</TableHead>
+                      <TableHead className="w-8 px-2 text-center">#</TableHead>
+                      <TableHead className="px-2">Nome do documento *</TableHead>
+                      <TableHead className="w-px px-2 text-right">Ações</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {items.map((item, idx) => (
-                      <TableRow key={item.id || `new-${idx}`}>
-                        <TableCell className="px-2 py-2 text-center font-mono text-xs font-semibold text-muted-foreground">
-                          {idx + 1}
-                        </TableCell>
-                        <TableCell className="px-2 py-2">
-                          <Input
-                            className="h-8 text-sm"
-                            value={item.titulo}
-                            onChange={(e) => updateItem(idx, { titulo: e.target.value })}
-                            placeholder="Ex.: Folha de Pagamento Analítica"
-                            aria-label={`Nome do documento ${idx + 1}`}
-                          />
-                        </TableCell>
-                        <TableCell className="px-2 py-2">
-                          <Input
-                            className="h-8 text-sm"
-                            list="imr-suap-tipos-doc"
-                            value={item.suap_tipo_documento}
-                            onChange={(e) => updateItem(idx, { suap_tipo_documento: e.target.value })}
-                            disabled={!item.anexar_no_suap}
-                            aria-label={`Tipo de documento SUAP da linha ${idx + 1}`}
-                          />
-                        </TableCell>
-                        <TableCell className="px-2 py-2">
-                          <Select
-                            value={item.suap_tipo_conferencia}
-                            onValueChange={(v) => updateItem(idx, { suap_tipo_conferencia: v })}
-                            disabled={!item.anexar_no_suap}
-                          >
-                            <SelectTrigger className="h-8 text-sm" aria-label={`Conferência SUAP da linha ${idx + 1}`}>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {IMR_SUAP_TIPO_CONFERENCIA_SUGESTOES.map((conf) => (
-                                <SelectItem key={conf} value={conf}>
-                                  {conf}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </TableCell>
-                        <TableCell className="px-2 py-2">
-                          <Input
-                            className="h-8 text-sm"
-                            value={item.suap_assunto_template}
-                            onChange={(e) => updateItem(idx, { suap_assunto_template: e.target.value })}
-                            disabled={!item.anexar_no_suap}
-                            placeholder="{documento} - {competencia}"
-                            aria-label={`Assunto no SUAP da linha ${idx + 1}`}
-                          />
-                        </TableCell>
-                        <TableCell className="px-2 py-2 text-center [&:has([role=checkbox])]:pr-2">
-                          <div className="flex justify-center">
-                            <Checkbox
-                              checked={item.anexar_no_suap}
-                              onCheckedChange={(checked) => updateItem(idx, { anexar_no_suap: Boolean(checked) })}
-                              aria-label={`Anexar automaticamente no SUAP na linha ${idx + 1}`}
-                              title="Anexar automaticamente no SUAP"
-                            />
-                          </div>
-                        </TableCell>
-                        <TableCell className="px-2 py-2 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-0.5">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              onClick={() => moveItem(idx, -1)}
-                              disabled={idx === 0}
-                              aria-label="Mover para cima"
-                            >
-                              <ArrowUp className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              onClick={() => moveItem(idx, 1)}
-                              disabled={idx === items.length - 1}
-                              aria-label="Mover para baixo"
-                            >
-                              <ArrowDown className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-destructive hover:text-destructive"
-                              onClick={() => removeItem(idx)}
-                              disabled={items.length <= 1}
-                              aria-label="Remover linha"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {items.map((item, idx) => {
+                      const rowKey = item.id || `new-${idx}`;
+                      const suapOpen = openSuapIndex === idx;
+                      const panelId = `imr-suap-panel-${idx}`;
+                      return (
+                        <Fragment key={rowKey}>
+                          <TableRow className={suapOpen ? 'border-b-0 bg-muted/40 hover:bg-muted/40' : undefined}>
+                            <TableCell className="px-2 py-2 text-center font-mono text-xs font-semibold text-muted-foreground">
+                              {idx + 1}
+                            </TableCell>
+                            <TableCell className="px-2 py-2">
+                              <Input
+                                className="h-9 min-w-0 text-sm"
+                                value={item.titulo}
+                                onChange={(e) => updateItem(idx, { titulo: e.target.value })}
+                                placeholder="Ex.: Folha de Pagamento Analítica"
+                                aria-label={`Nome do documento ${idx + 1}`}
+                              />
+                            </TableCell>
+                            <TableCell className="px-1 py-2 text-right whitespace-nowrap sm:px-2">
+                              <div className="inline-flex items-center justify-end gap-0.5">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="hidden h-8 w-8 sm:inline-flex"
+                                  onClick={() => moveItem(idx, -1)}
+                                  disabled={idx === 0}
+                                  aria-label="Mover para cima"
+                                >
+                                  <ArrowUp className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="hidden h-8 w-8 sm:inline-flex"
+                                  onClick={() => moveItem(idx, 1)}
+                                  disabled={idx === items.length - 1}
+                                  aria-label="Mover para baixo"
+                                >
+                                  <ArrowDown className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant={suapOpen ? 'secondary' : 'ghost'}
+                                  size="icon"
+                                  className={`h-8 w-8 ${item.anexar_no_suap ? 'text-primary' : 'text-muted-foreground'}`}
+                                  onClick={() => setOpenSuapIndex(suapOpen ? null : idx)}
+                                  aria-expanded={suapOpen}
+                                  aria-controls={panelId}
+                                  aria-label={`Configurar SUAP da linha ${idx + 1}`}
+                                  title={item.anexar_no_suap ? 'Configurar anexação no SUAP' : 'Não anexa no SUAP (toque para configurar)'}
+                                >
+                                  <Settings className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-destructive hover:text-destructive"
+                                  onClick={() => removeItem(idx)}
+                                  disabled={items.length <= 1}
+                                  aria-label="Remover linha"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                          {suapOpen && (
+                            <TableRow className="bg-muted/40 hover:bg-muted/40" data-suap-panel>
+                              <TableCell colSpan={3} className="px-3 pb-4 pt-1 sm:px-4 [&:has([role=checkbox])]:pr-3 sm:[&:has([role=checkbox])]:pr-4">
+                                <div id={panelId} className="space-y-3">
+                                  <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2">
+                                    <Label htmlFor={`imr-suap-anexar-${idx}`} className="text-sm font-medium">
+                                      Anexar automaticamente no SUAP
+                                    </Label>
+                                    <Checkbox
+                                      id={`imr-suap-anexar-${idx}`}
+                                      checked={item.anexar_no_suap}
+                                      onCheckedChange={(checked) => updateItem(idx, { anexar_no_suap: Boolean(checked) })}
+                                      aria-label={`Anexar automaticamente no SUAP na linha ${idx + 1}`}
+                                    />
+                                  </div>
+                                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <div className="space-y-1">
+                                      <Label className="text-xs text-muted-foreground" htmlFor={`imr-suap-tipo-${idx}`}>
+                                        Tipo de documento (SUAP)
+                                      </Label>
+                                      <Input
+                                        id={`imr-suap-tipo-${idx}`}
+                                        className="h-9 text-sm"
+                                        list="imr-suap-tipos-doc"
+                                        value={item.suap_tipo_documento}
+                                        onChange={(e) => updateItem(idx, { suap_tipo_documento: e.target.value })}
+                                        disabled={!item.anexar_no_suap}
+                                        aria-label={`Tipo de documento SUAP da linha ${idx + 1}`}
+                                      />
+                                    </div>
+                                    <div className="space-y-1">
+                                      <Label className="text-xs text-muted-foreground">Conferência (SUAP)</Label>
+                                      <Select
+                                        value={item.suap_tipo_conferencia}
+                                        onValueChange={(v) => updateItem(idx, { suap_tipo_conferencia: v })}
+                                        disabled={!item.anexar_no_suap}
+                                      >
+                                        <SelectTrigger className="h-9 text-sm" aria-label={`Conferência SUAP da linha ${idx + 1}`}>
+                                          <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {IMR_SUAP_TIPO_CONFERENCIA_SUGESTOES.map((conf) => (
+                                            <SelectItem key={conf} value={conf}>
+                                              {conf}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                    <div className="space-y-1 sm:col-span-2">
+                                      <Label className="text-xs text-muted-foreground" htmlFor={`imr-suap-assunto-${idx}`}>
+                                        Assunto no SUAP (use {'{documento}'} e {'{competencia}'})
+                                      </Label>
+                                      <Input
+                                        id={`imr-suap-assunto-${idx}`}
+                                        className="h-9 text-sm"
+                                        value={item.suap_assunto_template}
+                                        onChange={(e) => updateItem(idx, { suap_assunto_template: e.target.value })}
+                                        disabled={!item.anexar_no_suap}
+                                        placeholder="{documento} - {competencia}"
+                                        aria-label={`Assunto no SUAP da linha ${idx + 1}`}
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="flex gap-2 sm:hidden">
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      className="flex-1"
+                                      onClick={() => moveItem(idx, -1)}
+                                      disabled={idx === 0}
+                                    >
+                                      <ArrowUp className="mr-1.5 h-3.5 w-3.5" />
+                                      Subir linha
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      className="flex-1"
+                                      onClick={() => moveItem(idx, 1)}
+                                      disabled={idx === items.length - 1}
+                                    >
+                                      <ArrowDown className="mr-1.5 h-3.5 w-3.5" />
+                                      Descer linha
+                                    </Button>
+                                  </div>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </Fragment>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
