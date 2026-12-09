@@ -45,6 +45,7 @@ vi.mock('@/services/descentralizacoes', () => ({
     processDevolucao: vi.fn(),
     getAll: vi.fn().mockResolvedValue([]),
     create: vi.fn().mockResolvedValue(undefined),
+    createMany: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -353,30 +354,34 @@ describe('ImportacaoDados', () => {
       return handler!;
     };
 
-    it('superadmin grava cada linha no campus favorecido e ignora detalhamento e favorecidos fora do IFRN', async () => {
+    it('superadmin grava cada campus em lote e ignora detalhamento e favorecidos fora do IFRN', async () => {
       testState.optionalIsSuperAdmin = true;
-      const addDescentralizacao = vi.fn();
-      mockedUseData.mockReturnValue({ ...mockedUseData(), addDescentralizacao });
       const { descentralizacoesService } = await import('@/services/descentralizacoes');
 
       await openHandler()(rows);
 
-      expect(addDescentralizacao).toHaveBeenCalledTimes(1);
-      expect(addDescentralizacao).toHaveBeenCalledWith(expect.objectContaining({ notaCredito: '2026NC000002', valor: 10000 }));
       expect(descentralizacoesService.getAll).toHaveBeenCalledWith('152711');
-      expect(descentralizacoesService.create).toHaveBeenCalledTimes(1);
-      expect(descentralizacoesService.create).toHaveBeenCalledWith(
-        expect.objectContaining({ notaCredito: '2026NC000002', valor: 10000 }),
+      expect(descentralizacoesService.createMany).toHaveBeenCalledTimes(2);
+      expect(descentralizacoesService.createMany).toHaveBeenCalledWith(
+        [expect.objectContaining({ notaCredito: '2026NC000002', valor: 10000 })],
+        '158366',
+      );
+      expect(descentralizacoesService.createMany).toHaveBeenCalledWith(
+        [expect.objectContaining({ notaCredito: '2026NC000002', valor: 10000 })],
         '152711',
+      );
+      expect(descentralizacoesService.create).not.toHaveBeenCalled();
+      expect(dataImportLogsService.recordImportRunSuccess).toHaveBeenCalledWith(
+        'run-mock-123',
+        expect.objectContaining({ rowsWritten: 2 }),
       );
     });
 
     it('nao duplica o que o campus da sessao ja tem e nunca mistura chaves entre campi', async () => {
       testState.optionalIsSuperAdmin = true;
-      const addDescentralizacao = vi.fn();
+      const { descentralizacoesService } = await import('@/services/descentralizacoes');
       mockedUseData.mockReturnValue({
         ...mockedUseData(),
-        addDescentralizacao,
         descentralizacoes: [
           {
             id: 'ja-existe',
@@ -392,37 +397,112 @@ describe('ImportacaoDados', () => {
           },
         ],
       });
-      const { descentralizacoesService } = await import('@/services/descentralizacoes');
 
       await openHandler()(rows);
 
       // Currais Novos (sessao) ja tinha a linha: nao reinsere; Natal Cidade Alta (vazio) recebe a sua.
-      expect(addDescentralizacao).not.toHaveBeenCalled();
-      expect(descentralizacoesService.create).toHaveBeenCalledTimes(1);
+      expect(descentralizacoesService.createMany).toHaveBeenCalledTimes(1);
+      expect(descentralizacoesService.createMany).toHaveBeenCalledWith(
+        [expect.objectContaining({ notaCredito: '2026NC000002' })],
+        '152711',
+      );
+    });
+
+    it('divide a gravacao em lotes de 200 linhas por campus sem perder nem repetir linhas', async () => {
+      testState.optionalIsSuperAdmin = true;
+      const { descentralizacoesService } = await import('@/services/descentralizacoes');
+      const muitas = Array.from({ length: 450 }, (_, index) => ({
+        ...baseRow,
+        nc: `15815526435${'2026'}NC${String(index + 1).padStart(6, '0')}`,
+        ncitemfavorecido: '152711',
+        nccelulavalor: String(100 + index),
+      }));
+
+      await openHandler()(muitas);
+
+      const chamadas = vi.mocked(descentralizacoesService.createMany).mock.calls;
+      expect(chamadas.map(([lote]) => lote.length)).toEqual([200, 200, 50]);
+      expect(chamadas.every(([, campus]) => campus === '152711')).toBe(true);
+      const ncs = chamadas.flatMap(([lote]) => lote.map((item) => item.notaCredito));
+      expect(new Set(ncs).size).toBe(450);
+      expect(dataImportLogsService.recordImportRunSuccess).toHaveBeenCalledWith(
+        'run-mock-123',
+        expect.objectContaining({ rowsWritten: 450 }),
+      );
+    });
+
+    it('nao grava duas vezes a mesma linha repetida dentro do arquivo', async () => {
+      testState.optionalIsSuperAdmin = true;
+      const { descentralizacoesService } = await import('@/services/descentralizacoes');
+
+      await openHandler()([
+        { ...baseRow, ncitemfavorecido: '152711' },
+        { ...baseRow, ncitemfavorecido: '152711' },
+      ]);
+
+      expect(descentralizacoesService.createMany).toHaveBeenCalledWith(
+        [expect.objectContaining({ notaCredito: '2026NC000002' })],
+        '152711',
+      );
+    });
+
+    it('lote barrado por duplicata (23505) e refeito linha a linha: so a duplicada fica de fora', async () => {
+      testState.optionalIsSuperAdmin = true;
+      const { descentralizacoesService } = await import('@/services/descentralizacoes');
+      vi.mocked(descentralizacoesService.createMany)
+        .mockRejectedValueOnce({ code: '23505', message: 'duplicate key value' });
+      vi.mocked(descentralizacoesService.create)
+        .mockRejectedValueOnce({ code: '23505', message: 'duplicate key value' })
+        .mockResolvedValueOnce(undefined as never);
+
+      await openHandler()([
+        { ...baseRow, ncitemfavorecido: '152711' },
+        { ...baseRow, nc: '158155264352026NC000009', ncitemfavorecido: '152711', nccelulavalor: '500' },
+      ]);
+
+      expect(descentralizacoesService.create).toHaveBeenCalledTimes(2);
+      expect(dataImportLogsService.recordImportRunSuccess).toHaveBeenCalledWith(
+        'run-mock-123',
+        expect.objectContaining({ rowsWritten: 1, rowsSkipped: 1 }),
+      );
+      expect(dataImportLogsService.recordImportRunFailure).not.toHaveBeenCalled();
+    });
+
+    it('mostra o motivo real quando o Supabase rejeita a gravacao', async () => {
+      testState.optionalIsSuperAdmin = true;
+      const { descentralizacoesService } = await import('@/services/descentralizacoes');
+      vi.mocked(descentralizacoesService.createMany)
+        .mockRejectedValueOnce({ code: '42501', message: 'new row violates row-level security policy' });
+
+      await openHandler()([{ ...baseRow, ncitemfavorecido: '152711' }]);
+
+      expect(dataImportLogsService.recordImportRunFailure).toHaveBeenCalledWith(
+        'run-mock-123',
+        expect.objectContaining({
+          errorMessage: expect.stringContaining('new row violates row-level security policy'),
+        }),
+      );
+      expect(descentralizacoesService.create).not.toHaveBeenCalled();
     });
 
     it('usuario comum so grava o proprio campus e as demais linhas sao contadas como ignoradas', async () => {
       testState.optionalIsSuperAdmin = false;
-      const addDescentralizacao = vi.fn();
-      mockedUseData.mockReturnValue({ ...mockedUseData(), addDescentralizacao });
       const { descentralizacoesService } = await import('@/services/descentralizacoes');
 
       await openHandler()(rows);
 
-      expect(addDescentralizacao).toHaveBeenCalledTimes(1);
-      expect(descentralizacoesService.create).not.toHaveBeenCalled();
+      expect(descentralizacoesService.createMany).toHaveBeenCalledTimes(1);
+      expect(descentralizacoesService.createMany).toHaveBeenCalledWith(expect.any(Array), '158366');
       expect(descentralizacoesService.getAll).not.toHaveBeenCalled();
     });
 
     it('arquivo sem a coluna de favorecido continua indo para o campus da sessao', async () => {
-      const addDescentralizacao = vi.fn();
-      mockedUseData.mockReturnValue({ ...mockedUseData(), addDescentralizacao });
       const { descentralizacoesService } = await import('@/services/descentralizacoes');
 
       await openHandler()([baseRow]);
 
-      expect(addDescentralizacao).toHaveBeenCalledTimes(1);
-      expect(descentralizacoesService.create).not.toHaveBeenCalled();
+      expect(descentralizacoesService.createMany).toHaveBeenCalledTimes(1);
+      expect(descentralizacoesService.createMany).toHaveBeenCalledWith(expect.any(Array), '158366');
     });
   });
 

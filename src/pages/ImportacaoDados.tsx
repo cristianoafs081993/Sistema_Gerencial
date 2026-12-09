@@ -114,6 +114,9 @@ const parseDateBR = (dateStr?: string): Date | undefined => {
   return isNaN(iso.getTime()) ? undefined : iso;
 };
 
+// Linhas por requisicao ao gravar descentralizacoes (limite confortavel para o PostgREST).
+const DESCENTRALIZACAO_INSERT_BATCH_SIZE = 200;
+
 export default function ImportacaoDados() {
   const queryClient = useQueryClient();
   const auth = useOptionalAuth();
@@ -122,7 +125,6 @@ export default function ImportacaoDados() {
   const campusUasg = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
   const {
     descentralizacoes,
-    addDescentralizacao,
     updateDescentralizacao,
     addAtividade,
     refreshData,
@@ -274,6 +276,7 @@ export default function ImportacaoDados() {
       let foraDoIfrnCount = 0;
       let semPermissaoCount = 0;
       const importedPorCampus = new Map<string, number>();
+      const pendingInserts = new Map<string, Array<Omit<Descentralizacao, 'id' | 'createdAt' | 'updatedAt'>>>();
 
       const buildPairKey = (info: {
         notaCredito: string;
@@ -450,16 +453,40 @@ export default function ImportacaoDados() {
         }
 
         if (valor !== 0) {
-          if (targetCampus === campusUasg) {
-            await addDescentralizacao(descentralizacao);
-          } else {
-            await descentralizacoesService.create(descentralizacao, targetCampus);
-          }
+          // As chaves entram no estado agora (a deduplicacao dentro do arquivo continua linha a linha);
+          // a gravacao em si e feita em lote depois do loop, por campus.
+          const fila = pendingInserts.get(targetCampus) ?? [];
+          fila.push(descentralizacao);
+          pendingInserts.set(targetCampus, fila);
           existingImportKeys.add(baseKey);
           existingImportKeys.add(rowKey);
           importedRowKeys.add(rowKey);
-          importCount++;
-          importedPorCampus.set(targetCampus, (importedPorCampus.get(targetCampus) ?? 0) + 1);
+        }
+      }
+
+      const isDuplicateKeyError = (err: unknown) => (err as { code?: string } | null)?.code === '23505';
+      for (const [campus, fila] of pendingInserts) {
+        for (let start = 0; start < fila.length; start += DESCENTRALIZACAO_INSERT_BATCH_SIZE) {
+          const lote = fila.slice(start, start + DESCENTRALIZACAO_INSERT_BATCH_SIZE);
+          try {
+            await descentralizacoesService.createMany(lote, campus);
+            importCount += lote.length;
+            importedPorCampus.set(campus, (importedPorCampus.get(campus) ?? 0) + lote.length);
+          } catch (batchError) {
+            // O lote e atomico. Se a chave unica barrou alguma linha (estado desatualizado ou outra
+            // importacao em paralelo), refaz o lote linha a linha: so as duplicadas ficam de fora.
+            if (!isDuplicateKeyError(batchError)) throw batchError;
+            for (const item of lote) {
+              try {
+                await descentralizacoesService.create(item, campus);
+                importCount++;
+                importedPorCampus.set(campus, (importedPorCampus.get(campus) ?? 0) + 1);
+              } catch (rowError) {
+                if (!isDuplicateKeyError(rowError)) throw rowError;
+                skipCount++;
+              }
+            }
+          }
         }
       }
 
@@ -488,7 +515,13 @@ export default function ImportacaoDados() {
         toast.info(`Nenhum registro novo encontrado. ${skipCount} já existente(s) ignorada(s).`);
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Falha ao processar descentralizações.';
+      // O Supabase lança objetos simples (PostgrestError), nao Error: sem isso o motivo real se perdia.
+      const detail = error instanceof Error
+        ? error.message
+        : typeof (error as { message?: unknown } | null)?.message === 'string'
+          ? (error as { message: string }).message
+          : '';
+      const msg = detail ? `Falha ao processar descentralizações: ${detail}` : 'Falha ao processar descentralizações.';
       await dataImportLogsService.recordImportRunFailure(runId, {
         errorMessage: msg,
         rowsDetected: data.length,
