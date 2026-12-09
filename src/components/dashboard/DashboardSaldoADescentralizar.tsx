@@ -167,7 +167,9 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError }:
               onClick={() => setGrupo(item.value)}
               className={cn(
                 'min-h-8 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                grupo === item.value ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
+                grupo === item.value
+                  ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
               {item.label}
