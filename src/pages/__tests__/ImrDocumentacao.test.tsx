@@ -26,8 +26,11 @@ const listCompetenciasMock = vi.fn<() => Promise<ImrCompetencia[]>>();
 const listContratosConfigMock = vi.fn<() => Promise<ImrContrato[]>>();
 const openCompetenciasForAllActiveContractsMock = vi.fn();
 
+const listChecklistModelosMock = vi.fn().mockResolvedValue([]);
+
 vi.mock('@/services/imrDocumentacaoService', () => ({
   imrDocumentacaoService: {
+    listChecklistModelos: (...args: unknown[]) => listChecklistModelosMock(...args),
     listCompetencias: (...args: unknown[]) => listCompetenciasMock(...(args as [])),
     listContratosConfig: (...args: unknown[]) => listContratosConfigMock(...(args as [])),
     openCompetenciasForAllActiveContracts: (...args: unknown[]) => openCompetenciasForAllActiveContractsMock(...args),

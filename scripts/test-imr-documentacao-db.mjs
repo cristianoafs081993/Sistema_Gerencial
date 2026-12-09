@@ -131,6 +131,11 @@ const migration = await readFile(
   'utf8',
 );
 await db.exec(migration);
+const migrationModelos = await readFile(
+  new URL('../supabase/migrations/20261209193000_create_imr_checklist_modelos.sql', import.meta.url),
+  'utf8',
+);
+await db.exec(migrationModelos);
 
 async function asUser(uid, email = '', role = '') {
   await db.exec(`
@@ -208,15 +213,31 @@ assert.ok(batch.updated_at.getUTCFullYear() > 2000, 'trigger carimba updated_at'
 assert.equal((await db.query('update public.imr_suap_upload_batches set opened_at = now() where id = $1 and opened_at is null returning id', [batch.id])).rows.length, 1);
 assert.equal((await db.query('update public.imr_suap_upload_batches set opened_at = now() where id = $1 and opened_at is null returning id', [batch.id])).rows.length, 0);
 
+// Modelos de checklist: um padrão por campus, itens em cascata
+const modelo = (await db.query("insert into public.imr_checklist_modelos (nome, padrao) values ('Limpeza', true) returning *")).rows[0];
+assert.equal(modelo.org_id, ORG_A);
+assert.equal(modelo.campus_uasg, '158366');
+await db.query("insert into public.imr_checklist_modelo_itens (modelo_id, sort_order, titulo) values ($1, 1, 'Folha de Pagamento')", [modelo.id]);
+await assert.rejects(db.query("insert into public.imr_checklist_modelos (nome, padrao) values ('Outro', true)"), /duplicate key/);
+const modelo2 = (await db.query("insert into public.imr_checklist_modelos (nome) values ('Vigilância') returning *")).rows[0];
+assert.equal(modelo2.padrao, false);
+
 // 3. Usuário autenticado sem grupo fiscal/tela não lê nem escreve
 await asUser(USER_SEM_PERM_A, 'leitor@ifrn.edu.br');
 assert.equal((await db.query('select * from public.imr_contratos')).rows.length, 0);
+assert.equal((await db.query('select * from public.imr_checklist_modelos')).rows.length, 0, 'sem permissão não lê modelos');
 assert.equal((await db.query("select * from storage.objects where bucket_id = 'imr-fornecedor-docs'")).rows.length, 0);
 await assert.rejects(db.query("insert into public.imr_contratos (contrato_numero, fornecedor_nome) values ('99/2026', 'X')"), /row-level security/);
 
 // 4. Isolamento por campus e por órgão
 await asUser(USER_FISCAL_A_OUTRO_CAMPUS, 'fiscal-natal@ifrn.edu.br');
 assert.equal((await db.query('select * from public.imr_contratos')).rows.length, 0, 'outro campus não lê');
+assert.equal((await db.query('select * from public.imr_checklist_modelos')).rows.length, 0, 'outro campus não lê modelos');
+assert.equal((await db.query('select * from public.imr_checklist_modelo_itens')).rows.length, 0, 'outro campus não lê itens de modelo');
+await assert.rejects(
+  db.query('insert into public.imr_checklist_modelo_itens (modelo_id, titulo) values ($1, $2)', [modelo.id, 'Intruso']),
+  /row-level security/,
+);
 assert.equal((await db.query('select * from public.imr_competencias')).rows.length, 0);
 
 await asUser(USER_FISCAL_B, 'fiscal-b@ufersa.edu.br');
@@ -229,6 +250,8 @@ await assert.rejects(db.query('select * from public.imr_contratos'), /permission
 await assert.rejects(db.query('select * from public.imr_competencias'), /permission denied/);
 await assert.rejects(db.query('select * from public.imr_competencia_documentos'), /permission denied/);
 await assert.rejects(db.query('select * from public.imr_suap_upload_batches'), /permission denied/);
+await assert.rejects(db.query('select * from public.imr_checklist_modelos'), /permission denied/);
+await assert.rejects(db.query('select * from public.imr_checklist_modelo_itens'), /permission denied/);
 
 await db.close();
-console.log('IMR Documentacao DB test: bucket privado, RLS org/campus/grupo, append-only eventos, claim único do lote e app_screens aprovados.');
+console.log('IMR Documentacao DB test: bucket privado, modelos de checklist (um padrão por campus), RLS org/campus/grupo, append-only eventos, claim único do lote e app_screens aprovados.');

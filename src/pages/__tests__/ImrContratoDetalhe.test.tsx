@@ -24,8 +24,11 @@ vi.mock('@/contexts/AuthContext', () => ({
 
 const getContratoImrDetalheMock = vi.fn();
 
+const listChecklistModelosMock = vi.fn().mockResolvedValue([]);
+
 vi.mock('@/services/imrDocumentacaoService', () => ({
   imrDocumentacaoService: {
+    listChecklistModelos: (...args: unknown[]) => listChecklistModelosMock(...args),
     getContratoImrDetalhe: (...args: unknown[]) => getContratoImrDetalheMock(...args),
     listContratosApiParaConfig: vi.fn().mockResolvedValue([]),
     saveContratoConfig: vi.fn(),

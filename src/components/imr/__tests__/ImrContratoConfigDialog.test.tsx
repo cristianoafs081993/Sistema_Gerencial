@@ -7,8 +7,11 @@ import type { ImrContrato } from '@/lib/imrDocumentacao';
 const listContratosApiParaConfigMock = vi.fn();
 const saveContratoConfigMock = vi.fn();
 
+const listChecklistModelosMock = vi.fn().mockResolvedValue([]);
+
 vi.mock('@/services/imrDocumentacaoService', () => ({
   imrDocumentacaoService: {
+    listChecklistModelos: (...args: unknown[]) => listChecklistModelosMock(...args),
     listContratosApiParaConfig: (...args: unknown[]) => listContratosApiParaConfigMock(...args),
     saveContratoConfig: (...args: unknown[]) => saveContratoConfigMock(...args),
   },

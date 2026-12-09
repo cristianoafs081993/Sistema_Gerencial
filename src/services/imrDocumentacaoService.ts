@@ -15,6 +15,7 @@ import {
   resolveSuapAssunto,
   sha256Hex,
   shouldAttachDocumentToSuap,
+  type ImrChecklistModelo,
   type ImrCompetencia,
   type ImrCompetenciaDocumento,
   type ImrCompetenciaStatus,
@@ -315,6 +316,86 @@ export const imrDocumentacaoService = {
         documentos: (comp.documentos || []).slice().sort((a, b) => a.sort_order - b.sort_order),
       })),
     };
+  },
+
+  async listChecklistModelos(campusUasg?: string): Promise<ImrChecklistModelo[]> {
+    let query = supabase
+      .from('imr_checklist_modelos')
+      .select(`
+        *,
+        itens:imr_checklist_modelo_itens (*)
+      `)
+      .order('nome', { ascending: true });
+    if (campusUasg) query = query.eq('campus_uasg', campusUasg);
+    const { data, error } = await query;
+    if (error) throw error;
+    return ((data || []) as ImrChecklistModelo[]).map((row) => ({
+      ...row,
+      itens: (row.itens || []).slice().sort((a, b) => a.sort_order - b.sort_order),
+    }));
+  },
+
+  /** Cria ou atualiza um modelo e substitui todos os seus itens. Marcar como padrão desmarca os outros do campus. */
+  async saveChecklistModelo(
+    input: { id?: string; nome: string; padrao: boolean; campus_uasg?: string },
+    items: ImrItemPadraoInput[],
+  ): Promise<ImrChecklistModelo> {
+    const nome = input.nome.trim();
+    if (!nome) throw new Error('Informe o nome do modelo.');
+    const validItems = items.filter((item) => item.titulo.trim().length > 0);
+    if (validItems.length === 0) throw new Error('Adicione pelo menos um documento ao modelo.');
+
+    if (input.padrao) {
+      let unset = supabase.from('imr_checklist_modelos').update({ padrao: false }).eq('padrao', true);
+      if (input.campus_uasg) unset = unset.eq('campus_uasg', input.campus_uasg);
+      if (input.id) unset = unset.neq('id', input.id);
+      const { error: unsetErr } = await unset;
+      if (unsetErr) throw unsetErr;
+    }
+
+    const payload = {
+      ...(input.campus_uasg ? { campus_uasg: input.campus_uasg } : {}),
+      nome,
+      padrao: input.padrao,
+    };
+    let modeloId = input.id;
+    if (modeloId) {
+      const { error } = await supabase.from('imr_checklist_modelos').update(payload).eq('id', modeloId);
+      if (error) throw error;
+      const { error: delErr } = await supabase.from('imr_checklist_modelo_itens').delete().eq('modelo_id', modeloId);
+      if (delErr) throw delErr;
+    } else {
+      const { data, error } = await supabase.from('imr_checklist_modelos').insert(payload).select('id').single();
+      if (error) throw error;
+      modeloId = data.id as string;
+    }
+
+    const { error: insErr } = await supabase.from('imr_checklist_modelo_itens').insert(
+      validItems.map((item, idx) => ({
+        modelo_id: modeloId,
+        sort_order: idx + 1,
+        titulo: item.titulo.trim(),
+        anexar_no_suap: item.anexar_no_suap,
+        suap_tipo_conferencia: item.suap_tipo_conferencia.trim() || 'Cópia Simples',
+        suap_tipo_documento: item.suap_tipo_documento.trim() || 'Documentação Complementar',
+        suap_assunto_template: item.suap_assunto_template.trim() || '{documento} - {competencia}',
+      })),
+    );
+    if (insErr) throw insErr;
+
+    const { data: full, error: reloadErr } = await supabase
+      .from('imr_checklist_modelos')
+      .select('*, itens:imr_checklist_modelo_itens(*)')
+      .eq('id', modeloId)
+      .single();
+    if (reloadErr) throw reloadErr;
+    const modelo = full as ImrChecklistModelo;
+    return { ...modelo, itens: (modelo.itens || []).slice().sort((a, b) => a.sort_order - b.sort_order) };
+  },
+
+  async deleteChecklistModelo(id: string): Promise<void> {
+    const { error } = await supabase.from('imr_checklist_modelos').delete().eq('id', id);
+    if (error) throw error;
   },
 
   /** Tela do contrato no módulo IMR: configuração (com checklist) e todas as medições do contrato. */

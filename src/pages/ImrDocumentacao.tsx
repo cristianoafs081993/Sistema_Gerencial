@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarPlus, ChevronRight, ExternalLink, Loader2, Plus, Search } from 'lucide-react';
+import { CalendarPlus, ChevronRight, ExternalLink, ListChecks, Loader2, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
@@ -8,6 +8,7 @@ import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkeleton';
 import { MobileCardList, MobileDataCard } from '@/components/design-system/ResponsiveDataView';
+import { ImrChecklistModelosDialog } from '@/components/imr/ImrChecklistModelosDialog';
 import { ImrContratoConfigDialog } from '@/components/imr/ImrContratoConfigDialog';
 import { COMPETENCIA_STATUS_META } from '@/components/imr/imrStatusUi';
 import { Badge } from '@/components/ui/badge';
@@ -48,6 +49,7 @@ export default function ImrDocumentacaoPage() {
   const [openingBatch, setOpeningBatch] = useState(false);
 
   const [configDialogOpen, setConfigDialogOpen] = useState(false);
+  const [modelosDialogOpen, setModelosDialogOpen] = useState(false);
   const [initialContratoApiId, setInitialContratoApiId] = useState<string | null>(null);
 
   const yearOptions = useMemo(() => {
@@ -168,6 +170,17 @@ export default function ImrDocumentacaoPage() {
                 <span className="hidden sm:inline">Portal Fornecedor (SUAP)</span>
                 <span className="sm:hidden">Portal</span>
               </Link>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="shrink-0"
+              aria-label="Modelos de checklist"
+              title="Modelos de checklist"
+              onClick={() => setModelosDialogOpen(true)}
+            >
+              <ListChecks className="h-4 w-4" />
             </Button>
             <Button
               type="button"
@@ -335,6 +348,12 @@ export default function ImrDocumentacaoPage() {
           </TableBody>
         </Table>
       </DataTablePanel>
+
+      <ImrChecklistModelosDialog
+        open={modelosDialogOpen}
+        onOpenChange={setModelosDialogOpen}
+        campusUasg={userCampus.codigo}
+      />
 
       <ImrContratoConfigDialog
         open={configDialogOpen}
