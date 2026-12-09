@@ -59,6 +59,11 @@ export interface RetencaoEfdReinfRegistro {
 }
 
 export interface DescentralizacaoImportRow {
+  /**
+   * UG do favorecido da NC (coluna "NC Item - Favorecido"): o campus que recebeu o crédito.
+   * Vazio quando o arquivo não traz a coluna (formato antigo) — vale então o campus padrão do chamador.
+   */
+  campusUasg: string;
   baseKey: string;
   rowKey: string;
   notaCredito: string;
@@ -418,6 +423,17 @@ function isAnulacaoDescentralizacao(operationType?: string) {
   return normalizeImportText(operationType).includes(ANULACAO_DESCENTRALIZACAO);
 }
 
+// "Detalhamento de crédito" só redistribui crédito já descentralizado: não é descentralização.
+function isDetalhamentoCredito(operationType?: string) {
+  return normalizeImportText(operationType).includes('DETALHAMENTO DE CREDITO');
+}
+
+// Código da UG em "NC Item - Favorecido"; '' para vazio, "-8" (SEM INFORMACAO) ou fora do padrão de 6 dígitos.
+function extractFavorecidoUg(value?: string) {
+  const normalized = String(value ?? '').trim();
+  return /^\d{6}$/.test(normalized) ? normalized : '';
+}
+
 function normalizeDescentralizacaoImportValue({
   cellType,
   operationType,
@@ -433,6 +449,10 @@ function normalizeDescentralizacaoImportValue({
 }) {
   const normalizedCellType = normalizeImportText(cellType);
   const absValue = Math.abs(rawValue);
+
+  if (isDetalhamentoCredito(operationType)) {
+    return { shouldImport: false, valor: 0 };
+  }
 
   if (normalizedCellType.includes(NC_CELULA_DESTINO)) {
     return { shouldImport: true, valor: absValue };
@@ -1084,8 +1104,11 @@ function parseDescentralizacoes(text: string): ParsedEmailCsvImport {
     'NC Celula - Valor',
   ]);
 
+  const hasFavorecidoColumn = parsed.headers.some((header) => /favorecido/.test(header));
+
   const buildPairKey = (info: {
     notaCredito: string;
+    favorecido: string;
     dataEmissao: string | null;
     descricao: string;
     planoInterno: string;
@@ -1094,6 +1117,7 @@ function parseDescentralizacoes(text: string): ParsedEmailCsvImport {
   }) =>
     [
       info.notaCredito,
+      info.favorecido,
       info.dataEmissao || '',
       normalizeImportText(info.descricao),
       info.planoInterno,
@@ -1111,6 +1135,7 @@ function parseDescentralizacoes(text: string): ParsedEmailCsvImport {
         ['ncoperacaotipo', 'ncoperaotip', 'operacaotipo', 'operaotip', 'tipooperacao'],
       );
       const cellType = findValue(row, [/celulatipo/i], ['nccelulatipo', 'celulatipo']);
+      const favorecido = extractFavorecidoUg(findValue(row, [/favorecido/i], ['ncitemfavorecido', 'favorecido']));
       const planoInterno = findValue(
         row,
         [/planointern/i, /plano/i],
@@ -1136,6 +1161,7 @@ function parseDescentralizacoes(text: string): ParsedEmailCsvImport {
 
       const info = {
         notaCredito,
+        favorecido,
         operacaoTipo,
         cellType,
         planoInterno,
@@ -1194,6 +1220,11 @@ function parseDescentralizacoes(text: string): ParsedEmailCsvImport {
         return null;
       }
 
+      // Com a coluna de favorecido, a linha pertence ao campus favorecido; sem UG válida (ex.: "-8") não há campus.
+      if (hasFavorecidoColumn && !row.favorecido) {
+        return null;
+      }
+
       const { baseKey, rowKey } = createDescentralizacaoImportIdentity({
         dateKey: row.dataEmissao || '',
         planoInterno: row.planoInterno,
@@ -1204,6 +1235,7 @@ function parseDescentralizacoes(text: string): ParsedEmailCsvImport {
       });
 
       return {
+        campusUasg: hasFavorecidoColumn ? row.favorecido : '',
         baseKey,
         rowKey,
         notaCredito: row.notaCredito,

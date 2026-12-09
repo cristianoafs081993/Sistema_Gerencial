@@ -331,99 +331,139 @@ async function applyRetencoesEfdReinfImport(
   };
 }
 
+const DESCENTRALIZACOES_PAGE_SIZE = 1000;
+
+async function fetchExistingDescentralizacoes(
+  supabase: ReturnType<typeof createClient>,
+  campus: string,
+) {
+  const all: Array<Record<string, unknown>> = [];
+
+  for (let from = 0; ; from += DESCENTRALIZACOES_PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('descentralizacoes')
+      .select('id, data_emissao, plano_interno, origem_recurso, natureza_despesa, valor, nota_credito')
+      .eq('campus_uasg', campus)
+      .order('id', { ascending: true })
+      .range(from, from + DESCENTRALIZACOES_PAGE_SIZE - 1);
+    if (error) throw error;
+
+    const page = (data || []) as Array<Record<string, unknown>>;
+    all.push(...page);
+    if (page.length < DESCENTRALIZACOES_PAGE_SIZE) break;
+  }
+
+  return all;
+}
+
 async function applyDescentralizacoesImport(
   supabase: ReturnType<typeof createClient>,
   rows: DescentralizacaoImportRow[],
 ) {
   const importedAt = new Date().toISOString();
-  const existingRows = (await supabase
-    .from('descentralizacoes')
-    .select('id, data_emissao, plano_interno, origem_recurso, natureza_despesa, valor, nota_credito')
-    .then(({ data, error }) => {
-      if (error) throw error;
-      return data || [];
-    })) as Array<Record<string, unknown>>;
 
-  const existingImportKeys = new Set<string>();
-  const legacyRowsByBaseKey = new Map<string, Record<string, unknown>>();
-
-  existingRows.forEach((row) => {
-    const dateKey = String(row.data_emissao || '');
-    const planoInterno = String(row.plano_interno || '').trim().toUpperCase();
-    const origemRecurso = String(row.origem_recurso || '').trim();
-    const naturezaDespesa = String(row.natureza_despesa || '').trim();
-    const valor = Number(row.valor || 0);
-    const notaCredito = String(row.nota_credito || '').trim();
-    const baseKey = `${dateKey}|${planoInterno}|${origemRecurso}|${naturezaDespesa}|${valor}`;
-    const rowKey = notaCredito ? `${baseKey}|${notaCredito}` : baseKey;
-
-    existingImportKeys.add(baseKey);
-    existingImportKeys.add(rowKey);
-
-    if (!notaCredito && !legacyRowsByBaseKey.has(baseKey)) {
-      legacyRowsByBaseKey.set(baseKey, row);
-    }
+  // Cada linha vai para o campus favorecido da NC. Arquivo sem a coluna de favorecido (campusUasg vazio)
+  // mantém o comportamento antigo: tudo no campus padrão. UGs fora do cadastro de campi são ignoradas.
+  const porCampus = new Map<string, DescentralizacaoImportRow[]>();
+  rows.forEach((row) => {
+    const campus = row.campusUasg || DEFAULT_IFRN_CAMPUS_UASG;
+    if (!isIfrnCampusUasg(campus)) return;
+    const lista = porCampus.get(campus);
+    if (lista) lista.push(row);
+    else porCampus.set(campus, [row]);
   });
 
-  const importedRowKeys = new Set<string>();
-  const updates: Array<{ id: string; payload: Record<string, unknown> }> = [];
-  const payload: Record<string, unknown>[] = [];
+  let totalUpdated = 0;
+  let totalInserted = 0;
 
-  rows.forEach((row) => {
-    if (existingImportKeys.has(row.rowKey) || importedRowKeys.has(row.rowKey)) {
-      return;
-    }
+  for (const [campus, campusRows] of porCampus) {
+    const existingRows = await fetchExistingDescentralizacoes(supabase, campus);
 
-    const rowPayload = {
-      dimensao: row.dimensao,
-      nota_credito: row.notaCredito || null,
-      operacao_tipo: row.operacaoTipo || null,
-      origem_recurso: row.origemRecurso,
-      natureza_despesa: row.naturezaDespesa,
-      plano_interno: row.planoInterno,
-      data_emissao: row.dataEmissao,
-      descricao: row.descricao,
-      valor: row.valor,
-      updated_at: importedAt,
-    };
+    const existingImportKeys = new Set<string>();
+    const legacyRowsByBaseKey = new Map<string, Record<string, unknown>>();
 
-    const legacyMatch = row.notaCredito ? legacyRowsByBaseKey.get(row.baseKey) : undefined;
-    if (legacyMatch?.id) {
-      updates.push({ id: String(legacyMatch.id), payload: rowPayload });
-      legacyRowsByBaseKey.delete(row.baseKey);
+    existingRows.forEach((row) => {
+      const dateKey = String(row.data_emissao || '');
+      const planoInterno = String(row.plano_interno || '').trim().toUpperCase();
+      const origemRecurso = String(row.origem_recurso || '').trim();
+      const naturezaDespesa = String(row.natureza_despesa || '').trim();
+      const valor = Number(row.valor || 0);
+      const notaCredito = String(row.nota_credito || '').trim();
+      const baseKey = `${dateKey}|${planoInterno}|${origemRecurso}|${naturezaDespesa}|${valor}`;
+      const rowKey = notaCredito ? `${baseKey}|${notaCredito}` : baseKey;
+
+      existingImportKeys.add(baseKey);
+      existingImportKeys.add(rowKey);
+
+      if (!notaCredito && !legacyRowsByBaseKey.has(baseKey)) {
+        legacyRowsByBaseKey.set(baseKey, row);
+      }
+    });
+
+    const importedRowKeys = new Set<string>();
+    const updates: Array<{ id: string; payload: Record<string, unknown> }> = [];
+    const payload: Record<string, unknown>[] = [];
+
+    campusRows.forEach((row) => {
+      if (existingImportKeys.has(row.rowKey) || importedRowKeys.has(row.rowKey)) {
+        return;
+      }
+
+      const rowPayload = {
+        campus_uasg: campus,
+        dimensao: row.dimensao,
+        nota_credito: row.notaCredito || null,
+        operacao_tipo: row.operacaoTipo || null,
+        origem_recurso: row.origemRecurso,
+        natureza_despesa: row.naturezaDespesa,
+        plano_interno: row.planoInterno,
+        data_emissao: row.dataEmissao,
+        descricao: row.descricao,
+        valor: row.valor,
+        updated_at: importedAt,
+      };
+
+      const legacyMatch = row.notaCredito ? legacyRowsByBaseKey.get(row.baseKey) : undefined;
+      if (legacyMatch?.id) {
+        updates.push({ id: String(legacyMatch.id), payload: rowPayload });
+        legacyRowsByBaseKey.delete(row.baseKey);
+        existingImportKeys.add(row.rowKey);
+        importedRowKeys.add(row.rowKey);
+        return;
+      }
+
+      if (existingImportKeys.has(row.baseKey)) {
+        return;
+      }
+
+      payload.push(rowPayload);
+      existingImportKeys.add(row.baseKey);
       existingImportKeys.add(row.rowKey);
       importedRowKeys.add(row.rowKey);
-      return;
+    });
+
+    for (const chunk of chunkArray(updates, 50)) {
+      await Promise.all(
+        chunk.map(async (update) => {
+          const { error } = await supabase.from('descentralizacoes').update(update.payload).eq('id', update.id);
+          if (error) throw error;
+        }),
+      );
     }
 
-    if (existingImportKeys.has(row.baseKey)) {
-      return;
+    if (payload.length > 0) {
+      await insertInChunks(supabase, 'descentralizacoes', payload);
     }
 
-    payload.push(rowPayload);
-    existingImportKeys.add(row.baseKey);
-    existingImportKeys.add(row.rowKey);
-    importedRowKeys.add(row.rowKey);
-  });
-
-  for (const chunk of chunkArray(updates, 50)) {
-    await Promise.all(
-      chunk.map(async (update) => {
-        const { error } = await supabase.from('descentralizacoes').update(update.payload).eq('id', update.id);
-        if (error) throw error;
-      }),
-    );
-  }
-
-  if (payload.length > 0) {
-    await insertInChunks(supabase, 'descentralizacoes', payload);
+    totalUpdated += updates.length;
+    totalInserted += payload.length;
   }
 
   return {
     pipeline: 'descentralizacoes' as const,
     rowsDetected: rows.length,
-    rowsWritten: updates.length + payload.length,
-    tableStats: [{ table: 'descentralizacoes', rows: updates.length + payload.length }],
+    rowsWritten: totalUpdated + totalInserted,
+    tableStats: [{ table: 'descentralizacoes', rows: totalUpdated + totalInserted }],
   };
 }
 
