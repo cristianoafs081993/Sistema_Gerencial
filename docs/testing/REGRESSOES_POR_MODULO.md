@@ -360,6 +360,7 @@ Ver [cenários e validação remota](../ops/PNCP_CONTRACT_SYNC.md).
 - o mapa de unidades SUAP da função SQL `suap_unidade_consolidada_do_campus` tem de ser igual ao de `getConsolidatedSuapPlanUnitsForCampus`; mudou a unidade ou a UG no TypeScript, falta migration nova (`suapUnidadeConsolidadaSql.test.ts`)
 - a matriz detalha o PTRES por plano interno ao clicar no código (só PTRES com mais de um PI), a célula do PTRES continua sendo a soma dos PIs e cada PI usa as três cores (`DashboardSaldoADescentralizar.test.tsx`)
 - validação de paridade da migration `20261209145135` (2026-12-09): com os dados reais, as funções SQL deram os mesmos totais por campus e PTRES e os mesmos descentralizado, empenhado e liquidado por campus que `buildSaldoADescentralizar` e `buildExecucaoPorCampus`; única diferença, R$ 1 de arredondamento em custeio/capital de um PTRES
+- as funções SQL também recortam o descentralizado pelos PTRES do plano do campus (#136, migration `20261209194500`); se forem recriadas sem o filtro, `saldoEExecucaoPtresDoPlanoSql.test.ts` falha. Validação com dados reais (2026-12-09, funções temporárias): descentralizado da matriz de R$ 168,2 mi para R$ 73,3 mi e do mapa para R$ 77,5 mi; planejado e empenhado inalterados
 
 ## Geração de Despacho de Liquidação (SUAP)
 
