@@ -92,4 +92,15 @@ describe('execução por campus (mapa de calor da PROAD)', () => {
     expect(result[0]).toMatchObject({ percentualEmpenhado: 100 });
     expect(result[1]).toMatchObject({ descentralizado: 0, percentualEmpenhado: null, percentualLiquidado: null });
   });
+
+  it('só soma no descentralizado os PTRES do plano do campus (TED e fontes externas ficam de fora)', () => {
+    const [cn] = buildExecucaoPorCampus({
+      atividades: [atv({ valor_total: 1000 })],
+      empenhos: [emp({ valor: 400 }), emp({ numero: '2026NE000002', valor: 9000, origem_recurso: '229503' })],
+      descentralizacoes: [desc('158366', 800), desc('158366', 12000, '229503')],
+      contaSaldos: [{ campus_uasg: '158366', ptres: '229503', valor: 12000 }],
+    });
+
+    expect(cn).toMatchObject({ descentralizado: 800, empenhado: 400, percentualEmpenhado: 50 });
+  });
 });

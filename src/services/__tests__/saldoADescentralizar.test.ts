@@ -78,4 +78,18 @@ describe('saldoADescentralizar', () => {
     expect(campi.map((campus) => campus.campusUasg)).toEqual(['158366']);
     expect(campi[0].celulas.map((celula) => celula.ptres)).toEqual(['231796']);
   });
+
+  it('não abre coluna para PTRES descentralizado fora do plano do campus (TED)', () => {
+    const [campus] = buildSaldoADescentralizar({
+      atividades: [atividade('158366', '231796', 'AD.20RL.231796.3', 1000)],
+      descentralizacoes: [
+        { campus_uasg: '158366', dimensao: '', origem_recurso: '231796', natureza_despesa: '339039', plano_interno: null, descricao: null, valor: 400 },
+        { campus_uasg: '158366', dimensao: '', origem_recurso: '229503', natureza_despesa: '339039', plano_interno: null, descricao: null, valor: 12000 },
+      ],
+      contaSaldos: [{ campus_uasg: '158366', ptres: '229503', valor: 12000 }],
+    });
+    expect(campus.celulas.map((celula) => celula.ptres)).toEqual(['231796']);
+    expect(faltaDescentralizar(campus.celulas[0], 'total')).toBe(600);
+  });
 });
+
