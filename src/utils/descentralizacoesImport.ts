@@ -20,6 +20,8 @@ const ANULACAO_DESCENTRALIZACAO = 'ANULACAO DE DESCENTRALIZACAO DE CREDITO';
 const DEVOLUCAO = 'DEVOLUCAO';
 const NC_CELULA_ORIGEM = 'ORIGEM';
 const NC_CELULA_DESTINO = 'DESTINO';
+const DETALHAMENTO_CREDITO = 'DETALHAMENTO DE CREDITO';
+const FAVORECIDO_UG_REGEX = /^\d{6}$/;
 
 function normalizeImportText(value?: string): string {
   return String(value ?? '')
@@ -42,6 +44,23 @@ export function isAnulacaoDescentralizacao(operationType?: string): boolean {
   return normalizeImportText(operationType).includes(ANULACAO_DESCENTRALIZACAO);
 }
 
+/**
+ * "Detalhamento de crédito" só distribui o crédito já descentralizado entre PIs/naturezas.
+ * Não é uma descentralização e nunca entra na tabela.
+ */
+export function isDetalhamentoCredito(operationType?: string): boolean {
+  return normalizeImportText(operationType).includes(DETALHAMENTO_CREDITO);
+}
+
+/**
+ * Código da UG da coluna "NC Item - Favorecido". Devolve '' para vazio, "-8" (SEM INFORMACAO)
+ * ou qualquer valor que não seja uma UG de 6 dígitos.
+ */
+export function extractFavorecidoUg(value?: string): string {
+  const normalized = String(value ?? '').trim();
+  return FAVORECIDO_UG_REGEX.test(normalized) ? normalized : '';
+}
+
 export function normalizeDescentralizacaoImportValue({
   cellType,
   operationType,
@@ -51,6 +70,10 @@ export function normalizeDescentralizacaoImportValue({
 }: NormalizeValueOptions): { shouldImport: boolean; valor: number } {
   const normalizedCellType = normalizeImportText(cellType);
   const absValue = Math.abs(rawValue);
+
+  if (isDetalhamentoCredito(operationType)) {
+    return { shouldImport: false, valor: 0 };
+  }
 
   if (normalizedCellType.includes(NC_CELULA_DESTINO)) {
     return { shouldImport: true, valor: absValue };

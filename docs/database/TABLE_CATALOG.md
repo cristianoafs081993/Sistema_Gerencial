@@ -209,6 +209,7 @@ Consumido por:
 Observacoes operacionais:
 
 - reimportacoes com NC devem reconciliar registros legados sem `nota_credito` pela chave `data_emissao`, `plano_interno`, `origem_recurso`, `natureza_despesa` e `valor`, evitando duplicar a mesma descentralizacao
+- a chave unica de importacao `ux_descentralizacoes_import_with_nc` inclui `campus_uasg` (migration `20261209141543_descentralizacoes_unique_import_por_campus.sql`): o mesmo NC/data/PI/PTRES/natureza/valor pode existir em campi diferentes, porque o CSV principal grava cada linha no campus favorecido da NC
 
 ### `descentralizacoes_conta_saldos`
 

@@ -11,6 +11,7 @@ import { dataImportLogsService } from '@/services/dataImportLogsService';
 
 const testState = vi.hoisted(() => ({
   isSuperAdmin: true,
+  optionalIsSuperAdmin: false,
   importHandlers: new Map<string, (data: Record<string, string>[]) => void | Promise<void>>(),
   importHints: new Map<string, { recommendedFilename?: string; expectedFields: string[] }>(),
 }));
@@ -19,7 +20,7 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     isSuperAdmin: testState.isSuperAdmin,
   }),
-  useOptionalAuth: () => ({ userCampus: null }),
+  useOptionalAuth: () => ({ userCampus: null, isSuperAdmin: testState.optionalIsSuperAdmin }),
 }));
 
 vi.mock('@/contexts/DataContext', () => ({
@@ -42,6 +43,8 @@ vi.mock('@/services/descentralizacoesContaSaldos', () => ({
 vi.mock('@/services/descentralizacoes', () => ({
   descentralizacoesService: {
     processDevolucao: vi.fn(),
+    getAll: vi.fn().mockResolvedValue([]),
+    create: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -166,6 +169,7 @@ describe('ImportacaoDados', () => {
     vi.clearAllMocks();
     testState.importHandlers.clear();
     testState.importHints.clear();
+    testState.optionalIsSuperAdmin = false;
     mockedUseData.mockReturnValue({
       atividades: [],
       empenhos: [],
@@ -319,6 +323,107 @@ describe('ImportacaoDados', () => {
         rowsUpdated: 1,
       }),
     );
+  });
+
+  describe('descentralizações com a coluna NC Item - Favorecido', () => {
+    const baseRow = {
+      nc: '158155264352026NC000002',
+      nccelulatipo: 'DESTINO',
+      ncoperacaotipo: 'DESCENTRALIZACAO DE CREDITO',
+      ncdiaemissao: '09/01/2026',
+      ncdescricao: 'DESCENTRALIZACAO ORCAMENTARIA',
+      nccelulaptres: '231796',
+      nccelulanaturezadespesa: '339000',
+      nccelulaplanointerno: 'L20RLP01ADN',
+      nccelulavalor: '10000',
+    };
+    const rows = [
+      { ...baseRow, ncitemfavorecido: '158366' }, // campus da sessao (Currais Novos)
+      { ...baseRow, ncitemfavorecido: '152711' }, // outro campus do IFRN
+      { ...baseRow, ncitemfavorecido: '153103' }, // UFRN: fora dos campi
+      { ...baseRow, ncoperacaotipo: 'DETALHAMENTO DE CREDITO', ncitemfavorecido: '-8' },
+    ];
+
+    const openHandler = () => {
+      renderPage();
+      const handler = Array.from(testState.importHandlers.entries()).find(([title]) =>
+        title.includes('Descentralizações (CSV Principal)'),
+      )?.[1];
+      expect(handler).toBeDefined();
+      return handler!;
+    };
+
+    it('superadmin grava cada linha no campus favorecido e ignora detalhamento e favorecidos fora do IFRN', async () => {
+      testState.optionalIsSuperAdmin = true;
+      const addDescentralizacao = vi.fn();
+      mockedUseData.mockReturnValue({ ...mockedUseData(), addDescentralizacao });
+      const { descentralizacoesService } = await import('@/services/descentralizacoes');
+
+      await openHandler()(rows);
+
+      expect(addDescentralizacao).toHaveBeenCalledTimes(1);
+      expect(addDescentralizacao).toHaveBeenCalledWith(expect.objectContaining({ notaCredito: '2026NC000002', valor: 10000 }));
+      expect(descentralizacoesService.getAll).toHaveBeenCalledWith('152711');
+      expect(descentralizacoesService.create).toHaveBeenCalledTimes(1);
+      expect(descentralizacoesService.create).toHaveBeenCalledWith(
+        expect.objectContaining({ notaCredito: '2026NC000002', valor: 10000 }),
+        '152711',
+      );
+    });
+
+    it('nao duplica o que o campus da sessao ja tem e nunca mistura chaves entre campi', async () => {
+      testState.optionalIsSuperAdmin = true;
+      const addDescentralizacao = vi.fn();
+      mockedUseData.mockReturnValue({
+        ...mockedUseData(),
+        addDescentralizacao,
+        descentralizacoes: [
+          {
+            id: 'ja-existe',
+            dataEmissao: new Date('2026-01-09'),
+            origemRecurso: '231796',
+            naturezaDespesa: '339000',
+            planoInterno: 'L20RLP01ADN',
+            valor: 10000,
+            notaCredito: '2026NC000002',
+            dimensao: 'AD - Administração',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+      });
+      const { descentralizacoesService } = await import('@/services/descentralizacoes');
+
+      await openHandler()(rows);
+
+      // Currais Novos (sessao) ja tinha a linha: nao reinsere; Natal Cidade Alta (vazio) recebe a sua.
+      expect(addDescentralizacao).not.toHaveBeenCalled();
+      expect(descentralizacoesService.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('usuario comum so grava o proprio campus e as demais linhas sao contadas como ignoradas', async () => {
+      testState.optionalIsSuperAdmin = false;
+      const addDescentralizacao = vi.fn();
+      mockedUseData.mockReturnValue({ ...mockedUseData(), addDescentralizacao });
+      const { descentralizacoesService } = await import('@/services/descentralizacoes');
+
+      await openHandler()(rows);
+
+      expect(addDescentralizacao).toHaveBeenCalledTimes(1);
+      expect(descentralizacoesService.create).not.toHaveBeenCalled();
+      expect(descentralizacoesService.getAll).not.toHaveBeenCalled();
+    });
+
+    it('arquivo sem a coluna de favorecido continua indo para o campus da sessao', async () => {
+      const addDescentralizacao = vi.fn();
+      mockedUseData.mockReturnValue({ ...mockedUseData(), addDescentralizacao });
+      const { descentralizacoesService } = await import('@/services/descentralizacoes');
+
+      await openHandler()([baseRow]);
+
+      expect(addDescentralizacao).toHaveBeenCalledTimes(1);
+      expect(descentralizacoesService.create).not.toHaveBeenCalled();
+    });
   });
 
   it('processa upload de Saldo RAP passando o File para o parser e sincronizando no banco com log', async () => {

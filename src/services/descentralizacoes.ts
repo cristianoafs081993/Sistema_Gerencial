@@ -82,10 +82,18 @@ export const descentralizacoesService = {
         return (data as DescentralizacaoRow[]).map(mapDescentralizacaoRow);
     },
 
-    async create(descentralizacao: Omit<Descentralizacao, 'id' | 'createdAt' | 'updatedAt'>): Promise<Descentralizacao> {
+    /**
+     * `campusUasg` só precisa ser informado quando a linha pertence a outro campus que não o da sessão
+     * (importação do superadmin pelo favorecido da NC); sem ele vale o default do banco (campus do usuário).
+     */
+    async create(
+        descentralizacao: Omit<Descentralizacao, 'id' | 'createdAt' | 'updatedAt'>,
+        campusUasg?: string,
+    ): Promise<Descentralizacao> {
         const { data, error } = await supabase
             .from('descentralizacoes')
             .insert({
+                ...(campusUasg ? { campus_uasg: campusUasg } : {}),
                 dimensao: descentralizacao.dimensao,
                 dimensao_id: descentralizacao.dimensaoId || null,
                 nota_credito: descentralizacao.notaCredito || null,

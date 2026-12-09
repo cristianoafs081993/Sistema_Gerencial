@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   createDescentralizacaoImportIdentity,
+  extractFavorecidoUg,
+  isDetalhamentoCredito,
   normalizeDescentralizacaoImportValue,
   shouldImportDescentralizacaoAsNegative,
   summarizeNotaCredito,
@@ -96,6 +98,28 @@ describe('descentralizacoesImport', () => {
         description: 'DEVOLUCAO DE CREDITO PARA AJUSTE',
       }),
     ).toBe(true);
+  });
+
+  it('never imports "detalhamento de credito" (neither DESTINO nor ORIGEM)', () => {
+    for (const cellType of ['DESTINO', 'ORIGEM', undefined]) {
+      expect(
+        normalizeDescentralizacaoImportValue({
+          cellType,
+          operationType: 'DETALHAMENTO DE CREDITO',
+          rawValue: 500,
+        }),
+      ).toEqual({ shouldImport: false, valor: 0 });
+    }
+    expect(isDetalhamentoCredito('Detalhamento de Crédito')).toBe(true);
+    expect(isDetalhamentoCredito('DESCENTRALIZACAO DE CREDITO')).toBe(false);
+  });
+
+  it('extracts only 6-digit UGs from the favorecido column', () => {
+    expect(extractFavorecidoUg(' 158366 ')).toBe('158366');
+    expect(extractFavorecidoUg('-8')).toBe('');
+    expect(extractFavorecidoUg('')).toBe('');
+    expect(extractFavorecidoUg(undefined)).toBe('');
+    expect(extractFavorecidoUg('1583660')).toBe('');
   });
 
   it('uses the summarized NC as an extra row identifier when available', () => {

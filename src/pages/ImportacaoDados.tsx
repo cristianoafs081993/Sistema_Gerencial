@@ -35,7 +35,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useData } from '@/contexts/DataContext';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { dataQueryKeys } from '@/contexts/dataQueryKeys';
-import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
+import { DEFAULT_IFRN_CAMPUS_UASG, isIfrnCampusUasg } from '@/lib/ifrnCampuses';
 import { parseSiafiCsv, syncSiafiDataToDb } from '@/lib/siafi-parser';
 import { creditosDisponiveisDetalhesService, parseCreditoDisponivelFile } from '@/services/creditosDisponiveisDetalhes';
 import {
@@ -55,6 +55,7 @@ import type { Descentralizacao } from '@/types';
 import { normalizeContaDescentralizacaoImportRows } from '@/utils/descentralizacoesContaSaldos';
 import {
   createDescentralizacaoImportIdentity,
+  extractFavorecidoUg,
   isAnulacaoDescentralizacao,
   normalizeDescentralizacaoImportValue,
   summarizeNotaCredito,
@@ -228,28 +229,55 @@ export default function ImportacaoDados() {
         return '';
       };
 
-      const existingImportKeys = new Set(
-        descentralizacoes.map((d) => {
-          const dateStr = d.dataEmissao ? d.dataEmissao.toISOString().split('T')[0] : '';
-          const baseKey = `${dateStr}|${(d.planoInterno || '').trim().toUpperCase()}|${(d.origemRecurso || '').trim()}|${(d.naturezaDespesa || '').trim()}|${d.valor}`;
-          return d.notaCredito ? `${baseKey}|${d.notaCredito.trim()}` : baseKey;
-        }),
-      );
-
-      const legacyRowsByBaseKey = new Map<string, (typeof descentralizacoes)[number]>();
-      for (const d of descentralizacoes) {
-        if (d.notaCredito) continue;
+      const buildImportKey = (d: Pick<Descentralizacao, 'dataEmissao' | 'planoInterno' | 'origemRecurso' | 'naturezaDespesa' | 'valor'>) => {
         const dateStr = d.dataEmissao ? d.dataEmissao.toISOString().split('T')[0] : '';
-        const baseKey = `${dateStr}|${(d.planoInterno || '').trim().toUpperCase()}|${(d.origemRecurso || '').trim()}|${(d.naturezaDespesa || '').trim()}|${d.valor}`;
-        if (!legacyRowsByBaseKey.has(baseKey)) {
-          legacyRowsByBaseKey.set(baseKey, d);
-        }
-      }
+        return `${dateStr}|${(d.planoInterno || '').trim().toUpperCase()}|${(d.origemRecurso || '').trim()}|${(d.naturezaDespesa || '').trim()}|${d.valor}`;
+      };
 
-      const importedRowKeys = new Set<string>();
+      // Estado de deduplicação por campus: as chaves existentes nunca são misturadas entre campi
+      // (a mesma NC/PI/PTRES/valor se repete em vários campi).
+      type CampusImportState = {
+        existingImportKeys: Set<string>;
+        legacyRowsByBaseKey: Map<string, Descentralizacao>;
+        importedRowKeys: Set<string>;
+      };
+      const buildCampusState = (existentes: Descentralizacao[]): CampusImportState => {
+        const existingImportKeys = new Set(
+          existentes.map((d) => {
+            const baseKey = buildImportKey(d);
+            return d.notaCredito ? `${baseKey}|${d.notaCredito.trim()}` : baseKey;
+          }),
+        );
+        const legacyRowsByBaseKey = new Map<string, Descentralizacao>();
+        for (const d of existentes) {
+          if (d.notaCredito) continue;
+          const baseKey = buildImportKey(d);
+          if (!legacyRowsByBaseKey.has(baseKey)) {
+            legacyRowsByBaseKey.set(baseKey, d);
+          }
+        }
+        return { existingImportKeys, legacyRowsByBaseKey, importedRowKeys: new Set<string>() };
+      };
+      const campusStates = new Map<string, CampusImportState>();
+      campusStates.set(campusUasg, buildCampusState(descentralizacoes));
+      const getCampusState = async (campus: string) => {
+        const cached = campusStates.get(campus);
+        if (cached) return cached;
+        const state = buildCampusState(await descentralizacoesService.getAll(campus));
+        campusStates.set(campus, state);
+        return state;
+      };
+
+      // Com a coluna "NC Item - Favorecido" cada linha pertence ao campus favorecido da NC;
+      // sem ela (formato antigo) tudo vai para o campus da sessão.
+      const hasFavorecidoColumn = data.some((row) => Object.keys(row).some((key) => /favorecido/i.test(key)));
+      let foraDoIfrnCount = 0;
+      let semPermissaoCount = 0;
+      const importedPorCampus = new Map<string, number>();
 
       const buildPairKey = (info: {
         notaCredito: string;
+        favorecido: string;
         dateKey: string;
         descricao: string;
         planoInterno: string;
@@ -258,6 +286,7 @@ export default function ImportacaoDados() {
       }) =>
         [
           info.notaCredito,
+          info.favorecido,
           info.dateKey,
           info.descricao.trim().toUpperCase(),
           info.planoInterno,
@@ -269,6 +298,7 @@ export default function ImportacaoDados() {
         const notaCredito = summarizeNotaCredito(
           findValue(row, [/^nc$/i, /notacredito/i, /notadecredito/i], ['nc', 'notacredito', 'notadecredito']),
         );
+        const favorecido = extractFavorecidoUg(findValue(row, [/favorecido/i], ['ncitemfavorecido', 'favorecido']));
         const operacaoTipo = findValue(
           row,
           [/operacaotip/i, /opera.*tip/i, /tipooperacao/i, /operacao/i],
@@ -292,6 +322,7 @@ export default function ImportacaoDados() {
         const info = {
           row,
           notaCredito,
+          favorecido,
           operacaoTipo,
           celulaTipo,
           planoInterno: piNorm,
@@ -335,6 +366,7 @@ export default function ImportacaoDados() {
       for (const row of importRows) {
         const {
           notaCredito,
+          favorecido,
           operacaoTipo,
           celulaTipo,
           planoInterno: piNorm,
@@ -358,6 +390,19 @@ export default function ImportacaoDados() {
           skipCount++;
           continue;
         }
+
+        const targetCampus = hasFavorecidoColumn ? favorecido : campusUasg;
+        if (!targetCampus || !isIfrnCampusUasg(targetCampus)) {
+          foraDoIfrnCount++;
+          continue;
+        }
+        if (!isSuperAdmin && targetCampus !== campusUasg) {
+          semPermissaoCount++;
+          continue;
+        }
+
+        const state = await getCampusState(targetCampus);
+        const { existingImportKeys, legacyRowsByBaseKey, importedRowKeys } = state;
 
         const { baseKey, rowKey } = createDescentralizacaoImportIdentity({
           dateKey,
@@ -405,11 +450,16 @@ export default function ImportacaoDados() {
         }
 
         if (valor !== 0) {
-          await addDescentralizacao(descentralizacao);
+          if (targetCampus === campusUasg) {
+            await addDescentralizacao(descentralizacao);
+          } else {
+            await descentralizacoesService.create(descentralizacao, targetCampus);
+          }
           existingImportKeys.add(baseKey);
           existingImportKeys.add(rowKey);
           importedRowKeys.add(rowKey);
           importCount++;
+          importedPorCampus.set(targetCampus, (importedPorCampus.get(targetCampus) ?? 0) + 1);
         }
       }
 
@@ -418,14 +468,18 @@ export default function ImportacaoDados() {
         rowsDetected: data.length,
         rowsWritten: importCount,
         rowsUpdated: updateCount,
-        rowsSkipped: skipCount,
+        rowsSkipped: skipCount + foraDoIfrnCount + semPermissaoCount,
       });
       void loadDatasetsStatus();
 
       const summaryParts = [
-        importCount > 0 ? `${importCount} nova(s) importada(s)` : '',
+        importCount > 0
+          ? `${importCount} nova(s) importada(s)${importedPorCampus.size > 1 ? ` em ${importedPorCampus.size} campi` : ''}`
+          : '',
         updateCount > 0 ? `${updateCount} legado(s) reconciliado(s)` : '',
-        skipCount > 0 ? `${skipCount} já existente(s) ignorada(s)` : '',
+        skipCount > 0 ? `${skipCount} já existente(s) ou fora de escopo ignorada(s)` : '',
+        foraDoIfrnCount > 0 ? `${foraDoIfrnCount} de favorecido fora dos campi do IFRN ignorada(s)` : '',
+        semPermissaoCount > 0 ? `${semPermissaoCount} de outros campi ignorada(s) (só o superadmin grava em outros campi)` : '',
       ].filter(Boolean);
 
       if (importCount > 0 || updateCount > 0) {
@@ -1656,6 +1710,7 @@ export default function ImportacaoDados() {
           'NC',
           'NC Célula - Tipo',
           'NC - Operacao (Tipo)',
+          'NC Item - Favorecido',
           'NC - Dia Emissão',
           'NC - Descrição',
           'NC Célula - PTRES',

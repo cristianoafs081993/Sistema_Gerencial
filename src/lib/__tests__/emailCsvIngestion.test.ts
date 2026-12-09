@@ -92,6 +92,67 @@ describe('emailCsvIngestion', () => {
     });
   });
 
+  it('separa a descentralizacao por campus favorecido e ignora detalhamento de credito', () => {
+    const header = [
+      'NC',
+      'NC Celula - Tipo',
+      'NC - Operacao (Tipo)',
+      'NC Item - Favorecido',
+      '',
+      'NC - Dia Emissao',
+      'NC - Descricao',
+      'NC Celula - PTRES',
+      'NC Celula - Natureza Despesa',
+      'NC Celula - Plano Interno',
+      'NC Celula - Valor',
+    ].join('\t');
+    const line = (cols: string[]) => cols.map((col) => '"' + col + '"').join('\t');
+    const parsed = parseEmailCsvImport({
+      fileName: 'descentralizacoes.csv',
+      pipelineHint: 'descentralizacoes',
+      text: [
+        header,
+        line(['158155264352026NC000001', 'DESTINO', 'DETALHAMENTO DE CREDITO', '-8', 'SEM INFORMACAO', '09/01/2026', 'DET', '231796', '339000', 'L20RLP01ADN', '10000']),
+        line(['158155264352026NC000002', 'ORIGEM', 'DESCENTRALIZACAO DE CREDITO', '158366', 'CURRAIS NOVOS', '09/01/2026', 'DESC', '231796', '339000', 'L20RLP01ADN', '10000']),
+        line(['158155264352026NC000002', 'DESTINO', 'DESCENTRALIZACAO DE CREDITO', '158366', 'CURRAIS NOVOS', '09/01/2026', 'DESC', '231796', '339000', 'L20RLP01ADN', '10000']),
+        line(['158155264352026NC000002', 'DESTINO', 'DESCENTRALIZACAO DE CREDITO', '152711', 'NATAL CIDADE ALTA', '09/01/2026', 'DESC', '231796', '339000', 'L20RLP01ADN', '10000']),
+        line(['158155264352026NC000003', 'DESTINO', 'DETALHAMENTO DE CREDITO', '158366', 'CURRAIS NOVOS', '10/01/2026', 'DET', '231796', '339000', 'L20RLP01ADN', '500']),
+        line(['158155264352026NC000004', 'DESTINO', 'DESCENTRALIZACAO DE CREDITO', '-8', 'SEM INFORMACAO', '11/01/2026', 'DESC', '231796', '339000', 'L20RLP01ADN', '700']),
+        line(['158155264352026NC000005', 'ORIGEM', 'ANULACAO DE DESCENTRALIZACAO DE CREDITO', '158366', 'CURRAIS NOVOS', '12/01/2026', 'ANUL', '231796', '339000', 'L20RLP01ADN', '300']),
+      ].join('\r\n'),
+    });
+
+    if (parsed.pipeline !== 'descentralizacoes') {
+      throw new Error('pipeline inesperado');
+    }
+
+    expect(parsed.rows.map((row) => [row.campusUasg, row.notaCredito, row.valor])).toEqual([
+      ['158366', '2026NC000002', 10000],
+      ['152711', '2026NC000002', 10000],
+      ['158366', '2026NC000005', -300],
+    ]);
+    // a mesma NC/PI/PTRES/valor de campi diferentes nao pode colapsar numa chave so
+    expect(parsed.rows[0].rowKey).toBe(parsed.rows[1].rowKey);
+    expect(parsed.rows[0].campusUasg).not.toBe(parsed.rows[1].campusUasg);
+  });
+
+  it('mantem campusUasg vazio quando o arquivo nao tem a coluna de favorecido', () => {
+    const parsed = parseEmailCsvImport({
+      fileName: 'descentralizacoes.csv',
+      pipelineHint: 'descentralizacoes',
+      text: [
+        'NC\tNC Celula - Tipo\tNC - Operacao (Tipo)\tNC - Dia Emissao\tNC - Descricao\tNC Celula - PTRES\tNC Celula - Natureza Despesa\tNC Celula - Plano Interno\tNC Celula - Valor',
+        '2026NC000001\tDESTINO\tDESCENTRALIZACAO DE CREDITO\t08/04/2026\tCredito\t123456\t339030\tPI123ADN\t500,00',
+      ].join('\n'),
+    });
+
+    if (parsed.pipeline !== 'descentralizacoes') {
+      throw new Error('pipeline inesperado');
+    }
+    expect(parsed.rows).toHaveLength(1);
+    expect(parsed.rows[0].campusUasg).toBe('');
+  });
+
   it('importa ORIGEM negativo apenas em anulacao e ignora ORIGEM sem anulacao', () => {
     const parsed = parseEmailCsvImport({
       fileName: 'descentralizacoes.csv',
