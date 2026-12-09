@@ -16,6 +16,7 @@ import {
 import { toast } from 'sonner';
 
 import { COMPETENCIA_STATUS_META, formatIsoDateBr } from '@/components/imr/imrStatusUi';
+import { IfrnSignature } from '@/components/brand/IfrnSignature';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -93,15 +94,13 @@ export default function PortalFornecedorSuapPage() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-6">
         <Card className="w-full max-w-lg border-border bg-card shadow-card">
-          <CardHeader className="space-y-3">
-            <div className="inline-flex w-fit items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-primary">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Portal do Fornecedor · IMR
+          <CardHeader className="space-y-4">
+            <IfrnSignature height={48} />
+            <div className="inline-flex w-fit items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              Portal do Fornecedor - IFRN Campus Currais Novos
             </div>
             <CardTitle className="text-2xl">Envio Mensal de Documentação</CardTitle>
-            <CardDescription className="text-sm leading-relaxed">
-              Entre com sua conta <strong>SUAP</strong> para visualizar seus contratos ativos, acompanhar pendências e enviar os PDFs e planilhas mensais exigidos para o IMR.
-            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {error && (
