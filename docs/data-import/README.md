@@ -130,3 +130,4 @@ A extensão Suape 1.9.55 captura todas as páginas/situações e atividades do P
 ## Textos das telas de carga
 
 - os cards das telas de importacao (Importacao de dados e Retencoes EFD-Reinf) mostram so o titulo, sem texto explicativo abaixo; as orientacoes de cada base ficam nesta pasta
+- a pagina `ImportacaoDados` abre diretamente nas abas de envio e observabilidade, sem o banner superior ("Hub Central de Importacoes & Observabilidade")

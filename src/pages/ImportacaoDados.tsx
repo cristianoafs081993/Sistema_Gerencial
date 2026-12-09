@@ -9,12 +9,10 @@ import {
   Coins,
   FileSpreadsheet,
   FileText,
-  FolderSync,
   History,
   Info,
   Loader2,
   Receipt,
-  RefreshCw,
   ShieldAlert,
   Upload,
   Zap,
@@ -1134,38 +1132,6 @@ export default function ImportacaoDados() {
       <HeaderSubtitle>
         <span>Administração / Central de Importação e Observabilidade</span>
       </HeaderSubtitle>
-
-      {/* Header Banner */}
-      <div className="rounded-xl border border-border-default bg-surface-card p-6 shadow-sm">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <FolderSync className="h-5 w-5 text-primary" />
-              <h2 className="font-ui text-lg font-semibold text-text-primary">Hub Central de Importações & Observabilidade</h2>
-              <Badge variant="outline" className="text-xs">Exclusivo Administrador</Badge>
-            </div>
-            <p className="font-ui text-sm text-text-secondary">
-              Centralize o envio de bases oficiais em formatos CSV, XLSX e JSON, e monitore em tempo real todas as ingestões automáticas por e-mail e rotinas via API.
-            </p>
-            <p className="text-xs font-medium text-primary">
-              Campus de destino desta sessão: {userCampus?.nome ?? 'Currais Novos'} (UASG {campusUasg}).
-              Altere o campus nas configurações do usuário antes de iniciar uma importação.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="gap-2"
-            onClick={() => {
-              void refreshData();
-              void loadDatasetsStatus();
-            }}
-          >
-            <RefreshCw className="h-4 w-4" />
-            Recarregar Tudo
-          </Button>
-        </div>
-      </div>
 
       {/* Hidden File Inputs */}
       <input ref={creditoInputRef} type="file" accept=".csv" className="hidden" onChange={(e) => void handleCreditoDisponivelUpload(e.target.files?.[0])} />

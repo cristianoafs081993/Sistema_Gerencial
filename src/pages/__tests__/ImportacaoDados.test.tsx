@@ -202,6 +202,9 @@ describe('ImportacaoDados', () => {
   it('renderiza as abas de navegação (Envio de Arquivos e Central de Observabilidade)', () => {
     renderPage();
 
+    expect(screen.queryByText(/Hub Central de Importações & Observabilidade/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Exclusivo Administrador/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Recarregar Tudo/i })).not.toBeInTheDocument();
     expect(screen.getByText(/Envio de Arquivos/i)).toBeInTheDocument();
     expect(screen.getByText(/Central de Observabilidade & Logs/i)).toBeInTheDocument();
     expect(screen.getAllByText('Módulo Orçamentário').length).toBeGreaterThan(0);
