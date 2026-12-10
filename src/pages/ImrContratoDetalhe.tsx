@@ -142,9 +142,6 @@ export default function ImrContratoDetalhePage() {
             ))}
           </ol>
         )}
-        <dl className="m-0 mt-4 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-2">
-          <InfoField label="ID do processo no SUAP" value={contrato.suap_processo_id_padrao} />
-        </dl>
       </SectionPanel>
 
       <SectionPanel
@@ -173,7 +170,9 @@ export default function ImrContratoDetalhePage() {
                       <span className="font-semibold text-foreground">{label.long}</span>
                       <Badge variant={meta.variant}>{meta.label}</Badge>
                     </span>
-                    <span className="text-xs text-muted-foreground sm:ml-auto">
+                    <span className="text-xs text-muted-foreground sm:ml-auto sm:text-right">
+                      {comp.suap_processo_numero ? `Processo ${comp.suap_processo_numero}` : 'Sem processo SUAP'}
+                      {' · '}
                       Enviados {summary.enviados}/{summary.total} · OK {summary.aprovados}/{summary.total}
                     </span>
                   </button>
