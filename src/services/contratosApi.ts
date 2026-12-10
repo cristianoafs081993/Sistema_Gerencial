@@ -719,33 +719,39 @@ export const contratosApiService = {
   },
 
   async getLastSyncRun(unidadeCodigo = DEFAULT_UASG): Promise<ContratoApiSyncRun | null> {
-    let query = supabase
-      .from('contratos_api_sync_runs')
-      .select(CONTRATOS_API_SYNC_RUNS_SELECT)
-      .order('started_at', { ascending: false })
-      .limit(1);
+    const fetchRun = async (onlySuccessful: boolean): Promise<ContratoApiSyncRun | null> => {
+      const buildQuery = (columns: string) => {
+        let query = supabase
+          .from('contratos_api_sync_runs')
+          .select(columns)
+          .order('started_at', { ascending: false })
+          .limit(1);
 
-    if (unidadeCodigo) {
-      query = query.eq('unidade_codigo', unidadeCodigo);
-    }
+        if (unidadeCodigo) {
+          query = query.eq('unidade_codigo', unidadeCodigo);
+        }
+        if (onlySuccessful) {
+          query = query.in('status', ['success', 'partial_success']);
+        }
+        return query;
+      };
 
-    let { data, error } = await query.maybeSingle();
+      let { data, error } = await buildQuery(CONTRATOS_API_SYNC_RUNS_SELECT).maybeSingle();
 
-    if (isMissingColumnError(error)) {
-      let legacyQuery = supabase
-        .from('contratos_api_sync_runs')
-        .select(CONTRATOS_API_SYNC_RUNS_LEGACY_SELECT)
-        .order('started_at', { ascending: false })
-        .limit(1);
-
-      if (unidadeCodigo) {
-        legacyQuery = legacyQuery.eq('unidade_codigo', unidadeCodigo);
+      if (isMissingColumnError(error)) {
+        ({ data, error } = await buildQuery(CONTRATOS_API_SYNC_RUNS_LEGACY_SELECT).maybeSingle());
       }
 
-      ({ data, error } = await legacyQuery.maybeSingle());
+      if (error) throwMigrationRequired(error);
+      return (data as ContratoApiSyncRun | null) ?? null;
+    };
+
+    const latestRun = await fetchRun(false);
+    if (latestRun?.status === 'error') {
+      const lastSuccessfulRun = await fetchRun(true);
+      if (lastSuccessfulRun) return lastSuccessfulRun;
     }
 
-    if (error) throwMigrationRequired(error);
-    return (data as ContratoApiSyncRun | null) ?? null;
+    return latestRun;
   },
 };

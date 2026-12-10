@@ -741,7 +741,6 @@ export default function Contratos() {
     const parsed = rawDate ? new Date(rawDate) : null;
     const dateLabel = parsed && !Number.isNaN(parsed.getTime()) ? format(parsed, 'dd/MM/yyyy HH:mm') : '-';
     if (lastApiSyncRun.status === 'running') return 'Atualizando…';
-    if (lastApiSyncRun.status === 'error') return `Falha na atualização em ${dateLabel}`;
     return `Atualizado em ${dateLabel}`;
   }, [lastApiSyncRun]);
 
