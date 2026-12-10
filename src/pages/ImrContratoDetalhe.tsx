@@ -121,9 +121,18 @@ export default function ImrContratoDetalhePage() {
       <SectionPanel
         title="Checklist de documentos"
         actions={
-          <Button type="button" variant="outline" size="sm" onClick={() => setChecklistOpen(true)}>
-            <ListChecks className="mr-1.5 h-4 w-4" />
-            Editar checklist
+          // No celular só o ícone, para o botão ficar na linha do título.
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="max-sm:h-9 max-sm:w-9 max-sm:p-0"
+            aria-label="Editar checklist"
+            title="Editar checklist"
+            onClick={() => setChecklistOpen(true)}
+          >
+            <ListChecks className="h-4 w-4 sm:mr-1.5" />
+            <span className="hidden sm:inline">Editar checklist</span>
           </Button>
         }
       >
@@ -171,8 +180,10 @@ export default function ImrContratoDetalhePage() {
                       <Badge variant={meta.variant}>{meta.label}</Badge>
                     </span>
                     <span className="text-xs text-muted-foreground sm:ml-auto sm:text-right">
-                      {comp.suap_processo_numero ? `Processo ${comp.suap_processo_numero}` : 'Sem processo SUAP'}
-                      {' · '}
+                      <span className="block sm:inline">
+                        {comp.suap_processo_numero ? `Processo ${comp.suap_processo_numero}` : 'Sem processo SUAP'}
+                        <span className="hidden sm:inline">{' · '}</span>
+                      </span>
                       Enviados {summary.enviados}/{summary.total} · OK {summary.aprovados}/{summary.total}
                     </span>
                   </button>
