@@ -10,6 +10,7 @@ import {
   MINUTA_CONTRATO_VARIABLES,
   renderMinutaContrato,
   sugerirModeloContrato,
+  type MinutaContratoOpcoes,
 } from '@/lib/minutaContrato';
 import { MINUTA_CONTRATO_AGU_TEXTOS } from '@/lib/minutaContratoModelosAgu';
 import { listarModelosMinutaContrato, modelosAguMinutaContrato } from '@/services/minutasContrato';
@@ -22,19 +23,63 @@ describe('modelos de contrato da AGU', () => {
   });
 
   it.each(textos)('%s usa só variáveis conhecidas e não deixa marcas do modelo em branco', (_id, texto) => {
-    const variaveis = Array.from(texto.matchAll(/\{(\w+)\}/g), (m) => m[1]);
+    const variaveis = Array.from(texto.matchAll(/(?<!\{)\{(\w+)\}(?!\})/g), (m) => m[1]);
     expect(variaveis.filter((v) => !(v in MINUTA_CONTRATO_VARIABLES))).toEqual([]);
     for (const v of ['campus', 'contratada', 'cnpj', 'processo', 'pregao', 'objeto', 'valor_total', 'itens', 'data']) expect(variaveis).toContain(v);
-    expect(texto).not.toMatch(/\b[xX]{3,}\b|\.{5,}|ÓRGÃO OU ENTIDADE|\[União\]|\[Local\]/);
+    expect(texto).not.toMatch(/\b[xX]{3,}\b|\.{5,}|ÓRGÃO OU ENTIDADE|\[União\]|\[Local\]|\[OU\]/);
+    expect(texto.match(/\{\{se /g)?.length).toBe(texto.match(/\{\{fim\}\}/g)?.length);
     expect(texto).not.toMatch(/art\. 75, (inciso )?VIII/);
     expect(texto.split('\n').filter((l) => l.startsWith('## CLÁUSULA')).length).toBeGreaterThanOrEqual(17);
     expect(texto.split('\n').filter((l) => l.trim() === '{itens}')).toHaveLength(1);
   });
 
-  it('mostra cláusula opcional em itálico e o [OU] centralizado', () => {
-    const html = renderMinutaContrato('## CLÁUSULA X\n\n~ 1.1. Opcional {cnpj}.\n\n# [OU]\n\n1.1. Fixa.', { cnpj: '12.345.678/0001-99' });
+  it('mostra cláusula opcional em itálico', () => {
+    const html = renderMinutaContrato('## CLÁUSULA X\n\n~ 1.1. Opcional {cnpj}.', { cnpj: '12.345.678/0001-99' });
     expect(html).toContain('<p style="text-align:justify"><i>1.1. Opcional 12.345.678/0001-99.</i></p>');
-    expect(html).toContain('<p style="text-align:center"><b>[OU]</b></p>');
+  });
+
+  it('tira as alternativas não escolhidas e numera depois do corte', () => {
+    const texto = [
+      '## CLÁUSULA PRIMEIRA', '+ Um.', '{{se natureza=escopo}}', '+ Escopo.', '++ Sub do escopo.', '{{fim}}',
+      '{{se natureza=continuo}}', '+ Contínuo.', '{{fim}}', '~ + Opcional.', '## CLÁUSULA SEGUNDA', '+ Dois.', '++ Dois sub.',
+    ].join('\n\n');
+    const escopo = renderMinutaContrato(texto, {}, [], { natureza: 'escopo' });
+    expect(escopo).toContain('1.2. Escopo.');
+    expect(escopo).toContain('1.2.1. Sub do escopo.');
+    expect(escopo).toContain('<i>1.3. Opcional.</i>');
+    expect(escopo).not.toContain('Contínuo');
+    expect(escopo).toContain('2.1. Dois.');
+    expect(escopo).toContain('2.1.1. Dois sub.');
+    expect(escopo).not.toContain('&nbsp;');
+    const continuo = renderMinutaContrato(texto, {}, [], { natureza: 'continuo' });
+    expect(continuo).toContain('1.2. Contínuo.');
+    expect(continuo).toContain('1.3. Opcional.');
+    expect(continuo).not.toContain('Escopo');
+    // Sem a escolha, entram as duas.
+    expect(renderMinutaContrato(texto, {})).toContain('1.3. Contínuo.');
+  });
+
+  const COMBINACOES: Array<[string, MinutaContratoOpcoes]> = [
+    ['agu-compras', { natureza: 'escopo', preco: 'total', garantia: 'sem', sob_demanda: 'nao' }],
+    ['agu-compras', { natureza: 'continuo', preco: 'mensal', garantia: 'com', sob_demanda: 'sim' }],
+    ['agu-servicos-sem-mao-de-obra', { natureza: 'continuo', preco: 'mensal', garantia: 'com', sob_demanda: 'nao' }],
+    ['agu-servicos-com-mao-de-obra', { natureza: 'continuo', preco: 'mensal', garantia: 'sem', sob_demanda: 'nao', postos: 'menos-de-25', vigilancia: 'sim' }],
+    ['agu-obras-engenharia', { natureza: 'escopo', preco: 'total', garantia: 'com', sob_demanda: 'nao' }],
+  ];
+
+  it.each(COMBINACOES)('%s com todas as escolhas sai sem alternativas nem marcas de controle', (id, opcoes) => {
+    const html = renderMinutaContrato(MINUTA_CONTRATO_AGU_TEXTOS[id as keyof typeof MINUTA_CONTRATO_AGU_TEXTOS], {}, [], opcoes);
+    expect(html).not.toMatch(/\{\{|\[OU\]|>\+ |<i>\+/);
+    expect(html).toMatch(/>2\.1\. O prazo de vigência da contratação é de/);
+    // Uma única redação de vigência, preço e garantia.
+    expect(html.match(/O prazo de vigência da contratação é de/g)).toHaveLength(1);
+    expect((html.match(/exigência de garantia|Será exigida a prestação de garantia/g) ?? [])).toHaveLength(1);
+    const continuo = opcoes.natureza === 'continuo';
+    expect(html.includes('prorrogável sucessivamente')).toBe(continuo);
+    expect(html.includes('meramente estimativo')).toBe(opcoes.sob_demanda === 'sim');
+    expect(html.includes('Notificar os emitentes das garantias')).toBe(opcoes.garantia === 'com');
+    if (opcoes.vigilancia) expect(html).toContain('Lei n.º 14.967/2024');
+    if (opcoes.postos === 'menos-de-25') expect(html).not.toContain('destinar 8% das vagas');
   });
 
   it('lista os modelos da AGU antes do padrão do SIAGES', async () => {

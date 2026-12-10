@@ -6,6 +6,7 @@ import {
   variaveisMinutaContrato,
   type MinutaContratoDados,
   type MinutaContratoModelo,
+  type MinutaContratoOpcoes,
 } from '@/lib/minutaContrato';
 import { supabase } from '@/lib/supabase';
 import type { LicitacaoPncpRow } from '@/services/licitacoesPncp';
@@ -84,10 +85,15 @@ export function dadosMinutaContrato(pregao: LicitacaoPncpRow, fornecedor: Minuta
 }
 
 /**
- * HTML inicial da minuta para o editor: modelo escolhido + dados do pregão, do fornecedor e,
+ * HTML inicial da minuta para o editor: modelo escolhido (com as escolhas dos seletores) + dados do pregão, do fornecedor e,
  * quando a BrasilAPI responde, endereço, contatos e representante da Receita.
  */
-export async function gerarMinutaContratoHtml(pregao: LicitacaoPncpRow, fornecedor: MinutaAtaFornecedor, modelo: MinutaContratoModelo) {
+export async function gerarMinutaContratoHtml(
+  pregao: LicitacaoPncpRow,
+  fornecedor: MinutaAtaFornecedor,
+  modelo: MinutaContratoModelo,
+  opcoes: MinutaContratoOpcoes = {},
+) {
   const [cadastro, cadastroCampus] = await Promise.all([
     fornecedor.cadastro !== undefined ? fornecedor.cadastro : consultarCadastroCnpj(fornecedor.ni),
     cadastroDoCampus(pregao.uasgCodigo),
@@ -95,7 +101,7 @@ export async function gerarMinutaContratoHtml(pregao: LicitacaoPncpRow, forneced
   const comCadastro = { ...fornecedor, cadastro };
   const dados = dadosMinutaContrato(pregao, comCadastro, cadastroCampus);
   return {
-    html: renderMinutaContrato(modelo.texto, variaveisMinutaContrato(dados), comCadastro.itens),
+    html: renderMinutaContrato(modelo.texto, variaveisMinutaContrato(dados), comCadastro.itens, opcoes),
     dados,
     comCadastro: Boolean(cadastro),
   };
