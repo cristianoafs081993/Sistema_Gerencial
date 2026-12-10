@@ -120,6 +120,7 @@ describe('mobile — notificações cronológicas', () => {
     expect(calls).toEqual(expect.arrayContaining([
       { table: 'empenhos', method: 'eq', args: ['campus_uasg', '158367'] },
       { table: 'descentralizacoes', method: 'eq', args: ['campus_uasg', '158367'] },
+      { table: 'requisicoes_compra', method: 'eq', args: ['campus_uasg', '158367'] },
       { table: 'empenhos', method: 'eq', args: ['tipo', 'exercicio'] },
       { table: 'empenhos', method: 'neq', args: ['status', 'cancelado'] },
       { table: 'requisicoes_compra', method: 'in', args: ['status', ['enviada_fornecedor', 'review', 'approved']] },

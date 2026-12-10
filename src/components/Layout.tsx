@@ -598,6 +598,7 @@ export function Layout({ children }: LayoutProps) {
                 empenhos={dataContext?.empenhos}
                 descentralizacoes={dataContext?.descentralizacoes}
                 atividades={dataContext?.atividades}
+                campusUasg={activeCampus.codigo}
                 onSaveEmpenho={dataContext?.updateEmpenho}
               />
 

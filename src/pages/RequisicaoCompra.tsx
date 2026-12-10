@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check,
@@ -43,6 +43,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
+import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
 import { somarEnviadoFornecedorPorEmpenho } from '@/lib/requisicaoCompraSaldo';
 import { getAuthUserMatricula, permissionMatchesAuthUser } from '@/lib/terceirizadoIdentity';
 import { formatCurrency, formatarDocumento } from '@/lib/utils';
@@ -67,7 +68,8 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
 
 export default function RequisicaoCompraPage() {
   const queryClient = useQueryClient();
-  const { user, userGroups, isSuperAdmin } = useAuth();
+  const { user, userGroups, isSuperAdmin, userCampus } = useAuth();
+  const campusUasg = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
   const { empenhos = [], contratos = [] } = useData();
   const userMatricula = getAuthUserMatricula(user);
   const userIdentity = useMemo(
@@ -105,9 +107,17 @@ export default function RequisicaoCompraPage() {
 
   // Queries
   const { data: requisicoes = [], isLoading: isLoadingRequisicoes } = useQuery({
-    queryKey: ['requisicoes-compra'],
-    queryFn: () => requisicoesCompraService.listRecentRequisicoes(),
+    queryKey: ['requisicoes-compra', campusUasg],
+    queryFn: () => requisicoesCompraService.listRecentRequisicoes(campusUasg),
   });
+
+  const previousCampusRef = useRef(campusUasg);
+  useEffect(() => {
+    if (previousCampusRef.current === campusUasg) return;
+    previousCampusRef.current = campusUasg;
+    setIsEditing(false);
+    setEditingRequisicaoId(undefined);
+  }, [campusUasg]);
 
   const { data: permissions = [] } = useQuery({
     queryKey: ['terceirizado-permissions'],
@@ -372,7 +382,7 @@ export default function RequisicaoCompraPage() {
   const handleEditRequisicao = async (requisicao: RequisicaoCompra) => {
     const loadingToast = toast.loading('Carregando requisição de compra...');
     try {
-      const fullRequisicao = await requisicoesCompraService.getRequisicaoById(requisicao.id);
+      const fullRequisicao = await requisicoesCompraService.getRequisicaoById(requisicao.id, campusUasg);
       if (!fullRequisicao) throw new Error('Requisição de compra não encontrada.');
 
       setEditingRequisicaoId(fullRequisicao.id);
@@ -460,7 +470,7 @@ export default function RequisicaoCompraPage() {
 
     const loadingToast = toast.loading('Salvando requisição de compra...');
     try {
-      const savedId = await requisicoesCompraService.saveRequisicao(payload, items, { id: editingRequisicaoId, status });
+      const savedId = await requisicoesCompraService.saveRequisicao(payload, items, { id: editingRequisicaoId, status, campusUasg });
       let successMessage = 'Requisição salva com sucesso.';
       if (status === 'enviada_fornecedor' || status === 'review') {
         successMessage = 'Requisição enviada ao fornecedor com sucesso.';
@@ -487,7 +497,7 @@ export default function RequisicaoCompraPage() {
     const targetStatusLabel = STATUS_META[status]?.label || status;
     const loadingToast = toast.loading(`Alterando situação para "${targetStatusLabel}"...`);
     try {
-      const fullRequisicao = await requisicoesCompraService.getRequisicaoById(requisicaoId);
+      const fullRequisicao = await requisicoesCompraService.getRequisicaoById(requisicaoId, campusUasg);
       if (!fullRequisicao) throw new Error('Requisição não localizada.');
 
       // Ao enviar ao fornecedor, valida saldo disponível
@@ -535,7 +545,7 @@ export default function RequisicaoCompraPage() {
           status,
         },
         fullRequisicao.items,
-        { id: requisicaoId, status }
+        { id: requisicaoId, status, campusUasg }
       );
 
       toast.success(`Situação atualizada para: ${targetStatusLabel}`, { id: loadingToast });
@@ -554,7 +564,7 @@ export default function RequisicaoCompraPage() {
     if (!confirm('Deseja realmente excluir esta Requisição de Compra?')) return;
     const loadingToast = toast.loading('Excluindo...');
     try {
-      await requisicoesCompraService.deleteRequisicao(requisicaoId);
+      await requisicoesCompraService.deleteRequisicao(requisicaoId, campusUasg);
       toast.success('Excluído com sucesso.', { id: loadingToast });
       void queryClient.invalidateQueries({ queryKey: ['requisicoes-compra'] });
     } catch (err) {
@@ -566,7 +576,7 @@ export default function RequisicaoCompraPage() {
   const handlePrintPDF = async (requisicao: RequisicaoCompra) => {
     const loadingToast = toast.loading('Preparando documento de impressão...');
     try {
-      const fullRequisicao = await requisicoesCompraService.getRequisicaoById(requisicao.id);
+      const fullRequisicao = await requisicoesCompraService.getRequisicaoById(requisicao.id, campusUasg);
       if (!fullRequisicao) throw new Error('Requisição não encontrada.');
 
       const printWindow = window.open('', '_blank');
@@ -735,7 +745,7 @@ export default function RequisicaoCompraPage() {
     const savedId = await handleSaveRequisicao('draft');
     if (!savedId) return;
 
-    const savedRequisicao = await requisicoesCompraService.getRequisicaoById(savedId);
+    const savedRequisicao = await requisicoesCompraService.getRequisicaoById(savedId, campusUasg);
     if (!savedRequisicao) {
       toast.error('Requisição salva, mas não foi possível carregá-la para impressão.');
       return;

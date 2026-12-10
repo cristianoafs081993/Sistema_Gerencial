@@ -197,6 +197,7 @@ Design system Céu (base Paretto):
 Requisições de Compra:
 
 - A RLS e os vínculos `requisicao_compra_itens`/`requisicao_compra_empenhos` devem permitir que usuários do grupo `fiscais-de-contratos` visualizem as requisições e seus detalhes; o slug legado `fiscal-contratos` também deve continuar funcionando.
+- Isolamento por campus em requisições de compra (`requisicaoCampusScopeMigration.test.ts`, `requisicoesCompra.test.ts`, `NotificationCenter.test.tsx`, `mobile-notifications.test.ts`): `requisicoes_compra.campus_uasg` isola leitura/escrita na RLS e em `save_requisicao_compra` (removendo `requisicoes_compra_rls_org` legada); `requisicoesCompraService`, `/requisicao-compra`, `NotificationCenter` (web, com `queryKey` por `campusUasg`) e `mobile/src/services/api.ts` filtram explicitamente por `campus_uasg` sem vazamento ao trocar de campus.
 - Usuários que visualizam o menu `refeitorio` devem visualizar a lista completa de requisições do próprio órgão e seus itens/empenhos vinculados, sem ganhar permissão de escrita.
 - Validar que a correção de autorização não altera nem remove as requisições existentes, incluindo seus itens, empenhos vinculados e status.
 
@@ -205,7 +206,8 @@ Contratos via Comprasnet:
 - regras puras de vigencia derivada devem cobrir maior `vigencia_fim` do historico, aditivo vencido sem renovacao, rescisao/cancelamento e fallback sem historico
 - a sincronizacao deve ter regressao garantindo que contratos retornados pelo endpoint de "ativos" nao aparecem como ativos quando o historico esta vencido
 - contratos da UG `158155` devem ter teste de escopo: entram somente com evidencia operacional estruturada do campus `158366`
-- a UI de contratos deve testar que o upload manual XLSX nao aparece, que o status da ultima sincronizacao e exibido ao superadmin e que a lista usa `situacao_derivada`
+- a UI de contratos deve testar que o upload manual XLSX nao aparece, que o status da ultima sincronizacao e exibido ao superadmin como `Atualizado em ...` (sem exibir `Falha na atualização` mesmo quando o registro retornado tem `status: 'error'`) e que a lista usa `situacao_derivada`
+- `contratosApiSyncRun.test.ts` deve cobrir que `contratosApiService.getLastSyncRun` prefere a ultima execucao `success`/`partial_success` quando a mais recente falhou, mantendo `running` em andamento e fallback para a execucao mais recente quando nao houver sucesso anterior
 - `contratosApiMappers.test.ts` deve cobrir numeros brasileiros e decimais com ponto retornados pela API, incluindo `quantidade` e `quantidade_faturado`, para impedir que a normalizacao infle valores e interrompa a sincronizacao
 
 Pregoes via PNCP:

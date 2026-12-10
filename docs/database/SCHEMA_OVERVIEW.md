@@ -67,7 +67,7 @@ A migration `20260716103000` adiciona `public.default_org_id()` como default de 
 
 O vínculo `org_users` continua sendo o isolamento entre órgãos. A função `current_user_org_id()` utiliza `coalesce` com `default_org_id()` ('ifrn-cn') para que novos usuários autenticados não fiquem sem escopo antes do vínculo explícito; adicionalmente, a trigger `fn_handle_new_auth_user_sync` insere automaticamente novos usuários no órgão padrão. Dentro do órgão IFRN, `user_campus_preferences` guarda uma UASG ativa por usuário; o padrão para usuários e registros legados é `158366` (Campus Currais Novos). A função `set_user_campus_uasg` valida a escolha contra `licitacoes_pncp_uasgs` e as políticas permitem leitura/alteração apenas da própria preferência.
 
-As tabelas orçamentárias e auxiliares (`atividades`, `empenhos`, `descentralizacoes`, saldos de conta, créditos, RAP, `contratos` e `data_import_runs`) recebem `campus_uasg`, preenchido antes de `NOT NULL`, com índice e FK para o catálogo IFRN. As políticas RLS combinam `org_id` e `current_user_campus_uasg()`.
+As tabelas orçamentárias e auxiliares (`atividades`, `empenhos`, `descentralizacoes`, saldos de conta, créditos, RAP, `contratos`, `requisicoes_compra` e `data_import_runs`) recebem `campus_uasg`, preenchido antes de `NOT NULL`, com índice e FK para o catálogo IFRN. As políticas RLS combinam `org_id` e `current_user_campus_uasg()` (migration `20261210150000` para `requisicoes_compra` e dependências).
 
 Contratos do espelho Comprasnet usam `contratos_api_campus_scope`: contratos diretos são associados pela UASG; contratos da Reitoria somente quando houver empenho ou fatura comprovadamente vinculada ao campus. A ausência de importação/sincronização não usa Currais Novos como fallback.
 

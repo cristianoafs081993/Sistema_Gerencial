@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
 import type {
   RequisicaoCompra,
   RequisicaoCompraEmpenho,
@@ -36,6 +37,7 @@ type DbRequisicaoCompraEmpenhoRow = {
 
 type DbRequisicaoCompraRow = {
   id: string;
+  campus_uasg?: string | null;
   title: string;
   number: string;
   process_number: string | null;
@@ -66,6 +68,7 @@ type DbPermissionRow = {
 
 const REQUISICAO_SELECT = [
   'id',
+  'campus_uasg',
   'title',
   'number',
   'process_number',
@@ -137,6 +140,7 @@ function mapRequisicaoRow(row: DbRequisicaoCompraRow): RequisicaoCompra {
 
   return {
     id: row.id,
+    campusUasg: row.campus_uasg || undefined,
     title: row.title,
     number: row.number,
     processNumber: row.process_number || undefined,
@@ -170,19 +174,25 @@ function mapPermissionRow(row: DbPermissionRow): TerceirizadoPermission {
 }
 
 export const requisicoesCompraService = {
-  async listRecentRequisicoes(): Promise<RequisicaoCompra[]> {
+  async listRecentRequisicoes(campusUasg = DEFAULT_IFRN_CAMPUS_UASG): Promise<RequisicaoCompra[]> {
     const { data, error } = await supabase
       .from('requisicoes_compra')
       .select(REQUISICAO_SELECT)
+      .eq('campus_uasg', campusUasg)
       .order('updated_at', { ascending: false });
 
     if (error) throw error;
     return (data || []).map((row) => mapRequisicaoRow(row as DbRequisicaoCompraRow));
   },
 
-  async getRequisicaoById(id: string): Promise<RequisicaoCompraRecord | null> {
+  async getRequisicaoById(id: string, campusUasg?: string): Promise<RequisicaoCompraRecord | null> {
+    let reqQuery = supabase.from('requisicoes_compra').select(REQUISICAO_SELECT).eq('id', id);
+    if (campusUasg) {
+      reqQuery = reqQuery.eq('campus_uasg', campusUasg);
+    }
+
     const [{ data: requisicao, error: reqError }, { data: items, error: itemsError }] = await Promise.all([
-      supabase.from('requisicoes_compra').select(REQUISICAO_SELECT).eq('id', id).maybeSingle(),
+      reqQuery.maybeSingle(),
       supabase.from('requisicao_compra_itens').select('*').eq('requisicao_compra_id', id).order('sort_order'),
     ]);
 
@@ -199,9 +209,11 @@ export const requisicoesCompraService = {
   async saveRequisicao(
     data: Omit<RequisicaoCompra, 'id' | 'createdBy' | 'createdByEmail' | 'createdAt' | 'updatedAt'>,
     items: Omit<RequisicaoCompraItem, 'id' | 'requisicaoCompraId' | 'createdAt' | 'updatedAt'>[],
-    options: { id?: string; status?: RequisicaoCompra['status'] } = {},
+    options: { id?: string; status?: RequisicaoCompra['status']; campusUasg?: string } = {},
   ): Promise<string> {
+    const resolvedCampusUasg = options.campusUasg ?? data.campusUasg ?? null;
     const payload = {
+      ...(resolvedCampusUasg ? { campusUasg: resolvedCampusUasg } : {}),
       title: data.title || 'Requisição de Compra',
       number: data.number,
       processNumber: data.processNumber || null,
@@ -237,12 +249,17 @@ export const requisicoesCompraService = {
     return requisicaoId;
   },
 
-  async deleteRequisicao(id: string): Promise<void> {
-    const { data, error } = await supabase
+  async deleteRequisicao(id: string, campusUasg?: string): Promise<void> {
+    let deleteQuery = supabase
       .from('requisicoes_compra')
       .delete()
-      .eq('id', id)
-      .select('id');
+      .eq('id', id);
+
+    if (campusUasg) {
+      deleteQuery = deleteQuery.eq('campus_uasg', campusUasg);
+    }
+
+    const { data, error } = await deleteQuery.select('id');
 
     if (error) throw error;
     if (!data || data.length === 0) {
