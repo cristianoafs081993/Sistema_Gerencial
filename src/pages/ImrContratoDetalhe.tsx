@@ -119,8 +119,7 @@ export default function ImrContratoDetalhePage() {
       </SectionPanel>
 
       <SectionPanel
-        title={`Checklist de documentos (${itens.length})`}
-        description="O que o fornecedor envia todo mês e como cada documento vai para o SUAP."
+        title="Checklist de documentos"
         actions={
           <Button type="button" variant="outline" size="sm" onClick={() => setChecklistOpen(true)}>
             <ListChecks className="mr-1.5 h-4 w-4" />
