@@ -148,16 +148,14 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
             <>
               <button
                 type="button"
-                className="mb-1 inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary"
+                className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary"
                 onClick={() => setView('list')}
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
                 Modelos de checklist
               </button>
-              <DialogTitle>{isNew ? 'Novo modelo' : nome || 'Modelo'}</DialogTitle>
-              <DialogDescription>
-                Mudar um modelo não altera os contratos que já usam ele.
-              </DialogDescription>
+              <DialogTitle className="sr-only">{isNew ? 'Novo modelo' : nome || 'Modelo'}</DialogTitle>
+              <DialogDescription className="sr-only">Documentos do modelo de checklist.</DialogDescription>
             </>
           ) : (
             <>
@@ -235,12 +233,7 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
                 </label>
               </div>
 
-              <div className="space-y-1">
-                <h3 className="m-0 text-base font-bold text-foreground">Documentos ({items.length})</h3>
-                <p className="m-0 text-xs text-muted-foreground">
-                  Toque na engrenagem da linha para ajustar tipo, conferência e assunto no SUAP.
-                </p>
-              </div>
+              <h3 className="m-0 text-base font-bold text-foreground">Documentos ({items.length})</h3>
 
               <ImrChecklistItemsEditor
                 key={editorKey}
