@@ -22,7 +22,6 @@ import {
   IMR_CHECKLIST_PRESETS,
   type ImrChecklistModelo,
   type ImrItemPadraoInput,
-  type ImrPresetKey,
 } from '@/lib/imrDocumentacao';
 import { imrDocumentacaoService } from '@/services/imrDocumentacaoService';
 
@@ -98,9 +97,11 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
     setView('edit');
   };
 
-  const handleCopyPreset = (key: ImrPresetKey) => {
+  const handleCopyModelo = (id: string) => {
+    const source = modelos.find((m) => m.id === id);
+    if (!source) return;
     setEditorKey((k) => k + 1);
-    setItems(presetItems(key));
+    setItems(checklistModeloToItems(source));
   };
 
   const handleSave = async () => {
@@ -139,6 +140,7 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
   const sortedModelos = [...modelos].sort(
     (a, b) => Number(b.padrao) - Number(a.padrao) || a.nome.localeCompare(b.nome, 'pt-BR'),
   );
+  const copySources = sortedModelos.filter((m) => m.id !== selectedId);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -240,18 +242,20 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
                 items={items}
                 onChange={setItems}
                 toolbar={
-                  <Select value="" onValueChange={(v) => handleCopyPreset(v as ImrPresetKey)}>
-                    <SelectTrigger className="w-[240px] max-sm:w-full" aria-label="Copiar de modelo pronto">
-                      <SelectValue placeholder="Copiar de modelo pronto" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.entries(IMR_CHECKLIST_PRESETS).map(([key, preset]) => (
-                        <SelectItem key={key} value={key}>
-                          {preset.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  copySources.length > 0 ? (
+                    <Select value="" onValueChange={handleCopyModelo}>
+                      <SelectTrigger className="w-[240px] max-sm:w-full" aria-label="Copiar de checklist já criado">
+                        <SelectValue placeholder="Copiar de checklist já criado" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {copySources.map((modelo) => (
+                          <SelectItem key={modelo.id} value={modelo.id}>
+                            {modelo.nome}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : undefined
                 }
               />
             </>
