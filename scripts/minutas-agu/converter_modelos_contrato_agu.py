@@ -1,5 +1,5 @@
 """Converte os modelos de Termo de Contrato da AGU (Lei 14.133, .docx) para o formato de texto das
-minutas de contrato do SIAGES (`{variavel}`, `# título`, `## cláusula`, `~ opcional`).
+minutas de contrato do SIAGES (`{variavel}`, `# título`, `## cláusula`, `+` numeração, `~ opcional`, `{{se ...}}` condicional).
 
 Gera src/lib/minutaContratoModelosAgu.ts. Rode de novo quando a AGU publicar versão nova:
 
@@ -9,10 +9,11 @@ Os .docx ficam em https://www.gov.br/agu/pt-br/composicao/cgu/cgu/modelos/licita
 (os nomes dos arquivos são os da AGU, ex.: modelo-de-termo-de-contrato-compras-lei-no-14-133-dez-25.docx).
 
 Regras da conversão:
-- Estilos "Nivel 01..4" viram a numeração 1.1., 1.1.1. etc. (a do Word é automática; aqui fica fixa).
+- Estilos "Nivel 2..4" viram `+`, `++`, `+++`: a numeração (1.1., 1.1.1. ...) sai na hora de gerar a minuta.
 - Estilos "-Red"/"-R" (vermelho e itálico no modelo: redação opcional ou condicional) viram linhas `~ `,
   que o SIAGES mostra em itálico para a pessoa manter só o que se aplica.
-- "OU" (redações alternativas) vira `# [OU]`, centralizado e em amarelo; as alternativas repetem a numeração.
+- Cada alternativa "OU" fica entre `{{se seletor=valor}}` e `{{fim}}` (ver GRUPOS e AVULSAS); o diálogo da minuta
+  pergunta natureza, preço, garantia etc. e só a alternativa escolhida sai no texto.
 - Cabeçalho, preâmbulo, valor, dotação, foro e assinaturas usam as variáveis do pregão e do IFRN.
 - Alternativas só de contratação direta (art. 75, VIII) saem, porque a minuta parte sempre de um pregão.
 """
@@ -133,6 +134,24 @@ def converter(caminho: Path) -> str:
     return montar(blocos)
 
 
+# Alternativas [OU] de cada cláusula: o seletor que decide e o valor de cada alternativa, na ordem do modelo.
+GRUPOS = [
+    ('VIGÊNCIA', 'natureza', ['escopo', 'continuo']),
+    ('PREÇO', 'preco', ['mensal', 'total']),
+    ('GARANTIA', 'garantia', ['sem', 'com']),
+    ('EXTINÇÃO', 'natureza', ['escopo', 'continuo']),
+    ('OBRIGAÇÕES DO CONTRATADO', 'postos', ['25-ou-mais', 'menos-de-25']),
+    ('OBRIGAÇÕES DO CONTRATADO', 'vigilancia', ['nao', 'sim']),
+]
+
+# Cláusulas soltas que só valem numa escolha.
+AVULSAS = [
+    ('Notificar os emitentes das garantias', 'garantia', 'com'),
+    ('A dotação relativa aos exercícios financeiros subsequentes', 'natureza', 'continuo'),
+    ('O valor acima é meramente estimativo', 'sob_demanda', 'sim'),
+]
+
+
 def montar(blocos) -> str:
     # Corta o cabeçalho do modelo (até o preâmbulo) e as assinaturas do fim.
     inicio = next(i for i, b in enumerate(blocos) if b[0] == 'p' and b[3] == 'Preâmbulo')
@@ -149,58 +168,96 @@ def montar(blocos) -> str:
         filtrado.append(b)
     corpo = filtrado
 
-    linhas = CABECALHO + ['', PREAMBULO]
-    cont = [0, 0, 0, 0, 0]
-    grupo = None  # {'inicio': contadores no começo da alternativa, 'fins': [...]} enquanto há alternativas abertas
-    inicio_alt = list(cont)
+    # 1ª passada: onde começa e termina cada alternativa de cada grupo [OU].
+    condicao = {}  # índice do parágrafo -> (chave, valor)
+    clausula = ''
+    usados = {}
+    inicio_run = None
+    anterior_alt = False
+    grupo = None  # {'alts': [(ini, fim)], 'ultimo_ou': i}
     depois_de_ou = False
 
-    def numero(nivel):
-        cont[nivel] += 1
-        for k in range(nivel + 1, 5):
-            cont[k] = 0
-        return '.'.join(str(cont[k]) for k in range(1, nivel + 1)) + '.'
+    def fechar(ate):
+        nonlocal grupo
+        grupo['alts'].append((grupo['ultimo_ou'] + 1, ate))
+        n = usados.get(clausula, 0)
+        candidatos = [g for g in GRUPOS if g[0] in clausula]
+        if n >= len(candidatos):
+            raise SystemExit(f'Grupo [OU] sem seletor na cláusula {clausula!r}')
+        _, chave, valores = candidatos[n]
+        if len(valores) != len(grupo['alts']):
+            raise SystemExit(f'{clausula!r}: {len(grupo["alts"])} alternativas, esperava {len(valores)}')
+        usados[clausula] = n + 1
+        for (ini, fim_alt), valor in zip(grupo['alts'], valores):
+            for k in range(ini, fim_alt):
+                condicao[k] = (chave, valor)
+        grupo = None
 
-    for b in corpo:
+    for i, b in enumerate(corpo):
         if b[0] == 'ou':
             if grupo is None:
-                grupo = {'inicio': list(inicio_alt), 'fins': []}
-            grupo['fins'].append(list(cont))
-            cont[:] = grupo['inicio']
-            linhas += ['', '# [OU]']
+                grupo = {'alts': [(inicio_run, i)], 'ultimo_ou': i}
+            else:
+                grupo['alts'].append((grupo['ultimo_ou'] + 1, i))
+                grupo['ultimo_ou'] = i
             depois_de_ou = True
             continue
+        if b[0] != 'p':
+            continue
+        _, nivel, opc, _estilo, texto, negrito = b
+        if nivel == 1:
+            if grupo is not None:
+                fechar(i)
+            clausula = texto.upper()
+            inicio_run, anterior_alt, depois_de_ou = i + 1, False, False
+            continue
+        alternativa = opc or negrito or depois_de_ou
+        # Na vigência, as regras de prorrogação depois da alternativa "contínuo" são dela até o fim da cláusula,
+        # mesmo quando o modelo (obras) não as marca como opcionais.
+        if grupo is not None and not alternativa and 'VIGÊNCIA' not in clausula:
+            fechar(i)
+        if not alternativa or not anterior_alt:
+            inicio_run = i
+        anterior_alt = alternativa
+        depois_de_ou = False
+    if grupo is not None:
+        fechar(len(corpo))
+    for i, b in enumerate(corpo):
+        if b[0] == 'p' and i not in condicao:
+            for comeco, chave, valor in AVULSAS:
+                if b[4].startswith(comeco):
+                    condicao[i] = (chave, valor)
+
+    # 2ª passada: texto. A numeração é feita na hora de gerar (`+` por nível), depois de sair o que não se aplica.
+    linhas = CABECALHO + ['', PREAMBULO]
+    aberta = None
+    for i, b in enumerate(corpo):
+        cond = condicao.get(i)
+        if b[0] == 'ou':
+            continue
+        if cond != aberta:
+            if aberta is not None:
+                linhas += ['', '{{fim}}']
+            if cond is not None:
+                linhas += ['', '{{se %s=%s}}' % cond]
+            aberta = cond
         if b[0] == 'itens':
             linhas += ['', '{itens}']
             continue
         _, nivel, opc, estilo, texto, negrito = b
-        alternativa = opc or negrito or depois_de_ou
         if nivel == 1:
-            if grupo is not None:
-                grupo = None
-            cont[1] += 1
-            for k in range(2, 5):
-                cont[k] = 0
-            inicio_alt = list(cont)
             titulo = re.sub(r'\s*[-–]\s*', ' – ', texto.replace('CLAÚSULA', 'CLÁUSULA'), count=1)
-            linhas += ['', f'## {"~ " if opc else ""}{titulo.strip()}'.replace('## ~ ', '## ')]
-            depois_de_ou = False
+            linhas += ['', f'## {titulo.strip()}']
             continue
-        if grupo is not None and not alternativa:
-            # Acabaram as alternativas: segue da maior numeração entre elas.
-            cont[:] = max(grupo['fins'] + [list(cont)])
-            grupo = None
-        if not alternativa and grupo is None:
-            inicio_alt = list(cont)
-        elif grupo is None and not opc and not depois_de_ou:
-            inicio_alt = list(cont)
-        depois_de_ou = False
         texto = limpar(texto)
-        if texto.startswith('O Edital da Licitação'):
-            opc = False  # a minuta sempre parte de um pregão
+        # Com a escolha feita no seletor, a cláusula deixa de ser opcional.
+        if cond is not None or texto.startswith('O Edital da Licitação'):
+            opc = False
         if nivel >= 2:
-            texto = f'{numero(nivel)} {texto}'
+            texto = f'{"+" * (nivel - 1)} {texto}'
         linhas += ['', f'~ {texto}' if opc else texto]
+    if aberta is not None:
+        linhas += ['', '{{fim}}']
 
     linhas += ['', '{cidade}, {data}.'] + ASSINATURAS
     return '\n'.join(linhas).strip() + '\n'

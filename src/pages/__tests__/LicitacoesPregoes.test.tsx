@@ -341,6 +341,36 @@ describe('LicitacoesPregoes', () => {
     open.mockRestore();
   });
 
+  it('escolhe o modelo da AGU e as alternativas pelos seletores do tipo de contratação', async () => {
+    const { modelosAguMinutaContrato } = await vi.importActual<typeof import('@/services/minutasContrato')>('@/services/minutasContrato');
+    const { MINUTA_CONTRATO_PADRAO } = await import('@/lib/minutaContrato');
+    vi.mocked(listarModelosMinutaContrato).mockResolvedValue([...(await modelosAguMinutaContrato()), MINUTA_CONTRATO_PADRAO]);
+    vi.mocked(gerarMinutaContratoHtml).mockImplementation(async (pregao, fornecedor) => ({
+      html: '<p>Contrato</p>',
+      dados: { pregao: { numeroControlePncp: pregao.numeroControlePncp, numeroCompra: '90003', anoCompra: 2026, processo: null, objeto: null, uasgCodigo: '158366', campusNome: 'Campus Currais Novos', cidade: 'Currais Novos/RN' }, fornecedor },
+      comCadastro: true,
+    }));
+    renderPage();
+    fireEvent.click(await screen.findByText('Aquisição de botijões de gás'));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Minuta de contrato$/i }));
+    const escolha = await screen.findByRole('dialog', { name: 'Minuta de contrato' });
+    // Itens de material: começa em Aquisição, escopo, valor total.
+    expect(await within(escolha).findByRole('radio', { name: 'Aquisição' })).toBeChecked();
+    expect(within(escolha).getByRole('radio', { name: 'Aquisição em geral (escopo)' })).toBeChecked();
+    expect(within(escolha).getByRole('radio', { name: 'Valor total' })).toBeChecked();
+    fireEvent.click(within(escolha).getByRole('radio', { name: 'Com garantia' }));
+    fireEvent.click(within(escolha).getByRole('radio', { name: 'Serviço' }));
+    fireEvent.click(within(escolha).getByRole('radio', { name: 'Com dedicação exclusiva' }));
+    expect(within(escolha).queryByRole('radio', { name: 'Contínuo' })).not.toBeInTheDocument();
+    fireEvent.click(within(escolha).getByRole('radio', { name: '25 ou mais' }));
+    fireEvent.click(within(escolha).getByRole('button', { name: /^Gerar$/ }));
+    await waitFor(() => expect(gerarMinutaContratoHtml).toHaveBeenCalled());
+    const [, , modelo, opcoes] = vi.mocked(gerarMinutaContratoHtml).mock.calls[0];
+    expect(modelo.id).toBe('agu-servicos-com-mao-de-obra');
+    expect(opcoes).toMatchObject({ natureza: 'continuo', preco: 'mensal', garantia: 'com', postos: '25-ou-mais', vigilancia: 'nao' });
+  });
+
   it('gera uma minuta de contrato para cada fornecedor marcado na lista', async () => {
     const { MINUTA_CONTRATO_PADRAO } = await import('@/lib/minutaContrato');
     vi.mocked(listarModelosMinutaContrato).mockResolvedValue([MINUTA_CONTRATO_PADRAO]);
