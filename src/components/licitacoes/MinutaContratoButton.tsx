@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatCnpjCpf, type MinutaAtaFornecedor, type MinutaAtaItemFonte } from '@/lib/ataRegistroPrecosMinuta';
-import { MINUTA_CONTRATO_PADRAO_ID, minutaContratoDocHtml, nomeArquivoMinutaContrato } from '@/lib/minutaContrato';
+import { MINUTA_CONTRATO_PADRAO_ID, isModeloAgu, minutaContratoDocHtml, nomeArquivoMinutaContrato } from '@/lib/minutaContrato';
 import { copySuapDocumentToClipboard } from '@/lib/suapClipboard';
 import { buildSuapContratoCloneUrl } from '@/lib/suapCloneAutomation';
 import type { LicitacaoPncpRow } from '@/services/licitacoesPncp';
@@ -23,6 +23,7 @@ import {
   gerarMinutaContratoHtml,
   listarModelosMinutaContrato,
   podeGerarMinutaContrato,
+  sugestaoModeloDoPregao,
 } from '@/services/minutasContrato';
 
 /** Botões de minuta do painel do pregão: contorno com tom verde, no mesmo peso dos links ao lado. */
@@ -30,7 +31,7 @@ export const BOTAO_MINUTA_CLASSE = 'border-primary/40 bg-primary/5 text-primary 
 
 type Props = { pregao: LicitacaoPncpRow; itens: MinutaAtaItemFonte[] };
 
-type MinutaGerada = { fornecedorNi: string; fornecedorNome: string; html: string; titulo: string; nomeArquivo: string; assunto: string };
+type MinutaGerada = { fornecedorNi: string; fornecedorNome: string; html: string; titulo: string; nomeArquivo: string; assunto: string; agu: boolean };
 
 /** Último documento modelo do SUAP usado neste navegador, para modelos sem ID gravado. */
 const ULTIMO_MODELO_SUAP_KEY = 'siages-minuta-contrato-suap-modelo';
@@ -64,7 +65,10 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
 
   const selecionados = fornecedores.filter((f) => !desmarcados.has(f.ni));
   const listaModelos = modelos.data ?? [];
-  const modelo = listaModelos.find((m) => m.id === modeloId) ?? listaModelos[0];
+  // Sem escolha da pessoa, vem o modelo da AGU que combina com o objeto do pregão.
+  const sugestao = useMemo(() => sugestaoModeloDoPregao(pregao, itens), [pregao, itens]);
+  const modeloSugerido = listaModelos.find((m) => m.id === sugestao.id);
+  const modelo = listaModelos.find((m) => m.id === modeloId) ?? modeloSugerido ?? listaModelos[0];
   const editor = minutas[atualIdx] ?? null;
 
   const gerarUma = async (fornecedor: MinutaAtaFornecedor) => {
@@ -79,6 +83,7 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
       titulo: `Minuta de contrato — ${resultado.dados.fornecedor.nome}`,
       nomeArquivo: nomeArquivoMinutaContrato(dados),
       assunto: `Minuta de Contrato - Pregão ${numeroPregao} - ${resultado.dados.fornecedor.nome}`.slice(0, 200),
+      agu: isModeloAgu(modelo.id),
     };
     return { minuta, comCadastro: resultado.comCadastro };
   };
@@ -204,6 +209,11 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
                   {listaModelos.map((m) => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
+              {modeloSugerido ? (
+                <p className="text-xs text-muted-foreground">
+                  {modelo?.id === modeloSugerido.id ? 'Sugerido' : `Sugestão: ${modeloSugerido.nome}`}, porque {sugestao.motivo}.
+                </p>
+              ) : null}
             </div>
             <CampusCadastroInfo uasg={pregao.uasgCodigo} />
           </div>
@@ -222,6 +232,7 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
             <DialogTitle>{editor?.titulo}</DialogTitle>
             <DialogDescription>
               Confira e edite o texto. Os trechos entre colchetes, em amarelo, ficaram para preencher.
+              {editor?.agu ? ' Em itálico, cláusulas opcionais do modelo da AGU: mantenha só as que se aplicam. [OU] separa redações alternativas; fique com uma e confira a numeração.' : null}
             </DialogDescription>
           </DialogHeader>
           {minutas.length > 1 ? (

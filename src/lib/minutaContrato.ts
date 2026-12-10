@@ -2,6 +2,7 @@
  * Minuta de contrato por modelo de texto, no mesmo formato dos despachos do SIAGES:
  * `{variavel}`, `**negrito**` e `[[ trecho ]]` (some quando uma variável dentro dele está vazia).
  * Linhas que começam com `# ` viram título centralizado e `## `, subtítulo (cláusula).
+ * Linhas que começam com `~ ` saem em itálico: nos modelos da AGU, redação opcional ou condicional.
  * `{itens}` sozinho numa linha vira a tabela de itens do fornecedor.
  *
  * Os modelos do servidor ficam em `extension_minuta_modelos` (editados nas configurações da extensão).
@@ -143,6 +144,43 @@ Representante legal do CONTRATANTE
 
 {representante}
 Representante legal da CONTRATADA`;
+
+/** Modelos oficiais da AGU (textos em `minutaContratoModelosAgu.ts`, carregados sob demanda). */
+export const MINUTA_CONTRATO_AGU_IDS = {
+  compras: 'agu-compras',
+  servicosSemMaoDeObra: 'agu-servicos-sem-mao-de-obra',
+  servicosComMaoDeObra: 'agu-servicos-com-mao-de-obra',
+  engenharia: 'agu-obras-engenharia',
+} as const;
+
+export type MinutaContratoAguId = (typeof MINUTA_CONTRATO_AGU_IDS)[keyof typeof MINUTA_CONTRATO_AGU_IDS];
+
+export const isModeloAgu = (id: string | null | undefined) => Boolean(id?.startsWith('agu-'));
+
+export type SugestaoModeloContrato = { id: MinutaContratoAguId; motivo: string };
+
+const semAcento = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+const TERMOS_ENGENHARIA = /\b(obras?|reformas?|construcao|ampliacao|engenharia|pavimentacao|edificac(ao|oes)|manutencao predial|impermeabilizacao)\b/;
+const TERMOS_MAO_DE_OBRA = /(dedicacao exclusiva|mao de obra|terceiriza|\blimpeza\b|conservacao|vigilancia|\bportaria\b|recepcao|copeiragem|\bmotoristas?\b|apoio administrativo|jardinagem|brigad|postos? de trabalho)/;
+const TERMOS_SERVICO = /^(contratacao|prestacao)( de)? (empresa|servico)|\bservicos?\b/;
+
+/**
+ * Modelo da AGU sugerido pelo objeto do pregão e pelo tipo dos itens no PNCP (material ou serviço).
+ * Itens todos de material: Compras. Depois, pelo texto do objeto: obra/reforma/engenharia, serviços com
+ * dedicação exclusiva de mão de obra (limpeza, vigilância, portaria...) e demais serviços.
+ */
+export function sugerirModeloContrato(objeto: string | null | undefined, tiposItens: Array<string | null | undefined> = []): SugestaoModeloContrato {
+  const texto = semAcento(objeto ?? '');
+  const tipos = tiposItens.map((tipo) => semAcento(tipo ?? '')).filter(Boolean);
+  const soMaterial = tipos.length > 0 && tipos.every((tipo) => tipo.startsWith('material'));
+  const temServico = tipos.some((tipo) => tipo.startsWith('servico'));
+  if (soMaterial) return { id: MINUTA_CONTRATO_AGU_IDS.compras, motivo: 'os itens do pregão são materiais' };
+  if (TERMOS_ENGENHARIA.test(texto)) return { id: MINUTA_CONTRATO_AGU_IDS.engenharia, motivo: 'o objeto fala em obra, reforma ou engenharia' };
+  if (TERMOS_MAO_DE_OBRA.test(texto)) return { id: MINUTA_CONTRATO_AGU_IDS.servicosComMaoDeObra, motivo: 'o objeto parece serviço com mão de obra exclusiva' };
+  if (temServico || TERMOS_SERVICO.test(texto)) return { id: MINUTA_CONTRATO_AGU_IDS.servicosSemMaoDeObra, motivo: 'os itens do pregão são serviços' };
+  return { id: MINUTA_CONTRATO_AGU_IDS.compras, motivo: 'o objeto parece uma aquisição' };
+}
 
 export const MINUTA_CONTRATO_PADRAO: MinutaContratoModelo = {
   id: MINUTA_CONTRATO_PADRAO_ID,
@@ -354,6 +392,8 @@ export function renderMinutaContrato(text: string, variables: MinutaContratoVari
       blocos.push(`<p style="text-align:center"><b>${inlineHtml(linha.slice(2).trim(), variables)}</b></p>`);
     } else if (linha.startsWith('## ')) {
       blocos.push(`<p><b>${inlineHtml(linha.slice(3).trim(), variables)}</b></p>`);
+    } else if (linha.startsWith('~ ')) {
+      blocos.push(`<p style="text-align:justify"><i>${inlineHtml(linha.slice(2).trim(), variables)}</i></p>`);
     } else {
       blocos.push(`<p style="text-align:justify">${inlineHtml(linha, variables)}</p>`);
     }
