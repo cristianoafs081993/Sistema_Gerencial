@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronRight, FileCheck2, Link2, ListChecks, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Link2, ListChecks, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/design-system/PageHeader';
@@ -11,22 +11,15 @@ import { ImrLinkFornecedorDialog } from '@/components/imr/ImrLinkFornecedorDialo
 import { COMPETENCIA_STATUS_META } from '@/components/imr/imrStatusUi';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   computeCompetenciaSummary,
   formatCnpj,
   formatCompetenciaLabel,
-  formatSuapAccessIdentifier,
   type ImrCompetencia,
   type ImrContrato,
 } from '@/lib/imrDocumentacao';
 import { imrDocumentacaoService } from '@/services/imrDocumentacaoService';
-
-const MONTH_OPTIONS = Array.from({ length: 12 }, (_, idx) => ({
-  value: String(idx + 1),
-  label: formatCompetenciaLabel(2026, idx + 1).monthName,
-}));
 
 function InfoField({ label, value, full }: { label: string; value: React.ReactNode; full?: boolean }) {
   return (
@@ -42,22 +35,11 @@ export default function ImrContratoDetalhePage() {
   const navigate = useNavigate();
   const { userCampus } = useAuth();
 
-  const now = useMemo(() => new Date(), []);
-  const [ano, setAno] = useState<number>(now.getFullYear());
-  const [mes, setMes] = useState<number>(now.getMonth() + 1);
-
   const [contrato, setContrato] = useState<ImrContrato | null>(null);
   const [competencias, setCompetencias] = useState<ImrCompetencia[]>([]);
   const [loading, setLoading] = useState(true);
-  const [opening, setOpening] = useState(false);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [linkDialogComp, setLinkDialogComp] = useState<ImrCompetencia | null>(null);
-  const [sessionPortalUrls, setSessionPortalUrls] = useState<Record<string, string>>({});
-
-  const yearOptions = useMemo(() => {
-    const base = now.getFullYear();
-    return [base - 1, base, base + 1];
-  }, [now]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -75,28 +57,6 @@ export default function ImrContratoDetalhePage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
-
-  const selectedLabel = formatCompetenciaLabel(ano, mes);
-  const existingForSelected = competencias.find((c) => c.ano === ano && c.mes === mes);
-
-  const handleOpenCompetencia = async () => {
-    if (!contrato) return;
-    setOpening(true);
-    try {
-      const { competencia, portalUrl } = await imrDocumentacaoService.openCompetencia({
-        imrContratoId: contrato.id,
-        ano,
-        mes,
-      });
-      setSessionPortalUrls((prev) => ({ ...prev, [competencia.id]: portalUrl }));
-      toast.success(`Medição de ${selectedLabel.short} aberta.`);
-      await loadData();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Erro ao abrir a medição.');
-    } finally {
-      setOpening(false);
-    }
-  };
 
   const handleDelete = async () => {
     if (!contrato) return;
@@ -131,7 +91,6 @@ export default function ImrContratoDetalhePage() {
   }
 
   const itens = contrato.itens || [];
-  const acessos = (contrato.fornecedor_cpfs_autorizados || []).map(formatSuapAccessIdentifier);
 
   return (
     <div className="space-y-5">
@@ -149,11 +108,6 @@ export default function ImrContratoDetalhePage() {
 
       <SectionPanel
         title={`Contrato ${contrato.contrato_numero}`}
-        description={
-          contrato.contrato_api_id
-            ? 'Vêm do Contratos.gov.br e não são editados aqui.'
-            : 'Dados registrados quando o contrato foi incluído na Documentação IMR.'
-        }
         actions={<Badge variant={contrato.ativo ? 'success' : 'secondary'}>{contrato.ativo ? 'Ativo' : 'Inativo'}</Badge>}
       >
         <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -191,7 +145,6 @@ export default function ImrContratoDetalhePage() {
         )}
         <dl className="m-0 mt-4 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-2">
           <InfoField label="ID do processo no SUAP" value={contrato.suap_processo_id_padrao} />
-          <InfoField label="Acesso pelo SUAP" value={acessos.length > 0 ? acessos.join(', ') : 'Ninguém liberado'} />
         </dl>
       </SectionPanel>
 
@@ -199,53 +152,6 @@ export default function ImrContratoDetalhePage() {
         title={`Medições (${competencias.length})`}
         description="Toque numa medição para conferir os documentos enviados pelo fornecedor."
       >
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/40 p-3">
-          <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
-            <SelectTrigger className="w-[140px] max-sm:min-w-0 max-sm:flex-1" aria-label="Mês da medição">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {MONTH_OPTIONS.map((m) => (
-                <SelectItem key={m.value} value={m.value}>
-                  {m.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
-            <SelectTrigger className="w-[96px]" aria-label="Ano da medição">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {yearOptions.map((y) => (
-                <SelectItem key={y} value={String(y)}>
-                  {y}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {existingForSelected ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="max-sm:w-full"
-              onClick={() => navigate(`/imr-documentacao/${existingForSelected.id}`)}
-            >
-              Ver medição de {selectedLabel.short}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              className="max-sm:w-full"
-              onClick={() => void handleOpenCompetencia()}
-              disabled={opening}
-            >
-              {opening ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileCheck2 className="mr-1.5 h-4 w-4" />}
-              Abrir medição de {selectedLabel.short}
-            </Button>
-          )}
-        </div>
-
         {competencias.length === 0 ? (
           <p className="m-0 py-6 text-center text-sm text-muted-foreground">
             Nenhuma medição aberta ainda para este contrato.
@@ -321,7 +227,6 @@ export default function ImrContratoDetalhePage() {
             if (!open) setLinkDialogComp(null);
           }}
           competencia={linkDialogComp}
-          initialPortalUrl={sessionPortalUrls[linkDialogComp.id] || null}
           onUpdated={loadData}
         />
       )}
