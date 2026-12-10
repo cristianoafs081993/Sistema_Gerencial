@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronRight, Link2, ListChecks, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Link2, ListChecks } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/design-system/PageHeader';
@@ -57,20 +57,6 @@ export default function ImrContratoDetalhePage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
-
-  const handleDelete = async () => {
-    if (!contrato) return;
-    if (!window.confirm(`Tirar o contrato ${contrato.contrato_numero} da Documentação IMR? Medições e arquivos vinculados também serão removidos.`)) {
-      return;
-    }
-    try {
-      await imrDocumentacaoService.deleteContratoConfig(contrato.id);
-      toast.success('Contrato removido da Documentação IMR.');
-      navigate('/imr-documentacao');
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Erro ao remover o contrato.');
-    }
-  };
 
   if (loading && !contrato) {
     return <PageLoadingSkeleton />;
@@ -205,19 +191,6 @@ export default function ImrContratoDetalhePage() {
           </ul>
         )}
       </SectionPanel>
-
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-destructive hover:text-destructive"
-          onClick={() => void handleDelete()}
-        >
-          <Trash2 className="mr-1.5 h-4 w-4" />
-          Tirar contrato da Documentação IMR
-        </Button>
-      </div>
 
       <ImrContratoConfigDialog
         open={checklistOpen}
