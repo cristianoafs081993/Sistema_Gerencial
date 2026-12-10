@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useInRouterContext } from 'react-router-dom';
 
 import {
   Breadcrumb,
@@ -10,13 +10,15 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 
-export type ImrBreadcrumbItem = { label: string; to?: string };
+export type PageBreadcrumbItem = { label: string; to?: string };
 
 /**
- * Trilha de navegação das telas da Documentação IMR. Aparece só a partir de 640px:
+ * Trilha de navegação das telas internas (detalhe dentro de outra tela). Aparece só a partir de 640px:
  * no celular o voltar do próprio aparelho já cumpre esse papel.
  */
-export function ImrBreadcrumb({ items }: { items: ImrBreadcrumbItem[] }) {
+export function PageBreadcrumb({ items }: { items: PageBreadcrumbItem[] }) {
+  // Fora de um Router (testes isolados) usa <a> simples.
+  const inRouter = useInRouterContext();
   return (
     <Breadcrumb className="hidden sm:block">
       <BreadcrumbList>
@@ -26,7 +28,7 @@ export function ImrBreadcrumb({ items }: { items: ImrBreadcrumbItem[] }) {
             <BreadcrumbItem>
               {item.to ? (
                 <BreadcrumbLink asChild>
-                  <Link to={item.to}>{item.label}</Link>
+                  {inRouter ? <Link to={item.to}>{item.label}</Link> : <a href={item.to}>{item.label}</a>}
                 </BreadcrumbLink>
               ) : (
                 <BreadcrumbPage>{item.label}</BreadcrumbPage>

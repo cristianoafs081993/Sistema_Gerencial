@@ -21,7 +21,7 @@ import {
 import { toast } from 'sonner';
 
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
-import { ImrBreadcrumb } from '@/components/imr/ImrBreadcrumb';
+import { PageBreadcrumb } from '@/components/design-system/PageBreadcrumb';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkeleton';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
@@ -297,7 +297,7 @@ export default function ImrCompetenciaDetalhePage() {
   return (
     <div className="space-y-5">
       <PageHeader compact title={`Contrato ${competencia.contrato?.contrato_numero || '-'} — ${compLabel.long}`} />
-      <ImrBreadcrumb
+      <PageBreadcrumb
         items={[
           { label: 'Documentação IMR', to: '/imr-documentacao' },
           { label: `Contrato ${competencia.contrato?.contrato_numero || '-'}`, to: `/imr-documentacao/contrato/${competencia.imr_contrato_id}` },

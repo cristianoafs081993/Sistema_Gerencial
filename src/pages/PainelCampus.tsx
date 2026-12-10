@@ -1,6 +1,8 @@
-import { ArrowLeft, Eye } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { useEffect } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
+
+import { PageBreadcrumb } from '@/components/design-system/PageBreadcrumb';
 
 import { CampusViewProvider, useAuth } from '@/contexts/AuthContext';
 import { DataProvider } from '@/contexts/DataContext';
@@ -34,6 +36,7 @@ export default function PainelCampus() {
 
   return (
     <div className="space-y-4">
+      <PageBreadcrumb items={[{ label: 'PROAD', to: '/' }, { label: campus.nome }]} />
       <div
         role="note"
         data-testid="painel-campus-aviso"
@@ -44,13 +47,6 @@ export default function PainelCampus() {
           <span className="block text-xs text-muted-foreground">Consultando o painel do campus</span>
           <strong className="block truncate">{campus.nome}</strong>
         </p>
-        <Link
-          to="/"
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
-          Voltar à PROAD
-        </Link>
       </div>
       <CampusViewProvider campus={campus}>
         <DataProvider>

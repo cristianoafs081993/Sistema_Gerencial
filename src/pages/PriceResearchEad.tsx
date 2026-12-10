@@ -14,6 +14,7 @@ import {
 import { toast } from 'sonner';
 
 import { HeaderSubtitle } from '@/components/HeaderParts';
+import { PageBreadcrumb } from '@/components/design-system/PageBreadcrumb';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -141,6 +142,7 @@ export default function PriceResearchEad() {
   return (
     <div className="space-y-6 pb-10">
       <HeaderSubtitle>Capacitação EAD em pesquisa de preços</HeaderSubtitle>
+      <PageBreadcrumb items={[{ label: 'Pesquisa de Preços', to: '/pesquisa-precos' }, { label: 'Capacitação EAD' }]} />
 
       <div className="flex flex-col gap-4 rounded-radius-xl border border-border-subtle/70 bg-surface-card p-6 shadow-soft md:flex-row md:items-center md:justify-between">
         <div className="min-w-0 space-y-1">
