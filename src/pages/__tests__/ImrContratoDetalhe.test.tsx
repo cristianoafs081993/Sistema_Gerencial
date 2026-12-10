@@ -193,15 +193,16 @@ describe('ImrContratoDetalhePage (/imr-documentacao/contrato/:id)', () => {
     expect(screen.getByText('12.345.678/0001-90')).toBeInTheDocument();
     expect(screen.queryByText('João Preposto')).not.toBeInTheDocument();
     expect(screen.queryByText(/dia limite/i)).not.toBeInTheDocument();
-    const headings = screen.getAllByText(/^(Checklist de documentos|Medições) \(\d+\)$/).map((el) => el.textContent);
-    expect(headings).toEqual(['Checklist de documentos (1)', 'Medições (1)']);
+    const headings = screen.getAllByText(/^(Checklist de documentos|Medições \(\d+\))$/).map((el) => el.textContent);
+    expect(headings).toEqual(['Checklist de documentos', 'Medições (1)']);
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 
     expect(screen.getByText('Medições (1)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir medição de Novembro/2026' }));
     expect(mockNavigate).toHaveBeenCalledWith('/imr-documentacao/comp-nov');
 
-    expect(screen.getByText('Checklist de documentos (1)')).toBeInTheDocument();
+    expect(screen.getByText('Checklist de documentos')).toBeInTheDocument();
+    expect(screen.queryByText(/O que o fornecedor envia todo mês/)).not.toBeInTheDocument();
     expect(screen.getByText('Folha de Pagamento')).toBeInTheDocument();
   });
 
