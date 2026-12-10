@@ -261,7 +261,7 @@ export function ImrContratoConfigDialog({
       <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b border-border bg-card px-6 py-4">
           <DialogTitle>
-            {editingContrato ? `Checklist de documentos · Contrato ${editingContrato.contrato_numero}` : 'Configurar contrato para coleta IMR'}
+            {editingContrato ? `Checklist de documentos · Contrato ${editingContrato.contrato_numero}` : 'Adicionar contrato à Documentação IMR'}
           </DialogTitle>
           <DialogDescription>
             {editingContrato

@@ -199,15 +199,15 @@ export default function ImrDocumentacaoPage() {
               type="button"
               variant="outline"
               className="max-sm:px-3"
-              aria-label="Configurar contrato"
-              title="Configurar contrato"
+              aria-label="Adicionar contrato"
+              title="Adicionar contrato"
               onClick={() => {
                             setInitialContratoApiId(null);
                 setConfigDialogOpen(true);
               }}
             >
               <Plus className="mr-1 h-4 w-4 sm:mr-1.5" />
-              <span className="hidden sm:inline">Configurar contrato</span>
+              <span className="hidden sm:inline">Adicionar contrato</span>
               <span className="sm:hidden">Contrato</span>
             </Button>
             <Button
@@ -244,7 +244,7 @@ export default function ImrDocumentacaoPage() {
         mobile={
           <MobileCardList
             isEmpty={filteredContratos.length === 0}
-            empty={contratos.length === 0 ? 'Nenhum contrato configurado ainda. Toque em "Contrato" para começar.' : 'Nenhum contrato encontrado.'}
+            empty={contratos.length === 0 ? 'Nenhum contrato adicionado ainda. Toque em "Contrato" para começar.' : 'Nenhum contrato encontrado.'}
           >
             {filteredContratos.map((c) => (
               <MobileDataCard
@@ -271,7 +271,7 @@ export default function ImrDocumentacaoPage() {
               <TableRow>
                 <TableCell colSpan={2} className="h-28 text-center text-sm text-muted-foreground">
                   {contratos.length === 0
-                    ? 'Nenhum contrato configurado ainda. Clique em "Configurar contrato" para começar.'
+                    ? 'Nenhum contrato adicionado ainda. Clique em "Adicionar contrato" para começar.'
                     : 'Nenhum contrato encontrado.'}
                 </TableCell>
               </TableRow>
