@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ListChecks, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ImrChecklistItemsEditor, newImrChecklistItem } from '@/components/imr/ImrChecklistItemsEditor';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -37,7 +38,10 @@ interface ImrChecklistModelosDialogProps {
   campusUasg: string;
 }
 
-/** Modelos de checklist do campus: o padrão já vem preenchido ao configurar um contrato. */
+/**
+ * Modelos de checklist do campus: o padrão já vem preenchido ao adicionar um contrato.
+ * Abre na lista de modelos; tocar num modelo (ou em "Novo modelo") abre os documentos dele.
+ */
 export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: ImrChecklistModelosDialogProps) {
   const [modelos, setModelos] = useState<ImrChecklistModelo[]>([]);
   const [loading, setLoading] = useState(false);
@@ -47,6 +51,7 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
   const [items, setItems] = useState<ImrItemPadraoInput[]>([]);
   const [saving, setSaving] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
+  const [view, setView] = useState<'list' | 'edit'>('list');
 
   const loadForm = useCallback((modelo: ImrChecklistModelo | null, isFirst: boolean) => {
     setEditorKey((k) => k + 1);
@@ -72,14 +77,13 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
       .then((list) => {
         if (!active) return;
         setModelos(list);
-        const first = list.find((m) => m.padrao) || list[0] || null;
-        loadForm(first, list.length === 0);
+        setView('list');
       })
       .catch((error) => {
         if (!active) return;
         toast.error(error instanceof Error ? error.message : 'Erro ao carregar os modelos.');
         setModelos([]);
-        loadForm(null, true);
+        setView('list');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -87,15 +91,11 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
     return () => {
       active = false;
     };
-  }, [open, campusUasg, loadForm]);
+  }, [open, campusUasg]);
 
-  const handleSelect = (value: string) => {
-    if (value === NEW_MODEL) {
-      loadForm(null, modelos.length === 0);
-      return;
-    }
-    const found = modelos.find((m) => m.id === value);
-    if (found) loadForm(found, false);
+  const openModelo = (modelo: ImrChecklistModelo | null) => {
+    loadForm(modelo, !modelo && modelos.length === 0);
+    setView('edit');
   };
 
   const handleCopyPreset = (key: ImrPresetKey) => {
@@ -112,8 +112,8 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
       );
       const list = await imrDocumentacaoService.listChecklistModelos(campusUasg);
       setModelos(list);
-      loadForm(list.find((m) => m.id === saved.id) || saved, false);
-      toast.success('Modelo salvo.');
+      setView('list');
+      toast.success(`Modelo "${saved.nome || nome}" salvo.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Erro ao salvar o modelo.');
     } finally {
@@ -127,9 +127,8 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
     if (!window.confirm(`Excluir o modelo "${current.nome}"? Os contratos que já usaram ele não mudam.`)) return;
     try {
       await imrDocumentacaoService.deleteChecklistModelo(current.id);
-      const list = modelos.filter((m) => m.id !== current.id);
-      setModelos(list);
-      loadForm(list.find((m) => m.padrao) || list[0] || null, list.length === 0);
+      setModelos((prev) => prev.filter((m) => m.id !== current.id));
+      setView('list');
       toast.success('Modelo excluído.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Erro ao excluir o modelo.');
@@ -137,15 +136,37 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
   };
 
   const isNew = selectedId === NEW_MODEL;
+  const sortedModelos = [...modelos].sort(
+    (a, b) => Number(b.padrao) - Number(a.padrao) || a.nome.localeCompare(b.nome, 'pt-BR'),
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-4xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b border-border bg-card px-4 py-4 sm:px-6">
-          <DialogTitle>Modelos de checklist</DialogTitle>
-          <DialogDescription>
-            O modelo padrão já vem preenchido ao configurar um contrato, e lá você tira ou acrescenta documentos. Mudar um modelo não altera os contratos que já usam ele.
-          </DialogDescription>
+          {view === 'edit' ? (
+            <>
+              <button
+                type="button"
+                className="mb-1 inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary"
+                onClick={() => setView('list')}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                Modelos de checklist
+              </button>
+              <DialogTitle>{isNew ? 'Novo modelo' : nome || 'Modelo'}</DialogTitle>
+              <DialogDescription>
+                Mudar um modelo não altera os contratos que já usam ele.
+              </DialogDescription>
+            </>
+          ) : (
+            <>
+              <DialogTitle>Modelos de checklist</DialogTitle>
+              <DialogDescription>
+                O modelo padrão já vem preenchido ao adicionar um contrato. Toque num modelo para ver e editar os documentos.
+              </DialogDescription>
+            </>
+          )}
         </DialogHeader>
 
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-5 sm:px-6">
@@ -154,31 +175,46 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               Carregando modelos...
             </div>
+          ) : view === 'list' ? (
+            sortedModelos.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 py-10 text-center">
+                <ListChecks className="h-8 w-8 text-muted-foreground" aria-hidden />
+                <p className="m-0 text-sm text-muted-foreground">Nenhum modelo criado ainda.</p>
+                <Button type="button" onClick={() => openModelo(null)}>
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  Criar o primeiro modelo
+                </Button>
+              </div>
+            ) : (
+              <ul className="m-0 list-none divide-y divide-border overflow-hidden rounded-xl border border-border p-0">
+                {sortedModelos.map((m) => {
+                  const total = m.itens?.length ?? 0;
+                  return (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-3 bg-card px-3 py-3 text-left hover:bg-accent/50 sm:px-4"
+                        onClick={() => openModelo(m)}
+                        aria-label={`Abrir modelo ${m.nome}`}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-foreground">{m.nome}</span>
+                            {m.padrao && <Badge variant="success">Padrão</Badge>}
+                          </span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            {total === 1 ? '1 documento' : `${total} documentos`}
+                          </span>
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-2">
-                <Select value={selectedId} onValueChange={handleSelect}>
-                  <SelectTrigger className="w-[280px] max-sm:min-w-0 max-sm:flex-1" aria-label="Modelo">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {modelos.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.nome}
-                        {m.padrao ? ' (padrão)' : ''}
-                      </SelectItem>
-                    ))}
-                    <SelectItem value={NEW_MODEL}>Novo modelo</SelectItem>
-                  </SelectContent>
-                </Select>
-                {!isNew && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => handleSelect(NEW_MODEL)}>
-                    <Plus className="mr-1.5 h-4 w-4" />
-                    Novo modelo
-                  </Button>
-                )}
-              </div>
-
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
                 <div className="space-y-1.5">
                   <Label htmlFor="imr-modelo-nome">Nome do modelo *</Label>
@@ -230,25 +266,47 @@ export function ImrChecklistModelosDialog({ open, onOpenChange, campusUasg }: Im
         </div>
 
         <DialogFooter className="flex-row items-center gap-2 border-t border-border bg-card px-4 py-4 sm:px-6">
-          {!isNew && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="mr-auto text-destructive hover:text-destructive"
-              onClick={() => void handleDelete()}
-              disabled={saving}
-            >
-              <Trash2 className="mr-1.5 h-4 w-4" />
-              Excluir
-            </Button>
+          {view === 'list' ? (
+            <>
+              <Button type="button" variant="outline" className="ml-auto" onClick={() => onOpenChange(false)}>
+                Fechar
+              </Button>
+              {sortedModelos.length > 0 && (
+                <Button type="button" onClick={() => openModelo(null)} disabled={loading}>
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  Novo modelo
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              {!isNew && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="mr-auto text-destructive hover:text-destructive"
+                  onClick={() => void handleDelete()}
+                  disabled={saving}
+                >
+                  <Trash2 className="mr-1.5 h-4 w-4" />
+                  Excluir
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                className={isNew ? 'ml-auto' : undefined}
+                onClick={() => setView('list')}
+                disabled={saving}
+              >
+                Cancelar
+              </Button>
+              <Button type="button" onClick={() => void handleSave()} disabled={saving || loading}>
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Salvar modelo
+              </Button>
+            </>
           )}
-          <Button type="button" variant="outline" className={isNew ? 'ml-auto' : undefined} onClick={() => onOpenChange(false)} disabled={saving}>
-            Fechar
-          </Button>
-          <Button type="button" onClick={() => void handleSave()} disabled={saving || loading}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Salvar modelo
-          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
