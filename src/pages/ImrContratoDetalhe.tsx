@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkeleton';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
+import { ImrBreadcrumb } from '@/components/imr/ImrBreadcrumb';
 import { ImrContratoConfigDialog } from '@/components/imr/ImrContratoConfigDialog';
 import { ImrLinkFornecedorDialog } from '@/components/imr/ImrLinkFornecedorDialog';
 import { COMPETENCIA_STATUS_META } from '@/components/imr/imrStatusUi';
@@ -84,13 +85,8 @@ export default function ImrContratoDetalhePage() {
         eyebrow="Documentação IMR"
         title={`Contrato ${contrato.contrato_numero}`}
         description={contrato.fornecedor_nome}
-        actions={
-          <Button type="button" variant="outline" onClick={() => navigate('/imr-documentacao')}>
-            <ArrowLeft className="mr-1.5 h-4 w-4" />
-            Voltar
-          </Button>
-        }
       />
+      <ImrBreadcrumb items={[{ label: 'Documentação IMR', to: '/imr-documentacao' }, { label: `Contrato ${contrato.contrato_numero}` }]} />
 
       <SectionPanel
         title={`Contrato ${contrato.contrato_numero}`}

@@ -188,6 +188,8 @@ describe('ImrContratoDetalhePage (/imr-documentacao/contrato/:id)', () => {
     expect(screen.queryByText('Acesso pelo SUAP')).not.toBeInTheDocument();
     expect(screen.queryByText('ID do processo no SUAP')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Tirar contrato/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Voltar' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Documentação IMR' })).toHaveAttribute('href', '/imr-documentacao');
     expect(screen.getByText(/Sem processo SUAP/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Mês da medição')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Ano da medição')).not.toBeInTheDocument();
