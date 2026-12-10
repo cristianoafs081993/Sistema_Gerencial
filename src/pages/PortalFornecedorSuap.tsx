@@ -98,7 +98,7 @@ export default function PortalFornecedorSuapPage() {
             <IfrnSignature height={72} className="self-center" />
             <div className="inline-flex w-fit items-center justify-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              Portal do Fornecedor - IFRN Campus Currais Novos
+              Portal do Fornecedor - Campus Currais Novos
             </div>
             <CardTitle className="text-2xl text-center">Envio Mensal de Documentação</CardTitle>
           </CardHeader>
