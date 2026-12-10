@@ -574,6 +574,7 @@ Finalidade:
 
 Campos-chave:
 - `id`
+- `campus_uasg` (FK para `licitacoes_pncp_uasgs.codigo_uasg`, `NOT NULL`, default `current_user_campus_uasg()`, migration `20261210150000`)
 - `number`
 - `status` ('draft', 'enviada_fornecedor', 'liquidada')
 - `consumo_iniciado_em` (data em que a requisição deixou de ser rascunho; nulo enquanto `draft`)
@@ -582,9 +583,9 @@ Campos-chave:
 - `created_by` (FK para auth.users)
 
 Regras:
-- `save_requisicao_compra` salva cabeçalho, empenhos vinculados e itens na mesma transação. A RPC é `SECURITY DEFINER` e valida perfil de terceirizado, permissões em `terceirizado_permissions` e suficiência de saldo.
+- `save_requisicao_compra` salva cabeçalho, empenhos vinculados e itens na mesma transação. A RPC é `SECURITY DEFINER`, grava e valida `campus_uasg` (impedindo vínculo de empenhos/contratos ou edição de requisições de outro campus), valida perfil de terceirizado, permissões em `terceirizado_permissions` e suficiência de saldo.
 - O fluxo utiliza 3 status: `draft` (Rascunho), `enviada_fornecedor` (Enviada ao Fornecedor) e `liquidada` (Liquidada).
-- A RLS permite leitura ao criador, superadministrador, `diretores`, `teste`, fiscais de contratos e todo usuário que visualiza o menu **Refeitório**. O slug canônico atual é `fiscais-de-contratos`; `fiscal-contratos` permanece aceito para compatibilidade com instalações antigas. Essa leitura compartilhada inclui os itens e empenhos vinculados, mas não amplia as permissões de escrita.
+- A RLS isola leitura e escrita por `org_id` e `campus_uasg = current_user_campus_uasg()` (com superadministrador filtrando explicitamente por `campus_uasg` no frontend), removendo as policies legadas sem escopo de campus (`requisicoes_compra_rls_org` / `requisicoes_compra_rls_org_insert`). Dentro do campus ativo, a leitura é liberada ao criador, superadministrador, `diretores`, `teste`, fiscais de contratos e todo usuário que visualiza o menu **Refeitório**. O slug canônico atual é `fiscais-de-contratos`; `fiscal-contratos` permanece aceito para compatibilidade com instalações antigas. Essa leitura compartilhada inclui os itens e empenhos vinculados, mas não amplia as permissões de escrita.
 - As políticas RLS de atualização e manipulação de itens e empenhos vinculados suportam os status `draft`, `review` e `enviada_fornecedor`.
 - Leitura anônima de requisições e seus itens liberada para Notificações Mobile via migration `20260909191500_grant_anon_notifications_read.sql`.
 - Requisições em `enviada_fornecedor` exigem ao menos uma NE, itens com `empenho_id` e permissão explícita para terceirizados. O saldo disponível valida e abate concorrentemente outras requisições já enviadas ao fornecedor da mesma NE.

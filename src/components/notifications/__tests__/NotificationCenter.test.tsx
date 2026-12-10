@@ -15,13 +15,20 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
-const { getLastReadMock, setLastReadMock } = vi.hoisted(() => ({
+const { getLastReadMock, setLastReadMock, listRecentRequisicoesMock } = vi.hoisted(() => ({
   getLastReadMock: vi.fn(async () => 0),
   setLastReadMock: vi.fn(async () => undefined),
+  listRecentRequisicoesMock: vi.fn(async () => []),
 }));
 
 vi.mock('@/services/notificationReads', () => ({
   notificationReadsService: { getLastRead: getLastReadMock, setLastRead: setLastReadMock },
+}));
+
+vi.mock('@/services/requisicoesCompra', () => ({
+  requisicoesCompraService: {
+    listRecentRequisicoes: listRecentRequisicoesMock,
+  },
 }));
 
 vi.mock('@/components/modals/EmpenhoDialog', () => ({
@@ -157,6 +164,7 @@ describe('NotificationCenter', () => {
   beforeEach(() => {
     getLastReadMock.mockReset().mockResolvedValue(0);
     setLastReadMock.mockReset().mockResolvedValue(undefined);
+    listRecentRequisicoesMock.mockReset().mockResolvedValue([]);
     localStorage.clear();
     mockNavigate.mockReset();
   });
@@ -420,5 +428,65 @@ describe('NotificationCenter', () => {
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
     fireEvent.click(screen.getByTitle('Marcar todas como lidas'));
     expect(screen.queryByTestId('notification-unread-badge')).not.toBeInTheDocument();
+  });
+
+  it('consulta requisições de compra apenas do campus ativo e reconsulta ao trocar de campus', async () => {
+    listRecentRequisicoesMock.mockImplementation(async (uasg?: string) => {
+      if (uasg === '158367') {
+        return [{
+          ...mockRequisicoes[0],
+          id: 'req-campus-b',
+          campusUasg: '158367',
+          number: 'REQ-B-001',
+          title: 'Pedido do Campus B',
+        }];
+      }
+      return [{
+        ...mockRequisicoes[0],
+        id: 'req-campus-a',
+        campusUasg: '158366',
+        number: 'REQ-A-001',
+        title: 'Pedido do Campus A',
+      }];
+    });
+
+    const view = renderComponent({
+      empenhos: [],
+      descentralizacoes: [],
+      requisicoesCompra: undefined,
+      campusUasg: '158366',
+    });
+
+    await waitFor(() => expect(listRecentRequisicoesMock).toHaveBeenCalledWith('158366'));
+    fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
+    expect(await screen.findByText('Requisição REQ-A-001')).toBeInTheDocument();
+    expect(screen.queryByText('Requisição REQ-B-001')).not.toBeInTheDocument();
+
+    view.rerenderNotifications({
+      empenhos: [],
+      descentralizacoes: [],
+      requisicoesCompra: undefined,
+      campusUasg: '158367',
+    });
+
+    await waitFor(() => expect(listRecentRequisicoesMock).toHaveBeenCalledWith('158367'));
+    expect(await screen.findByText('Requisição REQ-B-001')).toBeInTheDocument();
+    expect(screen.queryByText('Requisição REQ-A-001')).not.toBeInTheDocument();
+  });
+
+  it('filtra requisições de outro campus quando campusUasg está preenchido', () => {
+    renderComponent({
+      empenhos: [],
+      descentralizacoes: [],
+      campusUasg: '158366',
+      requisicoesCompra: [
+        { ...mockRequisicoes[0], id: 'req-local', number: 'REQ-LOCAL', campusUasg: '158366' },
+        { ...mockRequisicoes[0], id: 'req-outro', number: 'REQ-OUTRO', campusUasg: '158369' },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
+    expect(screen.getByText('Requisição REQ-LOCAL')).toBeInTheDocument();
+    expect(screen.queryByText('Requisição REQ-OUTRO')).not.toBeInTheDocument();
   });
 });

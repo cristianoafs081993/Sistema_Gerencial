@@ -74,11 +74,48 @@ describe('requisicoesCompraService', () => {
     });
   });
 
-  it('mapeia requisicao_compra_empenhos na listagem de requisicoes', async () => {
+  it('envia campusUasg ao RPC de salvamento quando informado', async () => {
+    supabaseMocks.rpc.mockResolvedValue({ data: 'req-campus', error: null });
+
+    await requisicoesCompraService.saveRequisicao(
+      {
+        title: 'Requisicao Campus Mossoro',
+        number: 'REQ-2026-0009',
+        empenhoId: 'emp-9',
+        empenhoNumero: '2026NE000099',
+        empenhos: [{ empenhoId: 'emp-9', empenhoNumero: '2026NE000099', sortOrder: 0 }],
+        status: 'enviada_fornecedor',
+      },
+      [
+        {
+          description: 'Arroz',
+          quantity: 10,
+          unit: 'KG',
+          unitPrice: 5,
+          empenhoId: 'emp-9',
+          empenhoNumero: '2026NE000099',
+          sortOrder: 0,
+        },
+      ],
+      { campusUasg: '158369', status: 'enviada_fornecedor' },
+    );
+
+    expect(supabaseMocks.rpc).toHaveBeenCalledWith('save_requisicao_compra', {
+      p_id: null,
+      p_requisicao: expect.objectContaining({
+        campusUasg: '158369',
+        status: 'enviada_fornecedor',
+      }),
+      p_items: [expect.objectContaining({ empenhoId: 'emp-9' })],
+    });
+  });
+
+  it('mapeia requisicao_compra_empenhos e filtra listagem por campus_uasg', async () => {
     const order = vi.fn().mockResolvedValue({
       data: [
         {
           id: 'req-1',
+          campus_uasg: '158367',
           title: 'Compra',
           number: 'REQ-2026-0001',
           process_number: null,
@@ -112,12 +149,15 @@ describe('requisicoesCompraService', () => {
       ],
       error: null,
     });
-    const select = vi.fn(() => ({ order }));
+    const eq = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ eq }));
     supabaseMocks.from.mockReturnValue({ select });
 
-    const rows = await requisicoesCompraService.listRecentRequisicoes();
+    const rows = await requisicoesCompraService.listRecentRequisicoes('158367');
 
     expect(supabaseMocks.from).toHaveBeenCalledWith('requisicoes_compra');
+    expect(eq).toHaveBeenCalledWith('campus_uasg', '158367');
+    expect(rows[0].campusUasg).toBe('158367');
     expect(rows[0].empenhos).toEqual([
       { id: 'link-1', requisicaoCompraId: 'req-1', empenhoId: 'emp-1', empenhoNumero: '2026NE000011', sortOrder: 0 },
       { id: 'link-2', requisicaoCompraId: 'req-1', empenhoId: 'emp-2', empenhoNumero: '2026NE000012', sortOrder: 1 },
@@ -154,6 +194,19 @@ describe('requisicoesCompraService', () => {
       await expect(requisicoesCompraService.deleteRequisicao('req-1')).rejects.toThrow(
         'A requisição não foi excluída. Ela pode não estar mais disponível ou não ter permissão para exclusão.',
       );
+    });
+
+    it('filtra exclusao por campus_uasg quando informado', async () => {
+      const select = vi.fn().mockResolvedValue({ data: [{ id: 'req-1' }], error: null });
+      const eqCampus = vi.fn(() => ({ select }));
+      const eqId = vi.fn(() => ({ eq: eqCampus, select }));
+      const deleteMock = vi.fn(() => ({ eq: eqId }));
+      supabaseMocks.from.mockReturnValue({ delete: deleteMock });
+
+      await expect(requisicoesCompraService.deleteRequisicao('req-1', '158367')).resolves.toBeUndefined();
+
+      expect(eqId).toHaveBeenCalledWith('id', 'req-1');
+      expect(eqCampus).toHaveBeenCalledWith('campus_uasg', '158367');
     });
 
     it('repassa erro retornado pelo Supabase', async () => {

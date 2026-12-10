@@ -516,6 +516,7 @@ export interface RequisicaoCompraEmpenho {
 
 export interface RequisicaoCompra {
   id: string;
+  campusUasg?: string;
   title: string;
   number: string;
   processNumber?: string;

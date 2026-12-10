@@ -305,6 +305,7 @@ export async function fetchNotifications(
       supabase
         .from('requisicoes_compra')
         .select('id, number, title, status, created_by_email, created_at, updated_at, requisicao_compra_itens(quantity, unit_price)')
+        .eq('campus_uasg', campusUasg)
         .in('status', ['enviada_fornecedor', 'review', 'approved'])
         .order('updated_at', { ascending: false })
         .limit(20),

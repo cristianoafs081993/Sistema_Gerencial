@@ -18,6 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { EmpenhoDialog } from '@/components/modals/EmpenhoDialog';
+import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
 import { requisicoesCompraService } from '@/services/requisicoesCompra';
 import { notificationReadsService } from '@/services/notificationReads';
 
@@ -29,6 +30,7 @@ export interface NotificationCenterProps {
   descentralizacoes?: Descentralizacao[];
   atividades?: Atividade[];
   requisicoesCompra?: (RequisicaoCompraRecord | RequisicaoCompra)[];
+  campusUasg?: string;
   onSaveEmpenho?: (id: string, data: Partial<Empenho>) => void;
   className?: string;
 }
@@ -154,23 +156,30 @@ export function NotificationCenter({
   descentralizacoes = [],
   atividades = [],
   requisicoesCompra: propsRequisicoesCompra,
+  campusUasg = DEFAULT_IFRN_CAMPUS_UASG,
   onSaveEmpenho,
   className,
 }: NotificationCenterProps) {
   const navigate = useNavigate();
+  const activeCampusUasg = campusUasg || DEFAULT_IFRN_CAMPUS_UASG;
   const [isOpen, setIsOpen] = useState(false);
   const [selectedEmpenho, setSelectedEmpenho] = useState<Empenho | null>(null);
   const [isEmpenhoDialogOpen, setIsEmpenhoDialogOpen] = useState(false);
 
-  // Busca requisições recentes via React Query se não fornecidas por prop
+  // Busca requisições recentes do campus ativo via React Query se não fornecidas por prop
   const { data: queriedRequisicoes = [] } = useQuery({
-    queryKey: ['requisicoes-compra'],
-    queryFn: () => requisicoesCompraService.listRecentRequisicoes(),
+    queryKey: ['requisicoes-compra', activeCampusUasg],
+    queryFn: () => requisicoesCompraService.listRecentRequisicoes(activeCampusUasg),
     enabled: propsRequisicoesCompra === undefined,
     staleTime: 1000 * 60 * 2,
   });
 
-  const requisicoes = propsRequisicoesCompra ?? queriedRequisicoes;
+  const requisicoes = useMemo(
+    () => (propsRequisicoesCompra ?? queriedRequisicoes).filter(
+      (r) => !r.campusUasg || r.campusUasg === activeCampusUasg,
+    ),
+    [propsRequisicoesCompra, queriedRequisicoes, activeCampusUasg],
+  );
 
   const [lastReadTimestamp, setLastReadTimestamp] = useState<number>(() => {
     try {
