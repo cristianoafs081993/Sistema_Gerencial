@@ -21,7 +21,7 @@ Uso:
 - grava o resultado em `email_csv_ingestion_runs` e na tabela final do dominio
 - suporta todos os pipelines CSV operacionais: `financeiro`, `lc`, `retencoes_efd_reinf`, `descentralizacoes`, `descentralizacoes_conta_saldos`, `documentos_habeis`, `liquidacoes`, `ordens_bancarias`, `situacoes_documentos`, `creditos_disponiveis`, `siafi_empenhos` (exercício e saldo RAP), `pf_solicitacoes` e `pf_aprovacoes` (com reconciliação automática de vínculos)
 - em credito disponivel e conta de descentralizacoes, ignora linhas sem valor preenchido ou parseavel para evitar sobrescrita indevida com zero
-- em descentralizacoes, agrupa as linhas pelo campus favorecido (`NC Item - Favorecido`), deduplica por campus (leitura paginada por `campus_uasg`), ignora `DETALHAMENTO DE CREDITO` e favorecidos fora dos campi do IFRN; arquivo sem a coluna de favorecido grava no campus padrao `158366`
+- em descentralizacoes, agrupa as linhas pelo campus favorecido (`NC Item - Favorecido`), deduplica por campus (leitura paginada por `campus_uasg`) pela chave completa com a nota de crédito (NCs diferentes com mesma data, PI, fonte, natureza e valor no mesmo campus são lançamentos distintos; a chave sem NC só casa linhas legadas sem NC), ignora `DETALHAMENTO DE CREDITO` e favorecidos fora dos campi do IFRN; arquivo sem a coluna de favorecido grava no campus padrao `158366`
 
 Dependencias:
 

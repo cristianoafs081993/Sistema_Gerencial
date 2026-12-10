@@ -392,7 +392,7 @@ async function applyDescentralizacoesImport(
       const baseKey = `${dateKey}|${planoInterno}|${origemRecurso}|${naturezaDespesa}|${valor}`;
       const rowKey = notaCredito ? `${baseKey}|${notaCredito}` : baseKey;
 
-      existingImportKeys.add(baseKey);
+      // So a chave completa (com NC): NCs diferentes com os mesmos dados no campus sao lancamentos distintos.
       existingImportKeys.add(rowKey);
 
       if (!notaCredito && !legacyRowsByBaseKey.has(baseKey)) {
@@ -432,12 +432,7 @@ async function applyDescentralizacoesImport(
         return;
       }
 
-      if (existingImportKeys.has(row.baseKey)) {
-        return;
-      }
-
       payload.push(rowPayload);
-      existingImportKeys.add(row.baseKey);
       existingImportKeys.add(row.rowKey);
       importedRowKeys.add(row.rowKey);
     });

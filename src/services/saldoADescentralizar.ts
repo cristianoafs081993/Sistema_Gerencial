@@ -18,6 +18,14 @@ export type SaldoADescentralizarCelula = {
   ptres: string;
   planejado: ValoresPorGrupo;
   descentralizado: ValoresPorGrupo;
+  /** Detalhe da célula por plano interno (código do PI). Ausente quando só se tem o valor do PTRES. */
+  pis?: SaldoADescentralizarPi[];
+};
+
+export type SaldoADescentralizarPi = {
+  planoInterno: string;
+  planejado: ValoresPorGrupo;
+  descentralizado: ValoresPorGrupo;
 };
 
 export type SaldoADescentralizarCampus = {
@@ -197,36 +205,84 @@ export function buildSaldoADescentralizar({
     .filter((campus) => campus.celulas.length > 0);
 }
 
-const ATIVIDADES_SELECT = 'campus_uasg,suap_unit_code,sync_source,sync_active,valor_total,origem_recurso,origem_recurso_raw';
-const DESCENTRALIZACOES_SELECT = 'campus_uasg,dimensao,origem_recurso,natureza_despesa,plano_interno,descricao,valor';
-const CONTA_SALDOS_SELECT = 'campus_uasg,ptres,valor';
+/** Linha devolvida pela função `saldo_a_descentralizar_por_pi` (um registro por campus, PTRES e plano interno). */
+export type SaldoADescentralizarRpcRow = {
+  campus_uasg: string;
+  ptres: string;
+  plano_interno: string;
+  planejado_total: number | string;
+  planejado_custeio: number | string;
+  planejado_capital: number | string;
+  descentralizado_total: number | string;
+  descentralizado_custeio: number | string;
+  descentralizado_capital: number | string;
+  sem_descentralizacao: boolean;
+};
+
+const valores = (total: number | string, custeio: number | string, capital: number | string): ValoresPorGrupo => ({
+  total: toNumber(total),
+  custeio: toNumber(custeio),
+  capital: toNumber(capital),
+});
+
+const somarValores = (a: ValoresPorGrupo, b: ValoresPorGrupo): ValoresPorGrupo => ({
+  total: a.total + b.total,
+  custeio: a.custeio + b.custeio,
+  capital: a.capital + b.capital,
+});
+
+/**
+ * Monta a matriz campus × PTRES a partir do que o banco calculou. O valor da célula do PTRES é a soma
+ * dos seus PIs; a Reitoria e UGs fora da lista de campi ficam de fora, como em `buildSaldoADescentralizar`.
+ */
+export function montarSaldoADescentralizar(rows: SaldoADescentralizarRpcRow[]): SaldoADescentralizarCampus[] {
+  const porCampus = new Map<string, SaldoADescentralizarRpcRow[]>();
+  rows.forEach((row) => porCampus.set(row.campus_uasg, [...(porCampus.get(row.campus_uasg) ?? []), row]));
+
+  return IFRN_CAMPUSES
+    .filter(({ codigo }) => !isReitoriaUasg(codigo))
+    .map(({ codigo }) => {
+      const linhas = porCampus.get(codigo) ?? [];
+      const porPtres = new Map<string, SaldoADescentralizarCelula>();
+      linhas.forEach((row) => {
+        const pi: SaldoADescentralizarPi = {
+          planoInterno: row.plano_interno,
+          planejado: valores(row.planejado_total, row.planejado_custeio, row.planejado_capital),
+          descentralizado: valores(row.descentralizado_total, row.descentralizado_custeio, row.descentralizado_capital),
+        };
+        const celula = porPtres.get(row.ptres) ?? { ptres: row.ptres, planejado: vazio(), descentralizado: vazio(), pis: [] };
+        celula.planejado = somarValores(celula.planejado, pi.planejado);
+        celula.descentralizado = somarValores(celula.descentralizado, pi.descentralizado);
+        celula.pis!.push(pi);
+        porPtres.set(row.ptres, celula);
+      });
+      const celulas = Array.from(porPtres.values())
+        .sort((a, b) => a.ptres.localeCompare(b.ptres))
+        .map((celula) => ({ ...celula, pis: celula.pis!.sort((a, b) => a.planoInterno.localeCompare(b.planoInterno)) }));
+      return {
+        campusUasg: codigo,
+        nome: nomeCampusExecucao(codigo),
+        semDescentralizacao: linhas.some((row) => row.sem_descentralizacao),
+        celulas,
+      };
+    })
+    .filter((campus) => campus.celulas.length > 0);
+}
 
 export const saldoADescentralizarService = {
+  /**
+   * O cálculo roda no banco (`saldo_a_descentralizar_por_pi`, migration 20261209145135): o navegador recebe
+   * só o agregado por campus, PTRES e plano interno em vez de baixar atividades e descentralizações inteiras.
+   * `buildSaldoADescentralizar` acima é a especificação executável dessas regras (testes) e não é usada em runtime.
+   */
   async getAll(): Promise<SaldoADescentralizarCampus[]> {
-    const [atividades, descentralizacoes, contaSaldos] = await Promise.all([
-      fetchAllSupabasePages<SaldoADescentralizarAtividadeRow>((from, to) => supabase
-        .from('atividades')
-        .select(ATIVIDADES_SELECT)
-        .order('id', { ascending: true })
-        .range(from, to)),
-      fetchAllSupabasePages<SaldoADescentralizarDescentralizacaoRow>((from, to) => supabase
-        .from('descentralizacoes')
-        .select(DESCENTRALIZACOES_SELECT)
-        .order('id', { ascending: true })
-        .range(from, to)),
-      fetchAllSupabasePages<SaldoADescentralizarContaRow>((from, to) => supabase
-        .from('descentralizacoes_conta_saldos')
-        .select(CONTA_SALDOS_SELECT)
-        .order('id', { ascending: true })
-        .range(from, to)),
-    ]);
-    for (const result of [atividades, descentralizacoes, contaSaldos]) {
-      if (result.error) throw result.error;
-    }
-    return buildSaldoADescentralizar({
-      atividades: atividades.data ?? [],
-      descentralizacoes: descentralizacoes.data ?? [],
-      contaSaldos: contaSaldos.data ?? [],
-    });
+    const { data, error } = await fetchAllSupabasePages<SaldoADescentralizarRpcRow>((from, to) => supabase
+      .rpc('saldo_a_descentralizar_por_pi')
+      .order('campus_uasg', { ascending: true })
+      .order('ptres', { ascending: true })
+      .order('plano_interno', { ascending: true })
+      .range(from, to));
+    if (error) throw error;
+    return montarSaldoADescentralizar(data);
   },
 };

@@ -445,18 +445,14 @@ export default function ImportacaoDados() {
           continue;
         }
 
-        if (existingImportKeys.has(baseKey)) {
-          skipCount++;
-          continue;
-        }
-
+        // Sem checar a chave sem NC aqui: NCs diferentes com a mesma data/PI/PTRES/natureza/valor no mesmo
+        // campus sao lancamentos distintos. Sem NC, rowKey ja e a propria chave base e foi checada acima.
         if (valor !== 0) {
           // As chaves entram no estado agora (a deduplicacao dentro do arquivo continua linha a linha);
           // a gravacao em si e feita em lote depois do loop, por campus.
           const fila = pendingInserts.get(targetCampus) ?? [];
           fila.push(descentralizacao);
           pendingInserts.set(targetCampus, fila);
-          existingImportKeys.add(baseKey);
           existingImportKeys.add(rowKey);
           importedRowKeys.add(rowKey);
         }
