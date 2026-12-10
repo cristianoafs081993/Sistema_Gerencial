@@ -140,13 +140,17 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
     expect(screen.queryByRole('group', { name: 'Visões do módulo IMR' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /medições do mês/i })).not.toBeInTheDocument();
 
-    await waitFor(() => expect(screen.getByText('Contratos na Documentação IMR')).toBeInTheDocument());
-    const row = screen.getByText('Contrato 15/2025').closest('tr');
+    const row = (await screen.findByText('Contrato 15/2025')).closest('tr');
+    expect(screen.queryByText('Contratos na Documentação IMR')).not.toBeInTheDocument();
+    expect(screen.queryByText('Toque num contrato para ver os dados, as medições e o checklist.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Mês de competência' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Ano de competência' })).not.toBeInTheDocument();
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).queryByText('Em conferência')).not.toBeInTheDocument();
     expect(within(row as HTMLElement).queryByText('Ativo')).not.toBeInTheDocument();
     expect(screen.queryByText(/joao@alpha\.com\.br/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Portal Fornecedor (SUAP)' })).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('button', { name: 'Modelos de checklist' })).toHaveTextContent('Modelos de checklist');
   });
 
   it('abre a tela do contrato ao clicar na linha', async () => {
@@ -160,7 +164,7 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/imr-documentacao/contrato/cfg-1');
   });
 
-  it('"Abrir mês" deixa escolher quais contratos terão a medição aberta', async () => {
+  it('"Abrir mês" mostra seletor de mês/ano no diálogo e deixa escolher quais contratos terão a medição aberta', async () => {
     const outro: ImrContrato = { ...sampleContrato, id: 'cfg-2', contrato_numero: '20/2026', fornecedor_nome: 'Beta Ltda' };
     listCompetenciasMock.mockResolvedValue([]);
     listContratosConfigMock.mockResolvedValue([sampleContrato, outro]);
@@ -172,16 +176,35 @@ describe('ImrDocumentacaoPage (/imr-documentacao)', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: /abrir mês \(2\)/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^abrir mês$/i }));
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('combobox', { name: 'Mês de competência' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('combobox', { name: 'Ano de competência' })).toBeInTheDocument();
     expect(openCompetenciasEmLoteMock).not.toHaveBeenCalled();
 
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Contrato 15/2025' }));
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'Contrato 15/2025' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Abrir 1 contrato' }));
 
     await waitFor(() =>
       expect(openCompetenciasEmLoteMock).toHaveBeenCalledWith(expect.objectContaining({ imrContratoIds: ['cfg-2'] })),
     );
+  });
+
+  it('permite clicar em "Abrir mês" mesmo quando o mês atual já tem medição aberta para escolher outro mês', async () => {
+    render(
+      <MemoryRouter>
+        <ImrDocumentacaoPage />
+      </MemoryRouter>,
+    );
+
+    const openBtn = await screen.findByRole('button', { name: /^abrir mês$/i });
+    expect(openBtn).toBeEnabled();
+    fireEvent.click(openBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('combobox', { name: 'Mês de competência' })).toBeInTheDocument();
+    expect(await within(dialog).findByText(/todos os contratos ativos já têm medição aberta/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /abrir 0 contratos/i })).toBeDisabled();
   });
 });
 

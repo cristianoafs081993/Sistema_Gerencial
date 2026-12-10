@@ -14,7 +14,6 @@ import { ImrContratoConfigDialog } from '@/components/imr/ImrContratoConfigDialo
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/contexts/AuthContext';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -25,12 +24,6 @@ import {
   type ImrContrato,
 } from '@/lib/imrDocumentacao';
 import { imrDocumentacaoService } from '@/services/imrDocumentacaoService';
-
-
-const MONTH_OPTIONS = Array.from({ length: 12 }, (_, idx) => ({
-  value: String(idx + 1),
-  label: formatCompetenciaLabel(2026, idx + 1).monthName,
-}));
 
 export default function ImrDocumentacaoPage() {
   const { userCampus } = useAuth();
@@ -44,6 +37,7 @@ export default function ImrDocumentacaoPage() {
   const [search, setSearch] = useState('');
 
   const [competencias, setCompetencias] = useState<ImrCompetencia[]>([]);
+  const [loadingCompetencias, setLoadingCompetencias] = useState(false);
   const [contratos, setContratos] = useState<ImrContrato[]>([]);
   const [loading, setLoading] = useState(true);
   const [openingBatch, setOpeningBatch] = useState(false);
@@ -58,25 +52,45 @@ export default function ImrDocumentacaoPage() {
     return [base - 1, base, base + 1];
   }, [now]);
 
-  const loadData = useCallback(async () => {
+  const loadContratos = useCallback(async () => {
     setLoading(true);
     try {
-      const [comps, configs] = await Promise.all([
-        imrDocumentacaoService.listCompetencias({ ano, mes, campusUasg: userCampus.codigo }),
-        imrDocumentacaoService.listContratosConfig(userCampus.codigo),
-      ]);
-      setCompetencias(comps);
+      const configs = await imrDocumentacaoService.listContratosConfig(userCampus.codigo);
       setContratos(configs);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Erro ao carregar documentação IMR.');
     } finally {
       setLoading(false);
     }
-  }, [ano, mes, userCampus.codigo]);
+  }, [userCampus.codigo]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    void loadContratos();
+  }, [loadContratos]);
+
+  useEffect(() => {
+    if (!abrirMesOpen) return;
+    let cancelled = false;
+    setLoadingCompetencias(true);
+    imrDocumentacaoService
+      .listCompetencias({ ano, mes, campusUasg: userCampus.codigo })
+      .then((comps) => {
+        if (!cancelled) setCompetencias(comps);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          toast.error(error instanceof Error ? error.message : 'Erro ao consultar medições do mês.');
+          setCompetencias([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCompetencias(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [abrirMesOpen, ano, mes, userCampus.codigo]);
 
   // Atalho vindo de ContratoApiDetailsSheet (?contratoApiId=<id>)
   useEffect(() => {
@@ -107,6 +121,11 @@ export default function ImrDocumentacaoPage() {
     );
   }, [contratos, search]);
 
+  const activeContratosCount = useMemo(
+    () => contratos.filter((c) => c.ativo).length,
+    [contratos],
+  );
+
   const activeContractsWithoutComp = useMemo(() => {
     const openedIds = new Set(competencias.map((c) => c.imr_contrato_id));
     return contratos.filter((c) => c.ativo && !openedIds.has(c.id));
@@ -123,7 +142,7 @@ export default function ImrDocumentacaoPage() {
       });
       toast.success(`${result.created.length} competência(s) aberta(s) para ${formatCompetenciaLabel(ano, mes).short}.`);
       setAbrirMesOpen(false);
-      await loadData();
+      await loadContratos();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Erro ao abrir competências do mês.');
     } finally {
@@ -131,7 +150,7 @@ export default function ImrDocumentacaoPage() {
     }
   };
 
-  if (loading && competencias.length === 0 && contratos.length === 0) {
+  if (loading && contratos.length === 0) {
     return <PageLoadingSkeleton />;
   }
 
@@ -144,7 +163,7 @@ export default function ImrDocumentacaoPage() {
         // Abaixo de 1024px: abas e mês/ano em cima e ações numa linha própria (no celular, com rótulos curtos).
         className="max-lg:flex-col max-lg:items-stretch max-lg:gap-3"
         actions={
-          <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <Button
               type="button"
               variant="outline"
@@ -167,13 +186,14 @@ export default function ImrDocumentacaoPage() {
             <Button
               type="button"
               variant="outline"
-              size="icon"
-              className="shrink-0"
+              className="max-sm:px-3"
               aria-label="Modelos de checklist"
               title="Modelos de checklist"
               onClick={() => setModelosDialogOpen(true)}
             >
-              <ListChecks className="h-4 w-4" />
+              <ListChecks className="mr-1 h-4 w-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">Modelos de checklist</span>
+              <span className="sm:hidden">Checklist</span>
             </Button>
             <Button
               type="button"
@@ -194,45 +214,15 @@ export default function ImrDocumentacaoPage() {
               type="button"
               className="max-sm:min-w-0 max-sm:flex-1 max-sm:px-3"
               onClick={() => setAbrirMesOpen(true)}
-              disabled={openingBatch || activeContractsWithoutComp.length === 0}
+              disabled={openingBatch || activeContratosCount === 0}
             >
               {openingBatch ? (
                 <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
               ) : (
                 <CalendarPlus className="mr-1.5 h-4 w-4" />
               )}
-              Abrir mês ({activeContractsWithoutComp.length})
+              Abrir mês
             </Button>
-          </div>
-        }
-        toolbar={
-          <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
-            <div className="flex items-center gap-2">
-              <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
-                <SelectTrigger className="w-[140px] max-sm:min-w-0 max-sm:flex-1" aria-label="Mês de competência">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {MONTH_OPTIONS.map((m) => (
-                    <SelectItem key={m.value} value={m.value}>
-                      {m.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
-                <SelectTrigger className="w-[96px]" aria-label="Ano de competência">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {yearOptions.map((y) => (
-                    <SelectItem key={y} value={String(y)}>
-                      {y}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
           </div>
         }
       />
@@ -251,8 +241,6 @@ export default function ImrDocumentacaoPage() {
       </FilterPanel>
 
       <DataTablePanel
-        title="Contratos na Documentação IMR"
-        description="Toque num contrato para ver os dados, as medições e o checklist."
         mobile={
           <MobileCardList
             isEmpty={filteredContratos.length === 0}
@@ -317,8 +305,13 @@ export default function ImrDocumentacaoPage() {
       <ImrAbrirMesDialog
         open={abrirMesOpen}
         onOpenChange={setAbrirMesOpen}
+        ano={ano}
+        mes={mes}
+        yearOptions={yearOptions}
+        onAnoChange={setAno}
+        onMesChange={setMes}
+        loading={loadingCompetencias}
         contratos={activeContractsWithoutComp}
-        mesLabel={formatCompetenciaLabel(ano, mes).short}
         submitting={openingBatch}
         onConfirm={handleOpenBatch}
       />
@@ -340,7 +333,7 @@ export default function ImrDocumentacaoPage() {
             navigate(`/imr-documentacao/contrato/${saved.id}`);
             return;
           }
-          void loadData();
+          void loadContratos();
         }}
       />
 

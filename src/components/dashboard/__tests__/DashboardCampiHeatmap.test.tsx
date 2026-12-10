@@ -69,4 +69,49 @@ describe('DashboardCampiHeatmap', () => {
     fireEvent.click(screen.getByTestId('heatmap-row-158155'));
     expect(onOpenCampus).toHaveBeenCalledTimes(1);
   });
+
+  it('permite ordenar por Campus, Empenhado / Descentralizado e Liquidado / Descentralizado mantendo sem dados ao fim', () => {
+    render(
+      <DashboardCampiHeatmapView
+        campi={[
+          campus('158366', 'Currais Novos', 60, 70),
+          campus('158371', 'Apodi', 92.84, 63.3),
+          campus('158896', 'Touros', null, null),
+        ]}
+      />,
+    );
+
+    const rowNames = () =>
+      within(screen.getByTestId('dashboard-campi-heatmap'))
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+
+    // Padrão: Empenhado / Descentralizado decrescente
+    expect(rowNames()).toEqual(['Apodi', 'Currais Novos', 'Touros']);
+    expect(screen.getByRole('columnheader', { name: 'Empenhado / Descentralizado' })).toHaveAttribute('aria-sort', 'descending');
+
+    // Inverte Empenhado / Descentralizado para crescente (Touros sem dados permanece no fim)
+    fireEvent.click(screen.getByRole('button', { name: 'Empenhado / Descentralizado' }));
+    expect(rowNames()).toEqual(['Currais Novos', 'Apodi', 'Touros']);
+    expect(screen.getByRole('columnheader', { name: 'Empenhado / Descentralizado' })).toHaveAttribute('aria-sort', 'ascending');
+
+    // Ordena por Liquidado / Descentralizado decrescente e depois crescente
+    fireEvent.click(screen.getByRole('button', { name: 'Liquidado / Descentralizado' }));
+    expect(rowNames()).toEqual(['Currais Novos', 'Apodi', 'Touros']);
+    expect(screen.getByRole('columnheader', { name: 'Liquidado / Descentralizado' })).toHaveAttribute('aria-sort', 'descending');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Liquidado / Descentralizado' }));
+    expect(rowNames()).toEqual(['Apodi', 'Currais Novos', 'Touros']);
+    expect(screen.getByRole('columnheader', { name: 'Liquidado / Descentralizado' })).toHaveAttribute('aria-sort', 'ascending');
+
+    // Ordena por Campus A-Z e depois Z-A
+    fireEvent.click(screen.getByRole('button', { name: 'Campus' }));
+    expect(rowNames()).toEqual(['Apodi', 'Currais Novos', 'Touros']);
+    expect(screen.getByRole('columnheader', { name: 'Campus' })).toHaveAttribute('aria-sort', 'ascending');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Campus' }));
+    expect(rowNames()).toEqual(['Touros', 'Currais Novos', 'Apodi']);
+    expect(screen.getByRole('columnheader', { name: 'Campus' })).toHaveAttribute('aria-sort', 'descending');
+  });
 });

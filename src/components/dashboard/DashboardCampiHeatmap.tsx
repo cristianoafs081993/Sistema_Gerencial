@@ -1,10 +1,27 @@
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { isReitoriaUasg } from '@/lib/reitoriaProadScope';
 import { formatCurrency } from '@/lib/utils';
 import { execucaoPorCampusService, type ExecucaoCampus } from '@/services/execucaoPorCampus';
+
+type HeatmapSortKey = 'nome' | 'percentualEmpenhado' | 'percentualLiquidado';
+type SortDirection = 'asc' | 'desc';
+
+const DEFAULT_SORT_DIRECTION: Record<HeatmapSortKey, SortDirection> = {
+  nome: 'asc',
+  percentualEmpenhado: 'desc',
+  percentualLiquidado: 'desc',
+};
+
+function compareNullablePercent(a: number | null, b: number | null, direction: SortDirection): number {
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  return direction === 'asc' ? a - b : b - a;
+}
 
 /**
  * Escala divergente discreta de vermelho (baixa execução) a verde (alta), passando pelo amarelo:
@@ -58,11 +75,44 @@ export function DashboardCampiHeatmapView({ campi, isLoading, isError, onOpenCam
   /** Quando informado (perfil PROAD), cada linha abre o painel do campus. */
   onOpenCampus?: (campusUasg: string) => void;
 }) {
-  // Do maior para o menor; campi sem descentralização importada vão para o fim.
-  const ordenados = [...campi].sort((a, b) =>
-    (b.percentualEmpenhado ?? -1) - (a.percentualEmpenhado ?? -1)
-    || (b.percentualLiquidado ?? -1) - (a.percentualLiquidado ?? -1)
-    || a.nome.localeCompare(b.nome));
+  const [sortConfig, setSortConfig] = useState<{ key: HeatmapSortKey; direction: SortDirection }>({
+    key: 'percentualEmpenhado',
+    direction: 'desc',
+  });
+
+  const handleSort = (key: HeatmapSortKey) => {
+    setSortConfig((prev) =>
+      prev.key === key
+        ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' }
+        : { key, direction: DEFAULT_SORT_DIRECTION[key] },
+    );
+  };
+
+  const ariaSort = (key: HeatmapSortKey) =>
+    sortConfig.key === key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : 'none';
+
+  const SortIcon = ({ columnKey }: { columnKey: HeatmapSortKey }) => {
+    if (sortConfig.key !== columnKey) return <ArrowUpDown aria-hidden className="h-3 w-3 shrink-0 opacity-50" />;
+    return sortConfig.direction === 'asc'
+      ? <ChevronUp aria-hidden className="h-3 w-3 shrink-0 text-primary" />
+      : <ChevronDown aria-hidden className="h-3 w-3 shrink-0 text-primary" />;
+  };
+
+  // Campi sem descentralização importada (null) ficam sempre no fim nas colunas percentuais.
+  const ordenados = useMemo(() => [...campi].sort((a, b) => {
+    if (sortConfig.key === 'nome') {
+      const cmp = a.nome.localeCompare(b.nome, 'pt-BR');
+      return sortConfig.direction === 'asc' ? cmp : -cmp;
+    }
+    if (sortConfig.key === 'percentualLiquidado') {
+      return compareNullablePercent(a.percentualLiquidado, b.percentualLiquidado, sortConfig.direction)
+        || compareNullablePercent(a.percentualEmpenhado, b.percentualEmpenhado, 'desc')
+        || a.nome.localeCompare(b.nome, 'pt-BR');
+    }
+    return compareNullablePercent(a.percentualEmpenhado, b.percentualEmpenhado, sortConfig.direction)
+      || compareNullablePercent(a.percentualLiquidado, b.percentualLiquidado, 'desc')
+      || a.nome.localeCompare(b.nome, 'pt-BR');
+  }), [campi, sortConfig]);
 
   return (
     <section
@@ -83,9 +133,36 @@ export function DashboardCampiHeatmapView({ campi, isLoading, isError, onOpenCam
           <table className="w-full border-separate border-spacing-0 text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground">
-                <th scope="col" className="pb-1 text-left font-medium">Campus</th>
-                <th scope="col" className="w-[30%] pb-1 text-center font-medium">Empenhado / Descentralizado</th>
-                <th scope="col" className="w-[30%] pb-1 text-center font-medium">Liquidado / Descentralizado</th>
+                <th scope="col" aria-sort={ariaSort('nome')} className="pb-1 text-left font-medium">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('nome')}
+                    className="inline-flex items-center gap-1 rounded-sm py-0.5 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span>Campus</span>
+                    <SortIcon columnKey="nome" />
+                  </button>
+                </th>
+                <th scope="col" aria-sort={ariaSort('percentualEmpenhado')} className="w-[30%] pb-1 text-center font-medium">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('percentualEmpenhado')}
+                    className="inline-flex items-center justify-center gap-1 rounded-sm py-0.5 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span>Empenhado / Descentralizado</span>
+                    <SortIcon columnKey="percentualEmpenhado" />
+                  </button>
+                </th>
+                <th scope="col" aria-sort={ariaSort('percentualLiquidado')} className="w-[30%] pb-1 text-center font-medium">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('percentualLiquidado')}
+                    className="inline-flex items-center justify-center gap-1 rounded-sm py-0.5 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span>Liquidado / Descentralizado</span>
+                    <SortIcon columnKey="percentualLiquidado" />
+                  </button>
+                </th>
               </tr>
             </thead>
             <tbody>
