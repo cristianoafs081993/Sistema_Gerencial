@@ -63,6 +63,19 @@ describe('Modelos de checklist IMR', () => {
     saveChecklistModeloMock.mockResolvedValue(modeloPadrao);
   });
 
+  it('copia documentos só dos checklists já criados, sem modelos prontos', async () => {
+    render(<ImrChecklistModelosDialog open onOpenChange={vi.fn()} campusUasg="158366" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /novo modelo/i }));
+    expect(await screen.findByRole('combobox', { name: 'Copiar de checklist já criado' })).toBeInTheDocument();
+    expect(screen.queryByText(/modelo pronto/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /modelos de checklist/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Abrir modelo Limpeza' }));
+    await screen.findByLabelText('Nome do documento 1');
+    expect(screen.queryByRole('combobox', { name: 'Copiar de checklist já criado' })).not.toBeInTheDocument();
+  });
+
   it('abre na lista de modelos; tocar no modelo mostra os documentos, e salvar volta para a lista', async () => {
     render(<ImrChecklistModelosDialog open onOpenChange={vi.fn()} campusUasg="158366" />);
 
