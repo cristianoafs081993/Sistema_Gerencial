@@ -160,10 +160,10 @@ export default function ImrDocumentacaoPage() {
         eyebrow="Contratos"
         title="Documentação IMR"
         description="Coleta mensal de PDFs e planilhas pelos fornecedores, conferência com check do fiscal e anexação automática no processo SUAP."
-        // Abaixo de 1024px: abas e mês/ano em cima e ações numa linha própria (no celular, com rótulos curtos).
+        // Abaixo de 1024px: ações numa linha própria; no celular, grade 2x2 com rótulos curtos (sem sobreposição).
         className="max-lg:flex-col max-lg:items-stretch max-lg:gap-3"
         actions={
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             <Button
               type="button"
               variant="outline"
@@ -212,7 +212,7 @@ export default function ImrDocumentacaoPage() {
             </Button>
             <Button
               type="button"
-              className="max-sm:min-w-0 max-sm:flex-1 max-sm:px-3"
+              className="max-sm:px-3"
               onClick={() => setAbrirMesOpen(true)}
               disabled={openingBatch || activeContratosCount === 0}
             >

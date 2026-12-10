@@ -186,6 +186,8 @@ describe('ImrContratoDetalhePage (/imr-documentacao/contrato/:id)', () => {
     expect(await screen.findByText('Serviço de Limpeza e Conservação')).toBeInTheDocument();
     expect(screen.queryByText(/Vêm do Contratos\.gov\.br/)).not.toBeInTheDocument();
     expect(screen.queryByText('Acesso pelo SUAP')).not.toBeInTheDocument();
+    expect(screen.queryByText('ID do processo no SUAP')).not.toBeInTheDocument();
+    expect(screen.getByText(/Sem processo SUAP/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Mês da medição')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Ano da medição')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^(Ver|Abrir) medição de \d{2}\/\d{4}$/ })).not.toBeInTheDocument();
