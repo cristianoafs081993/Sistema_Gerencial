@@ -6,6 +6,9 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+RLS sem leitura de auth() por linha (08/12/2026):
+- `rlsInitplanGuard.test.ts`: reprova politica de migration nova com `auth.uid()`, `auth.jwt()`, `auth.role()`, `auth.email()` ou `current_setting()` fora de `(select ...)`, aceita as formas com `select` (inclusive `( SELECT auth.uid() AS uid)` e `(select auth.jwt()) ->> ...`), ignora comentarios e confere todas as migrations depois da base `20261208191927`. Banco: [RLS_INITPLAN_CHECK.sql](../database/RLS_INITPLAN_CHECK.sql), rodado a mao depois de aplicar migrations.
+
 Telas que so carregavam com refresh apos deploy (07/12/2026):
 - `RouteErrorBoundary.test.tsx` e `chunkReload.test.ts`: falha de versao antiga mostra carregamento e recarrega uma unica vez por pagina, sem piscar "Nao foi possivel abrir esta tela"; `vite:preloadError` nao e cancelado; se ja recarregou ha menos de 30 s, aparece "O SIAGES foi atualizado" com botao.
 - `chunkReload.test.ts`: reconhece as mensagens de arquivo de tela ausente (Chrome, Firefox, Safari, CSS) sem confundir com outros erros e recarrega uma unica vez dentro da janela de 30 s.

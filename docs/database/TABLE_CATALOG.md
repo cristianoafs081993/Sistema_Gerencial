@@ -839,6 +839,7 @@ Observacoes operacionais:
 
 - RLS: cada usuario le, insere e atualiza apenas o proprio registro
 - migration `20261208130000_create_user_notification_reads.sql`; sem a tabela, o sino usa so a marcacao local
+- `20261208214032_rls_initplan_user_notification_reads.sql` troca `auth.uid()` por `(select auth.uid())` nas 3 politicas (mesma logica), zerando o aviso `auth_rls_initplan`
 
 ### `user_favorites`
 
