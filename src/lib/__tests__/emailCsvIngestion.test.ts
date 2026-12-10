@@ -66,11 +66,12 @@ describe('emailCsvIngestion', () => {
     });
   });
 
-  it('mantem DESTINO positivo mesmo quando a descentralizacao for anulacao', () => {
+  it('ignora a celula DESTINO da anulacao e grava a ORIGEM como negativa', () => {
     const parsed = parseEmailCsvImport({
       fileName: 'descentralizacoes.csv',
       text: [
         'NC\tNC Celula - Tipo\tNC - Operacao (Tipo)\tNC - Dia Emissao\tNC - Descricao\tNC Celula - PTRES\tNC Celula - Natureza Despesa\tNC Celula - Plano Interno\tNC Celula - Valor',
+        '2026NC000001\tORIGEM\tANULACAO DE DESCENTRALIZACAO DE CREDITO\t08/04/2026\tAnulacao de credito\t123456\t339030\tPI123ADN\t500,00',
         '2026NC000001\tDESTINO\tANULACAO DE DESCENTRALIZACAO DE CREDITO\t08/04/2026\tAnulacao de credito\t123456\t339030\tPI123ADN\t500,00',
       ].join('\n'),
     });
@@ -85,10 +86,7 @@ describe('emailCsvIngestion', () => {
       notaCredito: '2026NC000001',
       operacaoTipo: 'ANULACAO DE DESCENTRALIZACAO DE CREDITO',
       origemRecurso: '123456',
-      naturezaDespesa: '339030',
-      planoInterno: 'PI123ADN',
-      dataEmissao: '2026-04-08',
-      valor: 500,
+      valor: -500,
     });
   });
 

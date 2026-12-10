@@ -455,7 +455,11 @@ function normalizeDescentralizacaoImportValue({
   }
 
   if (normalizedCellType.includes(NC_CELULA_DESTINO)) {
-    return { shouldImport: true, valor: absValue };
+    // Na anulação a célula de destino é o lado da Reitoria (o crédito volta para ela, às vezes em outro PI,
+    // e é reenviado depois em nova NC). Só a célula de origem afeta o campus: somar as duas zerava a anulação.
+    return isAnulacaoDescentralizacao(operationType)
+      ? { shouldImport: false, valor: 0 }
+      : { shouldImport: true, valor: absValue };
   }
 
   if (normalizedCellType.includes(NC_CELULA_ORIGEM)) {

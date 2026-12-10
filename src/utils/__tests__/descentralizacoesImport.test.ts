@@ -14,14 +14,14 @@ describe('descentralizacoesImport', () => {
     expect(summarizeNotaCredito('158155264352026NC000179')).toBe('2026NC000179');
   });
 
-  it('keeps DESTINO positive even when the operation is an anulation', () => {
+  it('ignores the DESTINO cell of an anulation (it is the Reitoria side; only ORIGEM affects the campus)', () => {
     expect(
       normalizeDescentralizacaoImportValue({
         cellType: 'DESTINO',
         operationType: 'ANULACAO DE DESCENTRALIZACAO DE CREDITO',
         rawValue: 500,
       }),
-    ).toEqual({ shouldImport: true, valor: 500 });
+    ).toEqual({ shouldImport: false, valor: 0 });
   });
 
   it('keeps DESTINO positive for regular descentralizacao', () => {
