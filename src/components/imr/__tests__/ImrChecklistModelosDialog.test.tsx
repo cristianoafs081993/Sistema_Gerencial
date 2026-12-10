@@ -63,9 +63,16 @@ describe('Modelos de checklist IMR', () => {
     saveChecklistModeloMock.mockResolvedValue(modeloPadrao);
   });
 
-  it('abre o modelo padrão do campus, permite editar e salva com os itens na ordem', async () => {
+  it('abre na lista de modelos; tocar no modelo mostra os documentos, e salvar volta para a lista', async () => {
     render(<ImrChecklistModelosDialog open onOpenChange={vi.fn()} campusUasg="158366" />);
 
+    const abrir = await screen.findByRole('button', { name: 'Abrir modelo Limpeza' });
+    expect(abrir).toHaveTextContent('Padrão');
+    expect(abrir).toHaveTextContent('2 documentos');
+    expect(screen.getByRole('button', { name: /novo modelo/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Nome do documento 1')).not.toBeInTheDocument();
+
+    fireEvent.click(abrir);
     expect(await screen.findByLabelText('Nome do documento 1')).toHaveValue('Folha de Pagamento');
     expect(screen.getByLabelText('Nome do documento 2')).toHaveValue('Folhas de Ponto');
     expect(screen.getByLabelText('Nome do modelo *')).toHaveValue('Limpeza');
@@ -78,12 +85,15 @@ describe('Modelos de checklist IMR', () => {
     const [input, items] = saveChecklistModeloMock.mock.calls[0];
     expect(input).toMatchObject({ id: 'mod-1', nome: 'Limpeza', padrao: true, campus_uasg: '158366' });
     expect(items.map((it: { titulo: string }) => it.titulo)).toEqual(['Folhas de Ponto']);
+    expect(await screen.findByRole('button', { name: 'Abrir modelo Limpeza' })).toBeInTheDocument();
   });
 
   it('sem modelos salvos, começa um modelo padrão a partir do checklist pronto', async () => {
     listChecklistModelosMock.mockResolvedValue([]);
     render(<ImrChecklistModelosDialog open onOpenChange={vi.fn()} campusUasg="158366" />);
 
+    expect(await screen.findByText('Nenhum modelo criado ainda.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /criar o primeiro modelo/i }));
     expect(await screen.findByLabelText('Nome do modelo *')).toHaveValue('Checklist padrão');
     expect(screen.getByRole('checkbox', { name: 'Usar como padrão' })).toBeChecked();
     expect(screen.getByLabelText('Nome do documento 1')).not.toHaveValue('');
