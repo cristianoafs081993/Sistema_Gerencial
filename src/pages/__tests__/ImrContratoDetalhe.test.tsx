@@ -183,9 +183,13 @@ describe('ImrContratoDetalhePage (/imr-documentacao/contrato/:id)', () => {
   it('mostra os dados do contrato só para leitura, as medições e o checklist', async () => {
     renderPage();
 
-    expect(await screen.findByText('Vêm do Contratos.gov.br e não são editados aqui.')).toBeInTheDocument();
+    expect(await screen.findByText('Serviço de Limpeza e Conservação')).toBeInTheDocument();
+    expect(screen.queryByText(/Vêm do Contratos\.gov\.br/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Acesso pelo SUAP')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Mês da medição')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Ano da medição')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(Ver|Abrir) medição de \d{2}\/\d{4}$/ })).not.toBeInTheDocument();
     expect(getContratoImrDetalheMock).toHaveBeenCalledWith('cfg-1');
-    expect(screen.getByText('Serviço de Limpeza e Conservação')).toBeInTheDocument();
     expect(screen.getByText('12.345.678/0001-90')).toBeInTheDocument();
     expect(screen.queryByText('João Preposto')).not.toBeInTheDocument();
     expect(screen.queryByText(/dia limite/i)).not.toBeInTheDocument();
