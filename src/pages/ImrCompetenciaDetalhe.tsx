@@ -21,6 +21,7 @@ import {
 import { toast } from 'sonner';
 
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
+import { ImrBreadcrumb } from '@/components/imr/ImrBreadcrumb';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkeleton';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
@@ -296,6 +297,13 @@ export default function ImrCompetenciaDetalhePage() {
   return (
     <div className="space-y-5">
       <PageHeader compact title={`Contrato ${competencia.contrato?.contrato_numero || '-'} — ${compLabel.long}`} />
+      <ImrBreadcrumb
+        items={[
+          { label: 'Documentação IMR', to: '/imr-documentacao' },
+          { label: `Contrato ${competencia.contrato?.contrato_numero || '-'}`, to: `/imr-documentacao/contrato/${competencia.imr_contrato_id}` },
+          { label: compLabel.long },
+        ]}
+      />
 
       <Card className="border-border bg-card shadow-card">
         <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -311,14 +319,6 @@ export default function ImrCompetenciaDetalhePage() {
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate(`/imr-documentacao/contrato/${competencia.imr_contrato_id}`)}
-            >
-              <ArrowLeft className="mr-1.5 h-4 w-4" />
-              Voltar
-            </Button>
             <Button type="button" variant="outline" onClick={() => setAddDocOpen(true)}>
               <Plus className="mr-1.5 h-4 w-4" />
               Adicionar linha
