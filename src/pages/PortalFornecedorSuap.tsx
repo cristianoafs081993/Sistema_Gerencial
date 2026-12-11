@@ -1,16 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
-  Building2,
-  CalendarDays,
   CheckCircle2,
-  FileCheck2,
   KeyRound,
   Loader2,
   LogOut,
-  RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -70,14 +66,6 @@ export default function PortalFornecedorSuapPage() {
     setError(null);
     toast.info('Sessão do Portal do Fornecedor encerrada.');
   };
-
-  const pendingCount = useMemo(
-    () =>
-      (dashboard?.competencias || []).filter((c) =>
-        ['aguardando_fornecedor', 'com_pendencias'].includes(c.status),
-      ).length,
-    [dashboard?.competencias],
-  );
 
   if (loading) {
     return (
@@ -145,10 +133,6 @@ export default function PortalFornecedorSuapPage() {
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => void loadDashboard()}>
-                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                Atualizar
-              </Button>
               <Button type="button" variant="ghost" size="sm" onClick={handleSignOut}>
                 <LogOut className="mr-1.5 h-3.5 w-3.5" />
                 Sair
@@ -156,43 +140,6 @@ export default function PortalFornecedorSuapPage() {
             </div>
           </CardHeader>
         </Card>
-
-        {/* Resumo rápido */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Card className="border-border bg-card">
-            <CardContent className="flex items-center gap-3 p-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <Building2 className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="text-xs text-muted-foreground">Contratos liberados</div>
-                <div className="font-mono text-xl font-bold text-foreground">{dashboard.contratos.length}</div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border bg-card">
-            <CardContent className="flex items-center gap-3 p-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-warning/15 text-warning">
-                <CalendarDays className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="text-xs text-muted-foreground">Competências pendentes</div>
-                <div className="font-mono text-xl font-bold text-foreground">{pendingCount}</div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border bg-card">
-            <CardContent className="flex items-center gap-3 p-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-success/15 text-success">
-                <FileCheck2 className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="text-xs text-muted-foreground">Total de entregas</div>
-                <div className="font-mono text-xl font-bold text-foreground">{dashboard.competencias.length}</div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
 
         {/* Lista de competências mensais */}
         <div className="space-y-3">

@@ -191,7 +191,7 @@ describe('PortalFornecedorImrPage (/portal-fornecedor/imr/:token)', () => {
     expect(finalizeSubmissionMock).not.toHaveBeenCalled();
   });
 
-  it('permite indicar que o documento já foi enviado em outro item', async () => {
+  it('marca o checkbox Já enviei em outro item vinculando direto quando há 1 opção e desfaz ao desmarcar', async () => {
     const enviado = {
       ...baseUnverifiedPortal.documentos[0],
       id: 'doc-2',
@@ -211,20 +211,29 @@ describe('PortalFornecedorImrPage (/portal-fornecedor/imr/:token)', () => {
       documentos: [{ ...baseUnverifiedPortal.documentos[0] }, enviado],
     };
     getPortalMock.mockResolvedValueOnce(portal);
-    markSentInOtherMock.mockResolvedValueOnce({
-      status: 'em_conferencia',
-      documento: {
-        ...baseUnverifiedPortal.documentos[0],
-        review_status: 'enviado',
-        enviado_em_documento_id: 'doc-2',
-      },
-    });
+    markSentInOtherMock
+      .mockResolvedValueOnce({
+        status: 'em_conferencia',
+        documento: {
+          ...baseUnverifiedPortal.documentos[0],
+          review_status: 'enviado',
+          enviado_em_documento_id: 'doc-2',
+        },
+      })
+      .mockResolvedValueOnce({
+        status: 'aguardando_fornecedor',
+        documento: {
+          ...baseUnverifiedPortal.documentos[0],
+          review_status: 'pendente',
+          enviado_em_documento_id: null,
+        },
+      });
 
     renderPortal();
 
-    const trigger = await screen.findByRole('button', { name: /já enviei em outro item/i });
-    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-    fireEvent.click(await screen.findByRole('menuitem', { name: /#2 Comprovante de FGTS/i }));
+    const checkbox = await screen.findByRole('checkbox', { name: /já enviei em outro item/i });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
 
     await waitFor(() => {
       expect(markSentInOtherMock).toHaveBeenCalledWith(
@@ -232,6 +241,77 @@ describe('PortalFornecedorImrPage (/portal-fornecedor/imr/:token)', () => {
       );
     });
     expect(await screen.findByText(/Enviado junto com/i)).toBeInTheDocument();
+    expect(screen.getByText(/#2 Comprovante de FGTS/i)).toBeInTheDocument();
     expect(screen.getByText(/Progresso: 2 de 2 itens enviados/i)).toBeInTheDocument();
+    expect(checkbox).toBeChecked();
+
+    fireEvent.click(checkbox);
+
+    await waitFor(() => {
+      expect(markSentInOtherMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ token: 'tok-valid-123', documentoId: 'doc-1', enviadoEmDocumentoId: null }),
+      );
+    });
+    expect(await screen.findByText(/Progresso: 1 de 2 itens enviados/i)).toBeInTheDocument();
+    expect(checkbox).not.toBeChecked();
+  });
+
+  it('abre seletor de item ao marcar o checkbox quando existem 2 ou mais itens já enviados', async () => {
+    const enviadoFgts = {
+      ...baseUnverifiedPortal.documentos[0],
+      id: 'doc-2',
+      sort_order: 2,
+      titulo: 'Comprovante de FGTS',
+      file_name: 'fgts.pdf',
+      mime_type: 'application/pdf',
+      byte_size: 2048,
+      version_number: 1,
+      review_status: 'enviado' as const,
+    };
+    const enviadoInss = {
+      ...baseUnverifiedPortal.documentos[0],
+      id: 'doc-3',
+      sort_order: 3,
+      titulo: 'Guia de INSS',
+      file_name: 'inss.pdf',
+      mime_type: 'application/pdf',
+      byte_size: 1024,
+      version_number: 1,
+      review_status: 'enviado' as const,
+    };
+    const portal: PortalFornecedorResponse = {
+      ...baseUnverifiedPortal,
+      verified: true,
+      requiresCnpjVerification: false,
+      sender: { name: 'João Preposto', email: 'joao@alpha.com.br' },
+      documentos: [{ ...baseUnverifiedPortal.documentos[0] }, enviadoFgts, enviadoInss],
+    };
+    getPortalMock.mockResolvedValueOnce(portal);
+    markSentInOtherMock.mockResolvedValueOnce({
+      status: 'em_conferencia',
+      documento: {
+        ...baseUnverifiedPortal.documentos[0],
+        review_status: 'enviado',
+        enviado_em_documento_id: 'doc-3',
+      },
+    });
+
+    renderPortal();
+
+    const checkboxes = await screen.findAllByRole('checkbox', { name: /já enviei em outro item/i });
+    fireEvent.click(checkboxes[0]);
+
+    expect(markSentInOtherMock).not.toHaveBeenCalled();
+    expect(await screen.findByRole('option', { name: /#2 Comprovante de FGTS/i })).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('option', { name: /#3 Guia de INSS/i }));
+
+    await waitFor(() => {
+      expect(markSentInOtherMock).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'tok-valid-123', documentoId: 'doc-1', enviadoEmDocumentoId: 'doc-3' }),
+      );
+    });
+    expect(await screen.findByRole('combobox', { name: /Item que contém o arquivo de Folha de Pagamento Analítica/i })).toBeInTheDocument();
+    expect(screen.getByText(/Progresso: 3 de 3 itens enviados/i)).toBeInTheDocument();
   });
 });

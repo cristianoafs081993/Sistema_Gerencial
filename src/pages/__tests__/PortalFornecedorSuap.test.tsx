@@ -99,6 +99,11 @@ describe('PortalFornecedorSuapPage (/portal-fornecedor)', () => {
 
     expect(await screen.findByText(/Olá, Cristiano Teste/i)).toBeInTheDocument();
     expect(screen.getByText(/Contrato 15\/2025 — Dezembro\/2026/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /atualizar/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /sair/i })).toBeInTheDocument();
+    expect(screen.queryByText('Contratos liberados')).not.toBeInTheDocument();
+    expect(screen.queryByText('Competências pendentes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Total de entregas')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /enviar documentos/i }));
     expect(mockNavigate).toHaveBeenCalledWith('/portal-fornecedor/imr/competencia/comp-1');

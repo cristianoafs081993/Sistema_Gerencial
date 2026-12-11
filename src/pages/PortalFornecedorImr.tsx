@@ -26,16 +26,10 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   formatBytes,
   formatCompetenciaLabel,
@@ -73,6 +67,7 @@ export default function PortalFornecedorImrPage() {
 
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null);
   const [markingDocId, setMarkingDocId] = useState<string | null>(null);
+  const [pickingSentInOther, setPickingSentInOther] = useState<Record<string, boolean>>({});
   const [finalizing, setFinalizing] = useState(false);
 
   const loadPortal = useCallback(async () => {
@@ -162,6 +157,12 @@ export default function PortalFornecedorImrPage() {
           documentos: prev.documentos.map((d) => (d.id === doc.id ? result.documento : d)),
         };
       });
+      setPickingSentInOther((prev) => {
+        if (!prev[doc.id]) return prev;
+        const next = { ...prev };
+        delete next[doc.id];
+        return next;
+      });
       toast.success(`"${doc.titulo}" enviado com sucesso.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Falha ao enviar arquivo.');
@@ -200,6 +201,12 @@ export default function PortalFornecedorImrPage() {
           documentos: prev.documentos.map((d) => (d.id === doc.id ? result.documento : d)),
         };
       });
+      setPickingSentInOther((prev) => {
+        if (!prev[doc.id]) return prev;
+        const next = { ...prev };
+        delete next[doc.id];
+        return next;
+      });
       if (enviadoEmDocumentoId) {
         const target = docsById.get(enviadoEmDocumentoId);
         toast.success(`"${doc.titulo}" marcado como enviado junto com "${target?.titulo || 'outro item'}".`);
@@ -220,7 +227,7 @@ export default function PortalFornecedorImrPage() {
           ? `Falta enviar 1 item: ${missingDocs[0].titulo}.`
           : `Faltam ${missingDocs.length} itens: ${missingDocs.map((d) => d.titulo).join(', ')}.`,
         {
-          description: 'Anexe o arquivo ou, se o documento já está em outro item, use "Já enviei em outro item".',
+          description: 'Anexe o arquivo ou, se o documento já está em outro item, marque "Já enviei em outro item".',
         },
       );
       return;
@@ -474,6 +481,14 @@ export default function PortalFornecedorImrPage() {
                 const referenceOptions = docs.filter(
                   (d) => d.id !== doc.id && Boolean(d.file_name) && !d.enviado_em_documento_id,
                 );
+                const isPickingSentInOther = Boolean(pickingSentInOther[doc.id]) && !sentInDoc && referenceOptions.length > 1;
+                const isSentInOtherChecked = Boolean(sentInDoc) || isPickingSentInOther;
+                const canChangeSentInDoc =
+                  !isLocked
+                  && Boolean(sentInDoc)
+                  && referenceOptions.length > 1
+                  && referenceOptions.some((o) => o.id === sentInDoc?.id);
+                const sentInOtherCheckboxId = `sent-in-other-${doc.id}`;
 
                 return (
                   <Card
@@ -506,21 +521,59 @@ export default function PortalFornecedorImrPage() {
                           {sentInDoc ? (
                             <div className="flex flex-wrap items-center gap-2 text-xs">
                               <Link2 className="h-4 w-4 text-primary shrink-0" />
-                              <span className="text-foreground">
-                                Enviado junto com <strong>#{sentInDoc.sort_order} {sentInDoc.titulo}</strong>
-                              </span>
-                              {!isLocked && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-7 px-2 text-xs text-primary"
-                                  disabled={isMarking}
-                                  onClick={() => void handleMarkSentInOther(doc, null)}
+                              <span className="text-foreground">Enviado junto com</span>
+                              {canChangeSentInDoc ? (
+                                <Select
+                                  key={`linked-${doc.id}`}
+                                  value={sentInDoc.id}
+                                  disabled={isMarking || isUploading}
+                                  onValueChange={(value) => void handleMarkSentInOther(doc, value)}
                                 >
-                                  Desfazer
-                                </Button>
+                                  <SelectTrigger
+                                    aria-label={`Item que contém o arquivo de ${doc.titulo}`}
+                                    className="h-8 w-auto min-w-[200px] max-w-[280px] text-xs"
+                                  >
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {referenceOptions.map((option) => (
+                                      <SelectItem key={option.id} value={option.id} className="text-xs">
+                                        #{option.sort_order} {option.titulo}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <strong className="text-foreground">
+                                  #{sentInDoc.sort_order} {sentInDoc.titulo}
+                                </strong>
                               )}
+                            </div>
+                          ) : isPickingSentInOther ? (
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <Link2 className="h-4 w-4 text-primary shrink-0" />
+                              <span className="text-foreground">Enviado junto com</span>
+                              <Select
+                                key={`picking-${doc.id}`}
+                                value=""
+                                defaultOpen
+                                disabled={isMarking || isUploading}
+                                onValueChange={(value) => void handleMarkSentInOther(doc, value)}
+                              >
+                                <SelectTrigger
+                                  aria-label={`Item que contém o arquivo de ${doc.titulo}`}
+                                  className="h-8 w-auto min-w-[200px] max-w-[280px] text-xs"
+                                >
+                                  <SelectValue placeholder="Escolha o item..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {referenceOptions.map((option) => (
+                                    <SelectItem key={option.id} value={option.id} className="text-xs">
+                                      #{option.sort_order} {option.titulo}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
                             </div>
                           ) : doc.file_name ? (
                             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -555,61 +608,74 @@ export default function PortalFornecedorImrPage() {
                             {doc.review_status === 'aprovado' ? 'Conferido e aprovado' : 'Bloqueado'}
                           </span>
                         ) : (
-                          <div className="flex flex-wrap items-center gap-2">
-                          {!sentInDoc && !usedByOthers && referenceOptions.length > 0 && (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button type="button" variant="outline" size="sm" className="h-9 text-xs" disabled={isMarking || isUploading}>
-                                  {isMarking ? (
+                          <div className="flex flex-wrap items-center gap-3">
+                            {!usedByOthers && (Boolean(sentInDoc) || referenceOptions.length > 0) && (
+                              <div className="inline-flex items-center gap-2">
+                                <Checkbox
+                                  id={sentInOtherCheckboxId}
+                                  checked={isSentInOtherChecked}
+                                  disabled={isMarking || isUploading}
+                                  onCheckedChange={(checked) => {
+                                    const nextChecked = checked === true;
+                                    if (!nextChecked) {
+                                      setPickingSentInOther((prev) => {
+                                        if (!prev[doc.id]) return prev;
+                                        const next = { ...prev };
+                                        delete next[doc.id];
+                                        return next;
+                                      });
+                                      if (sentInDoc) {
+                                        void handleMarkSentInOther(doc, null);
+                                      }
+                                      return;
+                                    }
+                                    if (referenceOptions.length === 1) {
+                                      void handleMarkSentInOther(doc, referenceOptions[0].id);
+                                      return;
+                                    }
+                                    setPickingSentInOther((prev) => ({ ...prev, [doc.id]: true }));
+                                  }}
+                                />
+                                <label
+                                  htmlFor={sentInOtherCheckboxId}
+                                  className={`inline-flex items-center gap-1.5 text-xs select-none ${
+                                    isMarking || isUploading
+                                      ? 'cursor-not-allowed opacity-50 text-muted-foreground'
+                                      : 'cursor-pointer text-muted-foreground hover:text-foreground'
+                                  }`}
+                                >
+                                  <span>Já enviei em outro item</span>
+                                  {isMarking && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
+                                </label>
+                              </div>
+                            )}
+                            <label className="inline-flex cursor-pointer">
+                              <input
+                                type="file"
+                                className="sr-only"
+                                accept={acceptAttributeFor(doc.formatos_aceitos)}
+                                disabled={isUploading}
+                                aria-label={`Enviar arquivo para ${doc.titulo}`}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  e.target.value = '';
+                                  void handleFileSelected(doc, file);
+                                }}
+                              />
+                              <span className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90">
+                                {isUploading ? (
+                                  <>
                                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                  ) : (
-                                    <Link2 className="mr-1.5 h-3.5 w-3.5" />
-                                  )}
-                                  Já enviei em outro item
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="max-w-[320px]">
-                                <DropdownMenuLabel className="text-xs">O documento deste item está no arquivo de:</DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                {referenceOptions.map((option) => (
-                                  <DropdownMenuItem
-                                    key={option.id}
-                                    className="text-xs"
-                                    onSelect={() => void handleMarkSentInOther(doc, option.id)}
-                                  >
-                                    #{option.sort_order} {option.titulo}
-                                  </DropdownMenuItem>
-                                ))}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          )}
-                          <label className="inline-flex cursor-pointer">
-                            <input
-                              type="file"
-                              className="sr-only"
-                              accept={acceptAttributeFor(doc.formatos_aceitos)}
-                              disabled={isUploading}
-                              aria-label={`Enviar arquivo para ${doc.titulo}`}
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                e.target.value = '';
-                                void handleFileSelected(doc, file);
-                              }}
-                            />
-                            <span className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90">
-                              {isUploading ? (
-                                <>
-                                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                  Enviando...
-                                </>
-                              ) : (
-                                <>
-                                  <Upload className="mr-1.5 h-3.5 w-3.5" />
-                                  {doc.file_name ? 'Substituir arquivo' : 'Anexar arquivo'}
-                                </>
-                              )}
-                            </span>
-                          </label>
+                                    Enviando...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Upload className="mr-1.5 h-3.5 w-3.5" />
+                                    {doc.file_name ? 'Substituir arquivo' : 'Anexar arquivo'}
+                                  </>
+                                )}
+                              </span>
+                            </label>
                           </div>
                         )}
                       </div>
