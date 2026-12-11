@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useMyProfilePhoto } from '@/services/userProfile';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Bot,
@@ -25,7 +25,9 @@ import {
 import { toast } from 'sonner';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { getPainelCampusUasg, useCampusConsulta } from '@/contexts/CampusConsultaContext';
 import { useMaintenance } from '@/contexts/MaintenanceContext';
+import { CampusConsultaTrail } from '@/components/CampusConsultaTrail';
 import { useOptionalData } from '@/contexts/DataContext';
 import {
   buildNavigationSections,
@@ -109,6 +111,10 @@ export function Layout({ children }: LayoutProps) {
   const [isUpdatingCampus, setIsUpdatingCampus] = useState(false);
   const isTerceirizado = userGroups.some((group) => group.slug === 'terceirizado');
   const activeCampus = userCampus ?? { codigo: DEFAULT_IFRN_CAMPUS_UASG, nome: 'Currais Novos' };
+  // Na consulta de um campus pela PROAD, os dados são do campus consultado, mas o seletor mostra o campus salvo.
+  const campusConsulta = useCampusConsulta();
+  const navigate = useNavigate();
+  const savedCampus = campusConsulta.campusProprio ?? activeCampus;
 
   const navigationSections = useMemo(() => buildNavigationSections(canAccessScreen), [canAccessScreen]);
 
@@ -650,10 +656,15 @@ export function Layout({ children }: LayoutProps) {
                         <select
                           id="user-campus-select"
                           aria-label="Campus dos dados"
-                          value={activeCampus.codigo}
+                          value={savedCampus.codigo}
                           disabled={isUpdatingCampus}
                           onChange={(event) => {
                             const codigo = event.target.value;
+                            // Trocar o campus dos dados encerra a consulta de outro campus.
+                            if (campusConsulta.campus) {
+                              campusConsulta.encerrar();
+                              if (getPainelCampusUasg(location.pathname)) navigate('/');
+                            }
                             setIsUpdatingCampus(true);
                             void updateUserCampus?.(codigo)?.then(() => {
                                 toast.success('Campus atualizado. Os dados serão recarregados.');
@@ -742,6 +753,7 @@ export function Layout({ children }: LayoutProps) {
               )}
             >
               <PageHeaderProvider value={pageHeaderRegistry}>
+                {!isFullScreenPage ? <CampusConsultaTrail /> : null}
                 {!isFullScreenPage && !hasPageHeader ? <AutoPageHeader /> : null}
                 <DataAvailabilityBoundary
                   error={dataContext?.dataError}

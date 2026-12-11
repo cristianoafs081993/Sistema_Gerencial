@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { CampusConsultaProvider } from '@/contexts/CampusConsultaContext';
 import { RouteLoadingFallback } from '@/components/design-system/RouteLoadingFallback';
 import { Layout } from '@/components/Layout';
 import { RouteErrorBoundary } from '@/components/RouteErrorBoundary';
@@ -84,15 +85,17 @@ const queryClient = new QueryClient();
 const AppShell = () => {
   const location = useLocation();
   return (
-    <DataProvider>
-      <Layout>
-        <RouteErrorBoundary resetKey={location.pathname}>
-          <Suspense fallback={<RouteLoadingFallback mode="content" />}>
-            <Outlet />
-          </Suspense>
-        </RouteErrorBoundary>
-      </Layout>
-    </DataProvider>
+    <CampusConsultaProvider>
+      <DataProvider>
+        <Layout>
+          <RouteErrorBoundary resetKey={location.pathname}>
+            <Suspense fallback={<RouteLoadingFallback mode="content" />}>
+              <Outlet />
+            </Suspense>
+          </RouteErrorBoundary>
+        </Layout>
+      </DataProvider>
+    </CampusConsultaProvider>
   );
 };
 
