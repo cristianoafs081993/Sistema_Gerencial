@@ -545,8 +545,9 @@ export const imrDocumentacaoService = {
         mes: params.mes,
         prazo_entrega: prazoEntrega,
         status: 'aguardando_fornecedor',
-        suap_processo_numero: (params.suapProcessoNumero ?? typedContrato.suap_processo_padrao ?? '').trim(),
-        suap_processo_id: String(params.suapProcessoId ?? typedContrato.suap_processo_id_padrao ?? '').replace(/\D/g, ''),
+        // Cada medição tem o seu processo de pagamento no SUAP: não herda o processo do contrato.
+        suap_processo_numero: (params.suapProcessoNumero ?? '').trim(),
+        suap_processo_id: String(params.suapProcessoId ?? '').replace(/\D/g, ''),
         access_token_hash: tokenHash,
         token_expires_at: tokenExpiresAt,
         require_cnpj_check: params.requireCnpjCheck ?? true,

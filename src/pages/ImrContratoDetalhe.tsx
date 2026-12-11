@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronRight, Link2, ListChecks, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Link2, ListChecks } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkeleton';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
+import { PageBreadcrumb } from '@/components/design-system/PageBreadcrumb';
 import { ImrContratoConfigDialog } from '@/components/imr/ImrContratoConfigDialog';
 import { ImrLinkFornecedorDialog } from '@/components/imr/ImrLinkFornecedorDialog';
 import { COMPETENCIA_STATUS_META } from '@/components/imr/imrStatusUi';
@@ -58,20 +59,6 @@ export default function ImrContratoDetalhePage() {
     void loadData();
   }, [loadData]);
 
-  const handleDelete = async () => {
-    if (!contrato) return;
-    if (!window.confirm(`Tirar o contrato ${contrato.contrato_numero} da Documentação IMR? Medições e arquivos vinculados também serão removidos.`)) {
-      return;
-    }
-    try {
-      await imrDocumentacaoService.deleteContratoConfig(contrato.id);
-      toast.success('Contrato removido da Documentação IMR.');
-      navigate('/imr-documentacao');
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Erro ao remover o contrato.');
-    }
-  };
-
   if (loading && !contrato) {
     return <PageLoadingSkeleton />;
   }
@@ -98,13 +85,8 @@ export default function ImrContratoDetalhePage() {
         eyebrow="Documentação IMR"
         title={`Contrato ${contrato.contrato_numero}`}
         description={contrato.fornecedor_nome}
-        actions={
-          <Button type="button" variant="outline" onClick={() => navigate('/imr-documentacao')}>
-            <ArrowLeft className="mr-1.5 h-4 w-4" />
-            Voltar
-          </Button>
-        }
       />
+      <PageBreadcrumb items={[{ label: 'Documentação IMR', to: '/imr-documentacao' }, { label: `Contrato ${contrato.contrato_numero}` }]} />
 
       <SectionPanel
         title={`Contrato ${contrato.contrato_numero}`}
@@ -119,12 +101,20 @@ export default function ImrContratoDetalhePage() {
       </SectionPanel>
 
       <SectionPanel
-        title={`Checklist de documentos (${itens.length})`}
-        description="O que o fornecedor envia todo mês e como cada documento vai para o SUAP."
+        title="Checklist de documentos"
         actions={
-          <Button type="button" variant="outline" size="sm" onClick={() => setChecklistOpen(true)}>
-            <ListChecks className="mr-1.5 h-4 w-4" />
-            Editar checklist
+          // No celular só o ícone, para o botão ficar na linha do título.
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="max-sm:h-9 max-sm:w-9 max-sm:p-0"
+            aria-label="Editar checklist"
+            title="Editar checklist"
+            onClick={() => setChecklistOpen(true)}
+          >
+            <ListChecks className="h-4 w-4 sm:mr-1.5" />
+            <span className="hidden sm:inline">Editar checklist</span>
           </Button>
         }
       >
@@ -143,9 +133,6 @@ export default function ImrContratoDetalhePage() {
             ))}
           </ol>
         )}
-        <dl className="m-0 mt-4 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-2">
-          <InfoField label="ID do processo no SUAP" value={contrato.suap_processo_id_padrao} />
-        </dl>
       </SectionPanel>
 
       <SectionPanel
@@ -174,7 +161,11 @@ export default function ImrContratoDetalhePage() {
                       <span className="font-semibold text-foreground">{label.long}</span>
                       <Badge variant={meta.variant}>{meta.label}</Badge>
                     </span>
-                    <span className="text-xs text-muted-foreground sm:ml-auto">
+                    <span className="text-xs text-muted-foreground sm:ml-auto sm:text-right">
+                      <span className="block sm:inline">
+                        {comp.suap_processo_numero ? `Processo ${comp.suap_processo_numero}` : 'Sem processo SUAP'}
+                        <span className="hidden sm:inline">{' · '}</span>
+                      </span>
                       Enviados {summary.enviados}/{summary.total} · OK {summary.aprovados}/{summary.total}
                     </span>
                   </button>
@@ -196,19 +187,6 @@ export default function ImrContratoDetalhePage() {
           </ul>
         )}
       </SectionPanel>
-
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-destructive hover:text-destructive"
-          onClick={() => void handleDelete()}
-        >
-          <Trash2 className="mr-1.5 h-4 w-4" />
-          Tirar contrato da Documentação IMR
-        </Button>
-      </div>
 
       <ImrContratoConfigDialog
         open={checklistOpen}

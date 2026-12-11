@@ -6,6 +6,7 @@ export { AppSplash } from './AppSplash';
 export { LoadingState } from './LoadingState';
 export { PageLoadingSkeleton } from './PageLoadingSkeleton';
 export { RouteLoadingFallback } from './RouteLoadingFallback';
+export { PageBreadcrumb, type PageBreadcrumbItem } from './PageBreadcrumb';
 export { SectionPanel } from './SectionPanel';
 export { TablePagination } from './TablePagination';
 export { TableSkeletonRows } from './TableSkeletonRows';

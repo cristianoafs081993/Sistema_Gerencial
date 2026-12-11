@@ -20,6 +20,12 @@ Cabeçalho padrão de página: eyebrow (módulo), título `h1`, descrição, `ac
 
 Alternador segmentado com `aria-pressed` e contagem opcional por opção. Usado para trocar visões de uma mesma tabela (ex.: Empenhos: Execução × Restos a Pagar).
 
+### `PageBreadcrumb`
+
+Arquivo: `src/components/design-system/PageBreadcrumb.tsx`
+
+Trilha de navegação para telas internas (detalhe aberto a partir de outra tela), no lugar de botões "Voltar". Recebe `items` (`{ label, to? }`); o último item é a página atual. Só aparece a partir de `sm` (640px): no celular, o voltar do aparelho cumpre o papel. Em uso no contrato e na medição da Documentação IMR, no detalhe de projeto, no painel de campus da PROAD e na Capacitação EAD da Pesquisa de Preços. Não substitui o "Voltar" de etapas de formulário.
+
 ### `SectionPanel`
 
 Arquivo: `src/components/design-system/SectionPanel.tsx`

@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { useParams } from 'react-router-dom';
 
 import { LoadingState } from '@/components/design-system/LoadingState';
+import { PageBreadcrumb } from '@/components/design-system/PageBreadcrumb';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
@@ -86,6 +86,7 @@ export default function ProjetoDetalhe() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      <PageBreadcrumb items={[{ label: data.programa.nome, to: '/projetos' }, { label: projeto.nome }]} />
       <PageHeader
         title={`${data.programa.nome} · ${projeto.nome}`}
         description={projeto.descricao ?? undefined}
@@ -109,13 +110,6 @@ export default function ProjetoDetalhe() {
         }}
       >
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Link to="/projetos" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary">
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-            {data.programa.nome}
-          </Link>
-          <span className="text-muted-foreground/50" aria-hidden>
-            /
-          </span>
           <h2 className="mr-1 text-base font-semibold" style={{ color: cor }}>
             {projeto.nome}
           </h2>

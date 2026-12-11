@@ -362,11 +362,18 @@ async function applyDescentralizacoesImport(
 ) {
   const importedAt = new Date().toISOString();
 
-  // Cada linha vai para o campus favorecido da NC. Arquivo sem a coluna de favorecido (campusUasg vazio)
-  // mantém o comportamento antigo: tudo no campus padrão. UGs fora do cadastro de campi são ignoradas.
+  // Cada linha vai para o campus favorecido da NC. O relatório do e-mail traz as NCs de todos os campi:
+  // sem a coluna "NC Item - Favorecido" não há como saber o campus, e gravar tudo no campus padrão
+  // misturou as notas de todos os campi em Currais Novos (10/12/2026). Nesse caso a importação é recusada.
+  if (rows.length > 0 && rows.every((row) => !row.campusUasg)) {
+    throw new Error(
+      'Relatório de descentralizações sem a coluna "NC Item - Favorecido": inclua a coluna no relatório do Tesouro Gerencial para que cada NC vá para o seu campus.',
+    );
+  }
+
   const porCampus = new Map<string, DescentralizacaoImportRow[]>();
   rows.forEach((row) => {
-    const campus = row.campusUasg || DEFAULT_IFRN_CAMPUS_UASG;
+    const campus = row.campusUasg;
     if (!isIfrnCampusUasg(campus)) return;
     const lista = porCampus.get(campus);
     if (lista) lista.push(row);

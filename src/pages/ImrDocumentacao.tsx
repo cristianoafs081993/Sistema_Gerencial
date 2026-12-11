@@ -160,10 +160,10 @@ export default function ImrDocumentacaoPage() {
         eyebrow="Contratos"
         title="Documentação IMR"
         description="Coleta mensal de PDFs e planilhas pelos fornecedores, conferência com check do fiscal e anexação automática no processo SUAP."
-        // Abaixo de 1024px: abas e mês/ano em cima e ações numa linha própria (no celular, com rótulos curtos).
+        // Abaixo de 1024px: ações numa linha própria; no celular, grade 2x2 com rótulos curtos (sem sobreposição).
         className="max-lg:flex-col max-lg:items-stretch max-lg:gap-3"
         actions={
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             <Button
               type="button"
               variant="outline"
@@ -199,20 +199,20 @@ export default function ImrDocumentacaoPage() {
               type="button"
               variant="outline"
               className="max-sm:px-3"
-              aria-label="Configurar contrato"
-              title="Configurar contrato"
+              aria-label="Adicionar contrato"
+              title="Adicionar contrato"
               onClick={() => {
                             setInitialContratoApiId(null);
                 setConfigDialogOpen(true);
               }}
             >
               <Plus className="mr-1 h-4 w-4 sm:mr-1.5" />
-              <span className="hidden sm:inline">Configurar contrato</span>
+              <span className="hidden sm:inline">Adicionar contrato</span>
               <span className="sm:hidden">Contrato</span>
             </Button>
             <Button
               type="button"
-              className="max-sm:min-w-0 max-sm:flex-1 max-sm:px-3"
+              className="max-sm:px-3"
               onClick={() => setAbrirMesOpen(true)}
               disabled={openingBatch || activeContratosCount === 0}
             >
@@ -244,7 +244,7 @@ export default function ImrDocumentacaoPage() {
         mobile={
           <MobileCardList
             isEmpty={filteredContratos.length === 0}
-            empty={contratos.length === 0 ? 'Nenhum contrato configurado ainda. Toque em "Contrato" para começar.' : 'Nenhum contrato encontrado.'}
+            empty={contratos.length === 0 ? 'Nenhum contrato adicionado ainda. Toque em "Contrato" para começar.' : 'Nenhum contrato encontrado.'}
           >
             {filteredContratos.map((c) => (
               <MobileDataCard
@@ -271,7 +271,7 @@ export default function ImrDocumentacaoPage() {
               <TableRow>
                 <TableCell colSpan={2} className="h-28 text-center text-sm text-muted-foreground">
                   {contratos.length === 0
-                    ? 'Nenhum contrato configurado ainda. Clique em "Configurar contrato" para começar.'
+                    ? 'Nenhum contrato adicionado ainda. Clique em "Adicionar contrato" para começar.'
                     : 'Nenhum contrato encontrado.'}
                 </TableCell>
               </TableRow>

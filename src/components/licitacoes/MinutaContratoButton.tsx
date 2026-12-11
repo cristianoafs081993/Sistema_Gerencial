@@ -12,7 +12,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatCnpjCpf, type MinutaAtaFornecedor, type MinutaAtaItemFonte } from '@/lib/ataRegistroPrecosMinuta';
-import { MINUTA_CONTRATO_PADRAO_ID, minutaContratoDocHtml, nomeArquivoMinutaContrato } from '@/lib/minutaContrato';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import {
+  MINUTA_CONTRATO_PADRAO_ID,
+  isModeloAgu,
+  minutaContratoDocHtml,
+  modeloAguDoTipo,
+  nomeArquivoMinutaContrato,
+  tipoDoModeloAgu,
+  type MinutaContratoOpcoes,
+  type TipoContratacaoAgu,
+} from '@/lib/minutaContrato';
 import { copySuapDocumentToClipboard } from '@/lib/suapClipboard';
 import { buildSuapContratoCloneUrl } from '@/lib/suapCloneAutomation';
 import type { LicitacaoPncpRow } from '@/services/licitacoesPncp';
@@ -23,6 +33,7 @@ import {
   gerarMinutaContratoHtml,
   listarModelosMinutaContrato,
   podeGerarMinutaContrato,
+  sugestaoModeloDoPregao,
 } from '@/services/minutasContrato';
 
 /** Botões de minuta do painel do pregão: contorno com tom verde, no mesmo peso dos links ao lado. */
@@ -30,10 +41,36 @@ export const BOTAO_MINUTA_CLASSE = 'border-primary/40 bg-primary/5 text-primary 
 
 type Props = { pregao: LicitacaoPncpRow; itens: MinutaAtaItemFonte[] };
 
-type MinutaGerada = { fornecedorNi: string; fornecedorNome: string; html: string; titulo: string; nomeArquivo: string; assunto: string };
+type MinutaGerada = { fornecedorNi: string; fornecedorNome: string; html: string; titulo: string; nomeArquivo: string; assunto: string; agu: boolean };
 
 /** Último documento modelo do SUAP usado neste navegador, para modelos sem ID gravado. */
 const ULTIMO_MODELO_SUAP_KEY = 'siages-minuta-contrato-suap-modelo';
+
+type Opcao = { valor: string; rotulo: string };
+
+/** Uma pergunta de escolha única, em linha (como os seletores do gerador de minutas da AGU). */
+function Escolha({ id, rotulo, valor, opcoes, onChange }: { id: string; rotulo: string; valor: string; opcoes: Opcao[]; onChange: (valor: string) => void }) {
+  return (
+    <div className="space-y-1">
+      <span id={`${id}-rotulo`} className="text-xs font-medium">{rotulo}</span>
+      <RadioGroup aria-labelledby={`${id}-rotulo`} value={valor} onValueChange={onChange} className="flex flex-wrap gap-x-4 gap-y-1">
+        {opcoes.map((o) => (
+          <label key={o.valor} htmlFor={`${id}-${o.valor}`} className="flex cursor-pointer items-center gap-1.5 text-sm">
+            <RadioGroupItem id={`${id}-${o.valor}`} value={o.valor} />
+            {o.rotulo}
+          </label>
+        ))}
+      </RadioGroup>
+    </div>
+  );
+}
+
+const TIPOS: Array<{ valor: TipoContratacaoAgu | 'proprio'; rotulo: string }> = [
+  { valor: 'aquisicao', rotulo: 'Aquisição' },
+  { valor: 'servico', rotulo: 'Serviço' },
+  { valor: 'obra', rotulo: 'Obra' },
+  { valor: 'engenharia', rotulo: 'Serviço de engenharia' },
+];
 
 function lerUltimoModeloSuap() {
   try {
@@ -64,12 +101,42 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
 
   const selecionados = fornecedores.filter((f) => !desmarcados.has(f.ni));
   const listaModelos = modelos.data ?? [];
-  const modelo = listaModelos.find((m) => m.id === modeloId) ?? listaModelos[0];
+  const temAgu = listaModelos.some((m) => isModeloAgu(m.id));
+  const proprios = listaModelos.filter((m) => !isModeloAgu(m.id));
+
+  // Seletores como no gerador da AGU: o tipo escolhe o modelo e as demais escolhas tiram as alternativas ("OU").
+  // Os valores iniciais vêm do pregão (material ou serviço, objeto, SRP); a pessoa ajusta.
+  const sugestao = useMemo(() => sugestaoModeloDoPregao(pregao, itens), [pregao, itens]);
+  const inicial = useMemo(() => tipoDoModeloAgu(sugestao.id, pregao.objetoCompra), [sugestao.id, pregao.objetoCompra]);
+  const [tipo, setTipo] = useState<TipoContratacaoAgu | 'proprio'>(inicial.tipo);
+  const [dedicacao, setDedicacao] = useState(inicial.dedicacaoExclusiva);
+  const [natureza, setNatureza] = useState<'escopo' | 'continuo'>(inicial.dedicacaoExclusiva ? 'continuo' : 'escopo');
+  const [preco, setPreco] = useState<'total' | 'mensal' | null>(null);
+  const [garantia, setGarantia] = useState<'sem' | 'com'>('sem');
+  const [sobDemanda, setSobDemanda] = useState<'sim' | 'nao'>(pregao.srp ? 'sim' : 'nao');
+  const [postos, setPostos] = useState<'25-ou-mais' | 'menos-de-25'>('menos-de-25');
+  const [vigilancia, setVigilancia] = useState<'sim' | 'nao'>(/vigil[aâ]ncia/i.test(pregao.objetoCompra ?? '') ? 'sim' : 'nao');
+
+  const usaAgu = temAgu && tipo !== 'proprio';
+  const comDedicacao = tipo === 'servico' && dedicacao;
+  const naturezaFinal = comDedicacao ? 'continuo' : natureza;
+  const opcoes: MinutaContratoOpcoes = usaAgu
+    ? {
+      natureza: naturezaFinal,
+      preco: preco ?? (naturezaFinal === 'continuo' ? 'mensal' : 'total'),
+      garantia,
+      sob_demanda: sobDemanda,
+      ...(comDedicacao ? { postos, vigilancia } : {}),
+    }
+    : {};
+  const modelo = usaAgu
+    ? listaModelos.find((m) => m.id === modeloAguDoTipo(tipo as TipoContratacaoAgu, dedicacao))
+    : proprios.find((m) => m.id === modeloId) ?? proprios[0] ?? listaModelos[0];
   const editor = minutas[atualIdx] ?? null;
 
   const gerarUma = async (fornecedor: MinutaAtaFornecedor) => {
     if (!modelo) throw new Error('Escolha o modelo.');
-    const resultado = await gerarMinutaContratoHtml(pregao, fornecedor, modelo);
+    const resultado = await gerarMinutaContratoHtml(pregao, fornecedor, modelo, opcoes);
     const dados = dadosMinutaContrato(pregao, resultado.dados.fornecedor);
     const numeroPregao = `${String(dados.pregao.numeroCompra).replace(/\D/g, '').padStart(5, '0')}/${dados.pregao.anoCompra}`;
     const minuta: MinutaGerada = {
@@ -79,6 +146,7 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
       titulo: `Minuta de contrato — ${resultado.dados.fornecedor.nome}`,
       nomeArquivo: nomeArquivoMinutaContrato(dados),
       assunto: `Minuta de Contrato - Pregão ${numeroPregao} - ${resultado.dados.fornecedor.nome}`.slice(0, 200),
+      agu: isModeloAgu(modelo.id),
     };
     return { minuta, comCadastro: resultado.comCadastro };
   };
@@ -164,7 +232,7 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
       </Button>
 
       <Dialog open={escolhendo} onOpenChange={setEscolhendo}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Minuta de contrato</DialogTitle>
             <DialogDescription>Marque os fornecedores e escolha o modelo. Sai uma minuta para cada fornecedor marcado.</DialogDescription>
@@ -196,15 +264,50 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
                 })}
               </ul>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="minuta-contrato-modelo" className="text-xs">Modelo</Label>
-              <Select value={modelo?.id ?? MINUTA_CONTRATO_PADRAO_ID} onValueChange={setModeloId} disabled={modelos.isLoading}>
-                <SelectTrigger id="minuta-contrato-modelo" aria-label="Modelo da minuta de contrato"><SelectValue placeholder="Carregando modelos..." /></SelectTrigger>
-                <SelectContent>
-                  {listaModelos.map((m) => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+            {temAgu ? (
+              <div className="space-y-3 rounded-lg border border-border p-3">
+                <Escolha
+                  id="minuta-tipo"
+                  rotulo="Tipo de contratação (modelos da AGU)"
+                  valor={tipo}
+                  opcoes={[...TIPOS, ...(proprios.length ? [{ valor: 'proprio' as const, rotulo: 'Outro modelo' }] : [])]}
+                  onChange={(v) => setTipo(v as TipoContratacaoAgu | 'proprio')}
+                />
+                {usaAgu ? (
+                  <>
+                    {tipo === 'servico' ? (
+                      <Escolha id="minuta-dedicacao" rotulo="Mão de obra" valor={dedicacao ? 'com' : 'sem'} opcoes={[{ valor: 'sem', rotulo: 'Sem dedicação exclusiva' }, { valor: 'com', rotulo: 'Com dedicação exclusiva' }]} onChange={(v) => setDedicacao(v === 'com')} />
+                    ) : null}
+                    {comDedicacao ? null : (
+                      <Escolha id="minuta-natureza" rotulo="Natureza" valor={natureza} opcoes={[{ valor: 'escopo', rotulo: tipo === 'aquisicao' ? 'Aquisição em geral (escopo)' : 'Não contínuo (escopo)' }, { valor: 'continuo', rotulo: tipo === 'aquisicao' ? 'Fornecimento contínuo' : 'Contínuo' }]} onChange={(v) => setNatureza(v as 'escopo' | 'continuo')} />
+                    )}
+                    {comDedicacao ? null : (
+                      <Escolha id="minuta-preco" rotulo="Preço" valor={opcoes.preco ?? 'total'} opcoes={[{ valor: 'total', rotulo: 'Valor total' }, { valor: 'mensal', rotulo: 'Valor mensal' }]} onChange={(v) => setPreco(v as 'total' | 'mensal')} />
+                    )}
+                    <Escolha id="minuta-garantia" rotulo="Garantia de execução" valor={garantia} opcoes={[{ valor: 'sem', rotulo: 'Sem garantia' }, { valor: 'com', rotulo: 'Com garantia' }]} onChange={(v) => setGarantia(v as 'sem' | 'com')} />
+                    <Escolha id="minuta-demanda" rotulo="Quantidades sob demanda (valor estimativo)" valor={sobDemanda} opcoes={[{ valor: 'nao', rotulo: 'Não' }, { valor: 'sim', rotulo: 'Sim' }]} onChange={(v) => setSobDemanda(v as 'sim' | 'nao')} />
+                    {comDedicacao ? (
+                      <>
+                        <Escolha id="minuta-postos" rotulo="Colaboradores alocados" valor={postos} opcoes={[{ valor: 'menos-de-25', rotulo: 'Menos de 25' }, { valor: '25-ou-mais', rotulo: '25 ou mais' }]} onChange={(v) => setPostos(v as '25-ou-mais' | 'menos-de-25')} />
+                        <Escolha id="minuta-vigilancia" rotulo="Serviço de vigilância" valor={vigilancia} opcoes={[{ valor: 'nao', rotulo: 'Não' }, { valor: 'sim', rotulo: 'Sim' }]} onChange={(v) => setVigilancia(v as 'sim' | 'nao')} />
+                      </>
+                    ) : null}
+                    <p className="text-xs text-muted-foreground">Sugestão inicial: {sugestao.motivo}.</p>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            {!usaAgu ? (
+              <div className="space-y-1">
+                <Label htmlFor="minuta-contrato-modelo" className="text-xs">Modelo</Label>
+                <Select value={modelo?.id ?? MINUTA_CONTRATO_PADRAO_ID} onValueChange={setModeloId} disabled={modelos.isLoading}>
+                  <SelectTrigger id="minuta-contrato-modelo" aria-label="Modelo da minuta de contrato"><SelectValue placeholder="Carregando modelos..." /></SelectTrigger>
+                  <SelectContent>
+                    {proprios.map((m) => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
             <CampusCadastroInfo uasg={pregao.uasgCodigo} />
           </div>
           <DialogFooter>
@@ -222,6 +325,7 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
             <DialogTitle>{editor?.titulo}</DialogTitle>
             <DialogDescription>
               Confira e edite o texto. Os trechos entre colchetes, em amarelo, ficaram para preencher.
+              {editor?.agu ? ' Em itálico, cláusulas opcionais do modelo da AGU que não dependem das escolhas: mantenha só as que se aplicam.' : null}
             </DialogDescription>
           </DialogHeader>
           {minutas.length > 1 ? (

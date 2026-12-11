@@ -261,7 +261,7 @@ export function ImrContratoConfigDialog({
       <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b border-border bg-card px-6 py-4">
           <DialogTitle>
-            {editingContrato ? `Checklist de documentos · Contrato ${editingContrato.contrato_numero}` : 'Configurar contrato para coleta IMR'}
+            {editingContrato ? `Checklist de documentos · Contrato ${editingContrato.contrato_numero}` : 'Adicionar contrato à Documentação IMR'}
           </DialogTitle>
           <DialogDescription>
             {editingContrato
@@ -295,8 +295,8 @@ export function ImrContratoConfigDialog({
               </div>
             )}
 
-            <div className={editingContrato ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
-              {!editingContrato && (
+            {!editingContrato && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="imr-contrato-numero">Número do contrato *</Label>
                   <Input
@@ -307,8 +307,6 @@ export function ImrContratoConfigDialog({
                     required
                   />
                 </div>
-              )}
-              {!editingContrato && (
                 <div className="space-y-1.5 lg:col-span-2">
                   <Label htmlFor="imr-fornecedor-nome">Razão social do fornecedor *</Label>
                   <Input
@@ -319,8 +317,6 @@ export function ImrContratoConfigDialog({
                     required
                   />
                 </div>
-              )}
-              {!editingContrato && (
                 <div className="space-y-1.5">
                   <Label htmlFor="imr-fornecedor-cnpj">CNPJ do fornecedor</Label>
                   <Input
@@ -330,10 +326,8 @@ export function ImrContratoConfigDialog({
                     placeholder="00.000.000/0001-00"
                   />
                 </div>
-              )}
-              {!editingContrato && (
                 <div className="space-y-1.5">
-                  <Label htmlFor="imr-processo-padrao">Processo SUAP padrão (opcional)</Label>
+                  <Label htmlFor="imr-processo-padrao">Processo do contrato (opcional)</Label>
                   <Input
                     id="imr-processo-padrao"
                     value={suapProcessoPadrao}
@@ -341,17 +335,8 @@ export function ImrContratoConfigDialog({
                     placeholder="23035.000123.2026-00"
                   />
                 </div>
-              )}
-              <div className="space-y-1.5">
-                <Label htmlFor="imr-processo-id-padrao">ID SUAP padrão (opcional)</Label>
-                <Input
-                  id="imr-processo-id-padrao"
-                  value={suapProcessoIdPadrao}
-                  onChange={(e) => setSuapProcessoIdPadrao(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Ex.: 498930"
-                />
               </div>
-            </div>
+            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="imr-cpfs-suap">CPFs ou matrículas SUAP autorizadas (login do fornecedor pelo SUAP)</Label>

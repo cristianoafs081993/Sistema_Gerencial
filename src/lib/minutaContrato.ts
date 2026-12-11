@@ -2,6 +2,7 @@
  * Minuta de contrato por modelo de texto, no mesmo formato dos despachos do SIAGES:
  * `{variavel}`, `**negrito**` e `[[ trecho ]]` (some quando uma variável dentro dele está vazia).
  * Linhas que começam com `# ` viram título centralizado e `## `, subtítulo (cláusula).
+ * Linhas que começam com `~ ` saem em itálico: nos modelos da AGU, redação opcional ou condicional.
  * `{itens}` sozinho numa linha vira a tabela de itens do fornecedor.
  *
  * Os modelos do servidor ficam em `extension_minuta_modelos` (editados nas configurações da extensão).
@@ -143,6 +144,70 @@ Representante legal do CONTRATANTE
 
 {representante}
 Representante legal da CONTRATADA`;
+
+/** Modelos oficiais da AGU (textos em `minutaContratoModelosAgu.ts`, carregados sob demanda). */
+export const MINUTA_CONTRATO_AGU_IDS = {
+  compras: 'agu-compras',
+  servicosSemMaoDeObra: 'agu-servicos-sem-mao-de-obra',
+  servicosComMaoDeObra: 'agu-servicos-com-mao-de-obra',
+  engenharia: 'agu-obras-engenharia',
+} as const;
+
+export type MinutaContratoAguId = (typeof MINUTA_CONTRATO_AGU_IDS)[keyof typeof MINUTA_CONTRATO_AGU_IDS];
+
+export const isModeloAgu = (id: string | null | undefined) => Boolean(id?.startsWith('agu-'));
+
+export type SugestaoModeloContrato = { id: MinutaContratoAguId; motivo: string };
+
+/** Escolhas que decidem as alternativas ("OU") dos modelos da AGU, como no gerador de minutas da AGU. */
+export type MinutaContratoOpcoes = {
+  natureza?: 'escopo' | 'continuo';
+  preco?: 'total' | 'mensal';
+  garantia?: 'sem' | 'com';
+  sob_demanda?: 'sim' | 'nao';
+  postos?: '25-ou-mais' | 'menos-de-25';
+  vigilancia?: 'sim' | 'nao';
+};
+
+export type TipoContratacaoAgu = 'aquisicao' | 'servico' | 'obra' | 'engenharia';
+
+/** Modelo da AGU para o tipo de contratação (obra e serviço de engenharia usam o mesmo). */
+export function modeloAguDoTipo(tipo: TipoContratacaoAgu, dedicacaoExclusiva: boolean): MinutaContratoAguId {
+  if (tipo === 'aquisicao') return MINUTA_CONTRATO_AGU_IDS.compras;
+  if (tipo === 'servico') return dedicacaoExclusiva ? MINUTA_CONTRATO_AGU_IDS.servicosComMaoDeObra : MINUTA_CONTRATO_AGU_IDS.servicosSemMaoDeObra;
+  return MINUTA_CONTRATO_AGU_IDS.engenharia;
+}
+
+/** Tipo de contratação e mão de obra que levam ao modelo sugerido. */
+export function tipoDoModeloAgu(id: MinutaContratoAguId, objeto?: string | null): { tipo: TipoContratacaoAgu; dedicacaoExclusiva: boolean } {
+  if (id === MINUTA_CONTRATO_AGU_IDS.compras) return { tipo: 'aquisicao', dedicacaoExclusiva: false };
+  if (id === MINUTA_CONTRATO_AGU_IDS.servicosComMaoDeObra) return { tipo: 'servico', dedicacaoExclusiva: true };
+  if (id === MINUTA_CONTRATO_AGU_IDS.servicosSemMaoDeObra) return { tipo: 'servico', dedicacaoExclusiva: false };
+  return { tipo: /\b(obras?|construcao|edificac(ao|oes))\b/.test(semAcento(objeto ?? '')) ? 'obra' : 'engenharia', dedicacaoExclusiva: false };
+}
+
+const semAcento = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+const TERMOS_ENGENHARIA = /\b(obras?|reformas?|construcao|ampliacao|engenharia|pavimentacao|edificac(ao|oes)|manutencao predial|impermeabilizacao)\b/;
+const TERMOS_MAO_DE_OBRA = /(dedicacao exclusiva|mao de obra|terceiriza|\blimpeza\b|conservacao|vigilancia|\bportaria\b|recepcao|copeiragem|\bmotoristas?\b|apoio administrativo|jardinagem|brigad|postos? de trabalho)/;
+const TERMOS_SERVICO = /^(contratacao|prestacao)( de)? (empresa|servico)|\bservicos?\b/;
+
+/**
+ * Modelo da AGU sugerido pelo objeto do pregão e pelo tipo dos itens no PNCP (material ou serviço).
+ * Itens todos de material: Compras. Depois, pelo texto do objeto: obra/reforma/engenharia, serviços com
+ * dedicação exclusiva de mão de obra (limpeza, vigilância, portaria...) e demais serviços.
+ */
+export function sugerirModeloContrato(objeto: string | null | undefined, tiposItens: Array<string | null | undefined> = []): SugestaoModeloContrato {
+  const texto = semAcento(objeto ?? '');
+  const tipos = tiposItens.map((tipo) => semAcento(tipo ?? '')).filter(Boolean);
+  const soMaterial = tipos.length > 0 && tipos.every((tipo) => tipo.startsWith('material'));
+  const temServico = tipos.some((tipo) => tipo.startsWith('servico'));
+  if (soMaterial) return { id: MINUTA_CONTRATO_AGU_IDS.compras, motivo: 'os itens do pregão são materiais' };
+  if (TERMOS_ENGENHARIA.test(texto)) return { id: MINUTA_CONTRATO_AGU_IDS.engenharia, motivo: 'o objeto fala em obra, reforma ou engenharia' };
+  if (TERMOS_MAO_DE_OBRA.test(texto)) return { id: MINUTA_CONTRATO_AGU_IDS.servicosComMaoDeObra, motivo: 'o objeto parece serviço com mão de obra exclusiva' };
+  if (temServico || TERMOS_SERVICO.test(texto)) return { id: MINUTA_CONTRATO_AGU_IDS.servicosSemMaoDeObra, motivo: 'os itens do pregão são serviços' };
+  return { id: MINUTA_CONTRATO_AGU_IDS.compras, motivo: 'o objeto parece uma aquisição' };
+}
 
 export const MINUTA_CONTRATO_PADRAO: MinutaContratoModelo = {
   id: MINUTA_CONTRATO_PADRAO_ID,
@@ -329,8 +394,15 @@ function inlineHtml(text: string, variables: MinutaContratoVariables) {
 /**
  * Converte o texto do modelo em HTML para o editor (e para colar no SUAP ou baixar em Word).
  * Variável vazia vira `[rótulo]`, que o editor destaca em amarelo para preencher.
+ * `{{se chave=valor}}` ... `{{fim}}` só entra quando `opcoes[chave]` é `valor` (sem a opção, entra tudo).
+ * `+ `, `++ `, `+++ ` numeram o item (1.1., 1.1.1., ...) dentro da cláusula `## ` atual, depois dos cortes.
  */
-export function renderMinutaContrato(text: string, variables: MinutaContratoVariables, itens: MinutaContratoItem[] = []) {
+export function renderMinutaContrato(
+  text: string,
+  variables: MinutaContratoVariables,
+  itens: MinutaContratoItem[] = [],
+  opcoes: MinutaContratoOpcoes = {},
+) {
   const value = (name: MinutaContratoVariable) => (name === 'itens' ? (itens.length ? 'itens' : '') : (variables[name] ?? '').trim());
   const semOpcionais = text.replace(/\r\n?/g, '\n').replace(/\[\[([\s\S]*?)\]\]/g, (_match, inner: string) => {
     const names = Array.from(inner.matchAll(/\{(\w+)\}/g), (item) => item[1]).filter(isKnownVariable);
@@ -338,9 +410,27 @@ export function renderMinutaContrato(text: string, variables: MinutaContratoVari
   });
 
   const blocos: string[] = [];
+  const condicoes: boolean[] = [];
+  const contadores = [0, 0, 0, 0, 0];
   let linhasEmBranco = 0;
   for (const linhaBruta of semOpcionais.split('\n')) {
     const linha = linhaBruta.trim();
+    const condicao = /^\{\{se (\w+)=([\w-]+)\}\}$/.exec(linha);
+    if (condicao) {
+      const escolhido = opcoes[condicao[1] as keyof MinutaContratoOpcoes];
+      condicoes.push(escolhido === undefined || escolhido === condicao[2]);
+      linhasEmBranco = 0;
+      continue;
+    }
+    if (linha === '{{fim}}') {
+      condicoes.pop();
+      linhasEmBranco = 0;
+      continue;
+    }
+    if (!condicoes.every(Boolean)) {
+      linhasEmBranco = 0;
+      continue;
+    }
     if (!linha) {
       linhasEmBranco += 1;
       continue;
@@ -353,9 +443,21 @@ export function renderMinutaContrato(text: string, variables: MinutaContratoVari
     } else if (linha.startsWith('# ')) {
       blocos.push(`<p style="text-align:center"><b>${inlineHtml(linha.slice(2).trim(), variables)}</b></p>`);
     } else if (linha.startsWith('## ')) {
+      contadores[1] += 1;
+      contadores.fill(0, 2);
       blocos.push(`<p><b>${inlineHtml(linha.slice(3).trim(), variables)}</b></p>`);
     } else {
-      blocos.push(`<p style="text-align:justify">${inlineHtml(linha, variables)}</p>`);
+      const italico = linha.startsWith('~ ');
+      let corpo = italico ? linha.slice(2).trim() : linha;
+      const numerado = /^(\+{1,3}) /.exec(corpo);
+      if (numerado) {
+        const nivel = numerado[1].length + 1;
+        contadores[nivel] += 1;
+        contadores.fill(0, nivel + 1);
+        corpo = `${contadores.slice(1, nivel + 1).join('.')}. ${corpo.slice(numerado[0].length).trim()}`;
+      }
+      const html = inlineHtml(corpo, variables);
+      blocos.push(`<p style="text-align:justify">${italico ? `<i>${html}</i>` : html}</p>`);
     }
   }
   return blocos.join('\n');

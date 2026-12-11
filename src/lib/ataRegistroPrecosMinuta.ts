@@ -74,6 +74,8 @@ export type MinutaAtaDados = {
 export type MinutaAtaItemFonte = {
   numeroItem: number;
   descricao: string | null;
+  /** "Material" ou "Serviço" no PNCP; sugere o modelo de contrato da AGU. */
+  materialOuServico?: string | null;
   unidadeMedida: string | null;
   quantidade: number | null;
   resultados: Array<{
