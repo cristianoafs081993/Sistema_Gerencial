@@ -26,6 +26,7 @@ export const CAMPUS_CONSULTA_PATHS = [
   '/credito-disponivel',
   '/empenhos',
   '/contratos',
+  '/imr-documentacao',
 ] as const;
 
 export function getPainelCampusUasg(pathname: string): string | null {

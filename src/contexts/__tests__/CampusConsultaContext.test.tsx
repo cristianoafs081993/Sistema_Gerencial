@@ -108,6 +108,9 @@ describe('CampusConsultaProvider', () => {
     expect(isCampusConsultaPath('/empenhos')).toBe(true);
     expect(isCampusConsultaPath('/planejamento/campus')).toBe(true);
     expect(isCampusConsultaPath('/paineis-reservados/rap')).toBe(true);
+    expect(isCampusConsultaPath('/imr-documentacao')).toBe(true);
+    expect(isCampusConsultaPath('/imr-documentacao/contrato/abc')).toBe(true);
+    expect(isCampusConsultaPath('/cadastro-terceirizados')).toBe(false);
     expect(isCampusConsultaPath('/')).toBe(false);
     expect(isCampusConsultaPath('/importacao-dados')).toBe(false);
     expect(isCampusConsultaPath('/liquidacoes-pagamentos')).toBe(false);
