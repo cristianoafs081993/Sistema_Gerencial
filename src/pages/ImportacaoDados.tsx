@@ -645,14 +645,57 @@ export default function ImportacaoDados() {
 
     try {
       const rows = normalizeContaDescentralizacaoImportRows(data);
-      await descentralizacoesContaSaldosService.upsertBatch(rows, campusUasg);
+      const temUg = rows.some((row) => row.campusUasg);
+      let gravadas = 0;
+      let foraDoIfrn = 0;
+      let semPermissao = 0;
+      let campiGravados = 1;
+
+      if (!temUg) {
+        // Formato antigo (sem "UG Executora"): o arquivo é de um campus só, o da sessão.
+        await descentralizacoesContaSaldosService.upsertBatch(rows, campusUasg);
+        gravadas = rows.length;
+      } else {
+        // Relatório com todos os campi: cada linha vai para a sua UG executora e o retrato de cada campus
+        // do arquivo é substituído (PTRES que sumiram do relatório saem da tabela).
+        const porCampus = new Map<string, typeof rows>();
+        for (const row of rows) {
+          const campus = row.campusUasg as string;
+          if (!isIfrnCampusUasg(campus)) {
+            foraDoIfrn++;
+            continue;
+          }
+          if (!isSuperAdmin && campus !== campusUasg) {
+            semPermissao++;
+            continue;
+          }
+          const lista = porCampus.get(campus) ?? [];
+          lista.push(row);
+          porCampus.set(campus, lista);
+        }
+        for (const [campus, campusRows] of porCampus) {
+          await descentralizacoesContaSaldosService.replaceForCampus(campusRows, campus);
+          gravadas += campusRows.length;
+        }
+        if (porCampus.size === 0) {
+          throw new Error('Nenhuma linha do arquivo pertence a um campus que você pode atualizar.');
+        }
+        campiGravados = porCampus.size;
+      }
+
       await refreshData();
       await dataImportLogsService.recordImportRunSuccess(runId, {
         rowsDetected: data.length,
-        rowsWritten: rows.length,
+        rowsWritten: gravadas,
+        rowsSkipped: foraDoIfrn + semPermissao,
       });
       void loadDatasetsStatus();
-      toast.success(`${rows.length} saldo(s) de conta contábil atualizado(s) com sucesso.`);
+      const partes = [
+        `${gravadas} saldo(s) de conta contábil atualizado(s)${campiGravados > 1 ? ` em ${campiGravados} campi` : ''}`,
+        foraDoIfrn > 0 ? `${foraDoIfrn} de UG fora dos campi do IFRN ignorada(s)` : '',
+        semPermissao > 0 ? `${semPermissao} de outros campi ignorada(s) (só o superadmin grava em outros campi)` : '',
+      ].filter(Boolean);
+      toast.success(`${partes.join(', ')}.`);
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Erro ao importar conta contábil.';
       await dataImportLogsService.recordImportRunFailure(runId, {

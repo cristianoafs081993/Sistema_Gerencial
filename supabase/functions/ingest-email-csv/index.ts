@@ -474,23 +474,65 @@ async function applyContaDescentralizacoesImport(
   rows: ContaDescentralizacaoSaldoImportRow[],
 ) {
   const timestamp = new Date().toISOString();
-  const payload = rows.map((row) => ({
-    ptres: row.ptres,
-    metrica: row.metrica,
-    valor: row.valor,
-    updated_at: timestamp,
-  }));
 
-  await upsertInChunks(supabase, 'descentralizacoes_conta_saldos', payload, 'campus_uasg,ptres');
+  // Formato antigo (sem "UG Executora"): um campus só, o padrão do banco.
+  if (rows.every((row) => !row.campusUasg)) {
+    const payload = rows.map((row) => ({
+      ptres: row.ptres,
+      metrica: row.metrica,
+      valor: row.valor,
+      updated_at: timestamp,
+    }));
+
+    await upsertInChunks(supabase, 'descentralizacoes_conta_saldos', payload, 'campus_uasg,ptres');
+
+    return {
+      pipeline: 'descentralizacoes_conta_saldos' as const,
+      rowsDetected: rows.length,
+      rowsWritten: payload.length,
+      tableStats: [{ table: 'descentralizacoes_conta_saldos', rows: payload.length }],
+    };
+  }
+
+  // Relatório de todos os campi: cada linha vai para a sua UG executora e o retrato de cada campus do
+  // arquivo é substituído (PTRES que sumiram do relatório saem da tabela). UGs fora dos campi são ignoradas.
+  const porCampus = new Map<string, ContaDescentralizacaoSaldoImportRow[]>();
+  rows.forEach((row) => {
+    if (!isIfrnCampusUasg(row.campusUasg)) return;
+    const lista = porCampus.get(row.campusUasg);
+    if (lista) lista.push(row);
+    else porCampus.set(row.campusUasg, [row]);
+  });
+
+  let written = 0;
+  for (const [campus, campusRows] of porCampus) {
+    const payload = campusRows.map((row) => ({
+      campus_uasg: campus,
+      ptres: row.ptres,
+      metrica: row.metrica,
+      valor: row.valor,
+      updated_at: timestamp,
+    }));
+    await upsertInChunks(supabase, 'descentralizacoes_conta_saldos', payload, 'campus_uasg,ptres');
+
+    const ptresDoArquivo = Array.from(new Set(campusRows.map((row) => row.ptres)));
+    const { error } = await supabase
+      .from('descentralizacoes_conta_saldos')
+      .delete()
+      .eq('campus_uasg', campus)
+      .not('ptres', 'in', `(${ptresDoArquivo.map((ptres) => `"${ptres}"`).join(',')})`);
+    if (error) throw error;
+
+    written += payload.length;
+  }
 
   return {
     pipeline: 'descentralizacoes_conta_saldos' as const,
     rowsDetected: rows.length,
-    rowsWritten: payload.length,
-    tableStats: [{ table: 'descentralizacoes_conta_saldos', rows: payload.length }],
+    rowsWritten: written,
+    tableStats: [{ table: 'descentralizacoes_conta_saldos', rows: written }],
   };
 }
-
 async function applyDocumentosHabeisImport(
   supabase: ReturnType<typeof createClient>,
   parsed: Extract<ParsedEmailCsvImport, { pipeline: 'documentos_habeis' }>,

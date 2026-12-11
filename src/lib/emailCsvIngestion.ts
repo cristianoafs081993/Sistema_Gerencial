@@ -78,6 +78,8 @@ export interface DescentralizacaoImportRow {
 }
 
 export interface ContaDescentralizacaoSaldoImportRow {
+  /** UG da coluna "UG Executora" (relatório de todos os campi); vazio no formato antigo, de um campus só. */
+  campusUasg: string;
   ptres: string;
   metrica: string;
   valor: number;
@@ -658,8 +660,14 @@ function parseNormalizedCsv(text: string, expectedFields: string[]): NormalizedC
 
   const lines = parseLines(text);
   const headers = header.cells.map((cell, index) => normalizeKey(cell) || `empty_${index}`);
-  const rows = lines.slice(header.index + 1).map((line) => {
-    const values = splitCsvLine(line, header.separator);
+  const dataLines = lines.slice(header.index + 1).map((line) => splitCsvLine(line, header.separator));
+  // O Tesouro Gerencial termina o cabecalho com uma coluna sem nome (a do valor); como parseLines corta o
+  // separador final, ela some do cabecalho. As colunas a mais das linhas viram empty_<indice>.
+  const maxColumns = dataLines.reduce((max, values) => Math.max(max, values.length), headers.length);
+  for (let index = headers.length; index < maxColumns; index += 1) {
+    headers.push(`empty_${index}`);
+  }
+  const rows = dataLines.map((values) => {
     const row: Record<string, string> = {};
     headers.forEach((key, index) => {
       row[key] = values[index] || '';
@@ -1510,7 +1518,8 @@ function parseCreditosDisponiveis(text: string): ParsedEmailCsvImport {
 }
 
 function parseContaDescentralizacoes(text: string): ParsedEmailCsvImport {
-  const parsed = parseNormalizedCsv(text, ['PTRES', 'Metrica', 'Valor']);
+  const parsed = parseNormalizedCsv(text, ['PTRES', 'UG Executora', 'Metrica', 'Valor']);
+  const hasUgColumn = parsed.headers.includes('ugexecutora');
   const updatesMap = new Map<string, ContaDescentralizacaoSaldoImportRow>();
 
   parsed.rows.forEach((row) => {
@@ -1521,7 +1530,12 @@ function parseContaDescentralizacoes(text: string): ParsedEmailCsvImport {
     const valor = parseCurrencyOrNull(findSaldoValue(row));
     if (valor == null) return;
 
-    const current = updatesMap.get(ptres);
+    // Com "UG Executora" cada linha é de um campus; sem UG de 6 dígitos (ex.: total) a linha é descartada.
+    const campusUasg = hasUgColumn ? String(row.ugexecutora || '').trim() : '';
+    if (hasUgColumn && !/^\d{6}$/.test(campusUasg)) return;
+
+    const key = `${campusUasg}|${ptres}`;
+    const current = updatesMap.get(key);
     if (current) {
       current.valor += valor;
       if (!current.metrica && metrica) {
@@ -1530,7 +1544,7 @@ function parseContaDescentralizacoes(text: string): ParsedEmailCsvImport {
       return;
     }
 
-    updatesMap.set(ptres, { ptres, metrica, valor });
+    updatesMap.set(key, { campusUasg, ptres, metrica, valor });
   });
 
   return {

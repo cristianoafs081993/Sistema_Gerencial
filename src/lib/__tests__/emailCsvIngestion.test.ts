@@ -90,6 +90,29 @@ describe('emailCsvIngestion', () => {
     });
   });
 
+  it('separa a conta de descentralizacoes de todos os campi pela UG Executora', () => {
+    const parsed = parseEmailCsvImport({
+      fileName: '13 - Conta descentralizações.csv',
+      text: [
+        '"PTRES"\t"UG Executora"\t\t"Métrica"\t',
+        '"171166"\t"152711"\t"CAMPUS NATAL - CIDADE ALTA"\t"Saldo - Moeda Origem (Conta Contábil)"\t"21.087,59"',
+        '"171166"\t"158366"\t"CAMPUS CURRAIS NOVOS"\t"Saldo - Moeda Origem (Conta Contábil)"\t"25.773,63"',
+        '"231796"\t"158366"\t"CAMPUS CURRAIS NOVOS"\t"Saldo - Moeda Origem (Conta Contábil)"\t"2.340.348,02"',
+      ].join('\n'),
+    });
+
+    expect(parsed.pipeline).toBe('descentralizacoes_conta_saldos');
+    if (parsed.pipeline !== 'descentralizacoes_conta_saldos') {
+      throw new Error('pipeline inesperado');
+    }
+
+    expect(parsed.rows).toEqual([
+      { campusUasg: '152711', ptres: '171166', metrica: 'Saldo - Moeda Origem (Conta Contábil)', valor: 21087.59 },
+      { campusUasg: '158366', ptres: '171166', metrica: 'Saldo - Moeda Origem (Conta Contábil)', valor: 25773.63 },
+      { campusUasg: '158366', ptres: '231796', metrica: 'Saldo - Moeda Origem (Conta Contábil)', valor: 2340348.02 },
+    ]);
+  });
+
   it('separa a descentralizacao por campus favorecido e ignora detalhamento de credito', () => {
     const header = [
       'NC',
@@ -411,6 +434,7 @@ describe('emailCsvIngestion', () => {
 
     expect(parsed.rows).toEqual([
       {
+        campusUasg: '',
         ptres: '231796',
         metrica: 'Saldo - Moeda Origem (Conta Contabil)',
         valor: 4000,
