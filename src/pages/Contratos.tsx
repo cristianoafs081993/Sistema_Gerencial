@@ -1,3 +1,4 @@
+import { isDadosAbertosFallbackRun } from '@/utils/contratosDadosAbertosFallback';
 import { formatContractDate, contractDaysRemaining, contractDeadlineLabel } from '@/utils/contractPresentation';
 import { EmpenhoDialog } from '@/components/modals/EmpenhoDialog';
 import type { Empenho } from '@/types';
@@ -741,6 +742,9 @@ export default function Contratos() {
     const parsed = rawDate ? new Date(rawDate) : null;
     const dateLabel = parsed && !Number.isNaN(parsed.getTime()) ? format(parsed, 'dd/MM/yyyy HH:mm') : '-';
     if (lastApiSyncRun.status === 'running') return 'Atualizando…';
+    if (isDadosAbertosFallbackRun(lastApiSyncRun.details)) {
+      return `Atualizado em ${dateLabel} · reserva Dados Abertos (empenhos e faturas parados)`;
+    }
     return `Atualizado em ${dateLabel}`;
   }, [lastApiSyncRun]);
 
