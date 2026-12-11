@@ -71,6 +71,22 @@ describe('descentralizacoesContaSaldos', () => {
     ]);
   });
 
+  it('separa o relatorio de todos os campi pela UG Executora e descarta linha sem UG valida', () => {
+    expect(
+      normalizeContaDescentralizacaoImportRows([
+        { ptres: '171166', ugexecutora: '152711', empty_2: 'CAMPUS NATAL - CIDADE ALTA', metrica: 'Saldo', empty_4: '21.087,59' },
+        { ptres: '171166', ugexecutora: '158366', empty_2: 'CAMPUS CURRAIS NOVOS', metrica: 'Saldo', empty_4: '25.773,63' },
+        { ptres: '231796', ugexecutora: '158366', empty_2: 'CAMPUS CURRAIS NOVOS', metrica: 'Saldo', empty_4: '100,00' },
+        { ptres: '231796', ugexecutora: '158366', empty_2: 'CAMPUS CURRAIS NOVOS', metrica: 'Saldo', empty_4: '50,00' },
+        { ptres: '231796', ugexecutora: '-8', empty_2: 'SEM INFORMACAO', metrica: 'Saldo', empty_4: '999,00' },
+      ]),
+    ).toEqual([
+      { campusUasg: '152711', ptres: '171166', metrica: 'Saldo', valor: 21087.59 },
+      { campusUasg: '158366', ptres: '171166', metrica: 'Saldo', valor: 25773.63 },
+      { campusUasg: '158366', ptres: '231796', metrica: 'Saldo', valor: 150 },
+    ]);
+  });
+
   it('falha cedo quando o arquivo nao traz as colunas obrigatorias', () => {
     expect(() =>
       normalizeContaDescentralizacaoImportRows([

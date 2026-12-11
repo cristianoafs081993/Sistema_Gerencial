@@ -37,6 +37,7 @@ vi.mock('@/services/creditosDisponiveisDetalhes', () => ({
 vi.mock('@/services/descentralizacoesContaSaldos', () => ({
   descentralizacoesContaSaldosService: {
     upsertBatch: vi.fn(),
+    replaceForCampus: vi.fn(),
   },
 }));
 
@@ -579,6 +580,57 @@ describe('ImportacaoDados', () => {
           rowsDetected: 1,
           rowsUpdated: 1,
         }),
+      );
+    });
+  });
+  describe('conta contábil de descentralizações com a coluna UG Executora', () => {
+    const contaRows = [
+      { ptres: '171166', ugexecutora: '158366', empty_2: 'CAMPUS CURRAIS NOVOS', metrica: 'Saldo', empty_4: '25.773,63' },
+      { ptres: '171166', ugexecutora: '152711', empty_2: 'CAMPUS NATAL - CIDADE ALTA', metrica: 'Saldo', empty_4: '21.087,59' },
+      { ptres: '170856', ugexecutora: '153103', empty_2: 'OUTRO ORGAO', metrica: 'Saldo', empty_4: '1,00' },
+    ];
+
+    const openContaHandler = () => {
+      renderPage();
+      const handler = Array.from(testState.importHandlers.entries()).find(([title]) =>
+        title.includes('Conta Contábil de Descentralizações'),
+      )?.[1];
+      expect(handler).toBeDefined();
+      return handler!;
+    };
+
+    it('superadmin substitui o retrato de cada campus e ignora UG fora do IFRN', async () => {
+      testState.optionalIsSuperAdmin = true;
+      const { descentralizacoesContaSaldosService } = await import('@/services/descentralizacoesContaSaldos');
+
+      await openContaHandler()(contaRows);
+
+      expect(descentralizacoesContaSaldosService.upsertBatch).not.toHaveBeenCalled();
+      expect(descentralizacoesContaSaldosService.replaceForCampus).toHaveBeenCalledTimes(2);
+      expect(descentralizacoesContaSaldosService.replaceForCampus).toHaveBeenCalledWith(
+        [expect.objectContaining({ ptres: '171166', valor: 25773.63, campusUasg: '158366' })],
+        '158366',
+      );
+      expect(descentralizacoesContaSaldosService.replaceForCampus).toHaveBeenCalledWith(
+        [expect.objectContaining({ ptres: '171166', valor: 21087.59, campusUasg: '152711' })],
+        '152711',
+      );
+      expect(dataImportLogsService.recordImportRunSuccess).toHaveBeenCalledWith(
+        'run-mock-123',
+        expect.objectContaining({ rowsWritten: 2, rowsSkipped: 1 }),
+      );
+    });
+
+    it('usuario comum so grava o proprio campus', async () => {
+      testState.optionalIsSuperAdmin = false;
+      const { descentralizacoesContaSaldosService } = await import('@/services/descentralizacoesContaSaldos');
+
+      await openContaHandler()(contaRows);
+
+      expect(descentralizacoesContaSaldosService.replaceForCampus).toHaveBeenCalledTimes(1);
+      expect(descentralizacoesContaSaldosService.replaceForCampus).toHaveBeenCalledWith(
+        [expect.objectContaining({ ptres: '171166', campusUasg: '158366' })],
+        '158366',
       );
     });
   });

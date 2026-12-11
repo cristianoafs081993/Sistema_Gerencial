@@ -73,4 +73,21 @@ export const descentralizacoesContaSaldosService = {
 
     if (error) throw error;
   },
+
+  /**
+   * Substitui o retrato da conta de um campus: grava os PTRES do arquivo e apaga os que sumiram dele
+   * (saldo que deixou de aparecer no relatório é zero, não o valor antigo).
+   */
+  async replaceForCampus(rows: ContaDescentralizacaoSaldoInput[], campusUasg: string): Promise<void> {
+    await this.upsertBatch(rows, campusUasg);
+
+    const ptresDoArquivo = Array.from(new Set(rows.map((row) => row.ptres.trim()).filter(Boolean)));
+    let query = supabase.from('descentralizacoes_conta_saldos').delete().eq('campus_uasg', campusUasg);
+    if (ptresDoArquivo.length > 0) {
+      query = query.not('ptres', 'in', `(${ptresDoArquivo.map((ptres) => `"${ptres}"`).join(',')})`);
+    }
+    const { error } = await query;
+
+    if (error) throw error;
+  },
 };

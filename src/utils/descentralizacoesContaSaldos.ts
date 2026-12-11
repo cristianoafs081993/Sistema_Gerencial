@@ -9,6 +9,11 @@ export type ContaDescentralizacaoSaldoImportInput = {
   ptres: string;
   metrica?: string;
   valor: number;
+  /**
+   * UG da coluna "UG Executora" (relatório com todos os campi). Ausente no formato antigo, de um campus só:
+   * aí vale o campus de quem importa.
+   */
+  campusUasg?: string;
 };
 
 export type DescentralizacaoResumoRow = {
@@ -122,6 +127,7 @@ export const normalizeContaDescentralizacaoImportRows = (
   const ptresPatterns = [/^ptres$/i, /ptres/i];
   const metricaPatterns = [/^metrica$/i, /metric/i, /mtric/i];
   const valorPatterns = [/^valor$/i, /^valordisponivel$/i, /valor/i];
+  const ugPatterns = [/^ugexecutora$/i, /^ugexecutoracodigo$/i, /^ug$/i];
 
   const hasPtresColumn = rows.some((row) => hasAnyMatchingKey(row, ptresPatterns, ['ptres']));
   const hasValorColumn = rows.some((row) => {
@@ -135,6 +141,8 @@ export const normalizeContaDescentralizacaoImportRows = (
   if (!hasPtresColumn || !hasValorColumn) {
     throw new Error('O arquivo da conta deve conter as colunas PTRES e Valor.');
   }
+
+  const hasUgColumn = rows.some((row) => hasAnyMatchingKey(row, ugPatterns, ['ugexecutora']));
 
   const groupedRows = new Map<string, ContaDescentralizacaoSaldoImportInput>();
 
@@ -150,7 +158,15 @@ export const normalizeContaDescentralizacaoImportRows = (
     const valor = parseValorBR(valorStr);
     if (valor == null) return;
 
-    const existing = groupedRows.get(ptres);
+    let campusUasg: string | undefined;
+    if (hasUgColumn) {
+      campusUasg = findRowValue(row, ugPatterns, ['ugexecutora']).trim();
+      // Sem UG de 6 dígitos (ex.: linha de total ou "-8") não há campus para a linha.
+      if (!/^\d{6}$/.test(campusUasg)) return;
+    }
+
+    const groupKey = campusUasg ? `${campusUasg}|${ptres}` : ptres;
+    const existing = groupedRows.get(groupKey);
 
     if (existing) {
       existing.valor += valor;
@@ -160,15 +176,17 @@ export const normalizeContaDescentralizacaoImportRows = (
       return;
     }
 
-    groupedRows.set(ptres, {
+    groupedRows.set(groupKey, {
       ptres,
       metrica,
       valor,
+      ...(campusUasg ? { campusUasg } : {}),
     });
   });
 
-  const normalizedRows = Array.from(groupedRows.values()).sort((left, right) =>
-    left.ptres.localeCompare(right.ptres),
+  const normalizedRows = Array.from(groupedRows.values()).sort(
+    (left, right) =>
+      (left.campusUasg ?? '').localeCompare(right.campusUasg ?? '') || left.ptres.localeCompare(right.ptres),
   );
 
   if (normalizedRows.length === 0) {
