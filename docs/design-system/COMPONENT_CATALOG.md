@@ -24,7 +24,7 @@ Alternador segmentado com `aria-pressed` e contagem opcional por opção. Usado 
 
 Arquivo: `src/components/design-system/PageBreadcrumb.tsx`
 
-Trilha de navegação para telas internas (detalhe aberto a partir de outra tela), no lugar de botões "Voltar". Recebe `items` (`{ label, to? }`); o último item é a página atual. Só aparece a partir de `sm` (640px): no celular, o voltar do aparelho cumpre o papel. Em uso no contrato e na medição da Documentação IMR, no detalhe de projeto, no painel de campus da PROAD e na Capacitação EAD da Pesquisa de Preços. Não substitui o "Voltar" de etapas de formulário.
+Trilha de navegação para telas internas (detalhe aberto a partir de outra tela), no lugar de botões "Voltar". Recebe `items` (`{ label, to? }`); o último item é a página atual. Só aparece a partir de `sm` (640px): no celular, o voltar do aparelho cumpre o papel. Com `alwaysVisible` aparece também no celular, quando a trilha é o único indicador de onde se está (consulta de um campus pela PROAD, via `CampusConsultaTrail` no `Layout`: PROAD › campus › tela). Em uso no contrato e na medição da Documentação IMR, no detalhe de projeto, na consulta de campus da PROAD e na Capacitação EAD da Pesquisa de Preços. Não substitui o "Voltar" de etapas de formulário.
 
 ### `SectionPanel`
 
