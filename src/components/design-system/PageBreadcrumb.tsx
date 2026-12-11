@@ -14,13 +14,14 @@ export type PageBreadcrumbItem = { label: string; to?: string };
 
 /**
  * Trilha de navegação das telas internas (detalhe dentro de outra tela). Aparece só a partir de 640px:
- * no celular o voltar do próprio aparelho já cumpre esse papel.
+ * no celular o voltar do próprio aparelho já cumpre esse papel. Com `alwaysVisible` aparece também no
+ * celular (ex.: consulta de um campus pela PROAD, em que a trilha é o único aviso de onde se está).
  */
-export function PageBreadcrumb({ items }: { items: PageBreadcrumbItem[] }) {
+export function PageBreadcrumb({ items, alwaysVisible = false }: { items: PageBreadcrumbItem[]; alwaysVisible?: boolean }) {
   // Fora de um Router (testes isolados) usa <a> simples.
   const inRouter = useInRouterContext();
   return (
-    <Breadcrumb className="hidden sm:block">
+    <Breadcrumb className={alwaysVisible ? undefined : 'hidden sm:block'}>
       <BreadcrumbList>
         {items.map((item, idx) => (
           <Fragment key={`${item.label}-${idx}`}>

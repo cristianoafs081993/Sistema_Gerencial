@@ -26,6 +26,8 @@ vi.mock('@/components/ui/tooltip', () => ({
 vi.mock('@/contexts/AuthContext', () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   useAuth: () => ({ isSuperAdmin: false, user: null }),
+  useOptionalAuth: () => null,
+  CampusViewProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
 vi.mock('@/contexts/DataContext', () => ({
