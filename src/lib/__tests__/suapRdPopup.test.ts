@@ -111,3 +111,110 @@ it('mostra falhas por unidade e oferece aplicar apenas as capturas completas',as
   await waitFor(()=>expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({source:'siages-extension-rd-sync',type:'apply',scope:'all'})));
   expect(actions().every(action=>action==='status')).toBe(true);
 });
+
+it('lista no log quem falhou e o motivo no lote do Plano 8 e permite refazer só as que falharam',async()=>{
+  const {fetcher,response}=popup();
+  await waitFor(()=>expect(document.getElementById('sync-section')?.hidden).toBe(false));
+  const retryRequests:Array<Record<string,unknown>>=[];
+  let retryStep=0;
+  fetcher.mockImplementation(async(_url:string,options?:{body:string})=>{
+    const body=JSON.parse(options?.body||'{}');
+    if (body.action==='sync-all'&&!body.retryFailed) {
+      return response({
+        status:'partial',
+        batchId:'batch-falha',
+        completedCount:44,
+        previewCount:0,
+        failedCount:2,
+        failedUnits:[
+          {suapUnitCode:'15',unitCode:'DG/MC',unitLabel:'Macau',error:'Nenhuma atividade do Plano 8 foi encontrada no SUAP.'},
+          {suapUnitCode:'42',unitCode:'DG/SM',unitLabel:'São Miguel',error:'SUAP retornou HTTP 502 ao consultar a unidade.'},
+        ],
+      });
+    }
+    if (body.action==='sync-all'&&body.retryFailed) {
+      retryRequests.push(body);
+      retryStep+=1;
+      if (retryStep===1) {
+        return response({
+          status:'partial',
+          batchId:'batch-falha',
+          completedCount:44,
+          previewCount:0,
+          failedCount:1,
+          remainingRetryUnits:['42'],
+          failedUnits:[
+            {suapUnitCode:'42',unitCode:'DG/SM',unitLabel:'São Miguel',error:'SUAP retornou HTTP 502 ao consultar a unidade.'},
+          ],
+        });
+      }
+      return response({
+        status:'success',
+        batchId:'batch-falha',
+        completedCount:44,
+        previewCount:0,
+        failedCount:0,
+        remainingRetryUnits:[],
+        failedUnits:[],
+      });
+    }
+    return response({});
+  });
+
+  button('btn-extract-all').click();
+  await waitFor(()=>expect(button('btn-retry-failed-plan').hidden).toBe(false));
+  expect(button('btn-apply-plan').hidden).toBe(true);
+  expect(button('btn-retry-failed-plan').textContent).toBe('Refazer 2 unidades que falharam');
+  const statusText=document.getElementById('status')?.textContent||'';
+  expect(statusText).toContain('Lote concluído: 44 unidade(s) processada(s). 2 falharam.');
+  expect(statusText).toContain('Falha em DG/MC — Macau (unidade 15): Nenhuma atividade do Plano 8 foi encontrada no SUAP.');
+  expect(statusText).toContain('Falha em DG/SM — São Miguel (unidade 42): SUAP retornou HTTP 502 ao consultar a unidade.');
+
+  button('btn-retry-failed-plan').click();
+  await waitFor(()=>expect(button('btn-retry-failed-plan').hidden).toBe(true));
+  expect(retryRequests).toEqual([
+    {action:'sync-all',batchId:'batch-falha',retryFailed:true,unitCodes:['15','42']},
+    {action:'sync-all',batchId:'batch-falha',retryFailed:true,unitCodes:['42']},
+  ]);
+  expect(document.getElementById('status')?.textContent).toContain('Reprocessamento concluído: 2 unidade(s) recuperada(s). Nenhuma falha restante.');
+});
+
+it('restaura as falhas pendentes e o botão de refazer ao reabrir o popup',async()=>{
+  document.body.innerHTML=popupHtml.match(/<body[^>]*>([\s\S]*)<\/body>/i)![1];
+  const stored:Record<string,unknown>={};
+  const sendMessage=vi.fn(async()=>({ok:true,running:false,status:null}));
+  const fetcher=vi.fn(async(_url:string,options?:{body:string})=>{
+    const {action}=JSON.parse(options?.body||'{}');
+    if (action==='status') {
+      return {
+        ok:true,
+        json:async()=>({
+          run:null,
+          batch:{
+            id:'batch-anterior',
+            status:'partial',
+            failed_count:1,
+            preview_count:0,
+            failedUnits:[
+              {suapUnitCode:'38',unitCode:'AUDGE',unitLabel:'Auditoria Geral',error:'Sem permissão no SUAP para consultar esta unidade (HTTP 403).'},
+            ],
+          },
+        }),
+      };
+    }
+    return {ok:true,json:async()=>({})};
+  });
+  vi.stubGlobal('chrome',{
+    runtime:{sendMessage},
+    storage:{local:{get:vi.fn(async()=>({...stored})),set:vi.fn(async(value:Record<string,unknown>)=>Object.assign(stored,value)),remove:vi.fn(async(keys:string|string[])=>{for(const key of [keys].flat())delete stored[key];})},onChanged:{addListener:vi.fn()}},
+    tabs:{query:vi.fn().mockResolvedValue([{id:7,url:'https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/'}])},
+    scripting:{executeScript:vi.fn().mockResolvedValue([{result:{url:'https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/',html:planHtml,unit:'19'}}])},
+  });
+  vi.stubGlobal('SiagesExtensionAuth',{getSession:vi.fn().mockResolvedValue({accessToken:'jwt',user:{app_metadata:{role:'superadmin'}}})});
+  vi.stubGlobal('fetch',fetcher);
+  new Function(popupScript)();
+
+  await waitFor(()=>expect(button('btn-retry-failed-plan').hidden).toBe(false));
+  expect(button('btn-retry-failed-plan').textContent).toBe('Refazer 1 unidade que falhou');
+  expect(document.getElementById('status')?.textContent).toContain('Falha em AUDGE — Auditoria Geral (unidade 38): Sem permissão no SUAP para consultar esta unidade (HTTP 403).');
+});

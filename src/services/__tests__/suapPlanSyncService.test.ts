@@ -43,6 +43,13 @@ describe('suapPlanSyncService', () => {
     });
   });
 
+  it('reprocessa apenas as unidades que falharam em um lote existente', async () => {
+    await suapPlanSyncService.retryFailed('batch-parcial', ['15', '42']);
+    expect(invokeMock).toHaveBeenCalledWith('sync-suap-plan', {
+      body: { action: 'sync-all', batchId: 'batch-parcial', retryFailed: true, unitCodes: ['15', '42'] },
+    });
+  });
+
   it('aplica lote e execução individual por endpoints distintos', async () => {
     await suapPlanSyncService.apply('run-currais');
     await suapPlanSyncService.applyBatch('batch-all');

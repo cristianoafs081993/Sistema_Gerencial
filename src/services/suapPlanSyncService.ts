@@ -16,12 +16,23 @@ export type SuapPlanSyncStatus = {
   batch_id?: string | null;
 };
 
+export type SuapPlanSyncFailedUnit = {
+  suapUnitCode: string;
+  unitCode: string;
+  unitLabel: string;
+  campusUasg?: string;
+  errorCode?: string | null;
+  error: string;
+};
+
 export type SuapPlanSyncResult = {
   status: 'preview' | 'success' | 'partial' | 'failed' | 'already_running' | 'reauth_required' | 'running';
   runId?: string;
   batchId?: string;
   units?: Array<{
     suapUnitCode: string;
+    unitCode?: string;
+    unitLabel?: string;
     status: 'preview' | 'success' | 'failed';
     runId?: string;
     sourceCount?: number;
@@ -30,6 +41,8 @@ export type SuapPlanSyncResult = {
     archived?: number;
     error?: string;
   }>;
+  failedUnits?: SuapPlanSyncFailedUnit[];
+  remainingRetryUnits?: string[];
   sourceCount?: number;
   inserted?: number;
   updated?: number;
@@ -52,6 +65,7 @@ export type SuapPlanSyncBatchStatus = {
   preview_count: number;
   started_at: string;
   finished_at?: string | null;
+  failedUnits?: SuapPlanSyncFailedUnit[];
 };
 
 async function invoke<T>(body: Record<string, unknown>): Promise<T> {
@@ -86,6 +100,16 @@ export const suapPlanSyncService = {
 
   syncAll(mode?: 'preview' | 'apply', batchId?: string) {
     return invoke<SuapPlanSyncResult>({ action: 'sync-all', mode, ...(batchId ? { batchId } : {}) });
+  },
+
+  retryFailed(batchId: string, unitCodes?: string[], mode?: 'preview' | 'apply') {
+    return invoke<SuapPlanSyncResult>({
+      action: 'sync-all',
+      batchId,
+      retryFailed: true,
+      ...(mode ? { mode } : {}),
+      ...(unitCodes?.length ? { unitCodes } : {}),
+    });
   },
 
   syncHtml(html: string, sourceUrl: string, mode?: 'preview' | 'apply') {

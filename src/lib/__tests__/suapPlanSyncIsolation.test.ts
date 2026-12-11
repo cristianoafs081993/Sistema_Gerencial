@@ -39,5 +39,9 @@ describe('isolamento do Plano 8 entre unidades', () => {
     expect(functionSource).toContain("body.batchId");
     expect(functionSource).toContain('remainingCount');
     expect(functionSource).toContain('failStaleBatchRuns');
+    expect(functionSource).toContain('retryFailed');
+    expect(functionSource).toContain('failedUnits');
+    expect(functionSource).toContain('remainingRetryUnits');
+    expect(functionSource).toContain('Sem permissão no SUAP para consultar esta unidade (HTTP 403).');
   });
 });

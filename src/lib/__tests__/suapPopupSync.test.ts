@@ -14,6 +14,10 @@ describe('popup da extensao: sincronizacao do Plano 8', () => {
     expect(popup).toContain("action: 'apply-batch'");
     expect(popup).toContain("action: 'apply'");
     expect(popup).toContain('btn-apply-plan');
+    expect(popup).toContain('btn-retry-failed-plan');
+    expect(popup).toContain('retryFailed: true');
+    expect(popup).toContain('failedUnits');
+    expect(popup).toContain('remainingRetryUnits');
     expect(popup).toContain('chrome.scripting.executeScript');
     expect(popup).toContain('siages:suap-plan-sync-request');
     expect(popup).toContain('function isCampusUrl');

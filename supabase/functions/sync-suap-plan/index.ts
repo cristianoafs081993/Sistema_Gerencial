@@ -10,6 +10,11 @@ import {
   parseSuapPlanUnitFromSourceUrl,
   SUAP_PLAN_UNITS,
 } from '../../../src/lib/suapPlanUnits.ts';
+import {
+  selectTargetUnitsForBatch,
+  summarizeBatchRuns,
+  type FailedBatchUnit,
+} from '../../../src/lib/suapPlanBatch.ts';
 
 const SUAP_BASE_URL = 'https://suap.ifrn.edu.br';
 const CONNECTION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -32,6 +37,8 @@ type SyncBody = {
   sessionId?: string;
   runId?: string;
   batchId?: string;
+  retryFailed?: boolean;
+  unitCodes?: string[];
   suapUnitCode?: string;
   campusUasg?: string;
   mode?: 'preview' | 'apply';
@@ -339,8 +346,14 @@ async function fetchPlanHtml(sessionId: string, suapUnitCode: string): Promise<{
     headers: { Cookie: `sessionid=${sessionId}`, Accept: 'text/html', 'User-Agent': 'SIAGES SUAP Sync/1.0' },
   });
   const html = await response.text();
-  if (!response.ok || /<input[^>]+type=["']password["']/i.test(html) || /\/accounts\/login\//i.test(html)) {
+  if (response.status === 401 || /<input[^>]+type=["']password["']/i.test(html) || /\/accounts\/login\//i.test(html)) {
     throw new SuapReauthRequiredError();
+  }
+  if (response.status === 403) {
+    throw new Error('Sem permissão no SUAP para consultar esta unidade (HTTP 403).');
+  }
+  if (!response.ok) {
+    throw new Error(`SUAP retornou HTTP ${response.status} ao consultar a unidade.`);
   }
   if (!html || html.length > HTML_LIMIT) throw new Error('HTML do Plano 8 ausente ou maior que o limite permitido.');
   return { html, sourceUrl };
@@ -466,48 +479,27 @@ async function updateBatchStatus(service: ReturnType<typeof createClient>, batch
 
   const { data: runs, error } = await service
     .from('suap_plan_sync_runs')
-    .select('suap_unit_code,status,started_at')
+    .select('suap_unit_code,status,started_at,error_code,error_message')
     .eq('batch_id', batchId);
   if (error) throw error;
 
-  const latestRuns = new Map<string, string>();
-  for (const run of [...(runs ?? [])].sort((left, right) =>
-    new Date(String(right.started_at)).getTime() - new Date(String(left.started_at)).getTime())) {
-    const unitCode = String(run.suap_unit_code ?? '');
-    if (unitCode && !latestRuns.has(unitCode)) latestRuns.set(unitCode, run.status);
-  }
-  const statuses = [...latestRuns.values()];
-  const failed = statuses.filter((status) => status === 'failed').length;
-  const previews = statuses.filter((status) => status === 'preview').length;
-  const successful = statuses.filter((status) => status === 'success').length;
-  const requestedCount = Number(batch?.requested_count ?? SUAP_PLAN_UNITS.length);
-  const completedCount = statuses.length;
-  const status = completedCount < requestedCount
-    ? 'running'
-    : failed === completedCount
-      ? 'failed'
-      : failed > 0
-        ? 'partial'
-        : previews > 0
-          ? 'preview'
-          : successful === completedCount
-            ? 'success'
-            : 'running';
+  const summary = summarizeBatchRuns(runs ?? [], batch?.requested_count);
   await service.from('suap_plan_sync_batches').update({
-    status,
-    success_count: successful,
-    failed_count: failed,
-    preview_count: previews,
-    finished_at: status === 'running' ? null : new Date().toISOString(),
+    status: summary.status,
+    success_count: summary.successCount,
+    failed_count: summary.failedCount,
+    preview_count: summary.previewCount,
+    finished_at: summary.status === 'running' ? null : new Date().toISOString(),
   }).eq('id', batchId);
   return {
-    status,
-    requestedCount,
-    completedCount,
-    remainingCount: Math.max(requestedCount - completedCount, 0),
-    successCount: successful,
-    failedCount: failed,
-    previewCount: previews,
+    status: summary.status,
+    requestedCount: summary.requestedCount,
+    completedCount: summary.completedCount,
+    remainingCount: summary.remainingCount,
+    successCount: summary.successCount,
+    failedCount: summary.failedCount,
+    previewCount: summary.previewCount,
+    failedUnits: summary.failedUnits,
   };
 }
 
@@ -586,7 +578,15 @@ Deno.serve(async (request) => {
         .order('started_at', { ascending: false })
         .limit(1)
         .maybeSingle();
-      return jsonResponse({ run: data ?? null, batch: batch ?? null });
+      let failedUnits: FailedBatchUnit[] = [];
+      if (batch && (Number(batch.failed_count) > 0 || batch.status === 'partial' || batch.status === 'failed')) {
+        const { data: batchRuns } = await service
+          .from('suap_plan_sync_runs')
+          .select('suap_unit_code,status,started_at,error_code,error_message')
+          .eq('batch_id', batch.id);
+        failedUnits = summarizeBatchRuns(batchRuns ?? [], batch.requested_count).failedUnits;
+      }
+      return jsonResponse({ run: data ?? null, batch: batch ? { ...batch, failedUnits } : null });
     }
 
     if (action === 'apply') {
@@ -609,22 +609,29 @@ Deno.serve(async (request) => {
       if (!body.batchId) return jsonResponse({ error: 'batchId é obrigatório.' }, 400);
       const { data: runs, error: runsError } = await service
         .from('suap_plan_sync_runs')
-        .select('id,status')
+        .select('id,status,suap_unit_code')
         .eq('batch_id', body.batchId)
         .eq('user_id', user.id)
         .eq('org_id', user.orgId)
         .eq('status', 'preview');
       if (runsError) throw runsError;
       const applied: Record<string, unknown>[] = [];
-      const failures: Array<{ runId: string; error: string }> = [];
+      const failures: Array<{ runId: string; suapUnitCode?: string; unitCode?: string; unitLabel?: string; error: string }> = [];
       for (const run of runs ?? []) {
         try {
           const { data, error } = await service.rpc('apply_suap_plan_snapshot', { p_run_id: run.id });
           if (error) throw error;
-          applied.push({ runId: run.id, ...(data ?? {}) });
+          applied.push({ runId: run.id, suapUnitCode: run.suap_unit_code, ...(data ?? {}) });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
-          failures.push({ runId: run.id, error: message });
+          const unit = getSuapPlanUnit(run.suap_unit_code);
+          failures.push({
+            runId: run.id,
+            suapUnitCode: run.suap_unit_code ?? undefined,
+            unitCode: unit?.code ?? (run.suap_unit_code ?? undefined),
+            unitLabel: unit?.label ?? undefined,
+            error: message,
+          });
           await service.from('suap_plan_sync_runs').update({ status: 'failed', finished_at: new Date().toISOString(), error_code: 'APPLY_FAILED', error_message: message }).eq('id', run.id);
         }
       }
@@ -698,22 +705,49 @@ Deno.serve(async (request) => {
     }
     const sessionId = connection ? await decryptSession(connection.session_ciphertext) : undefined;
     if (batchSync) {
-      let batch: { id: string } | null = null;
+      const retryFailed = body.retryFailed === true;
+      if (retryFailed && Array.isArray(body.unitCodes)) {
+        const invalidCode = body.unitCodes.find((code) => !getSuapPlanUnit(code));
+        if (invalidCode !== undefined) {
+          return jsonResponse({ error: `Unidade SUAP inválida na lista de reprocessamento: ${String(invalidCode)}.` }, 400);
+        }
+      }
+
+      let batch: { id: string; mode?: 'preview' | 'apply' } | null = null;
       if (body.batchId) {
         const { data: existingBatch, error: existingBatchError } = await service
           .from('suap_plan_sync_batches')
-          .select('id,status')
+          .select('id,status,mode')
           .eq('id', body.batchId)
           .eq('user_id', user.id)
           .eq('org_id', user.orgId)
           .maybeSingle();
         if (existingBatchError) throw existingBatchError;
         if (!existingBatch) return jsonResponse({ error: 'Lote de sincronização não encontrado.' }, 404);
-        if (existingBatch.status !== 'running') {
+        if (!retryFailed && existingBatch.status !== 'running') {
           const batchStatus = await updateBatchStatus(service, existingBatch.id);
-          return jsonResponse({ status: batchStatus.status, batchId: existingBatch.id, units: [], ...batchStatus });
+          return jsonResponse({ status: batchStatus.status, batchId: existingBatch.id, units: [], remainingRetryUnits: [], ...batchStatus });
         }
-        batch = { id: existingBatch.id };
+        if (retryFailed && existingBatch.status !== 'partial' && existingBatch.status !== 'failed' && existingBatch.status !== 'running') {
+          const batchStatus = await updateBatchStatus(service, existingBatch.id);
+          return jsonResponse({ status: batchStatus.status, batchId: existingBatch.id, units: [], remainingRetryUnits: [], ...batchStatus });
+        }
+        batch = { id: existingBatch.id, mode: existingBatch.mode === 'preview' ? 'preview' : 'apply' };
+      } else if (retryFailed) {
+        const { data: failedBatch, error: failedBatchError } = await service
+          .from('suap_plan_sync_batches')
+          .select('id,mode')
+          .eq('user_id', user.id)
+          .eq('org_id', user.orgId)
+          .eq('plan_id', 8)
+          .eq('scope', 'campus')
+          .in('status', ['partial', 'failed'])
+          .order('started_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (failedBatchError) throw failedBatchError;
+        if (!failedBatch) return jsonResponse({ error: 'Nenhum lote com falhas encontrado para reprocessar.' }, 404);
+        batch = { id: failedBatch.id, mode: failedBatch.mode === 'preview' ? 'preview' : 'apply' };
       } else {
         const { data: runningBatch, error: runningBatchError } = await service
           .from('suap_plan_sync_batches')
@@ -730,7 +764,7 @@ Deno.serve(async (request) => {
         if (runningBatchError) throw runningBatchError;
         if (runningBatch) {
           const batchStatus = await updateBatchStatus(service, runningBatch.id);
-          return jsonResponse({ status: batchStatus.status, batchId: runningBatch.id, units: [], ...batchStatus });
+          return jsonResponse({ status: batchStatus.status, batchId: runningBatch.id, units: [], remainingRetryUnits: [], ...batchStatus });
         }
 
         const { data: createdBatch, error: batchError } = await service.from('suap_plan_sync_batches').insert({
@@ -743,62 +777,65 @@ Deno.serve(async (request) => {
           requested_count: SUAP_PLAN_UNITS.length,
         }).select('id').single();
         if (batchError || !createdBatch) throw batchError ?? new Error('Não foi possível criar o lote.');
-        batch = { id: createdBatch.id };
+        batch = { id: createdBatch.id, mode: body.mode ?? 'apply' };
       }
 
       const { data: existingRuns, error: existingRunsError } = await service
         .from('suap_plan_sync_runs')
-        .select('suap_unit_code,status,started_at')
+        .select('suap_unit_code,status,started_at,error_code,error_message')
         .eq('batch_id', batch.id);
       if (existingRunsError) throw existingRunsError;
-      const latestRuns = new Map<string, string>();
-      for (const run of [...(existingRuns ?? [])].sort((left, right) =>
-        new Date(String(right.started_at)).getTime() - new Date(String(left.started_at)).getTime())) {
-        const unitCode = String(run.suap_unit_code ?? '');
-        if (unitCode && !latestRuns.has(unitCode)) latestRuns.set(unitCode, run.status);
-      }
-      const completedUnits = new Set([...latestRuns.entries()]
-        .filter(([, status]) => status === 'preview' || status === 'success')
-        .map(([unitCode]) => unitCode));
-      const pendingUnits = SUAP_PLAN_UNITS
-        .map((unit) => unit.value)
-        .filter((unitCode) => !completedUnits.has(unitCode))
-        .slice(0, BATCH_CHUNK_SIZE);
+
+      const targetUnits = selectTargetUnitsForBatch({
+        runs: existingRuns ?? [],
+        retryFailed,
+        unitCodes: body.unitCodes,
+      });
+      const pendingUnits = targetUnits.slice(0, BATCH_CHUNK_SIZE);
+      const remainingRetryUnits = retryFailed ? targetUnits.slice(pendingUnits.length) : [];
 
       if (!pendingUnits.length) {
         const batchStatus = await updateBatchStatus(service, batch.id);
-        return jsonResponse({ status: batchStatus.status, batchId: batch.id, units: [], ...batchStatus });
+        return jsonResponse({ status: batchStatus.status, batchId: batch.id, units: [], remainingRetryUnits: [], ...batchStatus });
       }
 
-      const results: Array<PlanRunResult | { suapUnitCode: string; status: 'failed'; error: string }> = [];
+      const effectiveMode = body.mode ?? (batch.mode === 'preview' ? 'preview' : undefined);
+      const results: Array<PlanRunResult | { suapUnitCode: string; unitCode: string; unitLabel: string; status: 'failed'; error: string }> = [];
       await runWithConcurrency(pendingUnits, BATCH_CONCURRENCY, async (unitCode) => {
         try {
-          results.push(await syncOneUnit({ service, user, sessionId, suapUnitCode: unitCode, mode: body.mode, batchId: batch.id }));
+          results.push(await syncOneUnit({ service, user, sessionId, suapUnitCode: unitCode, mode: effectiveMode, batchId: batch.id }));
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
+          const unit = getSuapPlanUnit(unitCode);
           await service.from('suap_plan_sync_runs').insert({
             org_id: user.orgId,
             user_id: user.id,
             plan_id: 8,
             scope: 'campus',
             suap_unit_code: unitCode,
-            campus_uasg: getSuapPlanUnit(unitCode)?.parentUasg ?? '158366',
+            campus_uasg: unit?.parentUasg ?? '158366',
             batch_id: batch.id,
-            mode: body.mode ?? 'apply',
+            mode: effectiveMode ?? 'apply',
             status: 'failed',
             source_url: sourceUrlForUnit(unitCode),
             error_code: error instanceof SuapReauthRequiredError ? 'REAUTH_REQUIRED' : 'SYNC_FAILED',
             error_message: message,
             finished_at: new Date().toISOString(),
           });
-          results.push({ suapUnitCode: unitCode, status: 'failed', error: message });
+          results.push({
+            suapUnitCode: unitCode,
+            unitCode: unit?.code ?? unitCode,
+            unitLabel: unit?.label ?? '',
+            status: 'failed',
+            error: message,
+          });
         }
       });
       if (results.some((result) => result.status === 'failed' && result.error === 'Sessão do SUAP expirada.')) {
         await service.from('suap_connections').update({ revoked_at: new Date().toISOString() }).eq('id', connection!.id);
       }
       const batchStatus = await updateBatchStatus(service, batch.id);
-      return jsonResponse({ status: batchStatus.status, batchId: batch.id, units: results, ...batchStatus });
+      return jsonResponse({ status: batchStatus.status, batchId: batch.id, units: results, remainingRetryUnits, ...batchStatus });
     }
 
     try {

@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.126');
+    expect(manifest.version).toBe('1.9.127');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -222,6 +222,7 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(popup).toContain('id="btn-extension-sign-out"');
     expect(popup).toContain('id="btn-extract-en"');
     expect(popup).toContain('id="btn-extract-all"');
+    expect(popup).toContain('id="btn-retry-failed-plan"');
     expect(popup).toContain('Sincronizar atividades de todas as unidades');
     expect(popup).toContain('Sincronizar atividades desta unidade');
     expect(popup).toContain('id="btn-collect-all-rds"');

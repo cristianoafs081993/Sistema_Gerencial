@@ -231,7 +231,7 @@
     .schedule span { padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--primary-strong); font-size: 12px; font-weight: 700; }
     #process-box-sync-status { white-space: pre-line; margin: 6px 0 0; color: var(--foreground); }
     #rd-sync-status, #rd-all-sync-status { margin: 6px 0 12px; color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
-    #status { display: none; max-height: 220px; overflow-y: auto; margin-top: 14px; padding: 10px 12px; background: var(--background); border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; font-size: 12px; }
+    #status { display: none; max-height: 260px; overflow-y: auto; margin-top: 14px; padding: 10px 12px; background: var(--background); border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; font-size: 12px; }
     .status-line { margin-bottom: 4px; }
     .status-success { color: var(--success); }
     .status-info { color: var(--primary); }
@@ -858,6 +858,7 @@
       <div class="actions">
         <button id="btn-extract-en" type="button">Sincronizar atividades desta unidade</button>
         <button id="btn-extract-all" class="secondary" type="button">Sincronizar atividades de todas as unidades</button>
+        <button id="btn-retry-failed-plan" class="secondary" type="button" hidden>Refazer unidades que falharam</button>
         <button id="btn-apply-plan" class="secondary" type="button" hidden>Aplicar conferência das atividades</button>
       </div>
       <div id="status" aria-live="polite"></div>

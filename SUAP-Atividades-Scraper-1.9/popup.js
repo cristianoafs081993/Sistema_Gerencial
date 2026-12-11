@@ -2,6 +2,7 @@ const SUPABASE_URL = 'https://mnqhwyrzhgykjlyyqodd.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1ucWh3eXJ6aGd5a2pseXlxb2RkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyNzk4NjIsImV4cCI6MjA4NTg1NTg2Mn0.g9h5nF0l8yKG-yjQRI8i_mq084IzKTrH64F2FpreVIg';
 const PLAN_PREVIEW_STORAGE_KEY = 'siages-suap-plan-preview';
 const PLAN_BATCH_PREVIEW_STORAGE_KEY = 'siages-suap-plan-batch-preview';
+const PLAN_BATCH_FAILURES_STORAGE_KEY = 'siages-suap-plan-batch-failures';
 const SIAFI_LISTS_QUERY = 'select=id,name,updated_at,rows&order=updated_at.desc';
 const SIAFI_MESSAGE_SOURCE = 'siages';
 const SIAFI_MESSAGE_TYPE = 'siafi:fill-favorecidos';
@@ -12,6 +13,7 @@ const SIAFI_BATCH_PROGRESS_STORAGE_KEY = 'siages-siafi-batch-progress';
 const statusEl = document.getElementById('status');
 const btnExtractEn = document.getElementById('btn-extract-en');
 const btnExtractAll = document.getElementById('btn-extract-all');
+const btnRetryFailedPlan = document.getElementById('btn-retry-failed-plan');
 const btnApplyPlan = document.getElementById('btn-apply-plan');
 const btnCollectRds = document.getElementById('btn-collect-rds');
 const btnApplyRds = document.getElementById('btn-apply-rds');
@@ -421,6 +423,7 @@ function updateSyncAccess(session) {
     statusEl.style.display = 'none';
     clearSyncNavBadges();
     btnApplyPlan.hidden = true;
+    if (btnRetryFailedPlan) btnRetryFailedPlan.hidden = true;
     btnCollectRds.disabled = true;
   } else if (!wasAllowed) {
     updateProcessBoxSyncStatus();
@@ -775,7 +778,66 @@ async function sendCapturedPlanSync(captured) {
   return payload;
 }
 
-async function postAllPlanSync(session, batchId) {
+function extractFailedPlanUnits(result) {
+  if (Array.isArray(result?.failedUnits)) {
+    return result.failedUnits.map((item) => ({
+      suapUnitCode: String(item?.suapUnitCode ?? '').trim(),
+      unitCode: String(item?.unitCode ?? '').trim(),
+      unitLabel: String(item?.unitLabel ?? '').trim(),
+      error: String(item?.error ?? item?.error_message ?? '').trim() || 'Motivo não informado.',
+    }));
+  }
+  const failedFromUnits = Array.isArray(result?.units)
+    ? result.units.filter((unit) => unit?.status === 'failed')
+    : [];
+  if (failedFromUnits.length) {
+    return failedFromUnits.map((unit) => ({
+      suapUnitCode: String(unit?.suapUnitCode ?? '').trim(),
+      unitCode: String(unit?.unitCode ?? '').trim(),
+      unitLabel: String(unit?.unitLabel ?? '').trim(),
+      error: String(unit?.error ?? '').trim() || 'Motivo não informado.',
+    }));
+  }
+  if (Array.isArray(result?.failures) && result.failures.length) {
+    return result.failures.map((item) => ({
+      suapUnitCode: String(item?.suapUnitCode ?? '').trim(),
+      unitCode: String(item?.unitCode ?? '').trim(),
+      unitLabel: String(item?.unitLabel ?? '').trim(),
+      error: String(item?.error ?? '').trim() || 'Motivo não informado.',
+    }));
+  }
+  return [];
+}
+
+function formatFailedPlanUnit(item) {
+  const code = String(item?.unitCode || '').trim();
+  const label = String(item?.unitLabel || '').trim();
+  const suapId = String(item?.suapUnitCode || '').trim();
+  const identity = code && label
+    ? `${code} — ${label} (unidade ${suapId})`
+    : code
+      ? `${code} (unidade ${suapId})`
+      : suapId
+        ? `Unidade ${suapId}`
+        : 'Unidade desconhecida';
+  const reason = String(item?.error || item?.error_message || '').trim() || 'Motivo não informado.';
+  return `${identity}: ${reason}`;
+}
+
+function logFailedPlanUnits(failedUnits) {
+  for (const item of failedUnits) {
+    log(`Falha em ${formatFailedPlanUnit(item)}`, 'error');
+  }
+}
+
+async function postAllPlanSync(session, options) {
+  const opts = typeof options === 'string' ? { batchId: options } : (options || {});
+  const body = {
+    action: 'sync-all',
+    ...(opts.batchId ? { batchId: opts.batchId } : {}),
+    ...(opts.retryFailed ? { retryFailed: true } : {}),
+    ...(Array.isArray(opts.unitCodes) && opts.unitCodes.length ? { unitCodes: opts.unitCodes } : {}),
+  };
   const response = await fetch(`${SUPABASE_URL}/functions/v1/sync-suap-plan`, {
     method: 'POST',
     headers: {
@@ -783,7 +845,7 @@ async function postAllPlanSync(session, batchId) {
       Authorization: `Bearer ${session.accessToken}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ action: 'sync-all', ...(batchId ? { batchId } : {}) }),
+    body: JSON.stringify(body),
   });
   const payload = await response.json().catch(() => ({}));
   return { response, payload };
@@ -812,23 +874,56 @@ async function connectPlanSyncFromSuapSession(session) {
   return payload;
 }
 
-async function sendAllPlanSync() {
+async function runPlanBatchLoop({ batchId, retryFailed = false, unitCodes } = {}) {
   const session = await getStoredExtensionSession();
   if (!session?.accessToken) throw new Error('Entre no SIAGES no popup da extensao antes de sincronizar.');
 
-  let batchId;
+  let currentBatchId = batchId;
+  let remainingUnits = Array.isArray(unitCodes) && unitCodes.length ? unitCodes : undefined;
   let reauthAttempts = 0;
   while (true) {
-    let { response, payload } = await postAllPlanSync(session, batchId);
+    const { response, payload } = await postAllPlanSync(session, {
+      batchId: currentBatchId,
+      retryFailed,
+      unitCodes: remainingUnits,
+    });
     if (response.status === 401 && payload?.status === 'reauth_required' && reauthAttempts < 2) {
       reauthAttempts += 1;
       await connectPlanSyncFromSuapSession(session);
       continue;
     }
     if (!response.ok) throw new Error(payload?.error || `Falha no sincronizador SUAP (HTTP ${response.status}).`);
+    if (payload?.batchId) currentBatchId = payload.batchId;
+    if (retryFailed) {
+      const nextQueue = Array.isArray(payload?.remainingRetryUnits) ? payload.remainingRetryUnits : [];
+      if (!nextQueue.length) return payload;
+      remainingUnits = nextQueue;
+      await delay(100);
+      continue;
+    }
     if (payload?.status !== 'running' || !payload?.batchId) return payload;
-    batchId = payload.batchId;
     await delay(100);
+  }
+}
+
+async function sendAllPlanSync() {
+  return runPlanBatchLoop();
+}
+
+async function retryFailedPlanSync(batchId, unitCodes) {
+  return runPlanBatchLoop({ batchId, retryFailed: true, unitCodes });
+}
+
+async function setPlanBatchFailures(failureState) {
+  const failedUnits = extractFailedPlanUnits(failureState);
+  const failedCount = Number(failureState?.failedCount) || failedUnits.length;
+  const batchId = failureState?.batchId || failureState?.id;
+  if (batchId && failedCount > 0) {
+    await chrome.storage.local.set({
+      [PLAN_BATCH_FAILURES_STORAGE_KEY]: { batchId, failedCount, failedUnits },
+    });
+  } else {
+    await chrome.storage.local.remove(PLAN_BATCH_FAILURES_STORAGE_KEY);
   }
 }
 
@@ -851,8 +946,10 @@ async function updatePlanPreviewButton() {
   let preview = stored[PLAN_PREVIEW_STORAGE_KEY];
   const batchStored = await chrome.storage.local.get(PLAN_BATCH_PREVIEW_STORAGE_KEY);
   let batchPreview = batchStored[PLAN_BATCH_PREVIEW_STORAGE_KEY];
+  const failuresStored = await chrome.storage.local.get(PLAN_BATCH_FAILURES_STORAGE_KEY);
+  let batchFailures = failuresStored[PLAN_BATCH_FAILURES_STORAGE_KEY];
   if (!canViewSync) return;
-  if (!preview?.runId && !batchPreview?.batchId) {
+  if (!preview?.runId && !batchPreview?.batchId && !batchFailures?.batchId) {
     try {
       const session = await getStoredExtensionSession();
       if (canViewSync && session?.accessToken) {
@@ -875,6 +972,15 @@ async function updatePlanPreviewButton() {
           batchPreview = { ...payload.batch, batchId: payload.batch.id };
           await chrome.storage.local.set({ [PLAN_BATCH_PREVIEW_STORAGE_KEY]: batchPreview });
         }
+        if (response.ok && payload?.batch && (Number(payload.batch.failed_count) > 0 || (Array.isArray(payload.batch.failedUnits) && payload.batch.failedUnits.length > 0))) {
+          const failedUnits = extractFailedPlanUnits(payload.batch);
+          batchFailures = {
+            batchId: payload.batch.id,
+            failedCount: Number(payload.batch.failed_count) || failedUnits.length,
+            failedUnits,
+          };
+          await chrome.storage.local.set({ [PLAN_BATCH_FAILURES_STORAGE_KEY]: batchFailures });
+        }
       }
     } catch {
       // O botao continua oculto quando nao ha sessao ou a consulta de status falha.
@@ -882,10 +988,30 @@ async function updatePlanPreviewButton() {
   }
   if (!canViewSync) return;
   const hasPreview = Boolean(preview?.runId || preview?.id || batchPreview?.batchId || batchPreview?.id);
+  const failedUnits = extractFailedPlanUnits(batchFailures);
+  const failedCount = Number(batchFailures?.failedCount) || failedUnits.length;
+  const hasFailures = Boolean(batchFailures?.batchId && failedCount > 0);
   btnApplyPlan.textContent = batchPreview?.batchId || batchPreview?.id ? 'Aplicar atividades das unidades conferidas' : 'Aplicar atividades desta unidade';
   btnApplyPlan.hidden = !hasPreview;
-  setNavBadge('plan', hasPreview ? 'Prévia' : '', 'success');
   btnApplyPlan.disabled = !hasPreview;
+  if (btnRetryFailedPlan) {
+    btnRetryFailedPlan.hidden = !hasFailures;
+    btnRetryFailedPlan.disabled = !hasFailures;
+    btnRetryFailedPlan.textContent = failedCount === 1
+      ? 'Refazer 1 unidade que falhou'
+      : `Refazer ${failedCount} unidades que falharam`;
+  }
+  if (hasFailures && statusEl && !statusEl.childElementCount && !String(statusEl.textContent || '').trim()) {
+    log(`Último lote com ${failedCount} falha(s) pendente(s):`, 'error');
+    logFailedPlanUnits(failedUnits);
+  }
+  if (hasPreview) {
+    setNavBadge('plan', 'Prévia', 'success');
+  } else if (hasFailures) {
+    setNavBadge('plan', 'Aviso', 'warning');
+  } else {
+    setNavBadge('plan', '', 'success');
+  }
 }
 
 function isSiafiUrl(url) {
@@ -1328,6 +1454,7 @@ async function handleExtraction(scope = 'campus') {
   try {
     btnExtractEn.disabled = true;
     btnExtractAll.disabled = true;
+    if (btnRetryFailedPlan) btnRetryFailedPlan.disabled = true;
     btnApplyPlan.disabled = true;
     statusEl.innerHTML = '';
     const activeTab = await getTargetTab();
@@ -1352,15 +1479,32 @@ async function handleExtraction(scope = 'campus') {
     if (isSuapPlanUrl(activeTab.url) && scope === 'all') {
       log('Solicitando sincronizacao de todas as unidades do Plano 8...', 'info');
       const result = await sendAllPlanSync();
-      if (result.status === 'preview' || result.status === 'partial') await setPlanPreview(result);
+      const failedUnits = extractFailedPlanUnits(result);
+      const failedCount = Number(result.failedCount) || failedUnits.length;
+      const hasBatchPreview = result.status === 'preview'
+        || (result.status === 'partial' && (result.previewCount === undefined ? true : Number(result.previewCount) > 0));
       const processedCount = Number.isFinite(Number(result.completedCount))
         ? Number(result.completedCount)
         : result.units?.filter((unit) => unit.status !== 'failed').length || 0;
-      const failedCount = Number(result.failedCount) || result.units?.filter((unit) => unit.status === 'failed').length || 0;
       const suffix = failedCount ? ` ${failedCount} falharam.` : '';
-      log(`Lote concluído: ${processedCount} unidade(s) processada(s).${suffix}`, result.status === 'partial' ? 'error' : 'success');
-      if (result.status === 'preview' || result.status === 'partial') {
+      const hasError = result.status === 'partial' || result.status === 'failed' || failedCount > 0;
+      log(`Lote concluído: ${processedCount} unidade(s) processada(s).${suffix}`, hasError ? 'error' : 'success');
+      if (failedUnits.length) {
+        logFailedPlanUnits(failedUnits);
+        log('Clique em Refazer unidades que falharam para tentar novamente apenas as unidades com erro.', 'info');
+      }
+      if (hasBatchPreview) {
         log('Prévia das atividades concluída. Clique em Aplicar atividades das unidades conferidas para atualizar o SIAGES.', 'info');
+      }
+      if (result.batchId && failedCount > 0) {
+        await setPlanBatchFailures({ batchId: result.batchId, failedCount, failedUnits });
+      } else {
+        await setPlanBatchFailures(null);
+      }
+      if (hasBatchPreview) {
+        await setPlanPreview(result);
+      } else {
+        await setPlanPreview(null);
       }
       return;
     }
@@ -1377,11 +1521,74 @@ async function handleExtraction(scope = 'campus') {
     await updatePlanPreviewButton();
   }
 }
+
+async function handleRetryFailedPlan() {
+  try {
+    btnExtractEn.disabled = true;
+    btnExtractAll.disabled = true;
+    if (btnRetryFailedPlan) btnRetryFailedPlan.disabled = true;
+    btnApplyPlan.disabled = true;
+    statusEl.innerHTML = '';
+
+    const stored = await chrome.storage.local.get(PLAN_BATCH_FAILURES_STORAGE_KEY);
+    const batchFailures = stored[PLAN_BATCH_FAILURES_STORAGE_KEY];
+    const batchId = batchFailures?.batchId || batchFailures?.id;
+    const previousFailedUnits = extractFailedPlanUnits(batchFailures);
+    const retryCount = Number(batchFailures?.failedCount) || previousFailedUnits.length;
+    if (!batchId || !retryCount) {
+      throw new Error('Nenhum lote com falhas pendentes para refazer.');
+    }
+
+    const unitCodes = previousFailedUnits.map((item) => item.suapUnitCode).filter(Boolean);
+    log(`Refazendo ${retryCount} unidade(s) que falharam no lote...`, 'info');
+    const result = await retryFailedPlanSync(batchId, unitCodes);
+    const remainingFailedUnits = extractFailedPlanUnits(result);
+    const remainingFailedCount = Number(result.failedCount) || remainingFailedUnits.length;
+    const recoveredCount = Math.max(retryCount - remainingFailedCount, 0);
+    const hasBatchPreview = result.status === 'preview'
+      || (result.status === 'partial' && (result.previewCount === undefined ? true : Number(result.previewCount) > 0));
+
+    if (remainingFailedCount === 0) {
+      log(`Reprocessamento concluído: ${recoveredCount} unidade(s) recuperada(s). Nenhuma falha restante.`, 'success');
+    } else {
+      log(`Reprocessamento concluído: ${recoveredCount} unidade(s) recuperada(s). ${remainingFailedCount} ainda falharam.`, 'error');
+      logFailedPlanUnits(remainingFailedUnits);
+    }
+    if (hasBatchPreview) {
+      log('Prévia das atividades concluída. Clique em Aplicar atividades das unidades conferidas para atualizar o SIAGES.', 'info');
+    }
+
+    if (remainingFailedCount > 0) {
+      await setPlanBatchFailures({
+        batchId: result.batchId || batchId,
+        failedCount: remainingFailedCount,
+        failedUnits: remainingFailedUnits,
+      });
+    } else {
+      await setPlanBatchFailures(null);
+    }
+    if (hasBatchPreview) {
+      await setPlanPreview(result);
+    } else {
+      await setPlanPreview(null);
+    }
+  } catch (error) {
+    console.error('Retry failed plan sync error:', error);
+    log(error instanceof Error ? error.message : 'Nao foi possivel refazer as unidades com falha.', 'error');
+  } finally {
+    btnExtractEn.disabled = false;
+    btnExtractAll.disabled = false;
+    await updatePlanPreviewButton();
+  }
+}
+
 btnExtractEn.addEventListener('click', () => { void handleExtraction('campus'); });
 btnExtractAll.addEventListener('click', () => { void handleExtraction('all'); });
+btnRetryFailedPlan?.addEventListener('click', () => { void handleRetryFailedPlan(); });
 btnApplyPlan.addEventListener('click', async () => {
   try {
     btnApplyPlan.disabled = true;
+    if (btnRetryFailedPlan) btnRetryFailedPlan.disabled = true;
     statusEl.innerHTML = '';
     log('Aplicando a conferência das atividades no SIAGES...', 'info');
     const result = await applyPlanPreview();
@@ -1389,7 +1596,18 @@ btnApplyPlan.addEventListener('click', async () => {
     const inserted = Number(result.inserted) || applied.reduce((total, item) => total + (Number(item.inserted) || 0), 0);
     const updated = Number(result.updated) || applied.reduce((total, item) => total + (Number(item.updated) || 0), 0);
     const archived = Number(result.archived) || applied.reduce((total, item) => total + (Number(item.archived) || 0), 0);
-    log(`Aplicacao concluida: ${inserted} novas, ${updated} atualizadas, ${archived} arquivadas. Recarregue o SIAGES para atualizar os dados visíveis.`, 'success');
+    const failedUnits = extractFailedPlanUnits(result);
+    const failedCount = Number(result.failedCount) || failedUnits.length;
+    if (result.batchId && failedCount > 0) {
+      await setPlanBatchFailures({ batchId: result.batchId, failedCount, failedUnits });
+    } else if (result.batchId) {
+      await setPlanBatchFailures(null);
+    }
+    log(`Aplicacao concluida: ${inserted} novas, ${updated} atualizadas, ${archived} arquivadas. Recarregue o SIAGES para atualizar os dados visíveis.`, failedCount ? 'error' : 'success');
+    if (failedUnits.length) {
+      logFailedPlanUnits(failedUnits);
+    }
+    await updatePlanPreviewButton();
   } catch (error) {
     console.error('Apply preview error:', error);
     log(error instanceof Error ? error.message : 'Nao foi possivel aplicar a conferencia.', 'error');

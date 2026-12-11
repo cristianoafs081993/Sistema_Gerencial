@@ -5,7 +5,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { suapPlanSyncService, type SuapPlanSyncBatchStatus, type SuapPlanSyncStatus, type SuapPlanSyncResult } from '@/services/suapPlanSyncService';
+import { formatFailedPlanUnit } from '@/lib/suapPlanBatch';
+import { suapPlanSyncService, type SuapPlanSyncBatchStatus, type SuapPlanSyncFailedUnit, type SuapPlanSyncStatus, type SuapPlanSyncResult } from '@/services/suapPlanSyncService';
 
 type Props = { onSynced: () => void; campusUasg?: string };
 
@@ -28,7 +29,7 @@ function syncResultMessage(result: SuapPlanSyncResult) {
   }
   if (result.status === 'success') return 'Dados do SUAP aplicados ao planejamento Campus.';
   if (result.status === 'partial') {
-    const failed = result.units?.filter((unit) => unit.status === 'failed').length ?? 0;
+    const failed = result.failedCount ?? result.failedUnits?.length ?? result.units?.filter((unit) => unit.status === 'failed').length ?? 0;
     return `Sincronização concluída parcialmente. ${failed} unidade(s) falharam; os demais resultados foram preservados.`;
   }
   if (result.status === 'failed') return 'Nenhuma unidade foi sincronizada.';
@@ -39,6 +40,7 @@ function syncResultMessage(result: SuapPlanSyncResult) {
 export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
   const [status, setStatus] = useState<SuapPlanSyncStatus | null>(null);
   const [batch, setBatch] = useState<SuapPlanSyncBatchStatus | null>(null);
+  const [failedUnits, setFailedUnits] = useState<SuapPlanSyncFailedUnit[]>([]);
   const [message, setMessage] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [authMode, setAuthMode] = useState<'credentials' | 'cookie'>('credentials');
@@ -60,6 +62,7 @@ export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
       const response = await suapPlanSyncService.status();
       setStatus(response.run);
       setBatch(response.batch);
+      setFailedUnits(response.batch?.failedUnits ?? []);
       if (response.run?.status === 'success') setMessage('Última execução concluída com sucesso.');
     } catch {
       // A consulta de status não deve impedir a tabela de abrir.
@@ -99,6 +102,7 @@ export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
         await new Promise((resolve) => setTimeout(resolve, 100));
         result = await suapPlanSyncService.syncAll(undefined, result.batchId);
       }
+      setFailedUnits(result.failedUnits ?? []);
       setMessage(syncResultMessage(result));
       await refreshStatus();
       if (result.status === 'success') onSyncedRef.current();
@@ -108,6 +112,29 @@ export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
       setIsBusy(false);
     }
   }, [refreshStatus]);
+
+  const runRetryFailed = useCallback(async () => {
+    if (!batch?.id) return;
+    setIsBusy(true);
+    try {
+      let remaining: string[] | undefined = failedUnits.map((unit) => unit.suapUnitCode).filter(Boolean);
+      if (!remaining.length) remaining = undefined;
+      let result = await suapPlanSyncService.retryFailed(batch.id, remaining);
+      while (Array.isArray(result.remainingRetryUnits) && result.remainingRetryUnits.length > 0) {
+        setMessage(`Refazendo unidades com falha (${result.remainingRetryUnits.length} restante(s))...`);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        result = await suapPlanSyncService.retryFailed(batch.id, result.remainingRetryUnits);
+      }
+      setFailedUnits(result.failedUnits ?? []);
+      setMessage(syncResultMessage(result));
+      await refreshStatus();
+      if (result.status === 'success') onSyncedRef.current();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Falha ao refazer as unidades com erro.');
+    } finally {
+      setIsBusy(false);
+    }
+  }, [batch?.id, failedUnits, refreshStatus]);
 
   useEffect(() => {
     const receiveExtensionRequest = (event: MessageEvent) => {
@@ -183,7 +210,9 @@ export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
   };
 
   const isPreview = status?.status === 'preview';
-  const isBatchPreview = batch?.status === 'preview' || batch?.status === 'partial';
+  const isBatchPreview = batch?.status === 'preview' || (batch?.status === 'partial' && (batch.preview_count ?? 0) > 0);
+  const failedCount = batch?.failed_count ?? failedUnits.length;
+  const hasFailedUnits = Boolean(batch?.id && (failedCount > 0 || failedUnits.length > 0));
   const needsConnection = showConnection || status?.status === 'reauth_required' || (!status && Boolean(message));
 
   return (
@@ -200,6 +229,29 @@ export function SuapPlanSyncCard({ onSynced, campusUasg = '158366' }: Props) {
       </CardHeader>
       <CardContent className="space-y-3 pt-0 text-xs text-muted-foreground">
         <p>{message || 'Os dados atuais permanecem visíveis enquanto o Plano 8 é consultado em segundo plano.'}</p>
+
+        {hasFailedUnits ? (
+          <div className="space-y-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-destructive">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium">
+                {failedCount === 1
+                  ? '1 unidade falhou no último lote:'
+                  : `${failedCount} unidades falharam no último lote:`}
+              </span>
+              <Button type="button" size="sm" variant="outline" onClick={() => void runRetryFailed()} disabled={isBusy}>
+                <RefreshCw className={`mr-1 h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`} />
+                {failedCount === 1 ? 'Refazer 1 unidade que falhou' : `Refazer ${failedCount} unidades que falharam`}
+              </Button>
+            </div>
+            {failedUnits.length > 0 ? (
+              <ul className="list-disc space-y-1 pl-4 text-[11px]">
+                {failedUnits.map((unit) => (
+                  <li key={unit.suapUnitCode}>{formatFailedPlanUnit(unit)}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
 
         {isPreview || isBatchPreview ? (
           <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900">

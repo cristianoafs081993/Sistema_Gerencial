@@ -192,7 +192,7 @@ it.each<Session>([
   await waitFor(() => expect(auth.getSession).toHaveBeenCalled());
   await new Promise(resolve => setTimeout(resolve, 0));
   change({ 'siages-process-box-sync-state': {}, 'siages-suap-rd-status:all': {} });
-  for (const id of ['btn-extract-en', 'btn-extract-all', 'btn-apply-plan', 'btn-collect-all-rds', 'btn-apply-all-rds']) element(id).click();
+  for (const id of ['btn-extract-en', 'btn-extract-all', 'btn-retry-failed-plan', 'btn-apply-plan', 'btn-collect-all-rds', 'btn-apply-all-rds']) element(id).click();
   expect(element('sync-section').hidden).toBe(true);
   expect(sendMessage).not.toHaveBeenCalled();
   expect(getStorage).not.toHaveBeenCalled();
