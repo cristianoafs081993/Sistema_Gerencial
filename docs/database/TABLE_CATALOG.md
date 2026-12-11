@@ -1751,7 +1751,7 @@ Consumido por:
 
 | Objeto | Uso |
 | --- | --- |
-| `suap_rd_units` | Catálogo de unidade SUAP / UASG |
+| `suap_rd_units` | Catálogo de unidade SUAP / UASG. Migration `20261211110000`: DG/MC (15) → Macau 158375 e DG/MO (23) → Mossoró 158365, que estavam trocadas; a mesma migration acerta `campus_uasg` em `atividades`, `suap_plan_activity_snapshots` e `suap_plan_sync_runs` |
 | `suap_rd_sync_runs` | Cobertura, cursores, resumo e lease; `state.reuse` guarda versão, base aplicada e contadores de reaproveitamento por usuário/órgão/campus/unidade |
 | `suap_rd_snapshots` | Revisões estruturadas por execução, com fontes e checksum; cópias de evidências mantêm `captured_at` original |
 | `suap_rd_partial_apply_backups` | Estado anterior de cada RD publicada durante coleta incompleta; permite atualização idempotente e reversão parcial |
@@ -1823,6 +1823,6 @@ Funções `SECURITY INVOKER` (a RLS de `atividades`, `empenhos`, `descentralizac
 | `execucao_por_campus()` | Uma linha por campus (sem a Reitoria): `descentralizado` (saldo das contas quando importado, senão as notas, sem o PTRES 230446 e só de PTRES do plano do campus; campus sem plano conta tudo), `empenhado` (NEs do exercício não canceladas, sem 230446, só PTRES do plano do campus e sem folha) e `liquidado` (documento hábil da NE, senão `valor_liquidado_oficial`, senão `valor_liquidado`). Alimenta o mapa "Execução por campus" |
 | `saldo_a_descentralizar_por_pi()` | Uma linha por campus, PTRES e plano interno com planejado e descentralizado (total, custeio e capital) e `sem_descentralizacao`. Fora: folha (PTRES só da DIGPE, unidade SUAP 6) e PTRES 230446; notas e saldos de conta só entram nos PTRES que o campus planejou (TED e outras fontes externas ficam de fora). O GND vem do último segmento de `atividades.origem_recurso_raw` e da natureza da nota. Alimenta a matriz "A descentralizar por campus e PTRES" |
 | `atividades_plano_vigente()` | Atividades não arquivadas e, se vierem do Plano 8 (`sync_source = suap_plan_8`), só da unidade consolidada da UG. Base das duas funções acima |
-| `suap_unidade_consolidada_do_campus(uasg)` | Unidade SUAP principal de cada UG (Reitoria: PROAD, `5`). Repete `getConsolidatedSuapPlanUnitsForCampus`; há teste comparando os dois |
+| `suap_unidade_consolidada_do_campus(uasg)` | Unidade SUAP principal de cada UG (Reitoria: PROAD, `5`). Repete `getConsolidatedSuapPlanUnitsForCampus`; há teste comparando os dois (lê a última migration que redefine a função; hoje `20261211110000`) |
 | `plano_interno_codigo(texto)` | Primeira palavra do plano interno ("L20RLP23AEN - DIAE-Ações..." vira "L20RLP23AEN"); vazio vira "Sem PI" |
 | `normalizar_empenho_numero(texto)` | Mesma regra de `normalizeEmpenhoNumero` (maiúsculas, só `0-9A-Z`, termina em `AAAANEnnnnnn` quando casa) |
