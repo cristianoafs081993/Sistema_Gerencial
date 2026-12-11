@@ -41,3 +41,20 @@ export function primeiroNome(user?: { email?: string | null; user_metadata?: Rec
   if (!primeiro) return 'tudo bem';
   return primeiro.charAt(0).toUpperCase() + primeiro.slice(1).toLowerCase();
 }
+
+/**
+ * Trunca o percentual (nunca arredonda para cima): 99,989% vira 99,9, não 100,0.
+ * Limpa antes o ruído de ponto flutuante (ex.: 91,7 * 10 = 916,9999…). Mesma regra do painel web.
+ */
+export function truncarPercentual(valor: number, casas = 1): number {
+  if (!Number.isFinite(valor)) return 0;
+  const fator = 10 ** casas;
+  const escalado = Math.round(valor * fator * 1e6) / 1e6;
+  const truncado = Math.trunc(escalado) / fator;
+  return truncado === 0 ? 0 : truncado;
+}
+
+/** Percentual truncado no formato brasileiro: `formatarPercentual(99.989) === '99,9%'`. */
+export function formatarPercentual(valor: number, casas = 1): string {
+  return `${truncarPercentual(valor, casas).toFixed(casas).replace('.', ',')}%`;
+}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { formatPercentTruncado } from '@/utils/percentFormat';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -57,7 +58,7 @@ export function DashboardOrigemMobileList({
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-sm font-semibold text-foreground">{item.origem}</span>
-                <span className="text-xs font-semibold tabular-nums text-muted-foreground">{Math.round(item.percentual)}%</span>
+                <span className="text-xs font-semibold tabular-nums text-muted-foreground">{formatPercentTruncado(item.percentual, 0)}</span>
               </div>
               <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
                 <div
@@ -81,7 +82,7 @@ export function DashboardOrigemMobileList({
       <div className="border-t border-border bg-muted/60 px-4 py-3" data-testid="origem-mobile-total">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-sm font-bold text-foreground">{summary.origem}</span>
-          <span className="text-xs font-bold tabular-nums text-foreground">{Math.round(summary.percentual)}%</span>
+          <span className="text-xs font-bold tabular-nums text-foreground">{formatPercentTruncado(summary.percentual, 0)}</span>
         </div>
         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
           <div

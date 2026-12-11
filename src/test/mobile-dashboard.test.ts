@@ -42,7 +42,7 @@ describe('mobile — cálculo do dashboard', () => {
     expect(m.pctExecutado).toBe(53.3);
     expect(m.pctEmpenhadoDescentralizado).toBe(80);
     expect(m.pctLiquidadoDescentralizado).toBe(55);
-    expect(m.pctLiquidadoEmpenhado).toBe(68.8);
+    expect(m.pctLiquidadoEmpenhado).toBe(68.7);
     expect(m.pctPagoLiquidado).toBe(72.7);
   });
 

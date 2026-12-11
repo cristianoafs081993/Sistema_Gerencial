@@ -4,6 +4,7 @@ import { Text } from './AppText';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { colors } from '../constants/theme';
 import { FAMILIAS_MANROPE } from './AppText';
+import { formatarPercentual } from '../lib/format';
 
 interface GaugeChartProps {
   /** Valor atingido (numerador). */
@@ -75,7 +76,7 @@ export const GaugeChart: React.FC<GaugeChartProps> = ({ value, total, label, cap
   const ponta = ponto(anguloPonteiro, OUTER - 8);
   const gradienteId = `gauge-${label.replace(/\W+/g, '-')}`;
   const preenchido = fracao > 0.004 ? arco(180, anguloPonteiro, OUTER, INNER) : null;
-  const textoPct = `${pctReal.toFixed(1).replace('.', ',')}%`;
+  const textoPct = formatarPercentual(pctReal);
 
   return (
     <View style={styles.wrapper} accessible accessibilityRole="image" accessibilityLabel={`${label}: ${textoPct}`}>
@@ -113,7 +114,7 @@ export const GaugeChart: React.FC<GaugeChartProps> = ({ value, total, label, cap
         <Circle cx={CX} cy={CY} r={3} fill={colors.white} />
 
         <SvgText fontFamily={FONTE(800)} x={CX} y={CY + 40} fontSize="26" fontWeight="normal" fill={colors.ink} textAnchor="middle">
-          {`${pct.toFixed(1).replace('.', ',')}%`}
+          {formatarPercentual(pct)}
         </SvgText>
       </Svg>
       <Text style={styles.label}>{label}</Text>

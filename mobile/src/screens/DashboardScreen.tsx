@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { View, ScrollView, StyleSheet, TouchableOpacity, RefreshControl } from 'react-native';
 import { Text } from '../components/AppText';
 import { colors, radius } from '../constants/theme';
-import { formatarMoeda } from '../lib/format';
+import { formatarMoeda, formatarPercentual } from '../lib/format';
 import { IconWallet, IconClock, IconRight, IconFilter } from '../components/Icons';
 import { GaugeChart } from '../components/GaugeChart';
 import { FunnelCard, type EtapaFunil } from '../components/FunnelCard';
@@ -21,7 +21,7 @@ interface DashboardScreenProps {
   canOpenContratos?: boolean;
 }
 
-const pct = (valor: number) => `${valor.toFixed(1).replace('.', ',')}%`;
+const pct = (valor: number) => formatarPercentual(valor);
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({ selectedPtres, onSelectPtres, onPtresOptions, onNavigateToContratosAlert, canOpenContratos = true }) => {
   const [data, setData] = useState<DashboardData | null>(null);

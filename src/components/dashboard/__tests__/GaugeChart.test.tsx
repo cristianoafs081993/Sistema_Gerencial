@@ -53,4 +53,17 @@ describe('GaugeChart', () => {
     expect(screen.queryByText('50.0%')).not.toBeInTheDocument();
     expect(container.querySelector('.animate-pulse')).toBeInTheDocument();
   });
+  it('não arredonda para 100% quando o empenhado ainda não alcançou o descentralizado', () => {
+    render(<GaugeChart value={3_419_433.51} total={3_419_820.6} label="Empenhado" sublabel="sobre Descentralizado" />);
+
+    expect(screen.getByLabelText('Empenhado: 99.9%')).toBeInTheDocument();
+    expect(screen.getByText('99.9%')).toBeInTheDocument();
+    expect(screen.queryByText('100.0%')).not.toBeInTheDocument();
+  });
+
+  it('mostra 100% quando o valor alcança o total', () => {
+    render(<GaugeChart value={3_419_820.6} total={3_419_820.6} label="Empenhado" sublabel="sobre Descentralizado" />);
+
+    expect(screen.getByText('100.0%')).toBeInTheDocument();
+  });
 });

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { formatPercentTruncado, truncatePercent } from '@/utils/percentFormat';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { ChevronRight, PiggyBank, Receipt, TrendingUp, Wallet } from 'lucide-react';
 import { useOptionalAuth } from '@/contexts/AuthContext';
@@ -129,7 +130,7 @@ export function DashboardCurrentTab({
 
   const percent = (value: number, total: number) => (total > 0 ? (value / total) * 100 : 0);
 
-  const formatPercent = (value: number) => `${value.toFixed(1).replace('.', ',')}%`;
+  const formatPercent = (value: number) => formatPercentTruncado(value);
   const descentralizadoNegativo = aDescentralizar < 0;
 
   const sortedDadosPorOrigem = [...dadosPorOrigem].sort((a, b) => {
@@ -368,7 +369,7 @@ export function DashboardCurrentTab({
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Do planejado</p>
-                <p className="text-base font-bold tracking-tight">{percent(resumoPessoal.empenhado, resumoPessoal.planejado).toFixed(1)}%</p>
+                <p className="text-base font-bold tracking-tight">{truncatePercent(percent(resumoPessoal.empenhado, resumoPessoal.planejado)).toFixed(1)}%</p>
               </div>
             </div>
           </div>
@@ -516,7 +517,7 @@ export function DashboardCurrentTab({
                       <TableCell className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <Progress value={Math.min(item.percentual, 100)} className="h-2 w-16" />
-                          <span className="w-12 text-right text-sm text-muted-foreground">{item.percentual.toFixed(0)}%</span>
+                          <span className="w-12 text-right text-sm text-muted-foreground">{formatPercentTruncado(item.percentual, 0)}</span>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -539,7 +540,7 @@ export function DashboardCurrentTab({
                     <TableCell className="px-6 py-3.5 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <Progress value={Math.min(totalOrigemPercentual, 100)} className="h-2 w-16" />
-                        <span className="w-12 text-right text-sm font-semibold text-foreground">{totalOrigemPercentual.toFixed(0)}%</span>
+                        <span className="w-12 text-right text-sm font-semibold text-foreground">{formatPercentTruncado(totalOrigemPercentual, 0)}</span>
                       </div>
                     </TableCell>
                   </TableRow>
