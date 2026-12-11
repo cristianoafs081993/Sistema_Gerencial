@@ -33,9 +33,19 @@ import {
   parseContratosSyncShard,
   type ContratosSyncShard,
 } from '../../../src/utils/contratosSyncShard.ts';
+import {
+  buildDadosAbertosFallbackPatches,
+  buildDadosAbertosWindows,
+  DADOS_ABERTOS_CONTRATOS_URL,
+  DADOS_ABERTOS_FALLBACK_SOURCE,
+  DADOS_ABERTOS_PAGE_SIZE,
+  type ContratoApiFallbackRow,
+  type DadosAbertosContrato,
+} from '../../../src/utils/contratosDadosAbertosFallback.ts';
 
 const CONTRATOS_API_BASE = 'https://contratos.comprasnet.gov.br/api';
 const DEFAULT_UASG = '158366';
+const IFRN_ORGAO_CODIGO = '26435';
 const DEFAULT_SYNC_UASGS = [
   '152711', // Natal - Cidade Alta
   '152756', // Parnamirim
@@ -489,6 +499,114 @@ async function completeSyncRun(
   if (error) throw error;
 }
 
+async function fetchDadosAbertosContratos(unidadeCodigo: string, minInicio: string, hoje: string) {
+  const all: DadosAbertosContrato[] = [];
+  for (const window of buildDadosAbertosWindows(minInicio, hoje)) {
+    for (let pagina = 1; pagina <= 50; pagina += 1) {
+      const params = new URLSearchParams({
+        pagina: String(pagina),
+        tamanhoPagina: String(DADOS_ABERTOS_PAGE_SIZE),
+        codigoOrgao: IFRN_ORGAO_CODIGO,
+        codigoUnidadeGestora: unidadeCodigo,
+        dataVigenciaInicialMin: window.min,
+        dataVigenciaInicialMax: window.max,
+      });
+      const page = await fetchJson<{ resultado?: DadosAbertosContrato[]; paginasRestantes?: number }>(
+        `${DADOS_ABERTOS_CONTRATOS_URL}?${params.toString()}`,
+      );
+      all.push(...(page.resultado ?? []));
+      if (!page.paginasRestantes) break;
+    }
+  }
+  return all;
+}
+
+async function runDadosAbertosFallback(
+  supabase: SupabaseClient,
+  runId: string,
+  unidadeCodigo: string,
+  source: string,
+  shard: ContratosSyncShard,
+  officialError: string,
+) {
+  const shardDetails = shard.partes > 1 ? { parte: shard.parte, partes: shard.partes } : {};
+  const hoje = new Date().toISOString().slice(0, 10);
+  const recentLimit = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  // Só contratos já conhecidos, ativos ou encerrados há pouco tempo.
+  const { data: existingData, error: existingError } = await supabase
+    .from('contratos_api')
+    .select(
+      'id, api_contrato_id, numero, unidade_codigo, unidade_origem_codigo, fornecedor_documento, objeto, processo, vigencia_inicio, vigencia_fim, valor_global, valor_acumulado, vigencia_fim_derivada, situacao_derivada',
+    )
+    .eq('unidade_codigo', unidadeCodigo)
+    .or(`situacao_derivada.eq.true,vigencia_fim_derivada.gte.${recentLimit}`);
+  if (existingError) throw existingError;
+
+  const existing = ((existingData ?? []) as Array<ContratoApiFallbackRow & { vigencia_inicio: string | null }>)
+    .filter((row) => isContratoInShard(Number(row.api_contrato_id), shard));
+
+  const minInicio = existing
+    .map((row) => row.vigencia_inicio)
+    .filter((value): value is string => Boolean(value))
+    .sort()[0] ?? hoje;
+
+  const remote = await fetchDadosAbertosContratos(unidadeCodigo, minInicio, hoje);
+  const { patches, matched, unmatched } = buildDadosAbertosFallbackPatches(existing, remote, hoje);
+
+  for (const patchChunk of chunk(patches, 25)) {
+    await Promise.all(
+      patchChunk.map(async (patch) => {
+        const { error } = await supabase
+          .from('contratos_api')
+          .update({ ...patch.values, updated_at: new Date().toISOString() })
+          .eq('id', patch.id);
+        if (error) throw error;
+      }),
+    );
+  }
+
+  const result = {
+    status: 'partial_success',
+    contratos_ativos: existing.filter((row) => row.situacao_derivada).length,
+    contratos_inativos: 0,
+    contratos_upserted: patches.length,
+    empenhos_upserted: 0,
+    faturas_upserted: 0,
+    itens_upserted: 0,
+    historicos_upserted: 0,
+    fatura_itens_upserted: 0,
+    fatura_empenhos_upserted: 0,
+    arquivos_compras_upserted: 0,
+    recursos_complementares_upserted: 0,
+  };
+
+  await completeSyncRun(supabase, runId, {
+    ...result,
+    finished_at: new Date().toISOString(),
+    error_message: `API oficial indisponivel (${officialError}). Dados basicos atualizados pelo Dados Abertos; empenhos, faturas e historico seguem da ultima sincronizacao oficial.`,
+    details: {
+      unidade_codigo: unidadeCodigo,
+      source,
+      ...shardDetails,
+      fallback_source: DADOS_ABERTOS_FALLBACK_SOURCE,
+      official_error: officialError,
+      fallback_remote_contracts: remote.length,
+      fallback_matched: matched,
+      fallback_unmatched: unmatched,
+      fallback_updated: patches.length,
+    },
+  });
+
+  return {
+    runId,
+    ...result,
+    fallback: DADOS_ABERTOS_FALLBACK_SOURCE,
+    derived_active_contracts: 0,
+    derived_inactive_contracts: 0,
+  };
+}
+
 async function runSync(
   supabase: SupabaseClient,
   unidadeCodigo: string,
@@ -520,10 +638,18 @@ async function runSync(
   const runId = String(runInsert.id);
 
   try {
-    const [ativos, inativos] = await Promise.all([
-      fetchJson<ApiContrato[]>(`${CONTRATOS_API_BASE}/contrato/ug/${unidadeCodigo}`),
-      fetchJson<ApiContrato[]>(`${CONTRATOS_API_BASE}/contrato/inativo/ug/${unidadeCodigo}`),
-    ]);
+    let ativos: ApiContrato[];
+    let inativos: ApiContrato[];
+    try {
+      [ativos, inativos] = await Promise.all([
+        fetchJson<ApiContrato[]>(`${CONTRATOS_API_BASE}/contrato/ug/${unidadeCodigo}`),
+        fetchJson<ApiContrato[]>(`${CONTRATOS_API_BASE}/contrato/inativo/ug/${unidadeCodigo}`),
+      ]);
+    } catch (officialError) {
+      // API oficial fora: atualiza os dados básicos pelo Dados Abertos. A
+      // próxima execução tenta a API oficial de novo antes de cair aqui.
+      return await runDadosAbertosFallback(supabase, runId, unidadeCodigo, source, shard, errorToMessage(officialError));
+    }
 
     const mergedMap = new Map<number, ReturnType<typeof mapContrato>>();
     for (const contrato of inativos ?? []) {

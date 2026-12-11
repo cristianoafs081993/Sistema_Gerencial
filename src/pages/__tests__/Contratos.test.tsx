@@ -409,6 +409,27 @@ describe('Contratos', () => {
     expect(await screen.findByText(/^Atualizado em \d{2}\/05\/2026 \d{2}:\d{2}$/)).toBeInTheDocument();
   });
 
+  it('indica quando a última atualização veio da reserva do Dados Abertos', async () => {
+    mockedContratosApiService.getLastSyncRun.mockResolvedValue({
+      id: 'sync-run-fallback',
+      unidade_codigo: '158366',
+      started_at: '2026-12-11T06:00:00Z',
+      finished_at: '2026-12-11T06:01:00Z',
+      status: 'partial_success',
+      contratos_ativos: 10,
+      contratos_inativos: 0,
+      contratos_upserted: 2,
+      empenhos_upserted: 0,
+      faturas_upserted: 0,
+      error_message: 'API oficial indisponivel',
+      details: { fallback_source: 'dados_abertos' },
+    });
+
+    renderContratos();
+
+    expect(await screen.findByText(/^Atualizado em \d{2}\/12\/2026 \d{2}:\d{2} · reserva Dados Abertos/)).toBeInTheDocument();
+  });
+
   it('mostra "Atualizado em ..." em vez de "Falha na atualização" quando o registro retornado tem status error', async () => {
     mockedContratosApiService.getLastSyncRun.mockResolvedValue({
       id: 'sync-run-err',
