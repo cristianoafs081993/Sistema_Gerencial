@@ -18,7 +18,11 @@ describe('catálogo do Plano 8 do SUAP', () => {
     expect(SUAP_PLAN_UNITS).toHaveLength(44);
     expect(new Set(SUAP_PLAN_UNITS.map((unit) => unit.value)).size).toBe(44);
     expect(getSuapPlanUnit('19')).toMatchObject({ code: 'DG/CN', parentUasg: '158366', kind: 'campus' });
-    expect(getSuapPlanUnit('15')).toMatchObject({ code: 'DG/MC', parentUasg: '158365' });
+    // DG/MC é Macau (UG 158375) e DG/MO é Mossoró (UG 158365). Estavam trocados e o planejado de um campus caía no outro.
+    expect(getSuapPlanUnit('15')).toMatchObject({ code: 'DG/MC', label: 'Macau', parentUasg: '158375' });
+    expect(getSuapPlanUnit('23')).toMatchObject({ code: 'DG/MO', label: 'Mossoró', parentUasg: '158365' });
+    expect(getSuapPlanUnitForCampus('158375').value).toBe('15');
+    expect(getSuapPlanUnitForCampus('158365').value).toBe('23');
     expect(getSuapPlanUnit('5')).toMatchObject({ code: 'PROAD/RE', parentUasg: '158155', kind: 'systemic' });
     expect(getSuapPlanUnit('38')).toMatchObject({ code: 'AUDGE', parentUasg: '158155', kind: 'systemic' });
   });
