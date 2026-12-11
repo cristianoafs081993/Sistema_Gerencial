@@ -190,7 +190,7 @@ describe('DashboardRapTab', () => {
     expect(footerCells[1]).toBe('R$ 2.100,00');
     expect(footerCells[2]).toBe('R$ 1.800,00');
     expect(footerCells[3]).toBe('R$ 300,00');
-    expect(footerCells[4]).toBe('86%');
+    expect(footerCells[4]).toBe('85%');
   });
 
   it('segue o padrão visual da tabela de detalhamento por origem', () => {

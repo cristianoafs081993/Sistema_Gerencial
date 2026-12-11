@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { formatPercentTruncado } from '@/utils/percentFormat';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpDown, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -39,7 +40,7 @@ export function getHeatmapFaixa(percentual: number) {
   return [...HEATMAP_FAIXAS].reverse().find((faixa) => percentual >= faixa.min) ?? HEATMAP_FAIXAS[0];
 }
 
-const formatPercent = (value: number) => `${value.toFixed(1).replace('.', ',')}%`;
+const formatPercent = (value: number) => formatPercentTruncado(value);
 
 function HeatCell({ value, title, nome }: { value: number | null; title: string; nome: string }) {
   if (value == null) {

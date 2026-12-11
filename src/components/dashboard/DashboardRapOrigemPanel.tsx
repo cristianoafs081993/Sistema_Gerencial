@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatPercentTruncado } from '@/utils/percentFormat';
 import { ResponsiveDataView } from '@/components/design-system/ResponsiveDataView';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -143,7 +144,7 @@ export function DashboardRapOrigemPanel({
                       <TableCell className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <Progress value={Math.min(item.percentual, 100)} className="h-2 w-16" />
-                          <span className="w-12 text-right text-sm text-muted-foreground">{item.percentual.toFixed(0)}%</span>
+                          <span className="w-12 text-right text-sm text-muted-foreground">{formatPercentTruncado(item.percentual, 0)}</span>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -163,7 +164,7 @@ export function DashboardRapOrigemPanel({
                     <TableCell className="px-6 py-3.5 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <Progress value={Math.min(totalRapPercentual, 100)} className="h-2 w-16" />
-                        <span className="w-12 text-right text-sm font-semibold text-foreground">{totalRapPercentual.toFixed(0)}%</span>
+                        <span className="w-12 text-right text-sm font-semibold text-foreground">{formatPercentTruncado(totalRapPercentual, 0)}</span>
                       </div>
                     </TableCell>
                   </TableRow>

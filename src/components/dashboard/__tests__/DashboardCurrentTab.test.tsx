@@ -216,7 +216,7 @@ describe('DashboardCurrentTab', () => {
     ]);
     expect(within(cards[1]).getByText('R$ 120.000,00')).toBeInTheDocument();
     expect(within(cards[1]).getByText('80,0% do planejado')).toBeInTheDocument();
-    expect(within(cards[2]).getByText('73,3% do planejado · 91,7% do descentralizado')).toBeInTheDocument();
+    expect(within(cards[2]).getByText('73,3% do planejado · 91,6% do descentralizado')).toBeInTheDocument();
     expect(within(cards[3]).queryByText(/do empenhado/)).not.toBeInTheDocument();
     expect(within(cards[3]).queryByText(/do liquidado/)).not.toBeInTheDocument();
 

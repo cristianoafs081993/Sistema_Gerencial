@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { truncatePercent } from '@/utils/percentFormat';
 import { Check, Info, TrendingUp } from 'lucide-react';
 import {
   CartesianGrid,
@@ -528,7 +529,7 @@ export function DashboardContractExecutionTab({
                                   "text-sm font-black tracking-tight",
                                   isAmberBackground ? "text-slate-950" : isZeroRatio ? "text-foreground" : "text-white"
                                 )}>
-                                  {ratio.toFixed(0)}%
+                                  {truncatePercent(ratio, 0).toFixed(0)}%
                                 </span>
                               </div>
                             </div>
@@ -598,7 +599,7 @@ export function DashboardContractExecutionTab({
                                   'font-black',
                                   ratio === 0 ? 'text-slate-400' : ratio < 80 ? 'text-[#ef4444]' : ratio < 90 ? 'text-[#f97316]' : ratio < 100 ? 'text-[#b45309]' : 'text-[#16a34a]'
                                 )}>
-                                  {ratio.toFixed(1)}%
+                                  {truncatePercent(ratio).toFixed(1)}%
                                 </span>
                               </div>
 
@@ -876,7 +877,7 @@ export function DashboardContractExecutionTab({
                               <span className={cn('h-1.5 w-1.5 rounded-full', statusColor)} />
                               {statusText}
                             </span>
-                            <span className="font-ui text-lg font-black tracking-tight text-text-primary">{ratio.toFixed(1)}%</span>
+                            <span className="font-ui text-lg font-black tracking-tight text-text-primary">{truncatePercent(ratio).toFixed(1)}%</span>
                             <ContractProjectionTraceHover item={item} targetMonths={projectionTargetMonths} />
                           </div>
                         </div>

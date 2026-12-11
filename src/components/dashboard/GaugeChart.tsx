@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { truncatePercent } from '@/utils/percentFormat';
 
 type GaugeChartProps = {
   value: number;
@@ -12,7 +13,7 @@ export function GaugeChart({ value, total, label, isLoading = false }: GaugeChar
   const filledArcRef = useRef<SVGPathElement>(null);
 
   const pct = total > 0 ? Math.min(value / total, 1) : 0;
-  const pctDisplay = (pct * 100).toFixed(1);
+  const pctDisplay = truncatePercent(pct * 100).toFixed(1);
   const gradientId = useMemo(() => `gaugeGrad-${label.replace(/\W+/g, '-')}`, [label]);
   const maskId = useMemo(() => `gaugeMask-${label.replace(/\W+/g, '-')}`, [label]);
 

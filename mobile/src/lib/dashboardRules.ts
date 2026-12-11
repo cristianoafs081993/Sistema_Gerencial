@@ -3,6 +3,8 @@
  * Funções puras, sem rede. Nunca inventam valores: sem dados, o resultado é zero e `semDados` é verdadeiro.
  */
 
+import { truncarPercentual } from './format';
+
 export type PtresOpcao = { code: string; name: string; shortLabel?: string };
 
 export type AtividadeRow = { valor_total?: number | string | null; origem_recurso?: string | null };
@@ -70,7 +72,8 @@ export function codigoPtresDaOrigem(origem?: string | null): string | null {
 const num = (valor: unknown): number => Number(valor) || 0;
 const soma = <T,>(lista: T[], pega: (item: T) => unknown): number => lista.reduce((acc, item) => acc + num(pega(item)), 0);
 const razao = (parte: number, total: number): number => (total > 0 ? (parte / total) * 100 : 0);
-const arredonda1 = (valor: number): number => Math.round(valor * 10) / 10;
+/** Uma casa, truncada: 99,989% fica 99,9 (nunca 100,0 enquanto falta valor). */
+const arredonda1 = (valor: number): number => truncarPercentual(valor, 1);
 
 export type EntradaDashboard = {
   atividades: AtividadeRow[];

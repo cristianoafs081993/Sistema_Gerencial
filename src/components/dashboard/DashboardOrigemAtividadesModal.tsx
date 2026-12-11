@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { formatPercentTruncado } from '@/utils/percentFormat';
 import {
   Eye,
   Layers,
@@ -339,7 +340,7 @@ export function DashboardOrigemAtividadesModal({
             </div>
             <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
               <span className="tabular-nums">
-                {formatCurrency(empenhado)} de {formatCurrency(planejado)} · {percentual.toFixed(0)}%
+                {formatCurrency(empenhado)} de {formatCurrency(planejado)} · {formatPercentTruncado(percentual, 0)}
               </span>
               {renderEmpenhosLink(item, 'text-[11px]')}
             </div>
@@ -424,7 +425,7 @@ export function DashboardOrigemAtividadesModal({
               <TableCell className="px-3 py-3 text-right align-top">
                 <div className="flex items-center justify-end gap-1.5">
                   <Progress value={Math.min(percentual, 100)} className="h-1.5 w-14" />
-                  <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">{percentual.toFixed(0)}%</span>
+                  <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">{formatPercentTruncado(percentual, 0)}</span>
                 </div>
               </TableCell>
               <TableCell className="px-3 py-3 text-center align-top">

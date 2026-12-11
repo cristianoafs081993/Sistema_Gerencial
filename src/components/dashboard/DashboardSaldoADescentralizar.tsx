@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { formatPercentTruncado } from '@/utils/percentFormat';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -25,7 +26,7 @@ const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFr
 /** "1,2 mi", "350 mil": cabe na célula estreita da matriz no celular. */
 export const formatCompacto = (value: number) => compacto.format(Math.round(value)).replace(/\u00a0/g, ' ');
 
-const formatPercent = (value: number) => `${Math.round(value)}%`;
+const formatPercent = (value: number) => formatPercentTruncado(value, 0);
 
 /** Diferenças abaixo de 50 centavos são arredondamento, não saldo. */
 const TOLERANCIA = 0.5;
