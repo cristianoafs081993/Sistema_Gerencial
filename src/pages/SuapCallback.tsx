@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Loader2, AlertTriangle } from 'lucide-react';
+import { Loader2, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 import { AppSplash } from '@/components/design-system/AppSplash';
 import { useAuth } from '@/contexts/AuthContext';
@@ -16,12 +16,97 @@ import {
 import { imrPortalFornecedorService } from '@/services/imrPortalFornecedorService';
 import { supabase } from '@/lib/supabase';
 
+const EXTENSION_CALLBACK_MESSAGE_SOURCE = 'siages-extension-suap-callback';
+const EXTENSION_CALLBACK_READY_SOURCE = 'siages-extension-suap-callback-ready';
+export const EXTENSION_CALLBACK_TIMEOUT_MS = 6000;
+
+type ExtensionCallbackState =
+  | { phase: 'waiting' }
+  | { phase: 'done'; message: string }
+  | { phase: 'error'; message: string }
+  | { phase: 'timeout'; message: string };
+
 export default function SuapCallback() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
+  const [extensionState, setExtensionState] = useState<ExtensionCallbackState>({ phase: 'waiting' });
+  const [closeBlocked, setCloseBlocked] = useState(false);
   const calledRef = useRef(false);
   const { session, isLoading } = useAuth();
+  const stateParam = searchParams.get('state');
+  const errorParam = searchParams.get('error');
+  const isExtensionLogin = isExtensionSuapLoginState(stateParam);
+
+  useEffect(() => {
+    if (!isExtensionLogin) return;
+
+    setExtensionState({ phase: 'waiting' });
+    setCloseBlocked(false);
+
+    let settled = false;
+    const finish = (next: ExtensionCallbackState) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      setExtensionState(next);
+    };
+
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const data = event.data as { source?: string; status?: string; message?: string } | null;
+      if (data?.source !== EXTENSION_CALLBACK_MESSAGE_SOURCE) return;
+      if (data.status === 'done') {
+        finish({
+          phase: 'done',
+          message: data.message || 'Você já pode fechar esta aba e voltar para a extensão.',
+        });
+        try { window.close(); } catch { /* o navegador pode bloquear o fechamento via script */ }
+        return;
+      }
+      if (data.status === 'error') {
+        finish({
+          phase: 'error',
+          message: data.message || 'Não foi possível concluir o login pelo SUAP na extensão.',
+        });
+        return;
+      }
+      if (data.status === 'expired') {
+        finish({
+          phase: 'timeout',
+          message: data.message || 'Este retorno de login já expirou ou já foi concluído anteriormente.',
+        });
+      }
+    };
+
+    const timer = window.setTimeout(() => {
+      if (errorParam) {
+        finish({
+          phase: 'error',
+          message: errorParam === 'access_denied'
+            ? 'O acesso foi negado no SUAP.'
+            : 'O SUAP não concluiu a autorização do login.',
+        });
+        return;
+      }
+      finish({
+        phase: 'timeout',
+        message: 'A extensão não fechou esta aba automaticamente. Abra o popup da extensão para conferir se o login já foi concluído ou tente entrar pelo SUAP novamente.',
+      });
+    }, EXTENSION_CALLBACK_TIMEOUT_MS);
+
+    window.addEventListener('message', handleMessage);
+    try {
+      window.postMessage({ source: EXTENSION_CALLBACK_READY_SOURCE }, window.location.origin);
+    } catch {
+      // ignora se o ambiente não suportar postMessage com targetOrigin
+    }
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('message', handleMessage);
+    };
+  }, [isExtensionLogin, stateParam, errorParam]);
 
   useEffect(() => {
     const code = searchParams.get('code');
@@ -182,12 +267,67 @@ export default function SuapCallback() {
     void handleCallback();
   }, [searchParams, navigate, session, isLoading]);
 
-  if (isExtensionSuapLoginState(searchParams.get('state'))) {
+  if (isExtensionLogin) {
+    const handleCloseTab = () => {
+      try {
+        window.close();
+      } catch {
+        // navegadores bloqueiam window.close quando a aba não foi aberta por script
+      }
+      setCloseBlocked(true);
+    };
+
+    if (extensionState.phase === 'waiting') {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4 text-foreground">
+          <Loader2 className="h-10 w-10 text-emerald-600 animate-spin mb-4" />
+          <p className="text-sm font-semibold text-slate-600">Concluindo o login na extensão do SIAGES...</p>
+          <p className="text-xs text-slate-400 mt-1">Esta aba fecha sozinha. Se continuar aberta, abra o popup da extensão.</p>
+        </div>
+      );
+    }
+
+    const isDone = extensionState.phase === 'done';
+    const isError = extensionState.phase === 'error';
+
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4 text-foreground">
-        <Loader2 className="h-10 w-10 text-emerald-600 animate-spin mb-4" />
-        <p className="text-sm font-semibold text-slate-600">Concluindo o login na extensão do SIAGES...</p>
-        <p className="text-xs text-slate-400 mt-1">Esta aba fecha sozinha. Se continuar aberta, abra o popup da extensão.</p>
+        <div className="max-w-md w-full rounded-xl border border-border bg-card p-6 text-center shadow-sm space-y-4">
+          {isDone ? (
+            <CheckCircle2 className="h-12 w-12 text-emerald-600 mx-auto" />
+          ) : (
+            <AlertTriangle className={`h-12 w-12 mx-auto ${isError ? 'text-red-500' : 'text-amber-500'}`} />
+          )}
+          <h2 className="text-lg font-bold text-slate-800">
+            {isDone
+              ? 'Login na extensão concluído'
+              : isError
+                ? 'Falha no login da extensão'
+                : 'A aba não fechou automaticamente'}
+          </h2>
+          <p className="text-sm text-slate-600">{extensionState.message}</p>
+          <div className="flex items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={handleCloseTab}
+              className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground hover:opacity-90"
+            >
+              Fechar aba
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/', { replace: true })}
+              className="inline-flex h-9 items-center justify-center rounded-lg border border-border bg-card px-4 text-xs font-bold text-foreground hover:bg-muted"
+            >
+              Ir para o SIAGES
+            </button>
+          </div>
+          {closeBlocked && (
+            <p className="text-xs text-slate-400">
+              Se a aba continuar aberta, o navegador bloqueou o fechamento automático e você já pode fechá-la manualmente.
+            </p>
+          )}
+        </div>
       </div>
     );
   }

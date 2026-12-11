@@ -24,10 +24,14 @@ const IFRN_CAMPUS_UASGS = new Set([
 const SUAP_OAUTH_CLIENT_ID = 'Oe1jZhORICjEB840r23FR4P1OGQCInNqyNcCzLip';
 // Mesmo retorno cadastrado para o site: dispensa cadastrar a extensão no cliente OAuth do SUAP.
 const SUAP_OAUTH_REDIRECT_URI = 'https://www.siages.com.br/suap-callback';
+const SUAP_OAUTH_CALLBACK_ORIGINS = new Set(['https://www.siages.com.br', 'https://siages.com.br']);
 const SUAP_EXTENSION_STATE_PREFIX = 'ext:';
 const SUAP_LOGIN_PENDING_STORAGE_KEY = 'siages-extension-suap-login-pending';
+const SUAP_LOGIN_HANDLED_STORAGE_KEY = 'siages-extension-suap-login-handled';
 const SUAP_LOGIN_STATUS_STORAGE_KEY = 'siages-extension-suap-login-status';
 const SUAP_LOGIN_MAX_AGE_MS = 10 * 60 * 1000;
+const SUAP_LOGIN_MAX_PENDING = 5;
+const SUAP_CLOSE_TAB_RETRY_DELAYS_MS = [150, 350, 700, 1200];
 const SITE_SESSION_SOURCE = 'siages-site-session';
 const SIAGES_SITE_ORIGIN = 'https://www.siages.com.br';
 const SITE_SESSION_ADOPTION_BLOCK_KEY = 'siages-extension-site-session-blocked';
@@ -204,14 +208,95 @@ async function setSuapLoginStatus(status) {
   await chrome.storage.local.set({ [SUAP_LOGIN_STATUS_STORAGE_KEY]: { ...status, at: Date.now() } });
 }
 
+function normalizePendingSuapLogins(raw) {
+  const list = Array.isArray(raw?.entries)
+    ? raw.entries
+    : raw?.state
+      ? [{ state: raw.state, returnTabId: raw.returnTabId ?? null, createdAt: Number(raw.createdAt || 0) }]
+      : [];
+  const seen = new Set();
+  const normalized = [];
+  for (const item of list) {
+    if (!item?.state || typeof item.state !== 'string' || seen.has(item.state)) continue;
+    seen.add(item.state);
+    normalized.push({
+      state: item.state,
+      returnTabId: Number.isInteger(item.returnTabId) ? item.returnTabId : null,
+      createdAt: Number(item.createdAt || 0),
+    });
+  }
+  return normalized.slice(-SUAP_LOGIN_MAX_PENDING);
+}
+
+async function writePendingSuapLogins(storage, entries) {
+  const list = entries.slice(-SUAP_LOGIN_MAX_PENDING);
+  if (!list.length) {
+    await storage.remove(SUAP_LOGIN_PENDING_STORAGE_KEY);
+    return;
+  }
+  const latest = list[list.length - 1];
+  await storage.set({
+    [SUAP_LOGIN_PENDING_STORAGE_KEY]: {
+      state: latest.state,
+      returnTabId: latest.returnTabId,
+      createdAt: latest.createdAt,
+      entries: list,
+    },
+  });
+}
+
+async function readHandledSuapStates(storage) {
+  const stored = await storage.get(SUAP_LOGIN_HANDLED_STORAGE_KEY).catch(() => ({}));
+  const raw = stored?.[SUAP_LOGIN_HANDLED_STORAGE_KEY];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const now = Date.now();
+  const recent = {};
+  for (const [state, info] of Object.entries(raw)) {
+    if (info && typeof info === 'object' && now - Number(info.at || 0) <= SUAP_LOGIN_MAX_AGE_MS) {
+      recent[state] = info;
+    }
+  }
+  return recent;
+}
+
+async function recordHandledSuapState(storage, state, info) {
+  const recent = await readHandledSuapStates(storage);
+  recent[state] = { ...info, at: Date.now() };
+  await storage.set({ [SUAP_LOGIN_HANDLED_STORAGE_KEY]: recent }).catch(() => undefined);
+}
+
+async function closeSuapCallbackTab(tabId, returnTabId) {
+  if (Number.isInteger(returnTabId) && returnTabId !== tabId) {
+    void Promise.resolve(chrome.tabs?.update?.(returnTabId, { active: true })).catch(() => undefined);
+  }
+  if (!Number.isInteger(tabId) || !chrome.tabs?.remove) return false;
+  for (let attempt = 0; attempt <= SUAP_CLOSE_TAB_RETRY_DELAYS_MS.length; attempt += 1) {
+    try {
+      await Promise.resolve(chrome.tabs.remove(tabId));
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error || '');
+      if (/no tab with id/i.test(message)) return true;
+      if (attempt >= SUAP_CLOSE_TAB_RETRY_DELAYS_MS.length) return false;
+      await new Promise((resolve) => setTimeout(resolve, SUAP_CLOSE_TAB_RETRY_DELAYS_MS[attempt]));
+    }
+  }
+  return false;
+}
+
 async function startSuapLogin(sender) {
   if (!chrome.tabs?.create) throw new Error('A extensão não consegue abrir o SUAP agora. Recarregue a extensão.');
   const state = createSuapLoginState();
   const returnTabId = Number.isInteger(sender?.tab?.id) ? sender.tab.id : null;
   // Guarda o state antes de abrir a aba: com sessão ativa, o SUAP devolve o código quase na hora.
-  await getSuapLoginStorage().set({
-    [SUAP_LOGIN_PENDING_STORAGE_KEY]: { state, returnTabId, createdAt: Date.now() },
-  });
+  // Mantém os últimos logins pendentes para que um segundo clique não torne órfã a aba anterior.
+  const storage = getSuapLoginStorage();
+  const stored = await storage.get(SUAP_LOGIN_PENDING_STORAGE_KEY).catch(() => ({}));
+  const now = Date.now();
+  const activeEntries = normalizePendingSuapLogins(stored?.[SUAP_LOGIN_PENDING_STORAGE_KEY])
+    .filter((entry) => now - entry.createdAt <= SUAP_LOGIN_MAX_AGE_MS);
+  activeEntries.push({ state, returnTabId, createdAt: now });
+  await writePendingSuapLogins(storage, activeEntries);
   await setSuapLoginStatus({ phase: 'pending', message: 'Conclua o login na aba do SUAP.' });
   await chrome.tabs.create({ url: buildSuapAuthorizeUrl(state), active: true });
   return { started: true };
@@ -220,56 +305,89 @@ async function startSuapLogin(sender) {
 function readSuapCallback(url) {
   let parsed;
   try { parsed = new URL(String(url || '')); } catch { return null; }
-  if (`${parsed.origin}${parsed.pathname}`.replace(/\/$/, '') !== SUAP_OAUTH_REDIRECT_URI) return null;
+  if (!SUAP_OAUTH_CALLBACK_ORIGINS.has(parsed.origin)) return null;
+  if (parsed.pathname.replace(/\/$/, '') !== '/suap-callback') return null;
   const state = parsed.searchParams.get('state') || '';
   if (!state.startsWith(SUAP_EXTENSION_STATE_PREFIX)) return null;
   return { state, code: parsed.searchParams.get('code') || '', error: parsed.searchParams.get('error') || '' };
 }
 
-let suapCallbackInFlight = null;
+const suapCallbacksInFlight = new Map();
 
 async function handleSuapCallback(tabId, callback) {
-  const storage = getSuapLoginStorage();
-  const stored = await storage.get(SUAP_LOGIN_PENDING_STORAGE_KEY);
-  const pending = stored?.[SUAP_LOGIN_PENDING_STORAGE_KEY];
-  // Só aceita o retorno do login que esta extensão iniciou, uma única vez e dentro do prazo.
-  if (!pending?.state || pending.state !== callback.state) return { handled: false };
-  await storage.remove(SUAP_LOGIN_PENDING_STORAGE_KEY);
-  void chrome.tabs?.remove?.(tabId)?.catch?.(() => undefined);
-  if (Number.isInteger(pending.returnTabId)) void chrome.tabs?.update?.(pending.returnTabId, { active: true })?.catch?.(() => undefined);
-
-  try {
-    if (Date.now() - Number(pending.createdAt || 0) > SUAP_LOGIN_MAX_AGE_MS) throw new Error('O login pelo SUAP demorou demais. Tente entrar novamente.');
-    if (callback.error || !callback.code) throw new Error(callback.error === 'access_denied' ? 'O acesso foi negado no SUAP.' : 'O SUAP não devolveu o código de login. Tente entrar novamente.');
-    sessionGeneration += 1;
-    const generation = sessionGeneration;
-    const response = await fetch(`${SUPABASE_URL}/functions/v1/suap-token-exchange`, {
-      method: 'POST',
-      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: callback.code, redirectUri: SUAP_OAUTH_REDIRECT_URI, loginSupabase: true, clientId: SUAP_OAUTH_CLIENT_ID }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data?.error || `Falha ao autenticar com o SUAP (HTTP ${response.status}).`);
-    if (!data?.hashed_token) throw new Error('O SUAP não informou um e-mail para criar a conta no SIAGES.');
-    const session = await persistNewSession(await verifyHashedToken(data.hashed_token), generation);
-    if (!session) throw new Error('O login foi cancelado.');
-    void snippetsSync?.reconcile();
-    void publishOpenProcessTabs().catch(() => undefined);
-    await setSuapLoginStatus(data.access_pending
-      ? { phase: 'done', message: 'Login feito pelo SUAP. Seu acesso ainda aguarda liberação pelo administrador.' }
-      : { phase: 'done', message: 'Você entrou pelo SUAP. Sua sessão é renovada automaticamente.' });
-    return { handled: true, ok: true };
-  } catch (error) {
-    await setSuapLoginStatus({ phase: 'error', message: error instanceof Error ? error.message : 'Falha no login pelo SUAP.' });
-    return { handled: true, ok: false };
+  const inFlight = suapCallbacksInFlight.get(callback.state);
+  if (inFlight) {
+    void closeSuapCallbackTab(tabId, null);
+    return inFlight;
   }
+
+  const run = (async () => {
+    const storage = getSuapLoginStorage();
+    const stored = await storage.get(SUAP_LOGIN_PENDING_STORAGE_KEY);
+    const entries = normalizePendingSuapLogins(stored?.[SUAP_LOGIN_PENDING_STORAGE_KEY]);
+    const matchIndex = entries.findIndex((entry) => entry.state === callback.state);
+
+    if (matchIndex === -1) {
+      // Se este state já foi consumido (por exemplo, onUpdated rodou mas a aba ainda não fechou),
+      // fecha a aba agora sem reenviar o código de uso único.
+      const handledStates = await readHandledSuapStates(storage);
+      const handled = handledStates[callback.state];
+      if (handled) {
+        void closeSuapCallbackTab(tabId, handled.returnTabId ?? null);
+        return { handled: true, alreadyHandled: true, ok: handled.ok !== false, message: handled.message || '' };
+      }
+      return { handled: false, reason: 'expired' };
+    }
+
+    const pending = entries[matchIndex];
+    const remaining = entries.filter((_, index) => index !== matchIndex);
+    await writePendingSuapLogins(storage, remaining);
+    await recordHandledSuapState(storage, callback.state, { ok: null, returnTabId: pending.returnTabId });
+    void closeSuapCallbackTab(tabId, pending.returnTabId);
+
+    try {
+      if (Date.now() - Number(pending.createdAt || 0) > SUAP_LOGIN_MAX_AGE_MS) throw new Error('O login pelo SUAP demorou demais. Tente entrar novamente.');
+      if (callback.error || !callback.code) throw new Error(callback.error === 'access_denied' ? 'O acesso foi negado no SUAP.' : 'O SUAP não devolveu o código de login. Tente entrar novamente.');
+      sessionGeneration += 1;
+      const generation = sessionGeneration;
+      const response = await fetch(`${SUPABASE_URL}/functions/v1/suap-token-exchange`, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: callback.code, redirectUri: SUAP_OAUTH_REDIRECT_URI, loginSupabase: true, clientId: SUAP_OAUTH_CLIENT_ID }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || `Falha ao autenticar com o SUAP (HTTP ${response.status}).`);
+      if (!data?.hashed_token) throw new Error('O SUAP não informou um e-mail para criar a conta no SIAGES.');
+      const session = await persistNewSession(await verifyHashedToken(data.hashed_token), generation);
+      if (!session) throw new Error('O login foi cancelado.');
+      void snippetsSync?.reconcile();
+      void publishOpenProcessTabs().catch(() => undefined);
+      const doneMessage = data.access_pending
+        ? 'Login feito pelo SUAP. Seu acesso ainda aguarda liberação pelo administrador.'
+        : 'Você entrou pelo SUAP. Sua sessão é renovada automaticamente.';
+      await setSuapLoginStatus({ phase: 'done', message: doneMessage });
+      await recordHandledSuapState(storage, callback.state, { ok: true, message: doneMessage, returnTabId: pending.returnTabId });
+      return { handled: true, ok: true, message: doneMessage };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Falha no login pelo SUAP.';
+      await setSuapLoginStatus({ phase: 'error', message: errorMessage });
+      await recordHandledSuapState(storage, callback.state, { ok: false, message: errorMessage, returnTabId: pending.returnTabId });
+      return { handled: true, ok: false, message: errorMessage };
+    }
+  })().finally(() => {
+    if (suapCallbacksInFlight.get(callback.state) === run) {
+      suapCallbacksInFlight.delete(callback.state);
+    }
+  });
+
+  suapCallbacksInFlight.set(callback.state, run);
+  return run;
 }
 
 function onSuapCallbackTab(tabId, url) {
   const callback = readSuapCallback(url);
   if (!callback) return;
-  if (suapCallbackInFlight) return;
-  suapCallbackInFlight = handleSuapCallback(tabId, callback).finally(() => { suapCallbackInFlight = null; });
+  void handleSuapCallback(tabId, callback);
 }
 
 // ---- Sessão do site aproveitada pela extensão ----
@@ -1351,6 +1469,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Não foi possível abrir a nova aba.' }));
     return true;
   }
+  if (message?.source === SITE_SESSION_SOURCE && message.type === 'suap-callback') {
+    // Fallback disparado pelo content script em /suap-callback quando onUpdated não capturou ou a aba continuou aberta.
+    let senderOrigin = '';
+    try { senderOrigin = new URL(String(sender?.url || '')).origin; } catch { senderOrigin = ''; }
+    if (sender?.id !== chrome.runtime.id || !SUAP_OAUTH_CALLBACK_ORIGINS.has(senderOrigin)) {
+      sendResponse({ ok: false, error: 'Origem não autorizada.' });
+      return undefined;
+    }
+    const callback = readSuapCallback(message.url || sender?.tab?.url || sender?.url);
+    if (!callback) {
+      sendResponse({ ok: true, handled: false, reason: 'invalid' });
+      return undefined;
+    }
+    void handleSuapCallback(sender?.tab?.id, callback)
+      .then((result) => sendResponse({
+        ok: true,
+        handled: Boolean(result?.handled),
+        loginOk: result?.ok !== false,
+        alreadyHandled: Boolean(result?.alreadyHandled),
+        reason: result?.reason || '',
+        message: result?.message || '',
+      }))
+      .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha no login pelo SUAP.' }));
+    return true;
+  }
   if (message?.source === SITE_SESSION_SOURCE && message.type === 'site-session') {
     // Só o script da extensão na página do SIAGES pode oferecer a sessão do site.
     let senderOrigin = '';
@@ -2089,6 +2232,12 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 // Retorno do login SUAP iniciado pela extensão: lê o código da aba antes do site e fecha a aba.
 chrome.tabs?.onUpdated?.addListener?.((tabId, changeInfo, tab) => {
   onSuapCallbackTab(tabId, changeInfo?.url || tab?.url);
+});
+chrome.tabs?.onReplaced?.addListener?.((addedTabId) => {
+  if (!chrome.tabs?.get) return;
+  void Promise.resolve(chrome.tabs.get(addedTabId))
+    .then((tab) => onSuapCallbackTab(addedTabId, tab?.url))
+    .catch(() => undefined);
 });
 
 void ensureSessionRefreshAlarm();

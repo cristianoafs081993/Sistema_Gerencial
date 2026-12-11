@@ -3,8 +3,67 @@
   // O background só usa o token para pedir ao servidor uma sessão própria da extensão, e só quando
   // ela ainda não tem sessão e o usuário não saiu dela de propósito. O token do site não é guardado.
   const SOURCE = 'siages-site-session';
+  const SUAP_CALLBACK_PAGE_SOURCE = 'siages-extension-suap-callback';
+  const SUAP_CALLBACK_READY_SOURCE = 'siages-extension-suap-callback-ready';
   const SUPABASE_AUTH_STORAGE_KEY = 'sb-mnqhwyrzhgykjlyyqodd-auth-token';
   let lastOfferedToken = '';
+  let lastSuapCallbackResult = null;
+
+  function postSuapCallbackResult(payload) {
+    lastSuapCallbackResult = payload;
+    try {
+      window.postMessage({ source: SUAP_CALLBACK_PAGE_SOURCE, ...payload }, window.location.origin);
+    } catch (_) {}
+  }
+
+  function notifyExtensionSuapCallback() {
+    try {
+      if (window.location.pathname.replace(/\/$/, '') !== '/suap-callback') return;
+      const state = new URLSearchParams(window.location.search).get('state') || '';
+      if (!state.startsWith('ext:')) return;
+    } catch {
+      return;
+    }
+
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      if (event.data?.source === SUAP_CALLBACK_READY_SOURCE && lastSuapCallbackResult) {
+        postSuapCallbackResult(lastSuapCallbackResult);
+      }
+    });
+
+    const runtime = globalThis.chrome?.runtime;
+    if (!runtime?.sendMessage) return;
+    try {
+      runtime.sendMessage({ source: SOURCE, type: 'suap-callback', url: window.location.href }, (response) => {
+        if (runtime.lastError) {
+          postSuapCallbackResult({
+            status: 'error',
+            message: 'A extensão não respondeu ao retorno do login. Abra o popup da extensão e tente novamente.',
+          });
+          return;
+        }
+        if (!response?.ok) {
+          postSuapCallbackResult({
+            status: 'error',
+            message: response?.error || 'Não foi possível concluir o login pelo SUAP.',
+          });
+          return;
+        }
+        if (response.handled) {
+          postSuapCallbackResult({
+            status: response.loginOk === false ? 'error' : 'done',
+            message: response.message || '',
+          });
+          return;
+        }
+        postSuapCallbackResult({
+          status: 'expired',
+          message: 'Este retorno de login já expirou ou não corresponde a uma solicitação ativa da extensão.',
+        });
+      });
+    } catch (_) {}
+  }
 
   function readSiteAccessToken() {
     try {
@@ -34,6 +93,7 @@
     } catch (_) {}
   }
 
+  notifyExtensionSuapCallback();
   offerSiteSession();
   // O login no site acontece depois da carga da página (SUAP, e-mail ou renovação do token).
   window.addEventListener('storage', (event) => {

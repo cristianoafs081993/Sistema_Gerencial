@@ -144,6 +144,119 @@ describe('login SUAP da extensão', () => {
       .resolves.toMatchObject({ ok: true, status: { phase: 'error' } });
     expect(background.values[SESSION_KEY]).toBeUndefined();
   });
+
+  it('mantém o login anterior válido quando o usuário clica em Entrar com SUAP duas vezes', async () => {
+    const fetchMock = okExchangeFetch();
+    vi.stubGlobal('fetch', fetchMock);
+    const background = loadBackground({});
+    await background.send({ source: 'siages-extension-auth', type: 'sign-in-suap' }, { tab: { id: 10 } });
+    const firstState = new URL(background.tabs.create.mock.calls[0]![0].url).searchParams.get('state');
+    await background.send({ source: 'siages-extension-auth', type: 'sign-in-suap' }, { tab: { id: 10 } });
+
+    background.navigateTab(77, `${REDIRECT}?code=codigo-primeiro&state=${firstState}`);
+
+    await vi.waitFor(() => expect(background.values[SESSION_KEY]).toMatchObject({ accessToken: 'access-suap' }));
+    expect(background.tabs.remove).toHaveBeenCalledWith(77);
+    expect(background.tabs.update).toHaveBeenCalledWith(10, { active: true });
+  });
+
+  it('tenta fechar a aba novamente se chrome.tabs.remove falhar de forma transitória', async () => {
+    vi.stubGlobal('fetch', okExchangeFetch());
+    const background = loadBackground({});
+    background.tabs.remove
+      .mockRejectedValueOnce(new Error('Tabs cannot be edited right now'))
+      .mockResolvedValueOnce(undefined);
+    await background.send({ source: 'siages-extension-auth', type: 'sign-in-suap' });
+    const state = new URL(background.tabs.create.mock.calls[0]![0].url).searchParams.get('state');
+
+    background.navigateTab(77, `${REDIRECT}?code=codigo-retry&state=${state}`);
+
+    await vi.waitFor(() => expect(background.tabs.remove).toHaveBeenCalledTimes(2), { timeout: 1500 });
+    expect(background.tabs.remove).toHaveBeenNthCalledWith(1, 77);
+    expect(background.tabs.remove).toHaveBeenNthCalledWith(2, 77);
+  });
+
+  it('conclui o login e fecha a aba pelo fallback do content script quando onUpdated não capturou', async () => {
+    const fetchMock = okExchangeFetch();
+    vi.stubGlobal('fetch', fetchMock);
+    const background = loadBackground({});
+    await background.send({ source: 'siages-extension-auth', type: 'sign-in-suap' }, { tab: { id: 12 } });
+    const state = new URL(background.tabs.create.mock.calls[0]![0].url).searchParams.get('state');
+    const callbackUrl = `${REDIRECT}?code=codigo-fallback&state=${state}`;
+
+    const result = await background.send(
+      { source: 'siages-site-session', type: 'suap-callback', url: callbackUrl },
+      { id: 'extensao-siages', url: callbackUrl, tab: { id: 88, url: callbackUrl } },
+    );
+
+    expect(result).toMatchObject({ ok: true, handled: true, loginOk: true });
+    expect(background.values[SESSION_KEY]).toMatchObject({ accessToken: 'access-suap' });
+    expect(background.tabs.remove).toHaveBeenCalledWith(88);
+
+    // Segunda chamada com o mesmo state já processado apenas garante o fechamento da aba sem reenviar o código.
+    background.tabs.remove.mockClear();
+    const repeat = await background.send(
+      { source: 'siages-site-session', type: 'suap-callback', url: callbackUrl },
+      { id: 'extensao-siages', url: callbackUrl, tab: { id: 88, url: callbackUrl } },
+    );
+    expect(repeat).toMatchObject({ ok: true, handled: true, alreadyHandled: true, loginOk: true });
+    expect(background.tabs.remove).toHaveBeenCalledWith(88);
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/suap-token-exchange'))).toHaveLength(1);
+  });
+
+  it('informa retorno expirado no fallback sem trocar código forjado ou de sessão antiga', async () => {
+    const fetchMock = okExchangeFetch();
+    vi.stubGlobal('fetch', fetchMock);
+    const background = loadBackground({});
+    const staleUrl = `${REDIRECT}?code=codigo-antigo&state=ext:00000000000000000000000000000000`;
+
+    const result = await background.send(
+      { source: 'siages-site-session', type: 'suap-callback', url: staleUrl },
+      { id: 'extensao-siages', url: staleUrl, tab: { id: 91, url: staleUrl } },
+    );
+
+    expect(result).toMatchObject({ ok: true, handled: false, reason: 'expired' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(background.tabs.remove).not.toHaveBeenCalled();
+  });
+
+  it('siages-session-bridge encaminha /suap-callback?state=ext: ao background e repassa o status para a página', () => {
+    const sendMessage = vi.fn((message: Record<string, unknown>, callback?: (response: unknown) => void) => {
+      if (message.type === 'suap-callback') {
+        callback?.({ ok: true, handled: true, loginOk: true, message: 'Você entrou pelo SUAP.' });
+      }
+    });
+    const postMessageSpy = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined);
+    (window as typeof window & { chrome?: unknown }).chrome = { runtime: { sendMessage } };
+
+    window.history.pushState({}, '', '/suap-callback?code=abc&state=ext:deadbeef');
+    try {
+      new Function(readFileSync(extensionFixturePath('siages-session-bridge.js'), 'utf8'))();
+
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ source: 'siages-site-session', type: 'suap-callback', url: window.location.href }),
+        expect.any(Function),
+      );
+      expect(postMessageSpy).toHaveBeenCalledWith(
+        { source: 'siages-extension-suap-callback', status: 'done', message: 'Você entrou pelo SUAP.' },
+        window.location.origin,
+      );
+
+      postMessageSpy.mockClear();
+      window.dispatchEvent(new MessageEvent('message', {
+        origin: window.location.origin,
+        source: window,
+        data: { source: 'siages-extension-suap-callback-ready' },
+      }));
+      expect(postMessageSpy).toHaveBeenCalledWith(
+        { source: 'siages-extension-suap-callback', status: 'done', message: 'Você entrou pelo SUAP.' },
+        window.location.origin,
+      );
+    } finally {
+      postMessageSpy.mockRestore();
+      window.history.pushState({}, '', '/');
+    }
+  });
 });
 
 describe('sessão do site aproveitada pela extensão', () => {
