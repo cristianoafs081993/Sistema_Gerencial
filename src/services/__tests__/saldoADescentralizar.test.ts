@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildAuditoriaCelulaSaldo,
   buildSaldoADescentralizar,
+  codigoPlanoInterno,
   faltaDescentralizar,
   grupoPelaNatureza,
   grupoPelaOrigemSuap,
@@ -90,6 +92,189 @@ describe('saldoADescentralizar', () => {
     });
     expect(campus.celulas.map((celula) => celula.ptres)).toEqual(['231796']);
     expect(faltaDescentralizar(campus.celulas[0], 'total')).toBe(600);
+  });
+
+  it('extrai o código do plano interno como no banco', () => {
+    expect(codigoPlanoInterno('L20RLP01ADN - Manutenção - Ação 20RL.231796.3')).toBe('L20RLP01ADN');
+    expect(codigoPlanoInterno('  L21IVP23AEN  ')).toBe('L21IVP23AEN');
+    expect(codigoPlanoInterno('')).toBe('Sem PI');
+    expect(codigoPlanoInterno(null)).toBe('Sem PI');
+  });
+
+  it('monta a auditoria da célula com saldo SUAP, fonte da conta, período das NCs e filtros', () => {
+    const auditoria = buildAuditoriaCelulaSaldo({
+      alvo: { campusUasg: '158882', ptres: '231796', grupo: 'total' },
+      atividades: [
+        {
+          id: 'a1',
+          campus_uasg: '158882',
+          suap_unit_code: '29',
+          sync_source: 'suap_plan_8',
+          sync_active: true,
+          atividade: 'Manutenção predial',
+          origem_recurso: '231796',
+          origem_recurso_raw: 'AD.20RL.231796.3',
+          plano_interno: 'L20RLP01ADN - Manutenção',
+          valor_total: 1000,
+          saldo_disponivel: 120,
+          updated_at: '2026-12-11T15:27:59Z',
+        },
+        {
+          id: 'a2',
+          campus_uasg: '158882',
+          suap_unit_code: '29',
+          sync_source: 'suap_plan_8',
+          sync_active: true,
+          atividade: 'Equipamentos de TI',
+          origem_recurso: '231796',
+          origem_recurso_raw: 'AD.20RL.231796.4',
+          plano_interno: 'L20RLP60ADN - Investimento',
+          valor_total: 500,
+          saldo_disponivel: 50,
+          updated_at: '2026-12-14T10:00:00Z',
+        },
+        {
+          id: 'a-inativa',
+          campus_uasg: '158882',
+          suap_unit_code: '29',
+          sync_source: 'suap_plan_8',
+          sync_active: false,
+          atividade: 'Arquivada',
+          origem_recurso: '231796',
+          origem_recurso_raw: 'AD.20RL.231796.3',
+          plano_interno: 'L20RLP01ADN',
+          valor_total: 9999,
+          saldo_disponivel: 9999,
+        },
+      ],
+      descentralizacoes: [
+        {
+          id: 'n1',
+          campus_uasg: '158882',
+          origem_recurso: '231796',
+          plano_interno: 'L20RLP01ADN',
+          natureza_despesa: '339039',
+          data_emissao: '2026-05-06',
+          descricao: 'Descentralização inicial',
+          valor: 800,
+        },
+        {
+          id: 'n2',
+          campus_uasg: '158882',
+          origem_recurso: '231796',
+          plano_interno: 'L20RLP60ADN',
+          natureza_despesa: '449052',
+          data_emissao: '2026-12-02',
+          descricao: 'AJUSTE',
+          valor: -50,
+        },
+      ],
+      contaSaldos: [
+        { campus_uasg: '158882', ptres: '231796', valor: 860, updated_at: '2026-12-11T10:52:02Z' },
+      ],
+    });
+
+    expect(auditoria.planejadoTotal).toBe(1500);
+    expect(auditoria.saldoDisponivelSuap).toBe(170);
+    expect(auditoria.atividadesCount).toBe(2);
+    expect(auditoria.ultimaAtualizacaoSuap).toBe('2026-12-14T10:00:00Z');
+    expect(auditoria.fonteDescentralizado).toBe('conta');
+    expect(auditoria.valorContaSaldo).toBe(860);
+    expect(auditoria.atualizacaoContaSaldo).toBe('2026-12-11T10:52:02Z');
+    expect(auditoria.somaNotas).toBe(750);
+    expect(auditoria.primeiraNotaData).toBe('2026-05-06');
+    expect(auditoria.ultimaNotaData).toBe('2026-12-02');
+    expect(auditoria.atividades.map((item) => item.id)).toEqual(['a1', 'a2']);
+    expect(auditoria.notas.map((item) => item.id)).toEqual(['n2', 'n1']);
+
+    const somentePi = buildAuditoriaCelulaSaldo({
+      alvo: { campusUasg: '158882', ptres: '231796', planoInterno: 'L20RLP60ADN', grupo: 'capital' },
+      atividades: [
+        {
+          id: 'a1',
+          campus_uasg: '158882',
+          suap_unit_code: '29',
+          sync_source: 'suap_plan_8',
+          sync_active: true,
+          atividade: 'Manutenção predial',
+          origem_recurso: '231796',
+          origem_recurso_raw: 'AD.20RL.231796.3',
+          plano_interno: 'L20RLP01ADN',
+          valor_total: 1000,
+          saldo_disponivel: 120,
+        },
+        {
+          id: 'a2',
+          campus_uasg: '158882',
+          suap_unit_code: '29',
+          sync_source: 'suap_plan_8',
+          sync_active: true,
+          atividade: 'Equipamentos de TI',
+          origem_recurso: '231796',
+          origem_recurso_raw: 'AD.20RL.231796.4',
+          plano_interno: 'L20RLP60ADN - Investimento',
+          valor_total: 500,
+          saldo_disponivel: 50,
+        },
+      ],
+      descentralizacoes: [
+        { id: 'n1', campus_uasg: '158882', origem_recurso: '231796', plano_interno: 'L20RLP01ADN', natureza_despesa: '339039', data_emissao: '2026-05-06', descricao: 'Custeio', valor: 800 },
+        { id: 'n2', campus_uasg: '158882', origem_recurso: '231796', plano_interno: 'L20RLP60ADN', natureza_despesa: '449052', data_emissao: '2026-12-02', descricao: 'AJUSTE', valor: -50 },
+      ],
+    });
+
+    expect(somentePi.fonteDescentralizado).toBe('notas');
+    expect(somentePi.atividades.map((item) => item.id)).toEqual(['a2']);
+    expect(somentePi.notas.map((item) => item.id)).toEqual(['n2']);
+  });
+
+  it('na auditoria do total do campus exclui 230446, TED fora do plano e unidades irmãs da mesma UG', () => {
+    const auditoria = buildAuditoriaCelulaSaldo({
+      alvo: { campusUasg: '158366', grupo: 'total' },
+      atividades: [
+        {
+          id: 'cn',
+          campus_uasg: '158366',
+          suap_unit_code: '19',
+          sync_source: 'suap_plan_8',
+          sync_active: true,
+          atividade: 'Currais Novos',
+          origem_recurso: '231796',
+          origem_recurso_raw: 'AD.20RL.231796.3',
+          plano_interno: 'L20RLP01ADN',
+          valor_total: 1000,
+          saldo_disponivel: 0,
+        },
+        {
+          id: 'juc',
+          campus_uasg: '158366',
+          suap_unit_code: '25',
+          sync_source: 'suap_plan_8',
+          sync_active: true,
+          atividade: 'Jucurutu',
+          origem_recurso: '231796',
+          origem_recurso_raw: 'AD.20RL.231796.3',
+          plano_interno: 'L20RLP01ADN',
+          valor_total: 5000,
+          saldo_disponivel: 5000,
+        },
+      ],
+      descentralizacoes: [
+        { id: 'n-ok', campus_uasg: '158366', origem_recurso: '231796', plano_interno: 'L20RLP01ADN', natureza_despesa: '339039', data_emissao: '2026-01-09', descricao: 'OK', valor: 1000 },
+        { id: 'n-pnae', campus_uasg: '158366', origem_recurso: '230446', plano_interno: 'CFF53M9601N', natureza_despesa: '339032', data_emissao: '2026-02-01', descricao: 'PNAE', valor: 500 },
+        { id: 'n-ted', campus_uasg: '158366', origem_recurso: '229503', plano_interno: 'TED', natureza_despesa: '339039', data_emissao: '2026-03-01', descricao: 'TED', valor: 9000 },
+      ],
+      contaSaldos: [
+        { campus_uasg: '158366', ptres: '231796', valor: 1000 },
+        { campus_uasg: '158366', ptres: '230446', valor: 500 },
+        { campus_uasg: '158366', ptres: '229503', valor: 9000 },
+      ],
+    });
+
+    expect(auditoria.planejadoTotal).toBe(1000);
+    expect(auditoria.valorContaSaldo).toBe(1000);
+    expect(auditoria.notas.map((item) => item.id)).toEqual(['n-ok']);
+    expect(auditoria.contas.map((item) => item.ptres)).toEqual(['231796']);
   });
 });
 

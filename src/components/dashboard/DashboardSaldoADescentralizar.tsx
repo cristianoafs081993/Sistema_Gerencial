@@ -12,6 +12,11 @@ import {
   type SaldoADescentralizarPi,
   type ValoresPorGrupo,
 } from '@/services/saldoADescentralizar';
+import {
+  DashboardSaldoADescentralizarAuditoriaSheet,
+  type LoadAuditoriaFn,
+  type SelecaoAuditoriaCelula,
+} from './DashboardSaldoADescentralizarAuditoriaSheet';
 
 type Grupo = keyof ValoresPorGrupo;
 
@@ -101,12 +106,13 @@ function Detalhe({ titulo, resumo, celula, grupo }: {
   );
 }
 
-function Celula({ resumo, titulo, celula, grupo, destaque }: {
+function Celula({ resumo, titulo, celula, grupo, destaque, onSelect }: {
   resumo: Resumo;
   titulo: string;
   celula?: SaldoADescentralizarCelula;
   grupo: Grupo;
   destaque?: boolean;
+  onSelect?: () => void;
 }) {
   const tom = tomDoResumo(resumo);
   if (resumo.planejado <= 0 && tom !== 'excesso') {
@@ -121,6 +127,28 @@ function Celula({ resumo, titulo, celula, grupo, destaque }: {
     : tom === 'falta'
       ? `falta descentralizar ${formatCurrency(resumo.falta)} de ${formatCurrency(resumo.planejado)} (${formatPercent((resumo.descentralizado / resumo.planejado) * 100)} descentralizado)`
       : `falta descentralizar ${formatCurrency(0)} de ${formatCurrency(resumo.planejado)} (100% descentralizado)`;
+  const conteudo = tom === 'excesso' ? `+${formatCompacto(resumo.excesso)}` : tom === 'falta' ? formatCompacto(resumo.falta) : '✓';
+  const buttonClassName = cn(
+    'flex h-9 w-full items-center justify-center rounded-md px-1 text-xs tabular-nums transition-shadow hover:ring-2 hover:ring-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+    TONS[tom].className,
+    destaque ? 'font-bold' : 'font-semibold',
+  );
+
+  if (onSelect) {
+    return (
+      <td className="p-0.5">
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-label={`${titulo}: ${rotulo}`}
+          className={buttonClassName}
+        >
+          {conteudo}
+        </button>
+      </td>
+    );
+  }
+
   return (
     <td className="p-0.5">
       <Popover>
@@ -128,13 +156,9 @@ function Celula({ resumo, titulo, celula, grupo, destaque }: {
           <button
             type="button"
             aria-label={`${titulo}: ${rotulo}`}
-            className={cn(
-              'flex h-9 w-full items-center justify-center rounded-md px-1 text-xs tabular-nums transition-shadow hover:ring-2 hover:ring-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-              TONS[tom].className,
-              destaque ? 'font-bold' : 'font-semibold',
-            )}
+            className={buttonClassName}
           >
-            {tom === 'excesso' ? `+${formatCompacto(resumo.excesso)}` : tom === 'falta' ? formatCompacto(resumo.falta) : '✓'}
+            {conteudo}
           </button>
         </PopoverTrigger>
         <PopoverContent className="w-64 p-3">
@@ -154,13 +178,15 @@ const celulaDoPi = (ptres: string, pi: SaldoADescentralizarPi): SaldoADescentral
   descentralizado: pi.descentralizado,
 });
 
-export function DashboardSaldoADescentralizarView({ campi, isLoading, isError }: {
+export function DashboardSaldoADescentralizarView({ campi, isLoading, isError, loadAuditoria }: {
   campi: SaldoADescentralizarCampus[];
   isLoading?: boolean;
   isError?: boolean;
+  loadAuditoria?: LoadAuditoriaFn;
 }) {
   const [grupo, setGrupo] = useState<Grupo>('total');
   const [expandidos, setExpandidos] = useState<ReadonlySet<string>>(new Set());
+  const [selecaoAuditoria, setSelecaoAuditoria] = useState<SelecaoAuditoriaCelula | null>(null);
 
   const { linhas, colunas, totalPorPtres, totalGeral, pisPorPtres, totalPorPi } = useMemo(() => {
     const porPtres = new Map<string, SaldoADescentralizarCelula[]>();
@@ -311,28 +337,63 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError }:
                           return pisPorPtres.get(ptres)!.map((pi) => {
                             const doPi = celula?.pis?.find((item) => item.planoInterno === pi);
                             const celulaPi = doPi ? celulaDoPi(ptres, doPi) : undefined;
+                            const titulo = `${campus.nome} · PTRES ${ptres} · PI ${pi}${rotuloGrupo}`;
+                            const resumoPi = celulaPi ? somar([celulaPi], grupo) : ZERO;
                             return (
                               <Celula
                                 key={`${ptres}|${pi}`}
                                 grupo={grupo}
                                 celula={celulaPi}
-                                titulo={`${campus.nome} · PTRES ${ptres} · PI ${pi}${rotuloGrupo}`}
-                                resumo={celulaPi ? somar([celulaPi], grupo) : ZERO}
+                                titulo={titulo}
+                                resumo={resumoPi}
+                                onSelect={() => setSelecaoAuditoria({
+                                  campusUasg: campus.campusUasg,
+                                  campusNome: campus.nome,
+                                  ptres,
+                                  planoInterno: pi,
+                                  grupo,
+                                  titulo,
+                                  resumo: resumoPi,
+                                  celula: celulaPi,
+                                })}
                               />
                             );
                           });
                         }
+                        const titulo = `${campus.nome} · PTRES ${ptres}${rotuloGrupo}`;
+                        const resumoCelula = celula ? somar([celula], grupo) : ZERO;
                         return [(
                           <Celula
                             key={ptres}
                             grupo={grupo}
                             celula={celula}
-                            titulo={`${campus.nome} · PTRES ${ptres}${rotuloGrupo}`}
-                            resumo={celula ? somar([celula], grupo) : ZERO}
+                            titulo={titulo}
+                            resumo={resumoCelula}
+                            onSelect={() => setSelecaoAuditoria({
+                              campusUasg: campus.campusUasg,
+                              campusNome: campus.nome,
+                              ptres,
+                              grupo,
+                              titulo,
+                              resumo: resumoCelula,
+                              celula,
+                            })}
                           />
                         )];
                       })}
-                      <Celula destaque grupo={grupo} titulo={`${campus.nome}${rotuloGrupo}`} resumo={resumo} />
+                      <Celula
+                        destaque
+                        grupo={grupo}
+                        titulo={`${campus.nome}${rotuloGrupo}`}
+                        resumo={resumo}
+                        onSelect={() => setSelecaoAuditoria({
+                          campusUasg: campus.campusUasg,
+                          campusNome: campus.nome,
+                          grupo,
+                          titulo: `${campus.nome}${rotuloGrupo}`,
+                          resumo,
+                        })}
+                      />
                     </tr>
                   );
                 })}
@@ -385,6 +446,11 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError }:
           {algumSemImportacao ? (
             <p className="mt-1 text-[11px] text-muted-foreground">* campus sem descentralizações importadas no SIAGES.</p>
           ) : null}
+          <DashboardSaldoADescentralizarAuditoriaSheet
+            selecao={selecaoAuditoria}
+            onClose={() => setSelecaoAuditoria(null)}
+            loadAuditoria={loadAuditoria}
+          />
         </>
       )}
     </section>

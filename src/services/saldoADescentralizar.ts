@@ -84,6 +84,12 @@ export function grupoPelaNatureza(natureza?: string | null): GrupoDespesa | null
   return null;
 }
 
+/** Espelha `public.plano_interno_codigo`: primeira palavra do PI ou `"Sem PI"`. */
+export function codigoPlanoInterno(planoInterno?: string | null): string {
+  const match = String(planoInterno ?? '').trim().match(/^\S+/);
+  return match?.[0] || 'Sem PI';
+}
+
 export const faltaDescentralizar = (celula: Pick<SaldoADescentralizarCelula, 'planejado' | 'descentralizado'>, grupo: keyof ValoresPorGrupo) =>
   Math.max(celula.planejado[grupo] - celula.descentralizado[grupo], 0);
 
@@ -269,6 +275,257 @@ export function montarSaldoADescentralizar(rows: SaldoADescentralizarRpcRow[]): 
     .filter((campus) => campus.celulas.length > 0);
 }
 
+export type AuditoriaCelulaAlvo = {
+  campusUasg: string;
+  ptres?: string;
+  planoInterno?: string;
+  grupo?: keyof ValoresPorGrupo;
+};
+
+export type AuditoriaAtividadeRow = SaldoADescentralizarAtividadeRow & {
+  id: string;
+  atividade?: string | null;
+  plano_interno?: string | null;
+  saldo_disponivel?: number | string | null;
+  updated_at?: string | null;
+};
+
+export type AuditoriaNotaRow = {
+  id: string;
+  campus_uasg: string | null;
+  origem_recurso: string | null;
+  plano_interno?: string | null;
+  natureza_despesa?: string | null;
+  nota_credito?: string | null;
+  operacao_tipo?: string | null;
+  data_emissao?: string | null;
+  descricao?: string | null;
+  valor: number | string | null;
+};
+
+export type AuditoriaContaRow = SaldoADescentralizarContaRow & {
+  updated_at?: string | null;
+};
+
+export type AuditoriaAtividadeItem = {
+  id: string;
+  atividade: string;
+  ptres: string;
+  planoInterno: string;
+  grupo: GrupoDespesa | null;
+  valorTotal: number;
+  saldoDisponivel: number | null;
+  updatedAt: string | null;
+};
+
+export type AuditoriaNotaItem = {
+  id: string;
+  dataEmissao: string | null;
+  ptres: string;
+  planoInterno: string;
+  naturezaDespesa: string | null;
+  grupo: GrupoDespesa | null;
+  notaCredito: string | null;
+  operacaoTipo: string | null;
+  descricao: string;
+  valor: number;
+};
+
+export type AuditoriaContaItem = {
+  ptres: string;
+  valor: number;
+  updatedAt: string | null;
+};
+
+export type AuditoriaCelulaSaldo = {
+  planejadoTotal: number;
+  saldoDisponivelSuap: number | null;
+  atividadesCount: number;
+  ultimaAtualizacaoSuap: string | null;
+  fonteDescentralizado: 'conta' | 'notas' | 'nenhuma';
+  valorContaSaldo: number | null;
+  atualizacaoContaSaldo: string | null;
+  somaNotas: number;
+  notasCount: number;
+  primeiraNotaData: string | null;
+  ultimaNotaData: string | null;
+  atividades: AuditoriaAtividadeItem[];
+  notas: AuditoriaNotaItem[];
+  contas: AuditoriaContaItem[];
+};
+
+const maxIso = (values: Array<string | null | undefined>): string | null => {
+  let latest: string | null = null;
+  values.forEach((value) => {
+    const text = String(value ?? '').trim();
+    if (!text) return;
+    if (!latest || text > latest) latest = text;
+  });
+  return latest;
+};
+
+/**
+ * Monta a memória de cálculo e as listas de atividades, notas de crédito e saldos de conta que
+ * sustentam uma célula da matriz (campus × PTRES, campus × PTRES × PI ou total do campus).
+ */
+export function buildAuditoriaCelulaSaldo({
+  alvo,
+  atividades: atividadesRows,
+  descentralizacoes: notasRows = [],
+  contaSaldos: contasRows = [],
+}: {
+  alvo: AuditoriaCelulaAlvo;
+  atividades: AuditoriaAtividadeRow[];
+  descentralizacoes?: AuditoriaNotaRow[];
+  contaSaldos?: AuditoriaContaRow[];
+}): AuditoriaCelulaSaldo {
+  const grupoAlvo = alvo.grupo && alvo.grupo !== 'total' ? alvo.grupo : null;
+  const ptresAlvo = alvo.ptres?.trim() || null;
+  const piAlvo = alvo.planoInterno?.trim() || null;
+
+  const atividadesAtivas = filterAtividadeRowsForRead(
+    atividadesRows.filter((row) => row.campus_uasg === alvo.campusUasg),
+    ALL_SUAP_PLAN_UNITS,
+  );
+  const origensDePessoal = getOrigensDePessoal(atividadesAtivas.map((row) => ({
+    origemRecurso: row.origem_recurso ?? '',
+    suapUnitCode: row.suap_unit_code ?? undefined,
+  })));
+  const ignorar = (ptres: string) => !ptres || ptres === PTRES_EXCLUIDO || origensDePessoal.has(ptres);
+
+  const ptresDoPlano = new Set<string>();
+  atividadesAtivas.forEach((row) => {
+    const ptres = String(row.origem_recurso ?? '').trim();
+    if (!ignorar(ptres)) ptresDoPlano.add(ptres);
+  });
+
+  const atividades: AuditoriaAtividadeItem[] = [];
+  let temSaldoSuap = false;
+  let somaSaldoSuap = 0;
+  let planejadoTotal = 0;
+
+  atividadesAtivas.forEach((row) => {
+    const ptres = String(row.origem_recurso ?? '').trim();
+    if (ignorar(ptres)) return;
+    if (ptresAlvo && ptres !== ptresAlvo) return;
+    const pi = codigoPlanoInterno(row.plano_interno);
+    if (piAlvo && pi !== piAlvo) return;
+    const grupo = grupoPelaOrigemSuap(row.origem_recurso_raw);
+    if (grupoAlvo && grupo !== grupoAlvo) return;
+
+    const valorTotal = toNumber(row.valor_total);
+    const saldoDisponivel = row.saldo_disponivel == null || row.saldo_disponivel === ''
+      ? null
+      : toNumber(row.saldo_disponivel);
+    planejadoTotal += valorTotal;
+    if (saldoDisponivel !== null) {
+      temSaldoSuap = true;
+      somaSaldoSuap += saldoDisponivel;
+    }
+
+    atividades.push({
+      id: row.id,
+      atividade: String(row.atividade ?? '').trim() || 'Atividade sem título',
+      ptres,
+      planoInterno: pi,
+      grupo,
+      valorTotal,
+      saldoDisponivel,
+      updatedAt: row.updated_at ?? null,
+    });
+  });
+
+  atividades.sort((a, b) => b.valorTotal - a.valorTotal || a.atividade.localeCompare(b.atividade));
+
+  const ptresPermitido = (ptres: string) => {
+    if (ignorar(ptres)) return false;
+    if (ptresAlvo) return ptres === ptresAlvo;
+    return ptresDoPlano.has(ptres);
+  };
+
+  const notas: AuditoriaNotaItem[] = [];
+  let somaNotas = 0;
+  let primeiraNotaData: string | null = null;
+  let ultimaNotaData: string | null = null;
+
+  notasRows.forEach((row) => {
+    if (row.campus_uasg !== alvo.campusUasg) return;
+    const ptres = String(row.origem_recurso ?? '').trim();
+    if (!ptresPermitido(ptres)) return;
+    const pi = codigoPlanoInterno(row.plano_interno);
+    if (piAlvo && pi !== piAlvo) return;
+    const grupo = grupoPelaNatureza(row.natureza_despesa);
+    if (grupoAlvo && grupo !== grupoAlvo) return;
+
+    const valor = toNumber(row.valor);
+    const dataEmissao = String(row.data_emissao ?? '').trim() || null;
+    somaNotas += valor;
+    if (dataEmissao) {
+      if (!primeiraNotaData || dataEmissao < primeiraNotaData) primeiraNotaData = dataEmissao;
+      if (!ultimaNotaData || dataEmissao > ultimaNotaData) ultimaNotaData = dataEmissao;
+    }
+
+    notas.push({
+      id: row.id,
+      dataEmissao,
+      ptres,
+      planoInterno: pi,
+      naturezaDespesa: String(row.natureza_despesa ?? '').trim() || null,
+      grupo,
+      notaCredito: String(row.nota_credito ?? '').trim() || null,
+      operacaoTipo: String(row.operacao_tipo ?? '').trim() || null,
+      descricao: String(row.descricao ?? '').trim(),
+      valor,
+    });
+  });
+
+  notas.sort((a, b) => {
+    const da = a.dataEmissao ?? '';
+    const db = b.dataEmissao ?? '';
+    if (da !== db) return db.localeCompare(da);
+    return Math.abs(b.valor) - Math.abs(a.valor);
+  });
+
+  const contasPorPtres = new Map<string, AuditoriaContaItem>();
+  contasRows.forEach((row) => {
+    if (row.campus_uasg !== alvo.campusUasg) return;
+    const ptres = String(row.ptres ?? '').trim();
+    if (!ptresPermitido(ptres)) return;
+    const atual = contasPorPtres.get(ptres);
+    const updatedAt = maxIso([atual?.updatedAt, row.updated_at]);
+    contasPorPtres.set(ptres, {
+      ptres,
+      valor: (atual?.valor ?? 0) + toNumber(row.valor),
+      updatedAt,
+    });
+  });
+
+  const contas = Array.from(contasPorPtres.values()).sort((a, b) => a.ptres.localeCompare(b.ptres));
+  const valorContaSaldo = contas.length > 0 ? contas.reduce((sum, item) => sum + item.valor, 0) : null;
+  const fonteDescentralizado: AuditoriaCelulaSaldo['fonteDescentralizado'] = contas.length > 0
+    ? 'conta'
+    : notas.length > 0
+      ? 'notas'
+      : 'nenhuma';
+
+  return {
+    planejadoTotal,
+    saldoDisponivelSuap: temSaldoSuap ? somaSaldoSuap : null,
+    atividadesCount: atividades.length,
+    ultimaAtualizacaoSuap: maxIso(atividades.map((item) => item.updatedAt)),
+    fonteDescentralizado,
+    valorContaSaldo,
+    atualizacaoContaSaldo: maxIso(contas.map((item) => item.updatedAt)),
+    somaNotas,
+    notasCount: notas.length,
+    primeiraNotaData,
+    ultimaNotaData,
+    atividades,
+    notas,
+    contas,
+  };
+}
+
 export const saldoADescentralizarService = {
   /**
    * O cálculo roda no banco (`saldo_a_descentralizar_por_pi`, migration 20261209145135): o navegador recebe
@@ -284,5 +541,51 @@ export const saldoADescentralizarService = {
       .range(from, to));
     if (error) throw error;
     return montarSaldoADescentralizar(data);
+  },
+
+  /**
+   * Carrega sob demanda os registros de origem (atividades do Plano 8, notas de crédito e saldos de conta)
+   * de uma célula clicada da matriz, limitado ao campus (e ao PTRES, quando informado).
+   */
+  async getAuditoriaCelula(alvo: AuditoriaCelulaAlvo): Promise<AuditoriaCelulaSaldo> {
+    const ptres = alvo.ptres?.trim() || null;
+
+    const [atividadesRes, notasRes, contasRes] = await Promise.all([
+      fetchAllSupabasePages<AuditoriaAtividadeRow>((from, to) => {
+        let query = supabase
+          .from('atividades')
+          .select('id,campus_uasg,suap_unit_code,sync_source,sync_active,atividade,origem_recurso,origem_recurso_raw,plano_interno,valor_total,saldo_disponivel,updated_at')
+          .eq('campus_uasg', alvo.campusUasg);
+        if (ptres) query = query.eq('origem_recurso', ptres);
+        return query.order('id', { ascending: true }).range(from, to);
+      }),
+      fetchAllSupabasePages<AuditoriaNotaRow>((from, to) => {
+        let query = supabase
+          .from('descentralizacoes')
+          .select('id,campus_uasg,origem_recurso,plano_interno,natureza_despesa,nota_credito,operacao_tipo,data_emissao,descricao,valor')
+          .eq('campus_uasg', alvo.campusUasg);
+        if (ptres) query = query.eq('origem_recurso', ptres);
+        return query.order('data_emissao', { ascending: false, nullsFirst: false }).order('id', { ascending: true }).range(from, to);
+      }),
+      fetchAllSupabasePages<AuditoriaContaRow>((from, to) => {
+        let query = supabase
+          .from('descentralizacoes_conta_saldos')
+          .select('campus_uasg,ptres,valor,updated_at')
+          .eq('campus_uasg', alvo.campusUasg);
+        if (ptres) query = query.eq('ptres', ptres);
+        return query.order('ptres', { ascending: true }).range(from, to);
+      }),
+    ]);
+
+    if (atividadesRes.error) throw atividadesRes.error;
+    if (notasRes.error) throw notasRes.error;
+    if (contasRes.error) throw contasRes.error;
+
+    return buildAuditoriaCelulaSaldo({
+      alvo,
+      atividades: atividadesRes.data,
+      descentralizacoes: notasRes.data,
+      contaSaldos: contasRes.data,
+    });
   },
 };

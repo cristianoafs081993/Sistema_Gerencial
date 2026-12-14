@@ -2,7 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.fn();
-vi.mock('@/lib/supabase', () => ({ supabase: { rpc: (...args: unknown[]) => rpc(...args) } }));
+const from = vi.fn();
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    rpc: (...args: unknown[]) => rpc(...args),
+    from: (...args: unknown[]) => from(...args),
+  },
+}));
 
 import {
   execucaoPorCampusService,
@@ -112,5 +118,81 @@ describe('leitura pelas funções do banco', () => {
     const consulta = { order: vi.fn(() => consulta), range: vi.fn(async () => ({ data: null, error })) };
     rpc.mockReturnValue(consulta);
     await expect(saldoADescentralizarService.getAll()).rejects.toBe(error);
+  });
+
+  it('getAuditoriaCelula consulta apenas campus e PTRES selecionados sob demanda', async () => {
+    from.mockReset();
+    const calls: Array<{ table: string; eqs: Array<[string, unknown]> }> = [];
+    from.mockImplementation((table: string) => {
+      const entry = { table, eqs: [] as Array<[string, unknown]> };
+      calls.push(entry);
+      const q = {
+        select: vi.fn(() => q),
+        eq: vi.fn((col: string, val: unknown) => {
+          entry.eqs.push([col, val]);
+          return q;
+        }),
+        order: vi.fn(() => q),
+        range: vi.fn(async () => {
+          if (table === 'atividades') {
+            return {
+              data: [{
+                id: 'a1',
+                campus_uasg: '158882',
+                suap_unit_code: '29',
+                sync_source: 'suap_plan_8',
+                sync_active: true,
+                atividade: 'Energia elétrica',
+                origem_recurso: '231796',
+                origem_recurso_raw: 'AD.20RL.231796.3',
+                plano_interno: 'L20RLP01ADN',
+                valor_total: 1000,
+                saldo_disponivel: 250,
+                updated_at: '2026-12-11T15:00:00Z',
+              }],
+              error: null,
+            };
+          }
+          if (table === 'descentralizacoes') {
+            return {
+              data: [{
+                id: 'n1',
+                campus_uasg: '158882',
+                origem_recurso: '231796',
+                plano_interno: 'L20RLP01ADN',
+                natureza_despesa: '339039',
+                data_emissao: '2026-05-06',
+                descricao: 'Inicial',
+                valor: 600,
+              }],
+              error: null,
+            };
+          }
+          return {
+            data: [{ campus_uasg: '158882', ptres: '231796', valor: 700, updated_at: '2026-12-11T10:52:00Z' }],
+            error: null,
+          };
+        }),
+      };
+      return q;
+    });
+
+    const auditoria = await saldoADescentralizarService.getAuditoriaCelula({
+      campusUasg: '158882',
+      ptres: '231796',
+      grupo: 'total',
+    });
+
+    expect(calls).toEqual([
+      { table: 'atividades', eqs: [['campus_uasg', '158882'], ['origem_recurso', '231796']] },
+      { table: 'descentralizacoes', eqs: [['campus_uasg', '158882'], ['origem_recurso', '231796']] },
+      { table: 'descentralizacoes_conta_saldos', eqs: [['campus_uasg', '158882'], ['ptres', '231796']] },
+    ]);
+    expect(auditoria.planejadoTotal).toBe(1000);
+    expect(auditoria.saldoDisponivelSuap).toBe(250);
+    expect(auditoria.fonteDescentralizado).toBe('conta');
+    expect(auditoria.valorContaSaldo).toBe(700);
+    expect(auditoria.somaNotas).toBe(600);
+    expect(auditoria.primeiraNotaData).toBe('2026-05-06');
   });
 });
