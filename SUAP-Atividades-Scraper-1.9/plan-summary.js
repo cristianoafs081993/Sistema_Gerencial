@@ -874,5 +874,6 @@
     requestSummary,
     dispose,
   };
-  if (!window.__SIAGES_SUAP_PLAN_TEST__) enhancePlanTables();
+  // O manifesto casa a rota com qualquer query string (filtros do SUAP); o caminho continua exato aqui.
+  if (!window.__SIAGES_SUAP_PLAN_TEST__ && PLAN_PATH.test(window.location.pathname)) enhancePlanTables();
 })();

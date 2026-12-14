@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.127');
+    expect(manifest.version).toBe('1.9.128');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -71,7 +71,15 @@ describe('pacote da extensao Suape 1.9', () => {
       'https://suap.ifrn.edu.br/documento_eletronico/visualizar_documento/*',
       'https://suap.ifrn.edu.br/documento_eletronico/*',
     ]);
-    expect(plan.matches).toEqual(['https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/']);
+    expect(plan.matches).toEqual(['https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/*']);
+    // O filtro de unidade do SUAP envia o formulário por GET e acrescenta a query string
+    // (?unidade_gestora=...&relatorioplanoatividade_form=...). O padrão do Chrome compara
+    // caminho e query, então sem o curinga o script só entrava na URL sem parâmetros.
+    const planPattern = new RegExp(`^${plan.matches[0].replace(/[.?+^$()[\]{}|\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+    expect(planPattern.test('https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/')).toBe(true);
+    expect(planPattern.test('https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/?unidade_gestora=17&projeto=&etapa=&origem_recurso=&relatorioplanoatividade_form=Aguarde...')).toBe(true);
+    expect(planPattern.test('https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/?unidade_gestora=1&projeto=&etapa=&origem_recurso=&relatorioplanoatividade_form=Aguarde...')).toBe(true);
+    expect(planPattern.test('https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/7/')).toBe(false);
     expect(plan.js).toEqual(['extension-auth-client.js', 'plan-summary.js']);
     expect(process.js).toEqual(['extension-auth-client.js', 'user-preferences.js', 'invoice-dedupe.js', 'process-document.js']);
     expect(fs.readFileSync(extensionFixturePath('plan-summary.js'), 'utf8')).toContain('siages-plan-column-sort');

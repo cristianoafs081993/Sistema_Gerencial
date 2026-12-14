@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SIAGES",
-  "version": "1.9.127",
+  "version": "1.9.128",
   "description": "Paleta Ctrl+K, resumo de processos, caminho BPMN, dados financeiros, atalhos e documentos com IA no SIAGES, SUAP e Comprasnet.",
   "permissions": [
     "activeTab",
@@ -256,7 +256,7 @@
     },
     {
       "matches": [
-        "https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/"
+        "https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/*"
       ],
       "js": [
         "extension-auth-client.js",
