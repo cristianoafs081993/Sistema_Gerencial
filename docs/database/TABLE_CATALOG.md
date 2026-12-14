@@ -1595,6 +1595,8 @@ Observações operacionais e RLS:
 - A RLS de leitura permite somente o próprio `tenant_id`.
 - `process_extraction_jobs.current_run_id` aponta para a execução ativa/mais recente, sem substituir os históricos anteriores.
 - `process_extraction_jobs.next_retry_at` guarda quando um job `retryable` volta a ser chamado pelo pg_cron `process-pdf-retry-dispatch`; `rate_limit_retries` conta as novas tentativas por cota do Gemini e volta a 0 quando o job é reenfileirado manualmente (trigger `process_extraction_jobs_reset_retry`).
+- `process_extraction_jobs.pdf_text` guarda o texto do PDF (por página, ou só a nota fiscal e o texto de apoio) para as novas tentativas não baixarem o PDF de novo; é apagado quando o job termina. `pdf_text_meta` resume a leitura: `scope` (`processo`, `nota_fiscal` ou `nota_escaneada`), páginas sem texto, `invoice_pages`/`scan_pages`, `run_id` da rodada e se o resultado pelo texto veio incompleto (migration `20261211122544_process_extraction_job_pdf_text`).
+- `dispatch_due_process_extraction_jobs` (migration `20261214132209_retomar_jobs_interrompidos`) também retoma jobs que ficaram em `processing` com o lease vencido há mais de 5 min (worker encerrado no meio por tempo ou memória), dos últimos 4 dias e com tentativas sobrando; sem tentativas, marca o job como `failed` com `last_error_code = 'worker_interrompido'`, a execução como falha e o processo como `extraction_failed`.
 
 ### Storage Bucket: `suap-pdfs`
 
