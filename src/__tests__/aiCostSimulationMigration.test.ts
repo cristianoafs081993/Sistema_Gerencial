@@ -57,7 +57,8 @@ describe('atualização diária dos preços', () => {
 
 describe('registro de tokens nas extrações de PDF', () => {
   it('grava o uso devolvido pelo Gemini em cada chamada do worker', () => {
-    expect(sharedSource).toContain('await recordAiUsage(supabase, usageContext, "google", GEMINI_MODEL, response);');
+    expect(sharedSource).toContain('await recordAiUsage(supabase, usageWithKeySource, "google", GEMINI_MODEL, response);');
+    expect(sharedSource).toContain('keySource: geminiApiKey === GEMINI_API_KEY ? "siages" as const : "usuario" as const');
     expect(workerSource).toContain('usageContextFor(job, "extracao_pdf")');
     expect(workerSource).toContain('usageContextFor(job, "extracao_pdf_bloco")');
     expect(workerSource).toContain('usageContextFor(job, "extracao_pdf_conferencia_notas")');
