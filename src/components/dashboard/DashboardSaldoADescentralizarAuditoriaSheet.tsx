@@ -172,16 +172,6 @@ export function DashboardSaldoADescentralizarAuditoriaSheet({
     && selecao.grupo === 'total'
     && Math.abs(dados.valorContaSaldo - dados.somaNotas) >= 0.01,
   );
-  const pisDetalhe = useMemo(() => {
-    if (!selecao?.celula?.pis || selecao.celula.pis.length <= 1 || selecao.planoInterno) return [];
-    return [...selecao.celula.pis]
-      .filter((pi) => pi.planejado[selecao.grupo] > 0 || pi.descentralizado[selecao.grupo] > 0)
-      .sort((a, b) => {
-        const faltaA = Math.max(a.planejado[selecao.grupo] - a.descentralizado[selecao.grupo], 0);
-        const faltaB = Math.max(b.planejado[selecao.grupo] - b.descentralizado[selecao.grupo], 0);
-        return faltaB - faltaA || b.planejado[selecao.grupo] - a.planejado[selecao.grupo];
-      });
-  }, [selecao]);
 
   return (
     <Sheet open={Boolean(selecao)} onOpenChange={(open) => { if (!open) { setTentativa(0); onClose(); } }}>
@@ -270,57 +260,35 @@ export function DashboardSaldoADescentralizarAuditoriaSheet({
                     </div>
                   ) : null}
                   {selecao.celula && selecao.grupo === 'total' && (selecao.celula.planejado.custeio > 0 || selecao.celula.planejado.capital > 0) ? (
-                    <div className="flex flex-wrap gap-x-4 gap-y-0.5 pt-1 text-[11px] text-muted-foreground">
-                      {(['custeio', 'capital'] as const)
-                        .filter((g) => selecao.celula!.planejado[g] > 0 || selecao.celula!.descentralizado[g] > 0)
-                        .map((g) => (
-                          <span key={g} className="tabular-nums">
-                            Falta em {g}: <strong className="font-medium text-foreground">{formatCurrency(faltaDescentralizar(selecao.celula!, g))}</strong>
-                          </span>
-                        ))}
+                    <div className="space-y-0.5 pt-1 text-[11px] text-muted-foreground">
+                      <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+                        {(['custeio', 'capital'] as const)
+                          .filter((g) => selecao.celula!.planejado[g] > 0 || selecao.celula!.descentralizado[g] > 0)
+                          .map((g) => {
+                            const excessoGrupo = Math.max(selecao.celula!.descentralizado[g] - selecao.celula!.planejado[g], 0);
+                            if (excessoGrupo >= TOLERANCIA) {
+                              return (
+                                <span key={g} className="tabular-nums text-destructive">
+                                  <span className="capitalize">{g}</span>: <strong className="font-medium">+{formatCurrency(excessoGrupo)} a mais</strong>
+                                </span>
+                              );
+                            }
+                            return (
+                              <span key={g} className="tabular-nums">
+                                Falta em {g}: <strong className="font-medium text-foreground">{formatCurrency(faltaDescentralizar(selecao.celula!, g))}</strong>
+                              </span>
+                            );
+                          })}
+                      </div>
+                      {mostrarDivergenciaContaNotas ? (
+                        <p className="text-[10px]">
+                          Custeio e capital estimados pelo rateio das NCs sobre o saldo da conta.
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
               </section>
-
-              {pisDetalhe.length > 0 ? (
-                <section aria-label="Composição por plano interno" className="space-y-1.5">
-                  <h3 className="text-xs font-semibold text-foreground">Por plano interno (PI)</h3>
-                  <div className="divide-y divide-border rounded-lg border border-border text-xs">
-                    {pisDetalhe.map((pi) => {
-                      const plan = pi.planejado[selecao.grupo];
-                      const desc = pi.descentralizado[selecao.grupo];
-                      const diff = plan - desc;
-                      return (
-                        <div key={pi.planoInterno} className="flex items-center justify-between gap-2 px-3 py-2">
-                          <div className="min-w-0">
-                            <p className="font-mono text-[11px] font-semibold text-foreground">{pi.planoInterno}</p>
-                            <p className="text-[11px] tabular-nums text-muted-foreground">
-                              Plan. {formatCurrency(plan)} · Desc. {formatCurrency(desc)}
-                            </p>
-                          </div>
-                          <span
-                            className={cn(
-                              'shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
-                              diff <= -TOLERANCIA
-                                ? 'bg-red-100 text-red-900'
-                                : diff >= TOLERANCIA
-                                  ? 'bg-amber-100 text-amber-900'
-                                  : 'bg-emerald-100 text-emerald-900',
-                            )}
-                          >
-                            {diff <= -TOLERANCIA
-                              ? `+${formatCurrency(Math.abs(diff))}`
-                              : diff >= TOLERANCIA
-                                ? formatCurrency(diff)
-                                : '✓'}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              ) : null}
 
               {carregando ? (
                 <div role="status" aria-live="polite" aria-busy="true" className="space-y-2 py-4">

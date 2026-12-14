@@ -93,7 +93,7 @@ describe('DashboardSaldoADescentralizar', () => {
     expect(cell.className).toContain('bg-red-100');
   });
 
-  it('detalha o PTRES por plano interno ao clicar no código e recolhe ao clicar de novo', () => {
+  it('mantém a matriz consolidada por PTRES sem expandir colunas nem comparar por plano interno', () => {
     const comPi: SaldoADescentralizarCampus[] = [
       {
         campusUasg: '158372',
@@ -109,7 +109,6 @@ describe('DashboardSaldoADescentralizar', () => {
               { planoInterno: 'L2994P19ENN', planejado: v(40_000, 0), descentralizado: v(10_000, 0) },
             ],
           },
-          // Um PI só: o PI é o próprio PTRES, não há o que detalhar.
           {
             ptres: '231796',
             planejado: v(5_000, 0),
@@ -122,27 +121,59 @@ describe('DashboardSaldoADescentralizar', () => {
     render(<DashboardSaldoADescentralizarView campi={comPi} />);
     const section = screen.getByTestId('dashboard-saldo-a-descentralizar');
 
-    expect(screen.queryByRole('button', { name: /PTRES 231796: (detalhar|recolher)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /detalhar por plano interno/i })).not.toBeInTheDocument();
     expect(within(section).queryByText('L2994P23AEN')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'PTRES 231802: detalhar por plano interno' }));
-    expect(screen.getByRole('button', { name: 'PTRES 231802: recolher por plano interno' })).toHaveAttribute('aria-expanded', 'true');
-    expect(within(section).getByText('L2994P23AEN')).toBeInTheDocument();
-    expect(within(section).getByText('L2994P19ENN')).toBeInTheDocument();
-
-    const completo = within(section).getByLabelText(/Macau · PTRES 231802 · PI L2994P23AEN: falta descentralizar R\$\s?0,00/);
-    expect(completo).toHaveTextContent('✓');
-    expect(completo.className).toContain('bg-emerald-100');
-    const falta = within(section).getByLabelText(/Macau · PTRES 231802 · PI L2994P19ENN: falta descentralizar R\$\s?30\.000,00/);
-    expect(falta).toHaveTextContent('30 mil');
-    expect(falta.className).toContain('bg-amber-100');
-    // A linha de total continua somando o PTRES inteiro.
-    expect(within(section).getByLabelText(/^Macau: falta descentralizar R\$\s?35\.000,00/)).toBeInTheDocument();
-    expect(within(section).getByText(/rateado pelo peso das notas/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'PTRES 231802: recolher por plano interno' }));
-    expect(within(section).queryByText('L2994P23AEN')).not.toBeInTheDocument();
+    expect(within(section).queryByText(/rateado pelo peso das notas/)).not.toBeInTheDocument();
     expect(within(section).getByLabelText(/Macau · PTRES 231802: falta descentralizar R\$\s?30\.000,00/)).toBeInTheDocument();
+    expect(within(section).getByLabelText(/^Macau: falta descentralizar R\$\s?35\.000,00/)).toBeInTheDocument();
+  });
+
+  it('mostra excesso em capital/custeio no drawer quando um grupo recebeu a mais e compensou a falta do outro', async () => {
+    const zonaNorte: SaldoADescentralizarCampus[] = [
+      {
+        campusUasg: '158368',
+        nome: 'Natal - Zona Norte',
+        semDescentralizacao: false,
+        celulas: [
+          {
+            ptres: '231796',
+            planejado: v(2_079_907.52, 26_078.82),
+            descentralizado: v(2_079_054.07, 26_221.45),
+            pis: [
+              { planoInterno: 'L20RLP01ADN', planejado: v(1_743_516.07, 0), descentralizado: v(2_040_404.67, 0) },
+              { planoInterno: 'L20RLP99IEN', planejado: v(300_000, 282.7), descentralizado: v(0, 0) },
+            ],
+          },
+        ],
+      },
+    ];
+    const loadAuditoria = vi.fn().mockResolvedValue({
+      planejadoTotal: 2_105_986.34,
+      saldoDisponivelSuap: 50_000,
+      atividadesCount: 2,
+      ultimaAtualizacaoSuap: '2026-12-11T15:00:00Z',
+      fonteDescentralizado: 'conta',
+      valorContaSaldo: 2_105_275.52,
+      atualizacaoContaSaldo: '2026-12-11T10:51:00Z',
+      somaNotas: 2_036_753.51,
+      notasCount: 10,
+      primeiraNotaData: '2026-01-09',
+      ultimaNotaData: '2026-12-02',
+      atividades: [],
+      notas: [],
+      contas: [{ ptres: '231796', valor: 2_105_275.52, updatedAt: '2026-12-11T10:51:00Z' }],
+    } satisfies AuditoriaCelulaSaldo);
+
+    render(<DashboardSaldoADescentralizarView campi={zonaNorte} loadAuditoria={loadAuditoria} />);
+    fireEvent.click(screen.getByLabelText(/Natal - Zona Norte · PTRES 231796: falta descentralizar R\$\s?710,82/));
+
+    const drawer = await screen.findByTestId('saldo-a-descentralizar-auditoria-sheet');
+    expect(within(drawer).getByText(/Falta em custeio:/)).toHaveTextContent(/R\$\s?853,45/);
+    expect(within(drawer).getByText(/\+R\$\s?142,63 a mais/)).toBeInTheDocument();
+    expect(within(drawer).queryByText('Por plano interno (PI)')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(drawer).getByText(/Custeio e capital estimados pelo rateio das NCs/)).toBeInTheDocument();
+    });
   });
 
   it('filtra capital e custeio', () => {

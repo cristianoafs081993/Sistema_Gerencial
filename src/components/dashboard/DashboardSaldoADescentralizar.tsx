@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { formatPercentTruncado } from '@/utils/percentFormat';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn, formatCurrency } from '@/lib/utils';
 import {
@@ -9,7 +8,6 @@ import {
   saldoADescentralizarService,
   type SaldoADescentralizarCampus,
   type SaldoADescentralizarCelula,
-  type SaldoADescentralizarPi,
   type ValoresPorGrupo,
 } from '@/services/saldoADescentralizar';
 import {
@@ -94,12 +92,20 @@ function Detalhe({ titulo, resumo, celula, grupo }: {
       </dl>
       {celula && grupo === 'total' && (celula.planejado.custeio > 0 || celula.planejado.capital > 0) ? (
         <dl className="space-y-1 border-t border-border pt-2">
-          {(['custeio', 'capital'] as const).filter((g) => celula.planejado[g] > 0 || celula.descentralizado[g] > 0).map((g) => (
-            <div key={g} className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Falta em {g}</dt>
-              <dd className="font-medium tabular-nums">{formatCurrency(faltaDescentralizar(celula, g))}</dd>
-            </div>
-          ))}
+          {(['custeio', 'capital'] as const).filter((g) => celula.planejado[g] > 0 || celula.descentralizado[g] > 0).map((g) => {
+            const excesso = excessoDescentralizado(celula, g);
+            const temExcesso = excesso >= TOLERANCIA;
+            return (
+              <div key={g} className={cn('flex justify-between gap-3', temExcesso && 'text-destructive')}>
+                <dt className={temExcesso ? 'capitalize' : 'text-muted-foreground'}>
+                  {temExcesso ? `${g} (a mais)` : `Falta em ${g}`}
+                </dt>
+                <dd className="font-medium tabular-nums">
+                  {temExcesso ? `+${formatCurrency(excesso)}` : formatCurrency(faltaDescentralizar(celula, g))}
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       ) : null}
     </div>
@@ -171,13 +177,6 @@ function Celula({ resumo, titulo, celula, grupo, destaque, onSelect }: {
 
 const ZERO: Resumo = { planejado: 0, descentralizado: 0, falta: 0, excesso: 0 };
 
-/** O PI vira uma "célula" própria para reaproveitar a soma, a cor e o detalhe da célula do PTRES. */
-const celulaDoPi = (ptres: string, pi: SaldoADescentralizarPi): SaldoADescentralizarCelula => ({
-  ptres,
-  planejado: pi.planejado,
-  descentralizado: pi.descentralizado,
-});
-
 export function DashboardSaldoADescentralizarView({ campi, isLoading, isError, loadAuditoria }: {
   campi: SaldoADescentralizarCampus[];
   isLoading?: boolean;
@@ -185,10 +184,9 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError, l
   loadAuditoria?: LoadAuditoriaFn;
 }) {
   const [grupo, setGrupo] = useState<Grupo>('total');
-  const [expandidos, setExpandidos] = useState<ReadonlySet<string>>(new Set());
   const [selecaoAuditoria, setSelecaoAuditoria] = useState<SelecaoAuditoriaCelula | null>(null);
 
-  const { linhas, colunas, totalPorPtres, totalGeral, pisPorPtres, totalPorPi } = useMemo(() => {
+  const { linhas, colunas, totalPorPtres, totalGeral } = useMemo(() => {
     const porPtres = new Map<string, SaldoADescentralizarCelula[]>();
     campi.forEach((campus) => campus.celulas.forEach((celula) => {
       porPtres.set(celula.ptres, [...(porPtres.get(celula.ptres) ?? []), celula]);
@@ -204,36 +202,11 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError, l
       .sort((a, b) => b.resumo.falta - a.resumo.falta || a.campus.nome.localeCompare(b.campus.nome));
     const totalGeral = somar(campi.flatMap((campus) => campus.celulas), grupo);
 
-    // Planos internos de cada PTRES: só os que têm planejamento (ou excesso) no grupo escolhido.
-    const pisPorPtres = new Map<string, string[]>();
-    const totalPorPi = new Map<string, Resumo>();
-    colunas.forEach((ptres) => {
-      const porPi = new Map<string, SaldoADescentralizarCelula[]>();
-      (porPtres.get(ptres) ?? []).forEach((celula) => celula.pis?.forEach((pi) => {
-        porPi.set(pi.planoInterno, [...(porPi.get(pi.planoInterno) ?? []), celulaDoPi(ptres, pi)]);
-      }));
-      const resumos = Array.from(porPi.entries())
-        .map(([pi, celulas]) => [pi, somar(celulas, grupo)] as const)
-        .filter(([, resumo]) => resumo.planejado > 0 || resumo.excesso >= TOLERANCIA)
-        .sort(([a, ra], [b, rb]) => rb.falta - ra.falta || rb.planejado - ra.planejado || a.localeCompare(b));
-      resumos.forEach(([pi, resumo]) => totalPorPi.set(`${ptres}|${pi}`, resumo));
-      pisPorPtres.set(ptres, resumos.map(([pi]) => pi));
-    });
-    return { linhas, colunas, totalPorPtres, totalGeral, pisPorPtres, totalPorPi };
+    return { linhas, colunas, totalPorPtres, totalGeral };
   }, [campi, grupo]);
 
   const rotuloGrupo = grupo === 'total' ? '' : ` (${grupo})`;
   const algumSemImportacao = linhas.some(({ campus }) => campus.semDescentralizacao);
-  // Só abre quem tem mais de um PI: com um só, o PI é o próprio PTRES.
-  const detalhavel = (ptres: string) => (pisPorPtres.get(ptres)?.length ?? 0) > 1;
-  const aberto = (ptres: string) => expandidos.has(ptres) && detalhavel(ptres);
-  const algumAberto = colunas.some(aberto);
-  const algumDetalhavel = colunas.some(detalhavel);
-  const alternar = (ptres: string) => setExpandidos((atual) => {
-    const proximo = new Set(atual);
-    if (!proximo.delete(ptres)) proximo.add(ptres);
-    return proximo;
-  });
 
   return (
     <section
@@ -283,38 +256,18 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError, l
             <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
               <thead>
                 <tr className="text-xs text-muted-foreground">
-                  <th scope="col" rowSpan={algumAberto ? 2 : 1} className="sticky left-0 z-10 bg-card pb-1 pr-2 text-left font-medium">Campus</th>
+                  <th scope="col" className="sticky left-0 z-10 bg-card pb-1 pr-2 text-left font-medium">Campus</th>
                   {colunas.map((ptres) => (
                     <th
                       key={ptres}
                       scope="col"
-                      colSpan={aberto(ptres) ? pisPorPtres.get(ptres)!.length : 1}
-                      rowSpan={!aberto(ptres) && algumAberto ? 2 : 1}
                       className="min-w-[64px] pb-1 text-center font-medium tabular-nums"
                     >
-                      {detalhavel(ptres) ? (
-                        <button
-                          type="button"
-                          aria-expanded={aberto(ptres)}
-                          aria-label={`PTRES ${ptres}: ${aberto(ptres) ? 'recolher' : 'detalhar'} por plano interno`}
-                          onClick={() => alternar(ptres)}
-                          className="inline-flex items-center gap-0.5 rounded px-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                        >
-                          {aberto(ptres) ? <ChevronDown aria-hidden className="h-3 w-3" /> : <ChevronRight aria-hidden className="h-3 w-3" />}
-                          {ptres}
-                        </button>
-                      ) : ptres}
+                      {ptres}
                     </th>
                   ))}
-                  <th scope="col" rowSpan={algumAberto ? 2 : 1} className="min-w-[72px] pb-1 text-center font-semibold text-foreground">Total</th>
+                  <th scope="col" className="min-w-[72px] pb-1 text-center font-semibold text-foreground">Total</th>
                 </tr>
-                {algumAberto ? (
-                  <tr className="text-[10px] text-muted-foreground">
-                    {colunas.filter(aberto).flatMap((ptres) => pisPorPtres.get(ptres)!.map((pi) => (
-                      <th key={`${ptres}|${pi}`} scope="col" title={`PTRES ${ptres} · PI ${pi}`} className="min-w-[84px] pb-1 text-center font-medium tabular-nums">{pi}</th>
-                    )))}
-                  </tr>
-                ) : null}
               </thead>
               <tbody>
                 {linhas.map(({ campus, resumo }) => {
@@ -331,38 +284,11 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError, l
                           {campus.semDescentralizacao ? <span aria-hidden className="shrink-0 pl-0.5 text-muted-foreground">*</span> : null}
                         </span>
                       </th>
-                      {colunas.flatMap((ptres) => {
+                      {colunas.map((ptres) => {
                         const celula = porPtres.get(ptres);
-                        if (aberto(ptres)) {
-                          return pisPorPtres.get(ptres)!.map((pi) => {
-                            const doPi = celula?.pis?.find((item) => item.planoInterno === pi);
-                            const celulaPi = doPi ? celulaDoPi(ptres, doPi) : undefined;
-                            const titulo = `${campus.nome} · PTRES ${ptres} · PI ${pi}${rotuloGrupo}`;
-                            const resumoPi = celulaPi ? somar([celulaPi], grupo) : ZERO;
-                            return (
-                              <Celula
-                                key={`${ptres}|${pi}`}
-                                grupo={grupo}
-                                celula={celulaPi}
-                                titulo={titulo}
-                                resumo={resumoPi}
-                                onSelect={() => setSelecaoAuditoria({
-                                  campusUasg: campus.campusUasg,
-                                  campusNome: campus.nome,
-                                  ptres,
-                                  planoInterno: pi,
-                                  grupo,
-                                  titulo,
-                                  resumo: resumoPi,
-                                  celula: celulaPi,
-                                })}
-                              />
-                            );
-                          });
-                        }
                         const titulo = `${campus.nome} · PTRES ${ptres}${rotuloGrupo}`;
                         const resumoCelula = celula ? somar([celula], grupo) : ZERO;
-                        return [(
+                        return (
                           <Celula
                             key={ptres}
                             grupo={grupo}
@@ -379,7 +305,7 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError, l
                               celula,
                             })}
                           />
-                        )];
+                        );
                       })}
                       <Celula
                         destaque
@@ -401,28 +327,15 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError, l
               <tfoot>
                 <tr>
                   <th scope="row" className="sticky left-0 z-10 bg-card pt-1 pr-2 text-left text-xs font-semibold sm:text-sm">Total</th>
-                  {colunas.flatMap((ptres) => {
-                    if (aberto(ptres)) {
-                      return pisPorPtres.get(ptres)!.map((pi) => (
-                        <Celula
-                          key={`${ptres}|${pi}`}
-                          destaque
-                          grupo={grupo}
-                          titulo={`PTRES ${ptres} · PI ${pi}${rotuloGrupo}`}
-                          resumo={totalPorPi.get(`${ptres}|${pi}`) ?? ZERO}
-                        />
-                      ));
-                    }
-                    return [(
-                      <Celula
-                        key={ptres}
-                        destaque
-                        grupo={grupo}
-                        titulo={`PTRES ${ptres}${rotuloGrupo}`}
-                        resumo={totalPorPtres.get(ptres) ?? ZERO}
-                      />
-                    )];
-                  })}
+                  {colunas.map((ptres) => (
+                    <Celula
+                      key={ptres}
+                      destaque
+                      grupo={grupo}
+                      titulo={`PTRES ${ptres}${rotuloGrupo}`}
+                      resumo={totalPorPtres.get(ptres) ?? ZERO}
+                    />
+                  ))}
                   <Celula destaque grupo={grupo} titulo={`Todos os campi${rotuloGrupo}`} resumo={totalGeral} />
                 </tr>
               </tfoot>
@@ -437,12 +350,6 @@ export function DashboardSaldoADescentralizarView({ campi, isLoading, isError, l
               </span>
             ))}
           </div>
-          {algumDetalhavel ? (
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Toque no código do PTRES para detalhar por plano interno (PI).
-              {algumAberto ? ' Onde há saldo de conta importado, o valor por PI é rateado pelo peso das notas de crédito.' : ''}
-            </p>
-          ) : null}
           {algumSemImportacao ? (
             <p className="mt-1 text-[11px] text-muted-foreground">* campus sem descentralizações importadas no SIAGES.</p>
           ) : null}
