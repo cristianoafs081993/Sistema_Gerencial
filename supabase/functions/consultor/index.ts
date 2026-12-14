@@ -160,7 +160,7 @@ ${contextoNormativos}`;
           if (done) break;
           await writer.write(value);
         }
-      } catch (err) { console.error(err); } finally { try { await writer.close(); } catch (_) {} }
+      } catch (err) { console.error(err); } finally { try { await writer.close(); } catch (_) { /* stream já fechado */ } }
     })();
 
     return new Response(readable, { headers: { ...corsHeaders, "Content-Type": "text/event-stream" } });
