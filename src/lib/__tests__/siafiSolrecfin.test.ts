@@ -400,8 +400,8 @@ describe('solrecfin da extensão SIAFI', () => {
       { captureId: 'x', capturedAt: '2026-10-02T12:00:00Z', document: '2026 NP 10', process: '23035.000123.2026-11', creditor: 'Silva; "Filhos"', creditorCode: '123', empenho: '2026NE000001', ptres: '230000', code: 'EXE001', source: '1000000000', valueCents: 123456 },
       { captureId: 'y', capturedAt: '2026-10-03T12:00:00Z', document: '2026 NP 11', creditor: '=HYPERLINK("x")', code: null, source: '1000000000', valueCents: null, warning: 'Empenho não identificado', ignored: true },
     ]);
-    const lines = csv.replace(/^﻿/, '').trim().split('\r\n');
-    expect(csv.startsWith('﻿')).toBe(true);
+    const lines = csv.replace(/^\uFEFF/, '').trim().split('\r\n');
+    expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(lines[0]).toBe('Data;Hora;NP/RP;Processo;Credor;CPF/CNPJ do credor;Empenho;PTRES;Código;Fonte;Valor;Situação');
     expect(lines[1]).toBe('02/10/2026;09:00;2026 NP 10;23035.000123.2026-11;"Silva; ""Filhos""";123;2026NE000001;230000;EXE001;1000000000;1.234,56;');
     expect(lines[2]).toContain(`"'=HYPERLINK(""x"")"`);

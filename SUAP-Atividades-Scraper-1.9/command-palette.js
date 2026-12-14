@@ -972,7 +972,7 @@
       const value = row.valueCents === null || row.valueCents === undefined ? '' : solrecfinFormatCopyValue(row.valueCents);
       return [when.date, when.time, row.document, row.process, row.creditor, row.creditorCode, row.empenho, row.ptres, row.code, row.source, value, status].map(cell).join(';');
     });
-    return `﻿${[header.join(';'), ...lines].join('\r\n')}\r\n`;
+    return `\uFEFF${[header.join(';'), ...lines].join('\r\n')}\r\n`;
   }
 
   function openSolrecfinReport(month, options = {}) {
