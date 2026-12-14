@@ -12,6 +12,8 @@ Se já há lista do processo, ela é mantida. `siages:suap-lc-rebuild` remonta. 
 
 Extensão 1.9.91: `Ctrl+K → Preencher dedução DOB035` abre uma entrada local para valores conferidos. A ação identifica o processo e a situação no formulário SIAFI, e preenche apenas os campos comuns do item DOB035 aberto, sem confirmar ou registrar; opção local lê valor explicitamente rotulado em trecho colado pelo usuário. Detalhes e limites: [SIAFI_DEDUCOES_MAPEAMENTO](../integrations/SIAFI_DEDUCOES_MAPEAMENTO.md).
 
+Extensão 1.9.130: menu da conta do popup ganha "Chave do Gemini (IA)" para cadastrar, trocar e apagar a chave própria do Gemini, com as mesmas RPCs do site. Detalhes em [Chave do Gemini (IA)](#chave-do-gemini-ia).
+
 Extensão 1.9.129: `solrecfin` guarda as capturas em `chrome.storage.local` por 13 meses e ganha o botão **Relatório mensal**, uma tela no mesmo diálogo com as liquidações do mês (uma linha por NP/RP, processo, credor, empenho, código/fonte e valor), totais por código e fonte e download CSV. **Limpar acumulado de hoje** só esconde do resumo diário (`cleared: true`). Sem backend. Detalhes em [SUAP_COMMAND_PALETTE](../integrations/SUAP_COMMAND_PALETTE.md#relatório-mensal-de-liquidações-solrecfin).
 
 Extensão 1.9.78: as linhas de código/fonte de `solrecfin` expandem/recolhem o detalhamento ao clicar em qualquer célula. O botão nativo integrado ao código oferece Enter/Espaço e indica o estado na seta, sem coluna de ações. O detalhamento filtra as mesmas entradas locais por dia, código e fonte usadas na agregação. Cada captura mostra documento, empenho, PTRES, horário de Brasília e valor, com subtotal. Capturas repetidas permanecem separadas; registros legados sem identificação usam indicação explícita. Expansão e recolhimento são locais, sem novas consultas. Contrato: [paleta global](../integrations/SUAP_COMMAND_PALETTE.md).
@@ -254,6 +256,8 @@ Observacoes:
 
 ### Chave do Gemini (IA)
 Menu do usuário > "Chave do Gemini (IA)" abre `GeminiKeyDialog` (`src/components/ai/GeminiKeyDialog.tsx`), que usa `src/services/geminiKey.ts`: testa a chave no Google (`GET /v1beta/models` com `x-goog-api-key`) e salva pela RPC `ai_salvar_minha_chave`; depois disso o navegador só vê os 4 últimos caracteres. O cliente Supabase (`src/lib/supabase.ts` e `extensionSupabase.ts`) passa por `createGeminiKeyAwareFetch`: um `403` de `/functions/v1/` com `code: GEMINI_KEY_REQUIRED` dispara um aviso com o botão "Cadastrar chave", sem alterar a resposta. Chamadas com `fetch` direto usam `notifyIfGeminiKeyRequired` (ex.: `ConsultorSessions`, que agora envia o token da sessão).
+
+Na extensão (1.9.130+), o menu da conta no cabeçalho do popup tem o item "Chave do Gemini (IA)", que abre a seção `gemini-key` do popup (`SUAP-Atividades-Scraper-1.9/gemini-key.js` + `popup.js`). Ela chama as mesmas RPCs (`ai_minha_chave_status`, `ai_salvar_minha_chave`, `ai_apagar_minha_chave`) por `/rest/v1/rpc/` com a sessão da extensão, testa a chave no Google pelo cabeçalho antes de salvar e não grava a chave no `chrome.storage`. Apagar pede um segundo clique. A chave cadastrada vale para o site e para a extensão.
 
 
 ### Energia Campus

@@ -80,6 +80,7 @@ const SECTION_TITLES = {
   'process-box': 'Caixas de processos',
   plan: 'Atividades — Plano 8',
   rds: 'RDs — Requisições de despesas',
+  'gemini-key': 'Chave do Gemini (IA)',
 };
 const navItems = Array.from(document.querySelectorAll('.nav-item[data-section]'));
 const navSubmenuToggles = Array.from(document.querySelectorAll('.nav-parent[aria-controls]'));
@@ -87,6 +88,7 @@ const sectionViews = Array.from(document.querySelectorAll('.view[data-section]')
 const navSiafiItem = document.getElementById('nav-siafi');
 const navSyncGroup = document.getElementById('nav-sync-group');
 const navAccountPresence = document.getElementById('nav-account-presence');
+const geminiKeyPanel = document.getElementById('gemini-key-panel');
 const popupContent = document.getElementById('popup-content');
 const workspaceHeader = document.getElementById('workspace-header');
 const workspaceSectionTitle = document.getElementById('workspace-section-title');
@@ -377,6 +379,7 @@ function renderExtensionAccount(session) {
   extensionAuthUser.hidden = !connected;
   if (!connected) setUserMenuOpen(false);
   if (extensionAuthCampusField) extensionAuthCampusField.hidden = !connected;
+  if (geminiKeyPanel) geminiKeyPanel.hidden = !connected;
   if (extensionAuthUserName) extensionAuthUserName.textContent = connected ? displayName : '';
   extensionAuthUserEmail.textContent = connected ? (email || 'Conta SIAGES conectada') : '';
   if (headerDropdownUserName) headerDropdownUserName.textContent = connected ? displayName : '';
@@ -610,6 +613,134 @@ extensionUserCampusSelect?.addEventListener('change', async () => {
     extensionUserCampusSelect.disabled = false;
   }
 });
+// Chave do Gemini (IA): mesmas RPCs da tela do SIAGES. A chave vai para o Vault e nunca volta
+// para a extensão (só os 4 últimos caracteres); nada aqui a guarda no chrome.storage.
+const geminiKeyApi = globalThis.SiagesGeminiKey;
+const geminiKeyOpenButton = document.getElementById('btn-open-gemini-key');
+const geminiKeyForm = document.getElementById('gemini-key-form');
+const geminiKeyInput = document.getElementById('gemini-key-input');
+const geminiKeyStatusEl = document.getElementById('gemini-key-status');
+const geminiKeyMessageEl = document.getElementById('gemini-key-message');
+const geminiKeySaveButton = document.getElementById('btn-gemini-key-save');
+const geminiKeyDeleteButton = document.getElementById('btn-gemini-key-delete');
+const GEMINI_KEY_DELETE_LABEL = 'Apagar minha chave';
+const GEMINI_KEY_DELETE_CONFIRM_LABEL = 'Confirmar: apagar a chave';
+let geminiKeyRequest = 0;
+let geminiKeyBusy = false;
+
+async function geminiKeyRpc(name, body) {
+  const session = await getStoredExtensionSession();
+  if (!session?.accessToken) throw new Error('Entre no SIAGES para cadastrar a sua chave do Gemini.');
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${session.accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body || {}),
+  });
+  const text = await response.text().catch(() => '');
+  let payload = null;
+  try { payload = text ? JSON.parse(text) : null; } catch { /* Resposta sem JSON. */ }
+  if (!response.ok) {
+    throw new Error(payload?.message || `O SIAGES recusou a operação com a chave (HTTP ${response.status}).`);
+  }
+  return payload;
+}
+
+const geminiKeyClient = geminiKeyApi?.createClient({ fetchRpc: geminiKeyRpc });
+
+function resetGeminiKeyDeleteButton() {
+  if (!geminiKeyDeleteButton) return;
+  delete geminiKeyDeleteButton.dataset.confirm;
+  geminiKeyDeleteButton.textContent = GEMINI_KEY_DELETE_LABEL;
+}
+
+function renderGeminiKeyStatus(status) {
+  if (!geminiKeyApi) return;
+  if (geminiKeyStatusEl) geminiKeyStatusEl.textContent = geminiKeyApi.describeStatus(status);
+  if (geminiKeyDeleteButton) geminiKeyDeleteButton.hidden = !status?.hasKey;
+  if (geminiKeySaveButton) geminiKeySaveButton.textContent = status?.hasKey ? 'Trocar chave' : 'Salvar chave';
+  resetGeminiKeyDeleteButton();
+}
+
+function setGeminiKeyBusy(busy) {
+  geminiKeyBusy = busy;
+  if (geminiKeySaveButton) geminiKeySaveButton.disabled = busy;
+  if (geminiKeyDeleteButton) geminiKeyDeleteButton.disabled = busy;
+  if (geminiKeyInput) geminiKeyInput.disabled = busy;
+}
+
+async function loadGeminiKeyStatus() {
+  if (!geminiKeyClient) return;
+  const request = ++geminiKeyRequest;
+  renderGeminiKeyStatus(null);
+  try {
+    const status = await geminiKeyClient.status();
+    if (request !== geminiKeyRequest) return;
+    renderGeminiKeyStatus(status);
+  } catch (error) {
+    if (request !== geminiKeyRequest) return;
+    if (geminiKeyStatusEl) geminiKeyStatusEl.textContent = 'Não foi possível consultar a sua chave agora.';
+    setFormMessage(geminiKeyMessageEl, formatExtensionAuthError(error), true);
+  }
+}
+
+geminiKeyOpenButton?.addEventListener('click', () => {
+  setUserMenuOpen(false);
+  selectSection('gemini-key', { remember: false });
+  setFormMessage(geminiKeyMessageEl, '');
+  if (geminiKeyInput) geminiKeyInput.value = '';
+  void loadGeminiKeyStatus();
+  geminiKeyInput?.focus();
+});
+
+geminiKeyForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!geminiKeyClient || geminiKeyBusy) return;
+  const formatError = geminiKeyApi.validateFormat(geminiKeyInput?.value);
+  if (formatError) {
+    setFormMessage(geminiKeyMessageEl, formatError, true);
+    return;
+  }
+  setGeminiKeyBusy(true);
+  setFormMessage(geminiKeyMessageEl, 'Testando a chave no Google…');
+  try {
+    const status = await geminiKeyClient.save(geminiKeyInput?.value);
+    geminiKeyRequest += 1;
+    if (geminiKeyInput) geminiKeyInput.value = '';
+    renderGeminiKeyStatus(status);
+    setFormMessage(geminiKeyMessageEl, `Chave salva. Ela termina em ${status.keyHint || '••••'}.`);
+  } catch (error) {
+    setFormMessage(geminiKeyMessageEl, formatExtensionAuthError(error), true);
+  } finally {
+    setGeminiKeyBusy(false);
+  }
+});
+
+geminiKeyDeleteButton?.addEventListener('click', async () => {
+  if (!geminiKeyClient || geminiKeyBusy) return;
+  if (geminiKeyDeleteButton.dataset.confirm !== 'true') {
+    geminiKeyDeleteButton.dataset.confirm = 'true';
+    geminiKeyDeleteButton.textContent = GEMINI_KEY_DELETE_CONFIRM_LABEL;
+    setFormMessage(geminiKeyMessageEl, 'Clique de novo para apagar. Sem chave, a IA pode ficar indisponível para a sua conta.');
+    return;
+  }
+  setGeminiKeyBusy(true);
+  try {
+    const status = await geminiKeyClient.remove();
+    geminiKeyRequest += 1;
+    renderGeminiKeyStatus(status);
+    setFormMessage(geminiKeyMessageEl, 'Chave apagada.');
+  } catch (error) {
+    resetGeminiKeyDeleteButton();
+    setFormMessage(geminiKeyMessageEl, formatExtensionAuthError(error), true);
+  } finally {
+    setGeminiKeyBusy(false);
+  }
+});
+
 void updateExtensionAuthStatus();
 chrome?.storage?.onChanged?.addListener((changes, areaName) => {
   if (areaName === 'local' && changes['siages-process-box-sync-state']) updateProcessBoxSyncStatus();

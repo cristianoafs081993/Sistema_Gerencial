@@ -458,6 +458,10 @@
             <p id="header-auth-feedback" class="header-user-feedback" role="status" aria-live="polite"></p>
           </div>
           <div class="header-user-separator" role="separator"></div>
+          <button id="btn-open-gemini-key" type="button" class="header-user-item" role="menuitem">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>
+            Chave do Gemini (IA)
+          </button>
           <button id="btn-extension-sign-out" type="button" class="header-user-item is-danger" role="menuitem">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
             Sair
@@ -486,6 +490,24 @@
       <p id="extension-auth-status" class="helper" role="status" aria-live="polite">Verificando sua sessão…</p>
     </div>
     <p class="login-supplier">É fornecedor contratado? <a href="https://www.siages.com.br/portal-fornecedor" target="_blank" rel="noopener noreferrer">Portal do Fornecedor</a></p>
+  </section>
+
+  <section id="gemini-key-panel" class="view" data-section="gemini-key" hidden aria-labelledby="gemini-key-title">
+    <h2 id="gemini-key-title" class="sr-only">Chave do Gemini (IA)</h2>
+    <div class="panel">
+      <p class="helper">Os recursos de IA do SIAGES usam o Gemini, do Google. Cadastre aqui a sua chave de API; ela vale no site e na extensão.</p>
+      <p id="gemini-key-status" role="status" aria-live="polite">Consultando a sua chave…</p>
+      <form id="gemini-key-form" autocomplete="off">
+        <label for="gemini-key-input">Chave de API do Gemini</label>
+        <input id="gemini-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Cole a chave do Google AI Studio">
+        <div class="actions actions-end" style="margin-top: 12px">
+          <button id="btn-gemini-key-delete" type="button" class="secondary" hidden>Apagar minha chave</button>
+          <button id="btn-gemini-key-save" type="submit">Salvar chave</button>
+        </div>
+      </form>
+      <p id="gemini-key-message" aria-live="polite"></p>
+    </div>
+    <p class="helper">Crie uma chave gratuita no <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. Antes de salvar, a chave é testada no Google. Depois de salva, ela fica guardada no SIAGES e só os 4 últimos caracteres aparecem aqui.</p>
   </section>
 
   <section id="siafi-favorecidos-card" class="view" data-section="siafi" hidden aria-labelledby="siafi-favorecidos-title">
@@ -915,6 +937,7 @@
   <script src="extension-auth-client.js"></script>
   <script src="user-preferences.js"></script>
   <script src="minuta-modelos.js"></script>
+  <script src="gemini-key.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
