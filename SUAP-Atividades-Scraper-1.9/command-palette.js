@@ -538,11 +538,22 @@
     });
   }
 
+  // O relatório mensal guarda o mês atual e os 12 anteriores; o resumo diário continua com 7 dias.
+  const SOLRECFIN_REPORT_MONTHS = 13;
+
+  function solrecfinMonths(now = new Date()) {
+    const [year, month] = solrecfinDay(now).split('-').map(Number);
+    return Array.from({ length: SOLRECFIN_REPORT_MONTHS }, (_, index) => {
+      const date = new Date(Date.UTC(year, month - 1 - index, 1));
+      return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+    });
+  }
+
   function retainSolrecfinHistory(entries, now = new Date()) {
-    const days = new Set(solrecfinDays(now));
+    const months = new Set(solrecfinMonths(now));
     return (Array.isArray(entries) ? entries : []).filter(entry => entry?.captureId)
       .map(entry => ({ ...entry, day: solrecfinDay(entry.capturedAt) }))
-      .filter(entry => days.has(entry.day));
+      .filter(entry => entry.day && months.has(entry.day.slice(0, 7)));
   }
 
   async function refreshSolrecfinHistory() {
@@ -619,10 +630,24 @@
     const ptres = fields.find(field => /ptres/.test(normalizeSolrecfinText(field.label)))?.value
       || normalizedText.match(/\bptres\s*[:\-]?\s*(\d{6})/)?.[1] || '';
     const source = String(ptres).replace(/\D/g, '') === '230446' ? '1333000000' : '1000000000';
+    // Processo e credor só servem ao relatório mensal; vêm dos Dados Básicos do DH.
+    const basicText = (idPattern, labelPattern) => {
+      const field = basicFields.find(candidate => idPattern.test(String(candidate.id || '')))
+        || basicFields.find(candidate => labelPattern.test(normalizeSolrecfinText(candidate.label)));
+      return String(field?.value ?? '').replace(/\s+/g, ' ').trim();
+    };
+    const processDigits = [basicText(/:processo$/, /^processo/), basicText(/:observacao$/, /^observacao/).match(/\d{5}\.\d{6}[./]\d{4}-\d{2}/)?.[0] || '']
+      .map(value => value.replace(/\D/g, '')).find(value => value.length === 17);
+    const process = processDigits
+      ? `${processDigits.slice(0, 5)}.${processDigits.slice(5, 11)}.${processDigits.slice(11, 15)}-${processDigits.slice(15)}`
+      : basicText(/:processo$/, /^processo/).slice(0, 60);
     return {
       captureId: String(record?.captureId || `${Date.now()}-${Math.random()}`),
       capturedAt: record?.finishedAt || record?.startedAt || new Date().toISOString(),
       document: [record?.document?.year, record?.document?.type, record?.document?.number].filter(Boolean).join(' '),
+      process,
+      creditor: basicText(/:nomeCredorDevedor/, /^nome do credor/).slice(0, 120),
+      creditorCode: basicText(/:credorDevedor$/, /^codigo do credor/).replace(/\D/g, '').slice(0, 14),
       empenho,
       ptres: String(ptres).replace(/\D/g, ''),
       code,
@@ -756,19 +781,19 @@
     const days = solrecfinDays();
     solrecfinSelectedDay = days.includes(day) ? day : days[0];
     solrecfinEntries = retainSolrecfinHistory(solrecfinEntries);
-    const dailyEntries = solrecfinEntries.filter(entry => entry.day === solrecfinSelectedDay);
+    // "Limpar acumulado de hoje" só esconde do resumo diário; o relatório mensal continua vendo a captura.
+    const dailyEntries = solrecfinEntries.filter(entry => entry.day === solrecfinSelectedDay && !entry.cleared);
     const body = detailDialogEl.querySelector('.suape-cp-detail-body');
     const groups = aggregateSolrecfinEntries(dailyEntries);
     const pending = dailyEntries.filter(entry => entry.warning);
     const ignoredDailyCount = dailyEntries.filter(entry => entry?.code && entry.valueCents !== null && entry.valueCents !== undefined && entry.ignored).length;
-    const hasActions = ignoredDailyCount > 0 || solrecfinSelectedDay === days[0];
     detailDialogEl.querySelector('.suape-cp-detail-title').textContent = 'Solicitação financeira (solrecfin)';
     setElementHtml(body, `<div class="suape-cp-info-card">
       <label class="suape-cp-info-row"><span class="suape-cp-info-key">Dia:</span><select data-solrecfin-day aria-label="Dia da solicitação financeira">${days.map(item => `<option value="${item}" ${item === solrecfinSelectedDay ? 'selected' : ''}>${item.split('-').reverse().join('/')}${item === days[0] ? ' (hoje)' : ''}</option>`).join('')}</select></label>
       <div class="suape-cp-info-row"><span class="suape-cp-info-key">Capturas do dia:</span><span class="suape-cp-info-val"><span data-solrecfin-count>${dailyEntries.length}</span>${ignoredDailyCount ? `<span class="suape-cp-solrecfin-ignored-note" data-solrecfin-ignored-count>(${ignoredDailyCount} ${ignoredDailyCount === 1 ? 'desconsiderada' : 'desconsideradas'})</span>` : ''}</span></div>
       ${groups.length ? `<div class="suape-cp-solrecfin-scroll"><table class="suape-cp-detail-table"><thead><tr><th scope="col">Código</th><th scope="col">Fonte</th><th scope="col">Valor</th></tr></thead><tbody>${groups.map((group, index) => renderSolrecfinGroup(group, index, dailyEntries, expandedKeys)).join('')}</tbody></table></div>` : '<p class="suape-cp-empty-desc">Nenhuma captura válida acumulada.</p>'}
       ${pending.length ? `<p class="suape-cp-empty-desc">Pendências não somadas: ${pending.map(entry => escapeHtml(entry.warning)).join('; ')}.</p>` : ''}
-      ${hasActions ? `<div class="suape-cp-solrecfin-actions">${ignoredDailyCount > 0 ? '<button type="button" data-solrecfin-restore-all class="suape-cp-solrecfin-restore">Considerar todas</button>' : ''}${solrecfinSelectedDay === days[0] ? '<button type="button" data-solrecfin-clear class="suape-cp-detail-close-action">Limpar acumulado de hoje</button>' : ''}</div>` : ''}
+      <div class="suape-cp-solrecfin-actions"><button type="button" data-solrecfin-report class="suape-cp-solrecfin-restore">Relatório mensal</button>${ignoredDailyCount > 0 ? '<button type="button" data-solrecfin-restore-all class="suape-cp-solrecfin-restore">Considerar todas</button>' : ''}${solrecfinSelectedDay === days[0] ? '<button type="button" data-solrecfin-clear class="suape-cp-detail-close-action">Limpar acumulado de hoje</button>' : ''}</div>
       <p data-solrecfin-status role="status">${escapeHtml(statusText)}</p>
     </div>`);
     const getExpandedKeys = () => new Set(
@@ -777,6 +802,7 @@
         .filter(Boolean),
     );
     body.querySelector('[data-solrecfin-day]').addEventListener('change', event => openSolrecfinDetail(event.target.value));
+    body.querySelector('[data-solrecfin-report]').addEventListener('click', () => openSolrecfinReport(solrecfinSelectedDay.slice(0, 7)));
     body.querySelectorAll('[data-solrecfin-toggle]').forEach(button => button.addEventListener('click', () => {
       const expanded = button.getAttribute('aria-expanded') !== 'true';
       button.setAttribute('aria-expanded', String(expanded));
@@ -866,7 +892,8 @@
       event.target.disabled = true;
       try {
         await queueSolrecfinChange(async () => {
-          solrecfinEntries = solrecfinEntries.filter(entry => entry.day !== solrecfinDay());
+          const today = solrecfinDay();
+          solrecfinEntries = solrecfinEntries.map(entry => (entry.day === today && !entry.cleared ? { ...entry, cleared: true } : entry));
           await writeSolrecfinStorage();
         });
         openSolrecfinDetail();
@@ -887,6 +914,132 @@
         openSolrecfinDetail(solrecfinSelectedDay === displayedToday ? solrecfinDay() : solrecfinSelectedDay);
       }
     }, 1000);
+  }
+
+  function solrecfinMonthLabel(month) {
+    const label = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`));
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  }
+
+  function solrecfinDateTime(value) {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return { date: 'Não informada', time: '' };
+    return {
+      date: date.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }),
+      time: date.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }),
+    };
+  }
+
+  // Uma linha por NP/RP no mês: capturas repetidas do mesmo documento contam uma vez (vale a mais recente).
+  function solrecfinReportRows(entries, month) {
+    const latest = new Map();
+    for (const entry of entries || []) {
+      const day = entry?.day || solrecfinDay(entry?.capturedAt);
+      if (!entry?.captureId || !day || day.slice(0, 7) !== month) continue;
+      const doc = String(entry.document || '').trim();
+      const key = /\d$/.test(doc) ? `doc:${doc.toUpperCase()}` : `capture:${entry.captureId}`;
+      const current = latest.get(key);
+      const repeats = (current?.repeats || 0) + 1;
+      const newer = !current || String(entry.capturedAt || '') >= String(current.capturedAt || '');
+      latest.set(key, { ...(newer ? entry : current), day: newer ? day : current.day, repeats });
+    }
+    return Array.from(latest.values()).sort((left, right) => String(left.capturedAt || '').localeCompare(String(right.capturedAt || '')));
+  }
+
+  function solrecfinReportSummary(rows) {
+    const active = rows.filter(row => !row.ignored);
+    const valued = active.filter(row => row.valueCents !== null && row.valueCents !== undefined);
+    return {
+      count: active.length,
+      ignored: rows.length - active.length,
+      totalCents: valued.reduce((sum, row) => sum + (Number(row.valueCents) || 0), 0),
+      pending: active.filter(row => row.warning).length,
+      groups: aggregateSolrecfinEntries(rows),
+    };
+  }
+
+  function solrecfinReportCsv(rows) {
+    const cell = value => {
+      let text = String(value ?? '');
+      // Evita que planilhas interpretem nomes como fórmula.
+      if (/^[=+\-@]/.test(text)) text = `'${text}`;
+      return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const header = ['Data', 'Hora', 'NP/RP', 'Processo', 'Credor', 'CPF/CNPJ do credor', 'Empenho', 'PTRES', 'Código', 'Fonte', 'Valor', 'Situação'];
+    const lines = rows.map(row => {
+      const when = solrecfinDateTime(row.capturedAt);
+      const status = row.ignored ? 'Desconsiderada' : (row.warning || '');
+      const value = row.valueCents === null || row.valueCents === undefined ? '' : solrecfinFormatCopyValue(row.valueCents);
+      return [when.date, when.time, row.document, row.process, row.creditor, row.creditorCode, row.empenho, row.ptres, row.code, row.source, value, status].map(cell).join(';');
+    });
+    return `﻿${[header.join(';'), ...lines].join('\r\n')}\r\n`;
+  }
+
+  function openSolrecfinReport(month, options = {}) {
+    const { statusText = '' } = options || {};
+    clearInterval(solrecfinDayTimer);
+    solrecfinEntries = retainSolrecfinHistory(solrecfinEntries);
+    const months = solrecfinMonths();
+    const selectedMonth = months.includes(month) ? month : months[0];
+    const rows = solrecfinReportRows(solrecfinEntries, selectedMonth);
+    const summary = solrecfinReportSummary(rows);
+    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
+    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = 'Liquidações por mês (solrecfin)';
+    const groupsTable = summary.groups.length ? `<div class="suape-cp-solrecfin-scroll"><table class="suape-cp-detail-table" data-solrecfin-report-groups><thead><tr><th scope="col">Código</th><th scope="col">Fonte</th><th scope="col">Liquidações</th><th scope="col">Valor</th></tr></thead><tbody>${summary.groups.map(group => `<tr><td class="font-mono">${escapeHtml(group.code)}</td><td class="font-mono">${escapeHtml(group.source)}</td><td>${group.captures}</td><td>${solrecfinFormatCents(group.valueCents)}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const detailTable = rows.length ? `<div class="suape-cp-solrecfin-scroll" role="region" aria-label="Liquidações de ${escapeHtml(solrecfinMonthLabel(selectedMonth))}" tabindex="0">
+        <table class="suape-cp-detail-table suape-cp-solrecfin-report-table" data-solrecfin-report-table>
+          <thead><tr><th scope="col">Data</th><th scope="col">NP/RP</th><th scope="col">Processo</th><th scope="col">Credor</th><th scope="col">Empenho</th><th scope="col">Código e fonte</th><th scope="col">Valor</th></tr></thead>
+          <tbody>${rows.map(row => {
+            const when = solrecfinDateTime(row.capturedAt);
+            const ignored = Boolean(row.ignored);
+            const note = ignored ? 'desconsiderada no solrecfin' : (row.warning || '');
+            const repeats = row.repeats > 1 ? `<span class="suape-cp-solrecfin-count">capturada ${row.repeats} vezes</span>` : '';
+            return `<tr class="${ignored ? 'suape-cp-solrecfin-entry-ignored' : ''}" data-solrecfin-report-row="${escapeHtml(row.captureId)}">
+              <td>${escapeHtml(when.date)}<span class="suape-cp-solrecfin-count">${escapeHtml(when.time)}</span></td>
+              <td>${escapeHtml(row.document || 'NP/RP não identificada')}${repeats}</td>
+              <td class="font-mono">${escapeHtml(row.process || 'Não informado')}</td>
+              <td>${escapeHtml(row.creditor || 'Não informado')}${row.creditorCode ? `<span class="suape-cp-solrecfin-count font-mono">${escapeHtml(row.creditorCode)}</span>` : ''}</td>
+              <td class="font-mono">${escapeHtml(row.empenho || 'Não informado')}</td>
+              <td class="font-mono">${row.code ? `${escapeHtml(row.code)} ${escapeHtml(row.source)}` : '—'}</td>
+              <td class="suape-cp-solrecfin-entry-value">${row.valueCents === null || row.valueCents === undefined ? '—' : solrecfinFormatCents(row.valueCents)}${note ? `<span class="suape-cp-solrecfin-count">${escapeHtml(note)}</span>` : ''}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>
+      </div>` : '<p class="suape-cp-empty-desc">Nenhuma liquidação capturada neste mês.</p>';
+    setElementHtml(body, `<div class="suape-cp-info-card suape-cp-solrecfin-report">
+      <div class="suape-cp-solrecfin-report-nav"><button type="button" data-solrecfin-back class="suape-cp-detail-close-action">‹ Voltar ao resumo do dia</button></div>
+      <label class="suape-cp-info-row"><span class="suape-cp-info-key">Mês:</span><select data-solrecfin-month aria-label="Mês do relatório de liquidações">${months.map(item => `<option value="${item}" ${item === selectedMonth ? 'selected' : ''}>${escapeHtml(solrecfinMonthLabel(item))}</option>`).join('')}</select></label>
+      <div class="suape-cp-info-row"><span class="suape-cp-info-key">Liquidações:</span><span class="suape-cp-info-val"><span data-solrecfin-report-count>${summary.count}</span>${summary.ignored ? `<span class="suape-cp-solrecfin-ignored-note">(${summary.ignored} ${summary.ignored === 1 ? 'desconsiderada' : 'desconsideradas'})</span>` : ''}</span></div>
+      <div class="suape-cp-info-row"><span class="suape-cp-info-key">Valor total:</span><span class="suape-cp-info-val" data-solrecfin-report-total>${solrecfinFormatCents(summary.totalCents)}</span></div>
+      ${groupsTable}
+      ${detailTable}
+      ${summary.pending ? `<p class="suape-cp-empty-desc">${summary.pending} ${summary.pending === 1 ? 'liquidação sem valor ou empenho identificado não entrou' : 'liquidações sem valor ou empenho identificado não entraram'} nos totais por código e fonte.</p>` : ''}
+      <p class="suape-cp-empty-desc">Cada NP/RP conta uma vez no mês, pela captura mais recente. O histórico fica neste navegador por 13 meses, inclusive o que foi limpo do resumo do dia.</p>
+      <div class="suape-cp-solrecfin-actions">${rows.length ? '<button type="button" data-solrecfin-csv class="suape-cp-solrecfin-restore">Baixar planilha (CSV)</button>' : ''}</div>
+      <p data-solrecfin-status role="status">${escapeHtml(statusText)}</p>
+    </div>`);
+    body.querySelector('[data-solrecfin-back]').addEventListener('click', () => openSolrecfinDetail(solrecfinSelectedDay || solrecfinDay()));
+    body.querySelector('[data-solrecfin-month]').addEventListener('change', event => openSolrecfinReport(event.target.value));
+    body.querySelector('[data-solrecfin-csv]')?.addEventListener('click', () => {
+      const statusEl = body.querySelector('[data-solrecfin-status]');
+      try {
+        const blob = new Blob([solrecfinReportCsv(rows)], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `liquidacoes-${selectedMonth}.csv`;
+        anchor.style.display = 'none';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (statusEl) statusEl.textContent = `Planilha de ${solrecfinMonthLabel(selectedMonth)} baixada.`;
+      } catch (_) {
+        if (statusEl) statusEl.textContent = 'Não foi possível gerar a planilha.';
+      }
+    });
+    detailOverlayEl.classList.add('suape-cp-visible');
+    try { body.querySelector('[data-solrecfin-month]')?.focus(); } catch (_) {}
   }
 
   // Lucide SVG Icons Map
@@ -6184,6 +6337,8 @@
       formatCopyValue: solrecfinFormatCopyValue,
       getEntries: () => solrecfinEntries, day: solrecfinDay, days: solrecfinDays, retain: retainSolrecfinHistory,
       remember: rememberSolrecfinCapture, show: () => { createPaletteDOM(); openSolrecfinDetail(); },
+      months: solrecfinMonths, reportRows: solrecfinReportRows, reportSummary: solrecfinReportSummary, reportCsv: solrecfinReportCsv,
+      showReport: month => { createPaletteDOM(); openSolrecfinReport(month); },
       destroy: () => {
         commandPaletteDisposed = true;
         activeSuapFlow = null;

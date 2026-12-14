@@ -59,7 +59,7 @@
     Object.freeze({ id: 'ddf055', system: 'siafi', shortcut: 'ddf055', label: 'Preencher dedução DDF055', description: 'No SIAFI, código DARF, natureza, vencimento e valor', example: 'ddf055' }),
     Object.freeze({ id: 'print', system: 'siafi', shortcut: 'print', label: 'Capturar liquidação', description: 'No SIAFI, PDF e JSON', example: 'print' }),
     Object.freeze({ id: 'printup', system: 'siafi', shortcut: 'printup', label: 'Capturar e anexar no SUAP', description: 'No SIAFI, abre o upload do processo', example: 'printup' }),
-    Object.freeze({ id: 'solrecfin', system: 'siafi', shortcut: 'solrecfin', label: 'Solicitar financeiro', description: 'Soma das capturas por código e fonte', example: 'solrecfin' }),
+    Object.freeze({ id: 'solrecfin', system: 'siafi', shortcut: 'solrecfin', label: 'Solicitar financeiro', description: 'Soma das capturas por código e fonte e relatório mensal', example: 'solrecfin' }),
     Object.freeze({ id: 'ne', system: 'siages', shortcut: 'ne', label: 'Buscar empenho', description: 'Saldo e dados da nota de empenho', example: 'ne 2026NE000123' }),
     Object.freeze({ id: 'condh', system: 'siages', shortcut: 'condh', label: 'Consultar RP/NP', description: 'Documentos hábeis por CPF/CNPJ ou número', example: 'condh 12345678000190' }),
     Object.freeze({ id: 'comprar', system: 'siages', shortcut: 'comprar', label: 'Comprar por ata', description: 'Atas do campus, do IFRN e opções de carona', example: 'comprar papel A4' }),

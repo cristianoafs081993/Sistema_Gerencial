@@ -7,7 +7,7 @@ import { extensionFixturePath } from '@/test/extensionFixtures';
 
 const commandPalette = readFileSync(extensionFixturePath('command-palette.js'), 'utf8');
 const originalLocationDescriptor=Object.getOwnPropertyDescriptor(window,'location');
-type Entry = { captureId: string; capturedAt?: string; day?: string; code: string | null; source: string; valueCents: number | null; warning?: string; ignored?: boolean };
+type Entry = { captureId: string; capturedAt?: string; day?: string; code: string | null; source: string; valueCents: number | null; warning?: string; ignored?: boolean; cleared?: boolean; document?: string; process?: string; creditor?: string; creditorCode?: string; empenho?: string; ptres?: string; repeats?: number };
 type Api = {
   buildEntry: (record: unknown) => Entry;
   aggregate: (entries: Entry[]) => Array<{ code: string; source: string; valueCents: number; captures: number }>;
@@ -19,6 +19,11 @@ type Api = {
   retain: (entries: Entry[]) => Entry[];
   remember: (record: unknown) => Promise<void>;
   show: () => void;
+  months: () => string[];
+  reportRows: (entries: Entry[], month: string) => Entry[];
+  reportSummary: (rows: Entry[]) => { count: number; ignored: number; totalCents: number; pending: number; groups: Array<{ code: string; source: string; valueCents: number; captures: number }> };
+  reportCsv: (rows: Entry[]) => string;
+  showReport: (month?: string) => void;
   destroy: () => void;
 };
 
@@ -103,18 +108,22 @@ describe('solrecfin da extensão SIAFI', () => {
     expect(api.getEntries()).toHaveLength(0);
   });
 
-  it('usa meia-noite de Brasília e mantém exatamente hoje e os seis dias anteriores', () => {
+  it('usa meia-noite de Brasília, mostra sete dias no resumo e guarda 13 meses para o relatório', () => {
     const api = helper();
     expect(api.day('2026-10-15T02:59:59Z')).toBe('2026-10-14');
     expect(api.day('2026-10-15T03:00:00Z')).toBe('2026-10-15');
     expect(api.days()).toEqual(['2026-10-14', '2026-10-13', '2026-10-12', '2026-10-11', '2026-10-10', '2026-10-09', '2026-10-08']);
     const base = { code: 'EXE001', source: '1000000000', valueCents: 10000 };
+    expect(api.months()).toHaveLength(13);
+    expect(api.months()[0]).toBe('2026-10');
+    expect(api.months()[12]).toBe('2025-10');
     expect(api.retain([
       { ...base, captureId: 'hoje', capturedAt: '2026-10-14T12:00:00Z' },
-      { ...base, captureId: 'limite', capturedAt: '2026-10-08T12:00:00Z' },
-      { ...base, captureId: 'antigo', capturedAt: '2026-10-07T12:00:00Z' },
+      { ...base, captureId: 'semana-passada', capturedAt: '2026-10-07T12:00:00Z' },
+      { ...base, captureId: 'limite', capturedAt: '2025-10-01T03:00:00Z' },
+      { ...base, captureId: 'antigo', capturedAt: '2025-10-01T02:59:59Z' },
       { ...base, captureId: 'invalido', capturedAt: 'data inválida' },
-    ]).map(entry => entry.captureId)).toEqual(['hoje', 'limite']);
+    ]).map(entry => entry.captureId)).toEqual(['hoje', 'semana-passada', 'limite']);
   });
 
   it('zera o dia na virada com diálogo aberto e mantém os valores de ontem consultáveis', async () => {
@@ -145,9 +154,16 @@ describe('solrecfin da extensão SIAFI', () => {
     fireEvent.click(document.querySelector('[data-solrecfin-clear]')!);
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(document.querySelector('[data-solrecfin-count]')).toHaveTextContent('0');
-    expect(JSON.parse(window.localStorage.getItem('siages_solrecfin_entries')!).map((entry: Entry) => entry.captureId)).toEqual(['ontem']);
+    // A captura de hoje sai do resumo diário, mas continua guardada para o relatório mensal.
+    const stored = JSON.parse(window.localStorage.getItem('siages_solrecfin_entries')!) as Entry[];
+    expect(stored.map(entry => entry.captureId)).toEqual(['ontem', 'capture-1']);
+    expect(stored.find(entry => entry.captureId === 'capture-1')?.cleared).toBe(true);
+    expect(stored.find(entry => entry.captureId === 'ontem')?.cleared).toBeUndefined();
     fireEvent.change(document.querySelector('[data-solrecfin-day]')!, { target: { value: '2026-10-13' } });
     expect(document.querySelector('.suape-cp-detail-table')).toHaveTextContent('90,00');
+    fireEvent.click(document.querySelector('[data-solrecfin-report]')!);
+    expect(document.querySelector('[data-solrecfin-report-count]')).toHaveTextContent('2');
+    expect(document.querySelector('[data-solrecfin-report-total]')).toHaveTextContent('170,00');
   });
 
   it('detalha exatamente as capturas do código, fonte e dia selecionados, com subtotal e recolhimento', async () => {
@@ -333,5 +349,109 @@ describe('solrecfin da extensão SIAFI', () => {
     expect(document.querySelector('[data-solrecfin-ignored-count]')).toBeNull();
     expect(document.querySelector('[data-solrecfin-restore-all]')).toBeNull();
     expect(JSON.parse(window.localStorage.getItem('siages_solrecfin_entries')!).some((entry: Entry) => entry.ignored)).toBe(false);
+  });
+
+  it('guarda processo e credor dos Dados Básicos na captura', () => {
+    const api = helper();
+    const entry = api.buildEntry(record([
+      { label: 'Valor do Documento', value: '1.500,00' },
+      { label: 'Empenho', value: '2026NE000123' },
+      { label: 'Processo', value: '23035000123202611' },
+      { label: 'Código do Credor', value: '12.345.678/0001-90' },
+      { label: 'Nome do Credor', value: 'Empresa  Exemplo LTDA' },
+    ]));
+    expect(entry).toMatchObject({ process: '23035.000123.2026-11', creditor: 'Empresa Exemplo LTDA', creditorCode: '12345678000190' });
+    const fromNote = api.buildEntry(record([
+      { label: 'Valor do Documento', value: '10,00' },
+      { label: 'Observação', value: 'Pagamento conforme processo 23035.000999/2026-01' },
+    ]));
+    expect(fromNote.process).toBe('23035.000999.2026-01');
+  });
+
+  it('monta o relatório do mês com uma linha por NP/RP, totais e desconsideradas fora da soma', () => {
+    const api = helper();
+    const base = { source: '1000000000', code: 'EXE001' };
+    const entries: Entry[] = [
+      { ...base, captureId: 'a1', capturedAt: '2026-10-02T12:00:00Z', document: '2026 NP 10', valueCents: 1000 },
+      { ...base, captureId: 'a2', capturedAt: '2026-10-03T12:00:00Z', document: '2026 NP 10', valueCents: 1500 },
+      { ...base, captureId: 'b', capturedAt: '2026-10-01T12:00:00Z', document: '2026 RP 11', code: 'RAP001', valueCents: 2000 },
+      { ...base, captureId: 'c', capturedAt: '2026-10-04T12:00:00Z', document: '2026 NP 12', valueCents: 700, ignored: true },
+      { ...base, captureId: 'd', capturedAt: '2026-10-05T12:00:00Z', document: '2026 NP 13', valueCents: null, code: null, warning: 'Valor do documento não identificado' },
+      { ...base, captureId: 'e', capturedAt: '2026-10-06T12:00:00Z', document: '2026 NP -', valueCents: 300 },
+      { ...base, captureId: 'f', capturedAt: '2026-10-06T13:00:00Z', document: '2026 NP -', valueCents: 400 },
+      { ...base, captureId: 'setembro', capturedAt: '2026-09-30T12:00:00Z', document: '2026 NP 9', valueCents: 99900 },
+      { ...base, captureId: 'virada', capturedAt: '2026-10-01T02:00:00Z', document: '2026 NP 8', valueCents: 5 },
+    ];
+    const rows = api.reportRows(entries, '2026-10');
+    expect(rows.map(row => row.captureId)).toEqual(['b', 'a2', 'c', 'd', 'e', 'f']);
+    expect(rows.find(row => row.captureId === 'a2')?.repeats).toBe(2);
+    const summary = api.reportSummary(rows);
+    expect(summary).toMatchObject({ count: 5, ignored: 1, totalCents: 1500 + 2000 + 300 + 400, pending: 1 });
+    expect(summary.groups).toEqual([
+      { code: 'EXE001', source: '1000000000', valueCents: 2200, captures: 3 },
+      { code: 'RAP001', source: '1000000000', valueCents: 2000, captures: 1 },
+    ]);
+    expect(api.reportRows(entries, '2026-09').map(row => row.captureId)).toEqual(['setembro', 'virada']);
+  });
+
+  it('gera CSV com separador ponto e vírgula, aspas e proteção contra fórmula', () => {
+    const api = helper();
+    const csv = api.reportCsv([
+      { captureId: 'x', capturedAt: '2026-10-02T12:00:00Z', document: '2026 NP 10', process: '23035.000123.2026-11', creditor: 'Silva; "Filhos"', creditorCode: '123', empenho: '2026NE000001', ptres: '230000', code: 'EXE001', source: '1000000000', valueCents: 123456 },
+      { captureId: 'y', capturedAt: '2026-10-03T12:00:00Z', document: '2026 NP 11', creditor: '=HYPERLINK("x")', code: null, source: '1000000000', valueCents: null, warning: 'Empenho não identificado', ignored: true },
+    ]);
+    const lines = csv.replace(/^﻿/, '').trim().split('\r\n');
+    expect(csv.startsWith('﻿')).toBe(true);
+    expect(lines[0]).toBe('Data;Hora;NP/RP;Processo;Credor;CPF/CNPJ do credor;Empenho;PTRES;Código;Fonte;Valor;Situação');
+    expect(lines[1]).toBe('02/10/2026;09:00;2026 NP 10;23035.000123.2026-11;"Silva; ""Filhos""";123;2026NE000001;230000;EXE001;1000000000;1.234,56;');
+    expect(lines[2]).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(lines[2].endsWith(';Desconsiderada')).toBe(true);
+  });
+
+  it('abre o relatório mensal pelo botão do solrecfin, troca de mês e volta ao resumo do dia', async () => {
+    window.localStorage.setItem('siages_solrecfin_entries', JSON.stringify([
+      { captureId: 'set', capturedAt: '2026-09-20T12:00:00Z', code: 'EXE001', source: '1000000000', valueCents: 5000, document: '2026 NP 50', process: '23035.000050.2026-50', creditor: 'Fornecedor Setembro' },
+      { captureId: '<script>', capturedAt: '2026-10-02T12:00:00Z', code: 'RAP001', source: '1000000000', valueCents: 2500, document: '2026 RP 60', creditor: '<img src=x onerror=alert(1)>', cleared: true },
+    ]));
+    const api = helper();
+    await api.remember(record([
+      { label: 'Valor do Documento', value: '80,00' }, { label: 'Empenho', value: '2026NE000001' },
+      { label: 'Processo', value: '23035.000123/2026-11' }, { label: 'Nome do Credor', value: 'Empresa Outubro' },
+    ]));
+    api.show();
+    const reportButton = document.querySelector<HTMLButtonElement>('[data-solrecfin-report]')!;
+    expect(reportButton).toHaveTextContent('Relatório mensal');
+    fireEvent.click(reportButton);
+
+    expect(document.querySelector('.suape-cp-detail-title')).toHaveTextContent('Liquidações por mês (solrecfin)');
+    expect(document.querySelector<HTMLSelectElement>('[data-solrecfin-month]')?.value).toBe('2026-10');
+    expect(document.querySelector<HTMLSelectElement>('[data-solrecfin-month]')?.options).toHaveLength(13);
+    expect(document.querySelector('[data-solrecfin-month] option')).toHaveTextContent('Outubro de 2026');
+    expect(document.querySelector('[data-solrecfin-report-count]')).toHaveTextContent('2');
+    expect(document.querySelector('[data-solrecfin-report-total]')).toHaveTextContent('105,00');
+    const table = document.querySelector('[data-solrecfin-report-table]')!;
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(table).toHaveTextContent('Empresa Outubro');
+    expect(table).toHaveTextContent('23035.000123.2026-11');
+    expect(table).toHaveTextContent('<img src=x onerror=alert(1)>');
+    expect(table.querySelector('img')).toBeNull();
+    expect(document.querySelector('[data-solrecfin-report-groups]')).toHaveTextContent('RAP001');
+    expect(document.querySelector('[data-solrecfin-csv]')).not.toBeNull();
+    // A virada do dia só refaz o resumo diário; o relatório continua aberto.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(document.querySelector('[data-solrecfin-report-table]')).not.toBeNull();
+
+    fireEvent.change(document.querySelector('[data-solrecfin-month]')!, { target: { value: '2026-09' } });
+    expect(document.querySelector('[data-solrecfin-report-count]')).toHaveTextContent('1');
+    expect(document.querySelector('[data-solrecfin-report-table]')).toHaveTextContent('Fornecedor Setembro');
+    fireEvent.change(document.querySelector('[data-solrecfin-month]')!, { target: { value: '2026-08' } });
+    expect(document.querySelector('[data-solrecfin-report-count]')).toHaveTextContent('0');
+    expect(document.querySelector('[data-solrecfin-report-table]')).toBeNull();
+    expect(document.querySelector('.suape-cp-detail-body')).toHaveTextContent('Nenhuma liquidação capturada neste mês.');
+    expect(document.querySelector('[data-solrecfin-csv]')).toBeNull();
+
+    fireEvent.click(document.querySelector('[data-solrecfin-back]')!);
+    expect(document.querySelector('.suape-cp-detail-title')).toHaveTextContent('Solicitação financeira (solrecfin)');
+    expect(document.querySelector('[data-solrecfin-count]')).toHaveTextContent('1');
   });
 });
