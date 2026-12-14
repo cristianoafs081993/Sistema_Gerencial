@@ -877,7 +877,7 @@ Chamador:
 Observacao:
 
 - o frontend monta a URL para `functions/v1/consultor`
-- a implementacao nao foi localizada em `supabase/functions`
+- a implementacao esta em `supabase/functions/consultor/index.ts` desde 08/12/2026 (`verify_jwt = true`); ela resolve a chave do Gemini por usuario e repassa o stream da resposta, fechando o writer ao final mesmo quando o cliente ja desconectou
 - a base semantica de normativos consumida pelo Consultor e o backlog de ingestao estao documentados em [NORMATIVOS_CONSULTOR_INGESTION.md](../integrations/NORMATIVOS_CONSULTOR_INGESTION.md)
 
 ### `verificar-conformidade`
