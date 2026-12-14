@@ -33,9 +33,9 @@ export const STRICT_CPF_CNPJ_REGEX = /^(?:\d{3}\.?\d{3}\.?\d{3}-\d{2}|\d{2}\.?\d
 export const UI_LABEL_NOISE = new Set([
   "assunto",
   "nivel de prioridade",
-  "nÃ­vel de prioridade",
+  "n\u00c3\u00advel de prioridade",
   "nivel de acesso",
-  "nÃ­vel de acesso",
+  "n\u00c3\u00advel de acesso",
   "acoes",
   "aÃ§Ãµes",
   "solicitar",
@@ -173,6 +173,8 @@ export type ExtractionJobRow = {
   updated_at: string;
   started_at: string | null;
   finished_at: string | null;
+  pdf_text?: string | null;
+  pdf_text_meta?: Record<string, unknown> | null;
 };
 
 export type ChunkDescriptor = {
@@ -437,7 +439,8 @@ export function isTechnicalProviderError(error: unknown): boolean {
 
 export async function withTimeout<T>(timeoutMs: number, callback: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort("timeout"), timeoutMs);
+  // Com um Error como motivo, a falha chega como "provider timeout" (provider_timeout), e nao como "unknown".
+  const timeout = setTimeout(() => controller.abort(new Error(`provider timeout after ${timeoutMs} ms`)), timeoutMs);
   try {
     return await callback(controller.signal);
   } finally {
@@ -462,28 +465,69 @@ export async function callGeminiWithPdfBytes(
   contextText: string | null = null,
   prompt = EXTRACTION_PROMPT,
   usageContext: AiUsageContext | null = null,
+  timeoutMs = GEMINI_TIMEOUT_MS,
 ) {
-  const geminiApiKey = contextGeminiKey(GEMINI_API_KEY);
-  if (!geminiApiKey) throw new Error("Missing environment variable: GEMINI_API_KEY");
   const base64Pdf = pdfBytesToBase64(pdfBytes);
   const contextSection = cleanString(contextText)
     ? `\n\nContexto textual ja extraido do processo:\n${String(contextText).slice(0, OPENROUTER_CONTEXT_LIMIT)}`
     : "";
+  return await callGeminiWithParts(
+    [
+      { inline_data: { mime_type: "application/pdf", data: base64Pdf } },
+      { text: `${prompt}${contextSection}` },
+    ],
+    processoNumeroAtual,
+    label,
+    usageContext,
+    timeoutMs,
+  );
+}
+
+// Texto ja tirado do PDF, pagina a pagina, no lugar do arquivo. Um pedido so, sem baixar o PDF de novo.
+export const PDF_TEXT_INTRO = `O PDF do processo foi convertido em texto, pagina a pagina, mantendo as linhas.
+Em tabelas, " | " separa as colunas. Use este texto como se fosse o PDF.`;
+
+export const INVOICE_TEXT_INTRO = `Do processo foram separadas so a nota fiscal, a capa e as paginas com dados bancarios ou retencoes
+que faltavam na nota, convertidas em texto pagina a pagina. No fim vem as linhas soltas de outras paginas com empenho ou contrato.
+Em tabelas, " | " separa as colunas. O credor e quem emitiu a nota. Use este texto como se fosse o PDF.`;
+
+export async function callGeminiWithText(
+  pdfText: string,
+  processoNumeroAtual: string | null,
+  label = "text",
+  prompt = EXTRACTION_PROMPT,
+  usageContext: AiUsageContext | null = null,
+  intro = PDF_TEXT_INTRO,
+  timeoutMs = GEMINI_TIMEOUT_MS,
+) {
+  return await callGeminiWithParts(
+    [{ text: `${prompt}\n\n${intro}\n\nTexto do processo:\n${pdfText}` }],
+    processoNumeroAtual,
+    label,
+    usageContext,
+    timeoutMs,
+  );
+}
+
+async function callGeminiWithParts(
+  parts: Array<Record<string, unknown>>,
+  processoNumeroAtual: string | null,
+  label: string,
+  usageContext: AiUsageContext | null,
+  timeoutMs = GEMINI_TIMEOUT_MS,
+) {
+  const geminiApiKey = contextGeminiKey(GEMINI_API_KEY);
+  if (!geminiApiKey) throw new Error("Missing environment variable: GEMINI_API_KEY");
   const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
 
   console.time(`[process-pdf-worker] gemini:${label}`);
   try {
-    const response = await withTimeout(GEMINI_TIMEOUT_MS, async (signal) => {
+    const response = await withTimeout(Math.max(1000, Math.min(timeoutMs, GEMINI_TIMEOUT_MS)), async (signal) => {
       const res = await fetch(geminiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{
-            parts: [
-              { inline_data: { mime_type: "application/pdf", data: base64Pdf } },
-              { text: `${prompt}${contextSection}` },
-            ],
-          }],
+          contents: [{ parts }],
           generationConfig: {
             temperature: 0.1,
             responseMimeType: "application/json",
@@ -947,11 +991,12 @@ export function planJobRetry(
   job: Pick<ExtractionJobRow, "attempt_count" | "rate_limit_retries">,
   code: string,
   retryable: boolean,
+  errorMessage?: string | null,
 ) {
   return planRetry(job, code, retryable, {
     maxAttempts: MAX_JOB_ATTEMPTS,
     maxRateLimitRetries: MAX_RATE_LIMIT_RETRIES,
-  });
+  }, Date.now(), errorMessage);
 }
 
 export async function triggerWorker(jobId: string) {
