@@ -27,7 +27,7 @@ function describeStatus(status: GeminiKeyStatus | null): string {
     return `Sua chave terminada em ${status.keyHint ?? '••••'} está salva e é usada nos recursos de IA.`;
   }
   if (status.usesSharedKey) {
-    return 'Você usa a chave institucional do campus. Se preferir, pode cadastrar a sua própria chave.';
+    return 'Você usa a chave institucional. Se preferir, pode cadastrar a sua própria chave.';
   }
   if (status.required) {
     return 'Você ainda não cadastrou uma chave. Sem ela, os recursos de IA ficam indisponíveis para a sua conta.';
@@ -178,7 +178,7 @@ export function GeminiKeyHost() {
             Chave do Gemini (IA)
           </DialogTitle>
           <DialogDescription>
-            Os recursos de IA do SIAGES usam o Gemini, do Google. Fora do campus Currais Novos, cada pessoa usa a própria chave.
+            Os recursos de IA do SIAGES usam o Gemini, do Google, com a chave de API de cada pessoa.
           </DialogDescription>
         </DialogHeader>
         {open ? <GeminiKeyPanel /> : null}

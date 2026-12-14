@@ -16,6 +16,8 @@ Migration `20261207230000_ai_user_gemini_keys`. Toda Edge Function que chama o G
 
 Se a RPC falhar (por exemplo, migration ainda não aplicada), o resolvedor segue com a chave institucional. Workers (`process-pdf-worker`, `analisar-liquidacao-siafi-worker`) resolvem pelo `tenant_id` do job e carregam a chave por `runWithGeminiKey`/`contextGeminiKey` (AsyncLocalStorage); sem chave, o job falha com `GEMINI_KEY_REQUIRED`, sem novas tentativas. Quem usa chave própria não cai no fallback OpenRouter institucional (`contextAllowsSharedFallbacks`). `pesquisar-precos` não bloqueia: devolve os preços sem a reordenação da IA e informa `aiRankingSkipped`. `analisar-liquidacao-siafi` só exige a chave ao iniciar ou repetir a análise (consultas de estado e captura não chamam IA). `sync-precos-referencia` segue com a chave institucional (só superadmin/cron). `consultor` passou a ter o código no repositório (antes só existia publicado, v45). A chave nunca vai para log nem para resposta.
 
+Produção, desde 14/12/2026: `enforce_user_keys = true`, `shared_campus_uasgs` e `shared_org_slugs` vazios e só as contas do administrador em `shared_user_ids`; todas as outras contas, inclusive de Currais Novos, precisam da chave própria (cadastro no menu do usuário do site ou no menu da conta da extensão 1.9.130+). Os valores padrão da migration continuam os de Currais Novos; a mudança foi feita direto na linha de `ai_key_policy`. Para voltar, `update public.ai_key_policy set enforce_user_keys = false where id;`.
+
 ## Functions identificadas no repo
 
 ### `ingest-email-csv`
