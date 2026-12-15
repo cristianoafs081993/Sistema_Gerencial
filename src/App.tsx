@@ -30,6 +30,13 @@ const Contratos = lazy(() => import('./pages/Contratos'));
 const ImrDocumentacao = lazy(() => import('./pages/ImrDocumentacao'));
 const ImrCompetenciaDetalhe = lazy(() => import('./pages/ImrCompetenciaDetalhe'));
 const ImrContratoDetalhe = lazy(() => import('./pages/ImrContratoDetalhe'));
+const Bolsas = lazy(() => import('./pages/Bolsas'));
+const BolsaProjetoDetalhe = lazy(() => import('./pages/BolsaProjetoDetalhe'));
+const BolsaCompetencia = lazy(() => import('./pages/BolsaCompetencia'));
+const BolsasAvaliacao = lazy(() => import('./pages/BolsasAvaliacao'));
+const BolsasLotes = lazy(() => import('./pages/BolsasLotes'));
+const BolsaLoteDetalhe = lazy(() => import('./pages/BolsaLoteDetalhe'));
+const BolsasOrientador = lazy(() => import('./pages/BolsasOrientador'));
 const PortalFornecedorImr = lazy(() => import('./pages/PortalFornecedorImr'));
 const PortalFornecedorSuap = lazy(() => import('./pages/PortalFornecedorSuap'));
 const RequisicaoCompra = lazy(() => import('./pages/RequisicaoCompra'));
@@ -208,6 +215,14 @@ const App = () => {
                   <Route path="/imr-documentacao" element={<ImrDocumentacao />} />
                   <Route path="/imr-documentacao/contrato/:imrContratoId" element={<ImrContratoDetalhe />} />
                   <Route path="/imr-documentacao/:competenciaId" element={<ImrCompetenciaDetalhe />} />
+                  <Route path="/bolsas" element={<Bolsas />} />
+                  <Route path="/bolsas/projeto/:projetoId" element={<BolsaProjetoDetalhe />} />
+                  <Route path="/bolsas/avaliacao" element={<BolsasAvaliacao />} />
+                  <Route path="/bolsas/competencia/:competenciaId" element={<BolsaCompetencia modo="coordenacao" />} />
+                  <Route path="/bolsas/lotes" element={<BolsasLotes />} />
+                  <Route path="/bolsas/lotes/:loteId" element={<BolsaLoteDetalhe />} />
+                  <Route path="/bolsas/orientador" element={<BolsasOrientador />} />
+                  <Route path="/bolsas/orientador/competencia/:competenciaId" element={<BolsaCompetencia modo="orientador" />} />
                   <Route path="/requisicao-compra" element={<RequisicaoCompra />} />
                   <Route path="/refeitorio" element={<Navigate replace to="/requisicao-compra" />} />
                   <Route path="/refeitorio/requisicoes" element={<Navigate replace to="/requisicao-compra" />} />

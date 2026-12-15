@@ -1,0 +1,35 @@
+# Pagamento de bolsas
+
+Módulo para acompanhar e pagar bolsas de ensino, pesquisa e extensão, no molde da Documentação Mensal IMR. A coordenação do tipo de bolsa cadastra o projeto, o orientador e os alunos; o orientador manda a documentação do mês; a coordenação avalia, libera as bolsas e gera em lote os despachos e a lista Pix para a COFIN.
+
+## Papéis
+
+- **Coordenação do tipo de bolsa** (ensino, pesquisa ou extensão). Não há papel separado de "coordenador de curso": as funções dele são da coordenação. Grupos `coordenacao-bolsas` (todos os tipos) ou `coordenacao-bolsas-<tipo>`.
+- **Orientador**: vinculado ao projeto pela matrícula SUAP ou pelo usuário. Não precisa de grupo.
+- **COFIN**: grupo `cofinc`. Vê os lotes e registra a OB.
+- **Aluno**: sem acesso nesta versão.
+
+## Fluxo
+
+1. Coordenação cria o projeto (orçamento, empenho, orientador) e os bolsistas (recebe bolsa, valor, quantidade de parcelas, mês de início, Pix ou conta). As parcelas são geradas sozinhas.
+2. Coordenação abre o mês: os documentos pedidos do projeto são copiados para o mês, com prazo.
+3. Orientador envia os PDFs, pode gerar o despacho à coordenação e envia o mês.
+4. Coordenação aprova ou devolve cada PDF, marca o que já anexou no SUAP, escolhe quem recebe e aprova o mês: as parcelas ficam liberadas.
+5. Em Lotes, as liberadas são agrupadas por mês + empenho. Ao criar o lote, saem os despachos à Direção de Administração (um por projeto, assinado pelo orientador) e a lista Pix em Excel/CSV.
+6. Coordenação informa o processo SUAP e marca como enviado à COFIN; a COFIN registra a OB e as bolsas ficam pagas.
+
+## Decisões tomadas por padrão (fáceis de mudar)
+
+| Decisão | Padrão adotado | Onde mudar |
+| --- | --- | --- |
+| Prazo de guarda dos PDFs do orientador | 30 dias depois de anexado no SUAP; 90 dias depois do envio se nunca for anexado. Despachos gerados não são guardados | `BOLSA_GUARDA_PDF` em `lib/bolsas.ts` e `bolsa_calcular_apagar_em` no banco |
+| Formato da lista Pix da COFIN | Colunas Nº, Nome, CPF, Matrícula, Projeto, Chave Pix, Banco, Agência, Conta, Valor, com linha de total; Excel e CSV. Sem LC do SIAFI | `lib/bolsaListaPagamento.ts` |
+| Agrupamento do lote | Um lote por mês e empenho | `chaveDeLote` em `lib/bolsas.ts` e a checagem de `bolsa_criar_lote` |
+| Acesso do aluno | Nenhum | — |
+| Despachos | Orientador → coordenação do tipo (documentação do mês) e orientador → Direção de Administração (pedido de pagamento) | `lib/bolsaDespachos.ts` |
+
+## Fora desta versão
+
+- Anexação automática no SUAP pela extensão (a coordenação marca "anexado no SUAP" à mão).
+- Importar bolsistas de PDF ou planilha.
+- Gerar a LC do SIAFI.
