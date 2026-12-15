@@ -919,11 +919,24 @@ async function applyCreditosDisponiveisImport(
 // O número resumido da NE se repete entre as UGs do IFRN: a chave do empenho é campus (UG emitente) + número.
 const empenhoCampusKey = (campus: string, numero: string) => `${campus}|${numero}`;
 
+// Colunas obrigatórias (NOT NULL sem default) que a gravação em lote reenvia com o valor atual,
+// porque o upsert confere NOT NULL na linha proposta antes de detectar o conflito.
+const EMPENHO_COLUNAS_PRESERVADAS = [
+  'descricao',
+  'dimensao',
+  'componente_funcional',
+  'origem_recurso',
+  'natureza_despesa',
+  'data_empenho',
+] as const;
+
+type EmpenhoExistente = { id: string; tipo: string; status: string; preservadas: Record<string, unknown> };
+
 async function fetchExistingEmpenhosMap(
   supabase: ReturnType<typeof createClient>,
   porCampus: Map<string, SiafiEmpenhoData[]>,
 ) {
-  const existing = new Map<string, { id: string; tipo: string; status: string }>();
+  const existing = new Map<string, EmpenhoExistente>();
 
   for (const [campus, campusRows] of porCampus) {
     const numeros = Array.from(new Set(campusRows.map((row) => row.numeroResumido)));
@@ -931,22 +944,63 @@ async function fetchExistingEmpenhosMap(
     for (const chunk of chunkArray(numeros)) {
       const { data, error } = await supabase
         .from('empenhos')
-        .select('id, numero, tipo, status')
+        .select(['id', 'numero', 'tipo', 'status', ...EMPENHO_COLUNAS_PRESERVADAS].join(', '))
         .eq('campus_uasg', campus)
         .in('numero', chunk);
       if (error) throw error;
 
       ((data as Record<string, unknown>[] | null) || []).forEach((row) => {
+        const preservadas: Record<string, unknown> = {};
+        EMPENHO_COLUNAS_PRESERVADAS.forEach((coluna) => {
+          preservadas[coluna] = row[coluna];
+        });
         existing.set(empenhoCampusKey(campus, String(row.numero || '')), {
           id: String(row.id || ''),
           tipo: String(row.tipo || ''),
           status: String(row.status || ''),
+          preservadas,
         });
       });
     }
   }
 
   return existing;
+}
+
+// Grava as NEs já existentes em lote: upsert por (campus_uasg, numero), com as colunas obrigatórias atuais
+// e o payload de atualização por cima. Colunas fora do payload não são tocadas pelo ON CONFLICT DO UPDATE.
+// Linhas com o mesmo formato vão juntas (o PostgREST usa a união das chaves do lote como lista de colunas), e
+// uma mesma NE repetida vai para a rodada seguinte, na ordem em que apareceu.
+async function upsertEmpenhosEmLote(
+  supabase: ReturnType<typeof createClient>,
+  linhas: Record<string, unknown>[],
+  tamanhoLote = 500,
+) {
+  const rodadas: Record<string, unknown>[][] = [];
+  const vezesPorChave = new Map<string, number>();
+  linhas.forEach((linha) => {
+    const chave = empenhoCampusKey(String(linha.campus_uasg), String(linha.numero));
+    const rodada = vezesPorChave.get(chave) || 0;
+    vezesPorChave.set(chave, rodada + 1);
+    (rodadas[rodada] ||= []).push(linha);
+  });
+
+  for (const rodada of rodadas) {
+    const porFormato = new Map<string, Record<string, unknown>[]>();
+    rodada.forEach((linha) => {
+      const formato = Object.keys(linha).sort().join(',');
+      const grupo = porFormato.get(formato);
+      if (grupo) grupo.push(linha);
+      else porFormato.set(formato, [linha]);
+    });
+
+    for (const grupo of porFormato.values()) {
+      for (const lote of chunkArray(grupo, tamanhoLote)) {
+        const { error } = await supabase.from('empenhos').upsert(lote, { onConflict: 'campus_uasg,numero' });
+        if (error) throw error;
+      }
+    }
+  }
 }
 
 function getRapSaldoAjustado(rapAPagar: number, valorLiquidadoAPagar: number) {
@@ -995,7 +1049,7 @@ async function applySiafiEmpenhosImport(
   const existingEmpenhos = await fetchExistingEmpenhosMap(supabase, porCampus);
 
   const ultimaAtualizacaoSiafi = createSiafiUploadTimestamp();
-  const updates: Array<{ id: string; payload: Record<string, unknown> }> = [];
+  const updates: Record<string, unknown>[] = [];
   const inserts: Record<string, unknown>[] = [];
   const insertKeys = new Set<string>();
 
@@ -1043,7 +1097,7 @@ async function applySiafiEmpenhosImport(
       if (item.planoInterno) payload.plano_interno = item.planoInterno;
       if (item.ptres) payload.origem_recurso = item.ptres;
 
-      updates.push({ id: existing.id, payload });
+      updates.push({ campus_uasg: campus, numero: item.numeroResumido, ...existing.preservadas, ...payload });
       return;
     }
 
@@ -1087,13 +1141,8 @@ async function applySiafiEmpenhosImport(
     });
   });
 
-  for (const chunk of chunkArray(updates, 25)) {
-    await Promise.all(
-      chunk.map(async (update) => {
-        const { error } = await supabase.from('empenhos').update(update.payload).eq('id', update.id);
-        if (error) throw error;
-      }),
-    );
+  if (updates.length > 0) {
+    await upsertEmpenhosEmLote(supabase, updates);
   }
 
   if (inserts.length > 0) {

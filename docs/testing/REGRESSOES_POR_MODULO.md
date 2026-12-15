@@ -8,6 +8,8 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 Importacao SIAFI de empenhos gravada em lote (15/12/2026):
 - `siafiParser.test.ts` (**gravacao em lote**): 700 NEs (450 existentes, 250 novas) gravam com 4 consultas, 3 upserts e 2 inserts, sem PATCH por NE, mantendo colunas que o CSV nao traz (`descricao` vazia, `dimensao`, `componente_funcional`, `processo`); lote que falha volta a gravar uma a uma e conta erro so na NE com problema; NE repetida (numero resumido e numero com UG) e gravada depois do lote, sem duas linhas iguais no mesmo upsert.
+- `siafi-parser.test.ts` e `emailCsvIngestion.test.ts`: o cabecalho `NE CCor` repetido no meio do CSV SIAFI e ignorado, em vez de virar a NE "NE CCor".
+- Edge Function `ingest-email-csv` (`applySiafiEmpenhosImport`): NEs existentes gravadas com `upsert` em lote de 500, reenviando as colunas NOT NULL atuais; NE repetida no mesmo campus vai em outra rodada. Conferido com o mock da tabela; ainda sem teste Deno no repositorio.
 - `helpers/empenhosTableMock.ts` aceita `upsert` com `onConflict: 'campus_uasg,numero'`, `insert` de varias linhas e conta as chamadas de escrita; recusa lote com chave repetida ou linhas de formatos diferentes, como o PostgREST.
 
 Telas que so carregavam com refresh apos deploy (07/12/2026):
