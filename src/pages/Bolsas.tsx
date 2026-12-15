@@ -116,8 +116,6 @@ export default function BolsasPage() {
       />
 
       <DataTablePanel
-        title="Projetos"
-        description={`${linhas.length} projeto(s) do campus ${userCampus.nome}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
