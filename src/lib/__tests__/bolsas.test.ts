@@ -5,14 +5,15 @@ import {
   agruparParcelasEmLotes,
   alertaLoteSemOb,
   alertasDoProjeto,
+  excessoDoOrcamento,
   calcularApagarEm,
-  competenciaLabel,
+  loteLabel,
+  parcelaLabel,
   cpfValido,
   formatarCpf,
   mascararCpf,
   planejarParcelas,
   resumirOrcamento,
-  somarMeses,
 } from '@/lib/bolsas';
 
 const bolsista = {
@@ -20,20 +21,15 @@ const bolsista = {
   situacao: 'ativo' as const,
   valor_mensal: 700,
   numero_parcelas: 4,
-  inicio_ano: 2026,
-  inicio_mes: 11,
+  primeira_parcela: 1,
 };
 
-describe('bolsas: datas e CPF', () => {
-  it('soma meses atravessando o ano', () => {
-    expect(somarMeses(2026, 11, 3)).toEqual({ ano: 2027, mes: 2 });
-    expect(somarMeses(2026, 1, -1)).toEqual({ ano: 2025, mes: 12 });
-  });
-
-  it('escreve o mes curto e longo', () => {
-    expect(competenciaLabel(2026, 12)).toBe('dez/2026');
-    expect(competenciaLabel(2026, 3, 'longo')).toBe('março de 2026');
-    expect(competenciaLabel(2026, 13)).toBe('');
+describe('bolsas: rotulos e CPF', () => {
+  it('escreve a parcela curta e longa, sem mes', () => {
+    expect(parcelaLabel(3)).toBe('3ª parcela');
+    expect(parcelaLabel(3, 'curto')).toBe('3ª');
+    expect(parcelaLabel(0)).toBe('');
+    expect(loteLabel({ created_at: '2026-12-15T15:00:00Z' })).toBe('Lote de 15/12/2026');
   });
 
   it('valida, formata e mascara CPF', () => {
@@ -47,9 +43,10 @@ describe('bolsas: datas e CPF', () => {
 });
 
 describe('bolsas: parcelas e orcamento', () => {
-  it('planeja as parcelas em meses seguidos a partir do inicio', () => {
+  it('planeja as parcelas em numeros seguidos a partir da primeira parcela', () => {
     const parcelas = planejarParcelas(bolsista);
-    expect(parcelas.map((p) => `${p.numero}:${p.mes}/${p.ano}`)).toEqual(['1:11/2026', '2:12/2026', '3:1/2027', '4:2/2027']);
+    expect(parcelas.map((p) => p.numero)).toEqual([1, 2, 3, 4]);
+    expect(planejarParcelas({ ...bolsista, primeira_parcela: 3 }).map((p) => p.numero)).toEqual([3, 4, 5, 6]);
     expect(parcelas.every((p) => p.valor === 700)).toBe(true);
   });
 
@@ -58,15 +55,23 @@ describe('bolsas: parcelas e orcamento', () => {
     expect(planejarParcelas({ ...bolsista, situacao: 'desligado' })).toEqual([]);
   });
 
-  it('mantem parcelas ja liberadas ou pagas e completa o restante pulando o mes ocupado', () => {
+  it('mantem parcelas ja liberadas ou pagas e completa o restante pulando o numero usado', () => {
     const parcelas = planejarParcelas(bolsista, [
-      { numero: 1, ano: 2026, mes: 11, situacao: 'paga' },
-      { numero: 2, ano: 2026, mes: 12, situacao: 'prevista' },
+      { numero: 1, situacao: 'paga' },
+      { numero: 2, situacao: 'prevista' },
     ]);
-    expect(parcelas.map((p) => `${p.numero}:${p.mes}/${p.ano}`)).toEqual(['2:12/2026', '3:1/2027', '4:2/2027']);
+    expect(parcelas.map((p) => p.numero)).toEqual([2, 3, 4]);
   });
 
-  it('parcela cancelada libera o mes e devolve o valor ao saldo', () => {
+  it('parcela cancelada nao ocupa vaga: o bolsista ganha a seguinte', () => {
+    const parcelas = planejarParcelas(bolsista, [
+      { numero: 1, situacao: 'paga' },
+      { numero: 2, situacao: 'cancelada' },
+    ]);
+    expect(parcelas.map((p) => p.numero)).toEqual([3, 4, 5]);
+  });
+
+  it('parcela cancelada devolve o valor ao saldo', () => {
     const resumo = resumirOrcamento(3000, [
       { valor: 700, situacao: 'paga' },
       { valor: 700, situacao: 'liberada' },
@@ -78,25 +83,40 @@ describe('bolsas: parcelas e orcamento', () => {
     expect(resumo.percentualPago).toBeCloseTo(23.3, 1);
   });
 
-  it('avisa quando as parcelas passam o orcamento e quando o prazo dos documentos venceu', () => {
+  it('nao avisa sobre orcamento (o sistema bloqueia) e avisa quando o prazo dos documentos venceu', () => {
     const alertas = alertasDoProjeto(
       { id: 'p1', titulo: 'Projeto', orcamento_total: 1000 },
       [{ valor: 700, situacao: 'prevista' }, { valor: 700, situacao: 'prevista' }],
       [
-        { id: 'c1', ano: 2026, mes: 11, prazo: '2026-12-10', situacao: 'aberta' },
-        { id: 'c2', ano: 2026, mes: 10, prazo: '2026-11-10', situacao: 'aprovada' },
+        { id: 'c1', numero: 2, prazo: '2026-12-10', situacao: 'aberta' },
+        { id: 'c2', numero: 1, prazo: '2026-11-10', situacao: 'aprovada' },
       ],
       new Date('2026-12-15T12:00:00'),
     );
-    expect(alertas.map((a) => a.tipo)).toEqual(['orcamento_excedido', 'documentos_atrasados']);
-    expect(alertas[1].referenciaId).toBe('c1');
+    expect(alertas.map((a) => a.tipo)).toEqual(['documentos_atrasados']);
+    expect(alertas[0].referenciaId).toBe('c1');
+  });
+
+  it('calcula quanto as parcelas passariam do orcamento ao refazer as previstas de um bolsista', () => {
+    const parcelas = [
+      { valor: 700, situacao: 'paga' as const, bolsista_id: 'b1' },
+      { valor: 700, situacao: 'prevista' as const, bolsista_id: 'b1' },
+      { valor: 700, situacao: 'prevista' as const, bolsista_id: 'b2' },
+      { valor: 700, situacao: 'cancelada' as const, bolsista_id: 'b2' },
+    ];
+    // b1 refaz a prevista: sai 700 e entram 2 x 700.
+    expect(excessoDoOrcamento(2100, parcelas, [{ valor: 700 }, { valor: 700 }], 'b1')).toBe(700);
+    expect(excessoDoOrcamento(2800, parcelas, [{ valor: 700 }, { valor: 700 }], 'b1')).toBe(0);
+    // Bolsista novo soma às parcelas que já existem.
+    expect(excessoDoOrcamento(2800, parcelas, [{ valor: 700 }], null)).toBe(0);
+    expect(excessoDoOrcamento(2800, parcelas, [{ valor: 700.01 }], null)).toBe(0.01);
   });
 
   it('nao acusa atraso no proprio dia do prazo', () => {
     const alertas = alertasDoProjeto(
       { id: 'p1', titulo: 'Projeto', orcamento_total: 5000 },
       [],
-      [{ id: 'c1', ano: 2026, mes: 11, prazo: '2026-12-15', situacao: 'com_pendencia' }],
+      [{ id: 'c1', numero: 1, prazo: '2026-12-15', situacao: 'com_pendencia' }],
       new Date('2026-12-15T18:00:00'),
     );
     expect(alertas).toEqual([]);
@@ -104,24 +124,23 @@ describe('bolsas: parcelas e orcamento', () => {
 });
 
 describe('bolsas: lotes e guarda dos PDFs', () => {
-  it('agrupa so as parcelas liberadas sem lote, por mes e empenho', () => {
+  it('agrupa so as parcelas liberadas sem lote, por empenho, de qualquer numero de parcela', () => {
     const grupos = agruparParcelasEmLotes([
-      { id: 'a', ano: 2026, mes: 11, valor: 700, situacao: 'liberada', lote_id: null, empenho: '2026NE000123' },
-      { id: 'b', ano: 2026, mes: 11, valor: 400.1, situacao: 'liberada', lote_id: null, empenho: '2026ne000123 ' },
-      { id: 'c', ano: 2026, mes: 11, valor: 700, situacao: 'liberada', lote_id: null, empenho: '2026NE000999' },
-      { id: 'd', ano: 2026, mes: 12, valor: 700, situacao: 'liberada', lote_id: null, empenho: '2026NE000123' },
-      { id: 'e', ano: 2026, mes: 11, valor: 700, situacao: 'liberada', lote_id: 'lote-1', empenho: '2026NE000123' },
-      { id: 'f', ano: 2026, mes: 11, valor: 700, situacao: 'prevista', lote_id: null, empenho: '2026NE000123' },
+      { id: 'a', valor: 700, situacao: 'liberada', lote_id: null, empenho: '2026NE000123' },
+      { id: 'b', valor: 400.1, situacao: 'liberada', lote_id: null, empenho: '2026ne000123 ' },
+      { id: 'c', valor: 700, situacao: 'liberada', lote_id: null, empenho: '2026NE000999' },
+      { id: 'd', valor: 700, situacao: 'liberada', lote_id: null, empenho: '2026NE000123' },
+      { id: 'e', valor: 700, situacao: 'liberada', lote_id: 'lote-1', empenho: '2026NE000123' },
+      { id: 'f', valor: 700, situacao: 'prevista', lote_id: null, empenho: '2026NE000123' },
     ]);
-    expect(grupos.map((g) => [g.ano, g.mes, g.parcelaIds, g.total])).toEqual([
-      [2026, 11, ['a', 'b'], 1100.1],
-      [2026, 11, ['c'], 700],
-      [2026, 12, ['d'], 700],
+    expect(grupos.map((g) => [g.empenho.toUpperCase(), g.parcelaIds, g.total])).toEqual([
+      ['2026NE000123', ['a', 'b', 'd'], 1800.1],
+      ['2026NE000999', ['c'], 700],
     ]);
   });
 
   it('avisa do lote na COFIN ha mais de 30 dias sem OB', () => {
-    const lote = { id: 'l1', situacao: 'enviado_cofin' as const, enviado_cofin_em: '2026-11-01T12:00:00Z', ano: 2026, mes: 10 };
+    const lote = { id: 'l1', situacao: 'enviado_cofin' as const, enviado_cofin_em: '2026-11-01T12:00:00Z', empenho: '2026NE000123' };
     expect(alertaLoteSemOb(lote, new Date('2026-11-20T12:00:00Z'))).toBeNull();
     expect(alertaLoteSemOb(lote, new Date('2026-12-15T12:00:00Z'))?.tipo).toBe('lote_sem_ob');
     expect(alertaLoteSemOb({ ...lote, situacao: 'pago' }, new Date('2027-01-15T12:00:00Z'))).toBeNull();

@@ -1841,19 +1841,19 @@ Funções `SECURITY INVOKER` (a RLS de `atividades`, `empenhos`, `descentralizac
 
 Migration `20261215120000_create_bolsas_pagamento.sql`. Todas as tabelas têm RLS com `(select auth.uid())` nas funções auxiliares, `REVOKE ALL` do `anon` e nada liberado sem login. O escopo é órgão + campus (`org_id`, `campus_uasg`, herdados do projeto por gatilho). Papéis, decididos por funções `SECURITY DEFINER` com `search_path = ''`:
 
-- **Coordenação** do tipo de bolsa (`bolsa_eh_coordenacao`): grupo `coordenacao-bolsas` (todos os tipos) ou `coordenacao-bolsas-ensino` / `-pesquisa` / `-extensao`. Cadastra projetos, bolsistas e documentos pedidos, abre e avalia os meses e monta os lotes.
+- **Coordenação** do tipo de bolsa (`bolsa_eh_coordenacao`): grupo `coordenacao-bolsas` (todos os tipos) ou `coordenacao-bolsas-ensino` / `-pesquisa` / `-extensao`. Cadastra projetos, bolsistas e documentos pedidos, abre e avalia as parcelas e monta os lotes.
 - **COFIN** (`bolsa_eh_cofin`, grupo `cofinc`): vê lotes, bolsistas dos lotes e registra a OB.
-- **Orientador** (`bolsa_eh_orientador`): vinculado ao projeto por `orientador_user_id` ou pela matrícula SUAP (`user_profiles.suap_matricula`). Não precisa de grupo. Vê só os seus projetos, envia os PDFs do mês e não lê CPF nem dados bancários (usa a RPC `bolsa_bolsistas_resumo`).
+- **Orientador** (`bolsa_eh_orientador`): vinculado ao projeto por `orientador_user_id` ou pela matrícula SUAP (`user_profiles.suap_matricula`). Não precisa de grupo. Vê só os seus projetos, envia os PDFs de cada parcela e não lê CPF nem dados bancários (usa a RPC `bolsa_bolsistas_resumo`).
 
 | Objeto | Uso |
 | --- | --- |
 | `bolsa_projetos` | Projeto: título, tipo (`ensino`/`pesquisa`/`extensao`), edital, processo SUAP, empenho, vigência, orientador (usuário, nome, matrícula, e-mail), `orcamento_total` e situação |
-| `bolsa_projeto_documentos_modelo` | Documentos pedidos todo mês ao orientador (título, instruções, obrigatório, `anexar_no_suap`, ordem); copiados para cada mês aberto |
-| `bolsa_bolsistas` | Aluno do projeto: nome, matrícula, CPF (11 dígitos), e-mail, `recebe_bolsa`, `valor_mensal`, `numero_parcelas` (0 a 60), mês de início, chave Pix ou banco/agência/conta, situação. Leitura direta só para coordenação e COFIN |
-| `bolsa_parcelas` | Uma linha por mês de bolsa (`prevista` → `liberada` → `em_processo` → `paga`, ou `cancelada`). Só leitura para `authenticated`: geradas por `bolsa_gerar_parcelas` e mudadas pelas RPCs |
-| `bolsa_competencias` | Mês do projeto (`ano`, `mes`, `prazo`), situação `aberta` / `enviada` / `com_pendencia` / `aprovada` / `cancelada` e observação da coordenação |
-| `bolsa_competencia_documentos` | PDF enviado para cada documento pedido no mês: `storage_path`, `sha256`, avaliação, nota, `anexado_suap_em`, `apagar_em` (calculado por `bolsa_calcular_apagar_em`) e `apagado_em` |
-| `bolsa_lotes_pagamento` | Lote por mês + empenho: total, processo SUAP, `despachos_gerados_em`, `lista_gerada_em`, situação `aberto` / `enviado_cofin` / `pago` / `cancelado`, `ob_numero`, `pago_em`. `authenticated` só atualiza as colunas `processo_suap`, `despachos_gerados_em` e `lista_gerada_em` |
+| `bolsa_projeto_documentos_modelo` | Documentos pedidos ao orientador em cada parcela (título, instruções, obrigatório, `anexar_no_suap`, ordem); copiados para cada parcela aberta |
+| `bolsa_bolsistas` | Aluno do projeto: nome, matrícula, CPF (11 dígitos), e-mail, `recebe_bolsa`, `valor_mensal`, `numero_parcelas` (0 a 60), `primeira_parcela` (parcela do projeto em que começa), chave Pix ou banco/agência/conta, situação. Leitura direta só para coordenação e COFIN |
+| `bolsa_parcelas` | Uma linha por parcela de bolsa; `numero` é a parcela do projeto (1ª, 2ª...), sem mês (`prevista` → `liberada` → `em_processo` → `paga`, ou `cancelada`). Só leitura para `authenticated`: geradas por `bolsa_gerar_parcelas` e mudadas pelas RPCs |
+| `bolsa_competencias` | Parcela do projeto (`numero`, único por projeto, e `prazo`), situação `aberta` / `enviada` / `com_pendencia` / `aprovada` / `cancelada` e observação da coordenação |
+| `bolsa_competencia_documentos` | PDF enviado para cada documento pedido na parcela: `storage_path`, `sha256`, avaliação, nota, `anexado_suap_em`, `apagar_em` (calculado por `bolsa_calcular_apagar_em`) e `apagado_em` |
+| `bolsa_lotes_pagamento` | Lote por empenho (sem mês; parcelas de números diferentes): total, processo SUAP, `despachos_gerados_em`, `lista_gerada_em`, situação `aberto` / `enviado_cofin` / `pago` / `cancelado`, `ob_numero`, `pago_em`. `authenticated` só atualiza as colunas `processo_suap`, `despachos_gerados_em` e `lista_gerada_em` |
 | `bolsa_eventos` | Trilha append-only (`SELECT`/`INSERT`) de envio, avaliação, aprovação, lotes e pagamento |
 | Bucket `bolsas-docs` | Privado, só PDF, até 10 MB. Caminho `org/campus/projeto/competência/arquivo.pdf`, checado por `bolsa_storage_pode` |
 

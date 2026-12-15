@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import {
   BOLSA_COMPETENCIA_SITUACAO_LABEL,
   BOLSA_TIPO_LABEL,
-  competenciaLabel,
+  parcelaLabel,
   formatarMoeda,
   type BolsaBolsistaResumo,
   type BolsaCompetencia,
@@ -49,7 +49,7 @@ export default function BolsasOrientador() {
       <PageHeader
         eyebrow="Bolsas"
         title="Meus projetos de bolsa"
-        description="Envie aqui a documentação mensal dos seus bolsistas."
+        description="Envie aqui a documentação de cada parcela dos seus bolsistas."
       />
       {itens.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum projeto ativo em que você é orientador.</p> : null}
       {itens.map(({ projeto, competencias, bolsistas }) => {
@@ -61,17 +61,17 @@ export default function BolsasOrientador() {
             description={`${BOLSA_TIPO_LABEL[projeto.tipo]} · ${bolsistas.filter((b) => b.situacao === 'ativo').length} bolsista(s) ativo(s)`}
           >
             {pendentes.length ? (
-              <div className="mb-3 text-sm font-medium">{pendentes.length} mês(es) esperando seus documentos.</div>
+              <div className="mb-3 text-sm font-medium">{pendentes.length} parcela(s) esperando seus documentos.</div>
             ) : null}
             <div className="space-y-2">
-              {competencias.length === 0 ? <p className="text-sm text-muted-foreground">A coordenação ainda não abriu nenhum mês.</p> : null}
+              {competencias.length === 0 ? <p className="text-sm text-muted-foreground">A coordenação ainda não abriu nenhuma parcela.</p> : null}
               {competencias.map((comp) => (
                 <Link
                   key={comp.id}
                   to={`/bolsas/orientador/competencia/${comp.id}`}
                   className="flex items-center justify-between rounded-md border p-3 text-sm hover:bg-muted/50"
                 >
-                  <span className="font-medium">{competenciaLabel(comp.ano, comp.mes, 'longo')}</span>
+                  <span className="font-medium">{parcelaLabel(comp.numero)}</span>
                   <span className="flex items-center gap-2">
                     {comp.prazo && ['aberta', 'com_pendencia'].includes(comp.situacao) ? (
                       <span className="text-xs text-muted-foreground">até {new Date(`${comp.prazo}T12:00:00`).toLocaleDateString('pt-BR')}</span>

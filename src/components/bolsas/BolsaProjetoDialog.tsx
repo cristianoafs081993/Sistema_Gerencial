@@ -8,13 +8,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { BOLSA_TIPO_LABEL, type BolsaProjeto, type BolsaTipo } from '@/lib/bolsas';
+import { BOLSA_TIPO_LABEL, formatarMoeda, type BolsaProjeto, type BolsaTipo } from '@/lib/bolsas';
 import { bolsasService, type ProjetoInput } from '@/services/bolsasService';
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projeto?: BolsaProjeto | null;
+  /** Soma das parcelas não canceladas do projeto: o orçamento não pode ficar abaixo dela. */
+  previsto?: number;
   onSaved: (projeto: BolsaProjeto) => void;
 };
 
@@ -40,7 +42,7 @@ function paraInput(projeto?: BolsaProjeto | null): ProjetoInput {
   return resto;
 }
 
-export function BolsaProjetoDialog({ open, onOpenChange, projeto, onSaved }: Props) {
+export function BolsaProjetoDialog({ open, onOpenChange, projeto, previsto = 0, onSaved }: Props) {
   const [form, setForm] = useState<ProjetoInput>(vazio);
   const [salvando, setSalvando] = useState(false);
 
@@ -57,6 +59,12 @@ export function BolsaProjetoDialog({ open, onOpenChange, projeto, onSaved }: Pro
     }
     if (!form.orientador_matricula.trim() && !form.orientador_nome.trim()) {
       toast.error('Informe o orientador (a matrícula SUAP dá acesso a ele).');
+      return;
+    }
+    const novoOrcamento = Number(form.orcamento_total) || 0;
+    // Só barra quando o orçamento diminui para baixo do previsto; projeto antigo já estourado ainda pode ser editado.
+    if (projeto && novoOrcamento < previsto && novoOrcamento < Number(projeto.orcamento_total)) {
+      toast.error(`O orçamento não pode ficar abaixo das parcelas já previstas (${formatarMoeda(previsto)}).`);
       return;
     }
     setSalvando(true);

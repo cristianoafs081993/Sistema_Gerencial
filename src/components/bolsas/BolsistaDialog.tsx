@@ -9,9 +9,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
-  competenciaLabel,
   cpfValido,
+  excessoDoOrcamento,
   formatarMoeda,
+  parcelaLabel,
   planejarParcelas,
   somenteDigitos,
   type BolsaBolsista,
@@ -25,10 +26,10 @@ type Props = {
   projetoId: string;
   bolsista?: BolsaBolsista | null;
   parcelasExistentes: BolsaParcela[];
+  orcamentoTotal: number;
   onSaved: () => void;
 };
 
-const hoje = new Date();
 const vazio: BolsistaInput = {
   nome: '',
   matricula: '',
@@ -37,8 +38,7 @@ const vazio: BolsistaInput = {
   recebe_bolsa: true,
   valor_mensal: 700,
   numero_parcelas: 6,
-  inicio_ano: hoje.getFullYear(),
-  inicio_mes: hoje.getMonth() + 1,
+  primeira_parcela: 1,
   banco: '',
   agencia: '',
   conta: '',
@@ -53,7 +53,7 @@ function paraInput(bolsista?: BolsaBolsista | null): BolsistaInput {
   return resto;
 }
 
-export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcelasExistentes, onSaved }: Props) {
+export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcelasExistentes, orcamentoTotal, onSaved }: Props) {
   const [form, setForm] = useState<BolsistaInput>(vazio);
   const [salvando, setSalvando] = useState(false);
 
@@ -68,6 +68,11 @@ export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcel
     [form, bolsista, parcelasExistentes],
   );
 
+  const excesso = useMemo(
+    () => excessoDoOrcamento(orcamentoTotal, parcelasExistentes, previa, bolsista?.id),
+    [orcamentoTotal, parcelasExistentes, previa, bolsista],
+  );
+
   const salvar = async () => {
     if (!form.nome.trim()) {
       toast.error('Informe o nome do bolsista.');
@@ -80,6 +85,10 @@ export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcel
     }
     if (form.recebe_bolsa && (!form.valor_mensal || !form.numero_parcelas)) {
       toast.error('Informe o valor e a quantidade de bolsas.');
+      return;
+    }
+    if (excesso > 0) {
+      toast.error(`As parcelas passariam o orçamento do projeto em ${formatarMoeda(excesso)}. Reduza o valor ou a quantidade de bolsas.`);
       return;
     }
     setSalvando(true);
@@ -106,7 +115,6 @@ export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcel
     }
   };
 
-  const anos = [hoje.getFullYear() - 1, hoje.getFullYear(), hoje.getFullYear() + 1, hoje.getFullYear() + 2];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -143,23 +151,14 @@ export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcel
                 <Input id="bolsista-qtd" type="number" min={0} max={60} value={form.numero_parcelas} onChange={(e) => campo('numero_parcelas', Number(e.target.value))} />
               </div>
               <div className="space-y-1.5">
-                <Label>Mês da primeira bolsa</Label>
-                <div className="flex gap-2">
-                  <Select value={String(form.inicio_mes ?? '')} onValueChange={(valor) => campo('inicio_mes', Number(valor))}>
-                    <SelectTrigger><SelectValue placeholder="Mês" /></SelectTrigger>
-                    <SelectContent>
-                      {Array.from({ length: 12 }, (_, indice) => (
-                        <SelectItem key={indice + 1} value={String(indice + 1)}>{competenciaLabel(2000, indice + 1).slice(0, 3)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select value={String(form.inicio_ano ?? '')} onValueChange={(valor) => campo('inicio_ano', Number(valor))}>
-                    <SelectTrigger><SelectValue placeholder="Ano" /></SelectTrigger>
-                    <SelectContent>
-                      {anos.map((ano) => <SelectItem key={ano} value={String(ano)}>{ano}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <Label htmlFor="bolsista-primeira">Começa na parcela</Label>
+                <Input
+                  id="bolsista-primeira"
+                  type="number"
+                  min={1}
+                  value={form.primeira_parcela}
+                  onChange={(e) => campo('primeira_parcela', Math.max(1, Number(e.target.value) || 1))}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Situação</Label>
@@ -192,9 +191,14 @@ export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcel
               </div>
               <p className="text-xs text-muted-foreground sm:col-span-2">
                 {previa.length
-                  ? `Parcelas previstas a criar: ${previa.map((parcela) => competenciaLabel(parcela.ano, parcela.mes)).join(', ')} (${formatarMoeda(previa.reduce((soma, parcela) => soma + parcela.valor, 0))}). Parcelas já liberadas ou pagas ficam como estão.`
+                  ? `Parcelas previstas a criar: ${previa.map((parcela) => parcelaLabel(parcela.numero, 'curto')).join(', ')} (${formatarMoeda(previa.reduce((soma, parcela) => soma + parcela.valor, 0))}). Parcelas já liberadas ou pagas ficam como estão.`
                   : 'Nenhuma parcela prevista nova.'}
               </p>
+              {excesso > 0 ? (
+                <p role="alert" className="text-xs font-medium text-destructive sm:col-span-2">
+                  Passa o orçamento do projeto em {formatarMoeda(excesso)}. Reduza o valor ou a quantidade de bolsas para salvar.
+                </p>
+              ) : null}
             </>
           ) : null}
         </div>

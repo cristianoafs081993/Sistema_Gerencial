@@ -15,7 +15,7 @@ import {
   BOLSA_LOTE_SITUACAO_LABEL,
   agruparParcelasEmLotes,
   alertaLoteSemOb,
-  competenciaLabel,
+  loteLabel,
   formatarMoeda,
   type BolsaLote,
 } from '@/lib/bolsas';
@@ -81,12 +81,12 @@ export default function BolsasLotes() {
       <PageHeader
         eyebrow="Bolsas"
         title="Lotes de pagamento"
-        description="Junte as bolsas liberadas num lote por mês e empenho, gere os despachos e a lista Pix e acompanhe a OB."
+        description="Junte as bolsas liberadas num lote por empenho, gere os despachos e a lista Pix e acompanhe a OB."
         actions={
           coordenacao ? (
             <Button variant="outline" asChild>
               <Link to="/bolsas/avaliacao">
-                <ClipboardCheck className="mr-2 h-4 w-4" /> Avaliar meses
+                <ClipboardCheck className="mr-2 h-4 w-4" /> Avaliar parcelas
                 {paraAvaliar ? <Badge className="ml-2" variant="secondary">{paraAvaliar}</Badge> : null}
               </Link>
             </Button>
@@ -105,7 +105,7 @@ export default function BolsasLotes() {
       ) : null}
 
       {coordenacao ? (
-        <SectionPanel title="Bolsas liberadas, ainda sem lote" description="Cada linha vira um lote: mesmo mês e mesmo empenho.">
+        <SectionPanel title="Bolsas liberadas, ainda sem lote" description="Cada linha vira um lote: parcelas liberadas do mesmo empenho.">
           {grupos.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhuma bolsa liberada esperando lote.</p>
           ) : (
@@ -113,7 +113,7 @@ export default function BolsasLotes() {
               {grupos.map((grupo) => (
                 <div key={grupo.chave} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
                   <div>
-                    <div className="font-medium">{competenciaLabel(grupo.ano, grupo.mes, 'longo')} · empenho {grupo.empenho || 'sem empenho'}</div>
+                    <div className="font-medium">Empenho {grupo.empenho || 'sem empenho'}</div>
                     <div className="text-muted-foreground">{grupo.parcelaIds.length} bolsa(s) · {formatarMoeda(grupo.total)}</div>
                   </div>
                   <Button size="sm" disabled={!grupo.empenho || criando !== null} onClick={() => void criarLote(grupo.chave, grupo.parcelaIds)}>
@@ -131,7 +131,7 @@ export default function BolsasLotes() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Mês</TableHead>
+              <TableHead>Lote</TableHead>
               <TableHead>Empenho</TableHead>
               <TableHead>Processo SUAP</TableHead>
               <TableHead className="text-right">Total</TableHead>
@@ -149,7 +149,7 @@ export default function BolsasLotes() {
               <TableRow key={lote.id}>
                 <TableCell>
                   <Link className="font-medium text-primary hover:underline" to={`/bolsas/lotes/${lote.id}`}>
-                    {competenciaLabel(lote.ano, lote.mes)}
+                    {loteLabel(lote)}
                   </Link>
                 </TableCell>
                 <TableCell>{lote.empenho}</TableCell>
