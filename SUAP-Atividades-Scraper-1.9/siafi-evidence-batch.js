@@ -120,7 +120,7 @@
     const log = root.querySelector('[data-log]');
     log.replaceChildren(...(state?.results || []).map(result => {
       const item = document.createElement('li');
-      item.textContent = result.ok ? `${result.code}: ${result.fileName || 'capturado'}${result.status === 'partial' ? ' (parcial)' : ''}` : `${result.code}: ${result.error}`;
+      item.textContent = result.ok ? `${result.code}: ${result.fileName || 'capturado'}${result.status === 'partial' ? ' (parcial)' : ''}${result.downloaded === false ? ' (salvo pelo link do navegador)' : ''}` : `${result.code}: ${result.error}`;
       if (!result.ok) item.dataset.error = 'true';
       return item;
     }));
@@ -131,7 +131,7 @@
       const done = state.results.filter(result => result.ok).length;
       if (!state.active) message(`${state.finishedMessage || 'Lote concluído.'} ${done} de ${state.results.length} capturado(s) (${range}).`);
       else if (state.paused) message(`Lote pausado: ${state.pauseReason} Volte à lista "Documentos Hábeis encontrados" e clique em Continuar.`);
-      else message(`Capturando ${range}: próximo ${codeOf(state.year, state.type, state.current)}. Mantenha esta aba selecionada; Esc cancela o DH atual.`);
+      else message(`Capturando ${range}: próximo ${codeOf(state.year, state.type, state.current)}. Os PDFs vão direto para Downloads. Mantenha esta aba selecionada; Esc cancela o DH atual.`);
     }
   }
 

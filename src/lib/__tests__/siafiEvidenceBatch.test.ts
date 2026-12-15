@@ -104,8 +104,14 @@ describe('prints: captura de liquidações em lote no SIAFI', () => {
 
   it('abre cada DH da faixa a partir da lista, captura, volta e percorre as páginas', async () => {
     const downloads: string[] = [];
+    const linkDownloads: string[] = [];
+    // O lote grava pelo chrome.downloads do worker (sem o aviso de vários downloads); o link não é usado.
+    (window as TestWindow).chrome = { runtime: { sendMessage: async (message: { type: string; fileName?: string; pdfBase64?: string }) => {
+      if (message.type === 'download') { expect(atob(message.pdfBase64!).startsWith('%PDF-1.4')).toBe(true); downloads.push(message.fileName!); return { ok: true, id: downloads.length }; }
+      return { ok: true, dataUrl: 'data:image/png;base64,AAA=' };
+    } } };
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      if (this.download) downloads.push(this.download); else this.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      if (this.download) linkDownloads.push(this.download); else this.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
     (window as TestWindow).SiagesSiafiBatch.open('prints 2026RP000258 2026RP000262');
     await vi.runAllTimersAsync();
@@ -116,9 +122,23 @@ describe('prints: captura de liquidações em lote no SIAFI', () => {
       ['2026RP000258', true], ['2026RP000259', true], ['2026RP000260', true], ['2026RP000261', true], ['2026RP000262', true],
     ]);
     expect(downloads).toEqual([258, 259, 260, 261, 262].map(number => `23035.002988.2026-97 - 2026RP000${number}.pdf`));
+    expect(linkDownloads).toEqual([]);
     expect(document.getElementById('siages-siafi-prints')).toHaveTextContent('Lote concluído. 5 de 5 capturado(s)');
     // Termina na lista, nunca clicou em Cancelar.
     expect(document.querySelector('a[data-dh]')).not.toBeNull();
+  });
+
+  it('sem a API de downloads, cai no download pelo link e avisa no resumo', async () => {
+    const linkDownloads: string[] = [];
+    (window as TestWindow).chrome = { runtime: { sendMessage: async (message: { type: string }) => message.type === 'download'
+      ? { ok: false, error: 'A extensão não tem permissão de downloads.' } : { ok: true, dataUrl: 'data:image/png;base64,AAA=' } } };
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      if (this.download) linkDownloads.push(this.download); else this.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    (window as TestWindow).SiagesSiafiBatch.open('prints 251 251');
+    await vi.runAllTimersAsync();
+    expect(linkDownloads).toEqual(['23035.002988.2026-97 - 2026RP000251.pdf']);
+    expect(document.getElementById('siages-siafi-prints')).toHaveTextContent('(salvo pelo link do navegador)');
   });
 
   it('registra números ausentes da lista e continua', async () => {

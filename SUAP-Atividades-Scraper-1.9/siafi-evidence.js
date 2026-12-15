@@ -345,11 +345,19 @@
       status(lastRecord.status === 'complete' ? 'Captura pronta. O PDF foi baixado; baixe o JSON se precisar.' : `Captura parcial: ${lastRecord.warnings.join(' ')} Confira os avisos no JSON.`);
     } catch (error) { return refuse(`Falha ao gerar os arquivos: ${error.message}`); }
     // print baixa o PDF sozinho; no printup, sendToSuap faz esse download antes do envio.
-    if (uploadMode) await sendToSuap(lastRecord, files.name, files.pdfBytes);
+    let download = null;
+    if (options?.batch) {
+      // prints (lote): o worker salva pelo chrome.downloads, sem o aviso de "vários downloads" do Chrome,
+      // que expira se não for respondido. Na falta da API, volta ao download pelo link.
+      try {
+        download = await chrome.runtime.sendMessage({ source: 'siages-siafi-evidence', type: 'download', fileName: `${files.name}.pdf`, pdfBase64: toBase64(files.pdfBytes) });
+      } catch (error) { download = { ok: false, error: error.message }; }
+      if (!download?.ok) toolbar.querySelector('[data-results] a[download$=".pdf"]')?.click();
+    } else if (uploadMode) await sendToSuap(lastRecord, files.name, files.pdfBytes);
     else toolbar.querySelector('[data-results] a[download$=".pdf"]')?.click();
     // prints (lote) fecha a janela para seguir ao próximo DH.
     if (options?.batch) close();
-    return { ok: true, status: lastRecord.status, fileName: `${files.name}.pdf`, warnings: lastRecord.warnings.slice() };
+    return { ok: true, status: lastRecord.status, fileName: `${files.name}.pdf`, downloaded: Boolean(download?.ok), warnings: lastRecord.warnings.slice() };
   }
   function blockDuringCapture(event) {
     if (running && event.type === 'keydown' && event.key === 'Escape') {

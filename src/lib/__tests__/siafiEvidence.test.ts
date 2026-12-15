@@ -85,10 +85,12 @@ type Reply = { ok: boolean; dataUrl?: string; error?: string };
 function worker() {
   let listener: (message: unknown, sender: unknown, respond: (reply: Reply) => void) => unknown;
   const chrome = { runtime: { onMessage: { addListener: (fn: typeof listener) => { listener = fn; } } },
-    tabs: { query: vi.fn().mockResolvedValue([{ id: 7 }]), captureVisibleTab: vi.fn().mockResolvedValue('data:image/png;base64,SCREENSHOT') } };
+    tabs: { query: vi.fn().mockResolvedValue([{ id: 7 }]), captureVisibleTab: vi.fn().mockResolvedValue('data:image/png;base64,SCREENSHOT') },
+    downloads: { download: vi.fn().mockResolvedValue(41) } };
   new Function('chrome', read('siafi-evidence-background.js'))(chrome);
   const sender = { url: 'https://siafi.tesouro.gov.br/siafi2026/incdh.jsf?usuario=private', frameId: 0, tab: { id: 7, windowId: 2 } };
-  return { chrome, sender, send: (override = {}) => new Promise<Reply>(resolve => listener({ source: 'siages-siafi-evidence', type: 'capture' }, { ...sender, ...override }, resolve)) };
+  return { chrome, sender, send: (override = {}) => new Promise<Reply>(resolve => listener({ source: 'siages-siafi-evidence', type: 'capture' }, { ...sender, ...override }, resolve)),
+    download: (message: Record<string, string>, override = {}) => new Promise<Reply & { id?: number }>(resolve => listener({ source: 'siages-siafi-evidence', type: 'download', ...message }, { ...sender, ...override }, resolve)) };
 }
 describe('captura nativa no worker SIAFI', () => {
   it('usa a imagem real do navegador e o windowId do remetente', async () => {
@@ -106,6 +108,15 @@ describe('captura nativa no worker SIAFI', () => {
     instance.chrome.tabs.query.mockResolvedValueOnce([{ id: 7 }]).mockResolvedValueOnce([{ id: 8 }]);
     await expect(instance.send()).resolves.toMatchObject({ ok: false });
     expect(instance.chrome.tabs.captureVisibleTab).not.toHaveBeenCalled();
+  });
+  it('prints grava o PDF em Downloads pelo chrome.downloads, sem perguntar onde salvar', async () => {
+    const instance = worker();
+    await expect(instance.download({ fileName: '23035.002988.2026-97 - 2026RP000261.pdf', pdfBase64: 'JVBERi0xLjQ=' })).resolves.toEqual({ ok: true, id: 41 });
+    expect(instance.chrome.downloads.download).toHaveBeenCalledWith({ url: 'data:application/pdf;base64,JVBERi0xLjQ=', filename: '23035.002988.2026-97 - 2026RP000261.pdf', conflictAction: 'uniquify', saveAs: false });
+    await expect(instance.download({ fileName: 'x.pdf', pdfBase64: 'JVBERi0xLjQ=' }, { url: 'https://evil.test/' })).resolves.toMatchObject({ ok: false });
+    await expect(instance.download({ fileName: '../a/b.pdf', pdfBase64: 'JVBERi0xLjQ=' })).resolves.toMatchObject({ ok: true });
+    expect(instance.chrome.downloads.download).toHaveBeenLastCalledWith(expect.objectContaining({ filename: 'a b.pdf' }));
+    expect(instance.chrome.downloads.download).toHaveBeenCalledTimes(2);
   });
   it('propaga erros de permissão sem devolver uma captura vazia', async () => {
     const instance = worker(); instance.chrome.tabs.captureVisibleTab.mockRejectedValue(new Error('Permissão negada'));
