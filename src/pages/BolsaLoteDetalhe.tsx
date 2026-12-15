@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/contexts/AuthContext';
-import { entradasDeDespachoDoLote, gerarDespachosDoLote, type DespachoGerado } from '@/lib/bolsaDespachos';
+import { entradasDeDespachoDoLote, gerarDespachoUnicoDoLote, gerarDespachosDoLote, type DespachoGerado } from '@/lib/bolsaDespachos';
 import {
   gerarCsvListaPagamento,
   gerarXlsxListaPagamento,
@@ -120,8 +120,14 @@ export default function BolsaLoteDetalhe() {
   const aberto = lote.situacao === 'aberto';
   const alerta = alertaLoteSemOb(lote);
 
-  const gerarDespachos = () => {
-    setDespachos(gerarDespachosDoLote(entradasDeDespachoDoLote(lote, parcelas, userCampus.nome)));
+  const gerarDespachos = (modo: 'unico' | 'por-projeto') => {
+    const entradas = entradasDeDespachoDoLote(lote, parcelas, userCampus.nome);
+    if (modo === 'unico') {
+      const despacho = gerarDespachoUnicoDoLote({ ...lote, processo_suap: processo }, entradas, userCampus.nome);
+      setDespachos(despacho ? [despacho] : []);
+    } else {
+      setDespachos(gerarDespachosDoLote(entradas));
+    }
     if (coordenacao && aberto) void bolsasService.atualizarLote(lote.id, { despachos_gerados_em: new Date().toISOString() }).catch(() => undefined);
   };
 
@@ -144,7 +150,8 @@ export default function BolsaLoteDetalhe() {
         actions={
           <div className="flex flex-wrap gap-2">
             <Badge variant="secondary" className="self-center">{BOLSA_LOTE_SITUACAO_LABEL[lote.situacao]}</Badge>
-            <Button variant="outline" onClick={gerarDespachos}><FileText className="mr-2 h-4 w-4" /> Despachos à Direção</Button>
+            <Button variant="outline" onClick={() => gerarDespachos('unico')}><FileText className="mr-2 h-4 w-4" /> Despacho único à Direção</Button>
+            <Button variant="outline" onClick={() => gerarDespachos('por-projeto')}><FileText className="mr-2 h-4 w-4" /> Despachos por projeto</Button>
             <Button variant="outline" onClick={() => baixarLista('xlsx')}><Download className="mr-2 h-4 w-4" /> Lista Pix (Excel)</Button>
             <Button variant="outline" onClick={() => baixarLista('csv')}><Download className="mr-2 h-4 w-4" /> Lista Pix (CSV)</Button>
           </div>
@@ -248,7 +255,7 @@ export default function BolsaLoteDetalhe() {
         </Table>
       </DataTablePanel>
 
-      <BolsaDespachosDialog open={despachos.length > 0} onOpenChange={(aberto2) => !aberto2 && setDespachos([])} titulo="Despachos à Direção de Administração" despachos={despachos} />
+      <BolsaDespachosDialog open={despachos.length > 0} onOpenChange={(aberto2) => !aberto2 && setDespachos([])} titulo="Despacho à Direção de Administração" despachos={despachos} />
     </div>
   );
 }
