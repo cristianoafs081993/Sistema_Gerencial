@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import {
   competenciaLabel,
   cpfValido,
+  excessoDoOrcamento,
   formatarMoeda,
   planejarParcelas,
   somenteDigitos,
@@ -25,6 +26,7 @@ type Props = {
   projetoId: string;
   bolsista?: BolsaBolsista | null;
   parcelasExistentes: BolsaParcela[];
+  orcamentoTotal: number;
   onSaved: () => void;
 };
 
@@ -53,7 +55,7 @@ function paraInput(bolsista?: BolsaBolsista | null): BolsistaInput {
   return resto;
 }
 
-export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcelasExistentes, onSaved }: Props) {
+export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcelasExistentes, orcamentoTotal, onSaved }: Props) {
   const [form, setForm] = useState<BolsistaInput>(vazio);
   const [salvando, setSalvando] = useState(false);
 
@@ -68,6 +70,11 @@ export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcel
     [form, bolsista, parcelasExistentes],
   );
 
+  const excesso = useMemo(
+    () => excessoDoOrcamento(orcamentoTotal, parcelasExistentes, previa, bolsista?.id),
+    [orcamentoTotal, parcelasExistentes, previa, bolsista],
+  );
+
   const salvar = async () => {
     if (!form.nome.trim()) {
       toast.error('Informe o nome do bolsista.');
@@ -80,6 +87,10 @@ export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcel
     }
     if (form.recebe_bolsa && (!form.valor_mensal || !form.numero_parcelas)) {
       toast.error('Informe o valor e a quantidade de bolsas.');
+      return;
+    }
+    if (excesso > 0) {
+      toast.error(`As parcelas passariam o orçamento do projeto em ${formatarMoeda(excesso)}. Reduza o valor ou a quantidade de bolsas.`);
       return;
     }
     setSalvando(true);
@@ -195,6 +206,11 @@ export function BolsistaDialog({ open, onOpenChange, projetoId, bolsista, parcel
                   ? `Parcelas previstas a criar: ${previa.map((parcela) => competenciaLabel(parcela.ano, parcela.mes)).join(', ')} (${formatarMoeda(previa.reduce((soma, parcela) => soma + parcela.valor, 0))}). Parcelas já liberadas ou pagas ficam como estão.`
                   : 'Nenhuma parcela prevista nova.'}
               </p>
+              {excesso > 0 ? (
+                <p role="alert" className="text-xs font-medium text-destructive sm:col-span-2">
+                  Passa o orçamento do projeto em {formatarMoeda(excesso)}. Reduza o valor ou a quantidade de bolsas para salvar.
+                </p>
+              ) : null}
             </>
           ) : null}
         </div>

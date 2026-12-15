@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CalendarPlus, Loader2, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { BolsaProjetoDialog } from '@/components/bolsas/BolsaProjetoDialog';
 import { BolsistaDialog } from '@/components/bolsas/BolsistaDialog';
 import { PageBreadcrumb } from '@/components/design-system/PageBreadcrumb';
 import { PageHeader } from '@/components/design-system/PageHeader';
@@ -44,7 +43,6 @@ export default function BolsaProjetoDetalhePage() {
   const [competencias, setCompetencias] = useState<BolsaCompetencia[]>([]);
   const [podeGerir, setPodeGerir] = useState(false);
   const [carregando, setCarregando] = useState(true);
-  const [editarProjeto, setEditarProjeto] = useState(false);
   const [bolsistaAberto, setBolsistaAberto] = useState<{ aberto: boolean; bolsista: BolsaBolsista | null }>({ aberto: false, bolsista: null });
   const [novoDocumento, setNovoDocumento] = useState({ titulo: '', instrucoes: '', obrigatorio: true });
   const atual = competenciaAtual();
@@ -126,7 +124,6 @@ export default function BolsaProjetoDetalhePage() {
       <PageHeader
         title={projeto.titulo}
         description={`${BOLSA_TIPO_LABEL[projeto.tipo]} · Orientador: ${projeto.orientador_nome || projeto.orientador_matricula || 'não informado'}${projeto.edital ? ` · Edital ${projeto.edital}` : ''}`}
-        actions={podeGerir ? <Button variant="outline" onClick={() => setEditarProjeto(true)}><Pencil className="mr-2 h-4 w-4" /> Editar projeto</Button> : null}
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -375,13 +372,13 @@ export default function BolsaProjetoDetalhePage() {
         <Link to="/bolsas" className="underline-offset-2 hover:underline">Voltar para os projetos</Link>
       </p>
 
-      <BolsaProjetoDialog open={editarProjeto} onOpenChange={setEditarProjeto} projeto={projeto} onSaved={() => void carregar()} />
       <BolsistaDialog
         open={bolsistaAberto.aberto}
         onOpenChange={(aberto) => setBolsistaAberto((estado) => ({ ...estado, aberto }))}
         projetoId={projetoId}
         bolsista={bolsistaAberto.bolsista}
         parcelasExistentes={parcelas}
+        orcamentoTotal={projeto?.orcamento_total ?? 0}
         onSaved={() => void carregar()}
       />
     </div>

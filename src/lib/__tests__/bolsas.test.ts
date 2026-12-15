@@ -5,6 +5,7 @@ import {
   agruparParcelasEmLotes,
   alertaLoteSemOb,
   alertasDoProjeto,
+  excessoDoOrcamento,
   calcularApagarEm,
   competenciaLabel,
   cpfValido,
@@ -78,7 +79,7 @@ describe('bolsas: parcelas e orcamento', () => {
     expect(resumo.percentualPago).toBeCloseTo(23.3, 1);
   });
 
-  it('avisa quando as parcelas passam o orcamento e quando o prazo dos documentos venceu', () => {
+  it('nao avisa sobre orcamento (o sistema bloqueia) e avisa quando o prazo dos documentos venceu', () => {
     const alertas = alertasDoProjeto(
       { id: 'p1', titulo: 'Projeto', orcamento_total: 1000 },
       [{ valor: 700, situacao: 'prevista' }, { valor: 700, situacao: 'prevista' }],
@@ -88,8 +89,23 @@ describe('bolsas: parcelas e orcamento', () => {
       ],
       new Date('2026-12-15T12:00:00'),
     );
-    expect(alertas.map((a) => a.tipo)).toEqual(['orcamento_excedido', 'documentos_atrasados']);
-    expect(alertas[1].referenciaId).toBe('c1');
+    expect(alertas.map((a) => a.tipo)).toEqual(['documentos_atrasados']);
+    expect(alertas[0].referenciaId).toBe('c1');
+  });
+
+  it('calcula quanto as parcelas passariam do orcamento ao refazer as previstas de um bolsista', () => {
+    const parcelas = [
+      { valor: 700, situacao: 'paga' as const, bolsista_id: 'b1' },
+      { valor: 700, situacao: 'prevista' as const, bolsista_id: 'b1' },
+      { valor: 700, situacao: 'prevista' as const, bolsista_id: 'b2' },
+      { valor: 700, situacao: 'cancelada' as const, bolsista_id: 'b2' },
+    ];
+    // b1 refaz a prevista: sai 700 e entram 2 x 700.
+    expect(excessoDoOrcamento(2100, parcelas, [{ valor: 700 }, { valor: 700 }], 'b1')).toBe(700);
+    expect(excessoDoOrcamento(2800, parcelas, [{ valor: 700 }, { valor: 700 }], 'b1')).toBe(0);
+    // Bolsista novo soma às parcelas que já existem.
+    expect(excessoDoOrcamento(2800, parcelas, [{ valor: 700 }], null)).toBe(0);
+    expect(excessoDoOrcamento(2800, parcelas, [{ valor: 700.01 }], null)).toBe(0.01);
   });
 
   it('nao acusa atraso no proprio dia do prazo', () => {

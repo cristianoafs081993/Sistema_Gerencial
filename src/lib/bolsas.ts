@@ -301,8 +301,26 @@ export function resumirOrcamento(orcamentoTotal: number, parcelas: Array<Pick<Bo
   };
 }
 
+/**
+ * Quanto as parcelas do projeto passariam do orçamento depois de refazer as previstas de um bolsista
+ * (0 quando cabem). Mesmo critério de public.bolsa_gerar_parcelas: as previstas do bolsista saem e
+ * entram as planejadas; canceladas não contam.
+ */
+export function excessoDoOrcamento(
+  orcamentoTotal: number,
+  parcelasDoProjeto: Array<Pick<BolsaParcela, 'valor' | 'situacao' | 'bolsista_id'>>,
+  planejadas: Array<Pick<ParcelaPlanejada, 'valor'>>,
+  bolsistaId?: string | null,
+): number {
+  const mantidas = parcelasDoProjeto.filter(
+    (parcela) => parcela.situacao !== 'cancelada' && !(bolsistaId && parcela.bolsista_id === bolsistaId && parcela.situacao === 'prevista'),
+  );
+  const total = [...mantidas, ...planejadas].reduce((soma, parcela) => soma + Number(parcela.valor), 0);
+  return Math.max(0, arredondarCentavos(total - arredondarCentavos(orcamentoTotal)));
+}
+
 export type BolsaAlerta = {
-  tipo: 'orcamento_excedido' | 'documentos_atrasados' | 'lote_sem_ob';
+  tipo: 'documentos_atrasados' | 'lote_sem_ob';
   mensagem: string;
   referenciaId: string;
 };
@@ -323,14 +341,6 @@ export function alertasDoProjeto(
   hoje: Date = new Date(),
 ): BolsaAlerta[] {
   const alertas: BolsaAlerta[] = [];
-  const resumo = resumirOrcamento(projeto.orcamento_total, parcelas);
-  if (resumo.saldoLivre < 0) {
-    alertas.push({
-      tipo: 'orcamento_excedido',
-      mensagem: `As parcelas previstas passam o orçamento em ${formatarMoeda(-resumo.saldoLivre)}.`,
-      referenciaId: projeto.id,
-    });
-  }
   for (const competencia of competencias) {
     if (!competencia.prazo || !['aberta', 'com_pendencia'].includes(competencia.situacao)) continue;
     if (dataLocal(competencia.prazo) < hoje) {
