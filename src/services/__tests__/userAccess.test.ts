@@ -4,6 +4,8 @@ import type { User } from '@supabase/supabase-js';
 
 const supabaseMocks = vi.hoisted(() => ({
   from: vi.fn(),
+  rpc: vi.fn(),
+  souOrientador: false,
   memberships: [] as unknown[],
   permissions: [] as unknown[],
   orgUser: null as unknown,
@@ -15,10 +17,14 @@ const supabaseMocks = vi.hoisted(() => ({
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: supabaseMocks.from,
+    rpc: supabaseMocks.rpc,
   },
 }));
 
 function mockQueryBuilders() {
+  supabaseMocks.rpc.mockImplementation(async (fn: string) =>
+    fn === 'bolsa_sou_orientador' ? { data: supabaseMocks.souOrientador, error: null } : { data: null, error: new Error(`Unexpected rpc: ${fn}`) },
+  );
   supabaseMocks.from.mockImplementation((table: string) => {
     if (table === 'user_group_memberships') {
       return {
@@ -103,6 +109,7 @@ describe('fetchUserAccess', () => {
     vi.clearAllMocks();
     supabaseMocks.memberships = [];
     supabaseMocks.permissions = [];
+    supabaseMocks.souOrientador = false;
     supabaseMocks.orgUser = null;
     supabaseMocks.orgPermissions = [];
     supabaseMocks.terceirizadosByMatricula.clear();
@@ -272,5 +279,31 @@ describe('fetchUserAccess', () => {
     const access = await fetchUserAccess(makeUser(), false);
 
     expect(access.screenIds).toContain('requisicao-compra');
+  });
+
+  it('libera a tela do orientador de bolsa para quem orienta um projeto, mesmo sem grupo', async () => {
+    supabaseMocks.souOrientador = true;
+
+    const { fetchUserAccess } = await import('@/services/userAccess');
+
+    const access = await fetchUserAccess(
+      makeUser({ id: 'user-orientador', email: 'orientador@ifrn.edu.br', user_metadata: { matricula: '2099001', nome: 'Orientador' } }),
+      false,
+    );
+
+    expect(access.screenIds).toEqual(['bolsas-orientador']);
+  });
+
+  it('nao libera a tela do orientador quando a consulta de orientador falha', async () => {
+    supabaseMocks.rpc.mockResolvedValueOnce({ data: null, error: new Error('rpc indisponivel') });
+
+    const { fetchUserAccess } = await import('@/services/userAccess');
+
+    const access = await fetchUserAccess(
+      makeUser({ id: 'user-sem-grupo', email: 'semgrupo@ifrn.edu.br', user_metadata: { matricula: '2099002', nome: 'Sem grupo' } }),
+      false,
+    );
+
+    expect(access.screenIds).not.toContain('bolsas-orientador');
   });
 });
