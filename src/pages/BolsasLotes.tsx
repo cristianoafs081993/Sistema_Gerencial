@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, Loader2, PackagePlus } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, Loader2, PackagePlus } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
@@ -27,20 +27,23 @@ export default function BolsasLotes() {
   const [lotes, setLotes] = useState<BolsaLote[]>([]);
   const [liberadas, setLiberadas] = useState<ParcelaComContexto[]>([]);
   const [coordenacao, setCoordenacao] = useState(false);
+  const [paraAvaliar, setParaAvaliar] = useState(0);
   const [carregando, setCarregando] = useState(true);
   const [criando, setCriando] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
     try {
-      const [listaLotes, parcelas, souCoord] = await Promise.all([
+      const [listaLotes, parcelas, souCoord, competencias] = await Promise.all([
         bolsasService.listarLotes(userCampus.codigo),
         bolsasService.listarParcelasComContexto({ situacao: 'liberada' }),
         bolsasService.souCoordenacao(),
+        bolsasService.listarCompetenciasParaAvaliar().catch(() => []),
       ]);
       setLotes(listaLotes);
       setLiberadas(parcelas);
       setCoordenacao(souCoord);
+      setParaAvaliar(competencias.filter((competencia) => competencia.situacao === 'enviada').length);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Erro ao carregar os lotes.');
     } finally {
@@ -79,6 +82,16 @@ export default function BolsasLotes() {
         eyebrow="Bolsas"
         title="Lotes de pagamento"
         description="Junte as bolsas liberadas num lote por mês e empenho, gere os despachos e a lista Pix e acompanhe a OB."
+        actions={
+          coordenacao ? (
+            <Button variant="outline" asChild>
+              <Link to="/bolsas/avaliacao">
+                <ClipboardCheck className="mr-2 h-4 w-4" /> Avaliar meses
+                {paraAvaliar ? <Badge className="ml-2" variant="secondary">{paraAvaliar}</Badge> : null}
+              </Link>
+            </Button>
+          ) : null
+        }
       />
 
       {alertas.length ? (
