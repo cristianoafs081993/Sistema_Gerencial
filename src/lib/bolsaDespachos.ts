@@ -146,16 +146,18 @@ export type ParcelaParaDespacho = {
   projeto: (DespachoBolsaEntrada['projeto'] & { id: string }) | null;
 };
 
+export type EntradaDeDespachoDoLote = DespachoBolsaEntrada & { projetoId: string };
+
 /** Agrupa as bolsas de um lote por projeto: um despacho à Direção para cada projeto. */
 export function entradasDeDespachoDoLote(
   lote: { ano: number; mes: number },
   parcelas: ParcelaParaDespacho[],
   campus: string,
-): DespachoBolsaEntrada[] {
-  const porProjeto = new Map<string, DespachoBolsaEntrada>();
+): EntradaDeDespachoDoLote[] {
+  const porProjeto = new Map<string, EntradaDeDespachoDoLote>();
   for (const parcela of parcelas) {
     if (!parcela.projeto) continue;
-    const entrada = porProjeto.get(parcela.projeto.id) ?? { projeto: parcela.projeto, ano: lote.ano, mes: lote.mes, bolsistas: [], campus };
+    const entrada = porProjeto.get(parcela.projeto.id) ?? { projetoId: parcela.projeto.id, projeto: parcela.projeto, ano: lote.ano, mes: lote.mes, bolsistas: [], campus };
     entrada.bolsistas.push({ nome: parcela.bolsista?.nome ?? '', matricula: parcela.bolsista?.matricula ?? '', valor: Number(parcela.valor) });
     porProjeto.set(parcela.projeto.id, entrada);
   }

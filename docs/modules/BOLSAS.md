@@ -15,7 +15,7 @@ Módulo para acompanhar e pagar bolsas de ensino, pesquisa e extensão, no molde
 2. Coordenação abre o mês: os documentos pedidos do projeto são copiados para o mês, com prazo.
 3. Orientador envia os PDFs, pode gerar o despacho à coordenação e envia o mês.
 4. Coordenação aprova ou devolve cada PDF, marca o que já anexou no SUAP, escolhe quem recebe e aprova o mês: as parcelas ficam liberadas.
-5. Em Lotes, as liberadas são agrupadas por mês + empenho. Ao criar o lote, saem o despacho à Direção de Administração e a lista Pix em Excel/CSV. O despacho pode ser único (um texto para todos os projetos do lote, com uma tabela por projeto e o total geral, assinado pela coordenação) ou um por projeto (assinado pelo orientador).
+5. Em Lotes, as liberadas são agrupadas por mês + empenho. Ao criar o lote, saem o despacho à Direção de Administração e a lista Pix em Excel/CSV. O despacho pode ser único (a coordenação escolhe quais projetos do lote entram, todos marcados de início, e sai um texto só para eles, com uma tabela por projeto e o total geral, assinado pela coordenação) ou um por projeto (assinado pelo orientador).
 6. Coordenação informa o processo SUAP e marca como enviado à COFIN; a COFIN registra a OB e as bolsas ficam pagas.
 
 ## Decisões tomadas por padrão (fáceis de mudar)
