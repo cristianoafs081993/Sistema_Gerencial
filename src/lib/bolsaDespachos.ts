@@ -146,18 +146,105 @@ export type ParcelaParaDespacho = {
   projeto: (DespachoBolsaEntrada['projeto'] & { id: string }) | null;
 };
 
+export type EntradaDeDespachoDoLote = DespachoBolsaEntrada & { projetoId: string };
+
 /** Agrupa as bolsas de um lote por projeto: um despacho à Direção para cada projeto. */
 export function entradasDeDespachoDoLote(
   lote: { ano: number; mes: number },
   parcelas: ParcelaParaDespacho[],
   campus: string,
-): DespachoBolsaEntrada[] {
-  const porProjeto = new Map<string, DespachoBolsaEntrada>();
+): EntradaDeDespachoDoLote[] {
+  const porProjeto = new Map<string, EntradaDeDespachoDoLote>();
   for (const parcela of parcelas) {
     if (!parcela.projeto) continue;
-    const entrada = porProjeto.get(parcela.projeto.id) ?? { projeto: parcela.projeto, ano: lote.ano, mes: lote.mes, bolsistas: [], campus };
+    const entrada = porProjeto.get(parcela.projeto.id) ?? { projetoId: parcela.projeto.id, projeto: parcela.projeto, ano: lote.ano, mes: lote.mes, bolsistas: [], campus };
     entrada.bolsistas.push({ nome: parcela.bolsista?.nome ?? '', matricula: parcela.bolsista?.matricula ?? '', valor: Number(parcela.valor) });
     porProjeto.set(parcela.projeto.id, entrada);
   }
   return Array.from(porProjeto.values()).sort((a, b) => a.projeto.titulo.localeCompare(b.projeto.titulo, 'pt-BR'));
+}
+
+/**
+ * Despacho único à Direção para o lote inteiro: um texto só, com uma tabela por projeto e o total geral.
+ * Assinado pela coordenação (quem monta o lote), não pelo orientador.
+ */
+export function gerarDespachoUnicoDoLote(
+  lote: { ano: number; mes: number; empenho: string; processo_suap?: string },
+  entradas: DespachoBolsaEntrada[],
+  campus: string,
+): DespachoGerado | null {
+  const projetos = entradas
+    .filter((entrada) => entrada.bolsistas.length > 0)
+    .slice()
+    .sort((a, b) => a.projeto.titulo.localeCompare(b.projeto.titulo, 'pt-BR'));
+  if (!projetos.length) return null;
+
+  const mes = competenciaLabel(lote.ano, lote.mes, 'longo');
+  const tipos = new Set(projetos.map((entrada) => entrada.projeto.tipo));
+  const coordenacao = tipos.size === 1 ? BOLSA_COORDENACAO_LABEL[projetos[0].projeto.tipo] : 'Coordenação de bolsas';
+  const processo = (lote.processo_suap ?? '').trim();
+  const secoes = projetos.map((entrada) => ({ entrada, tabela: tabelaBolsistas(entrada.bolsistas) }));
+  const total = arredondarCentavos(secoes.reduce((soma, secao) => soma + secao.tabela.total, 0));
+  const bolsistas = projetos.reduce((soma, entrada) => soma + entrada.bolsistas.length, 0);
+  const valor = formatarMoeda(total);
+  const plural = projetos.length === 1 ? 'do projeto relacionado' : `dos ${projetos.length} projetos relacionados`;
+
+  const corpoHtml =
+    `Considerando a documentação aprovada pela ${escapar(coordenacao)}, solicito o pagamento das bolsas de ${negrito(mes, 'mês')} ` +
+    `${plural} abaixo, a ${bolsistas} bolsista(s), no valor total de ${negrito(valor, 'valor')}, ` +
+    `referente ao empenho ${negrito(lote.empenho, 'empenho')}${processo ? ` (Processo nº ${negrito(processo, 'processo')})` : ''}.`;
+  const corpoTexto =
+    `Considerando a documentação aprovada pela ${coordenacao}, solicito o pagamento das bolsas de ${mes} ` +
+    `${plural} abaixo, a ${bolsistas} bolsista(s), no valor total de ${valor}, ` +
+    `referente ao empenho ${lote.empenho.trim() || '[empenho]'}${processo ? ` (Processo nº ${processo})` : ''}.`;
+
+  const secoesHtml = secoes.map(({ entrada, tabela }, indice) => {
+    const { projeto } = entrada;
+    const detalhes = [
+      `Edital nº ${negrito(projeto.edital, 'edital')}`,
+      `Orientador(a): ${negrito(projeto.orientador_nome, 'orientador')}`,
+      projeto.processo_suap.trim() ? `Processo nº ${negrito(projeto.processo_suap, 'processo')}` : '',
+    ].filter(Boolean).join(' · ');
+    return `<p><b>${indice + 1}. ${escapar(projeto.titulo.trim() || '[projeto]')}</b><br>${detalhes}</p>\n${tabela.html}`;
+  });
+  const secoesTexto = secoes.map(({ entrada, tabela }, indice) => {
+    const { projeto } = entrada;
+    const detalhes = [
+      `Edital nº ${projeto.edital.trim() || '[edital]'}`,
+      `Orientador(a): ${projeto.orientador_nome.trim() || '[orientador]'}`,
+      projeto.processo_suap.trim() ? `Processo nº ${projeto.processo_suap.trim()}` : '',
+    ].filter(Boolean).join(' · ');
+    return [`${indice + 1}. ${projeto.titulo.trim() || '[projeto]'}`, detalhes, tabela.texto].join('\n');
+  });
+
+  const html = [
+    `<p>À ${escapar(BOLSA_DESPACHO_DIRECAO)} do ${campusHtml(campus)}</p>`,
+    `<p><b>Assunto:</b> ${escapar(`Pagamento das bolsas de ${mes}`)}</p>`,
+    `<p style="text-align:justify">${corpoHtml}</p>`,
+    ...secoesHtml,
+    `<p><b>Total geral: ${escapar(valor)}</b></p>`,
+    '<p>Atenciosamente,</p>',
+    `<p><b>[nome]</b><br>${escapar(coordenacao)}</p>`,
+  ].join('\n');
+  const texto = [
+    `À ${BOLSA_DESPACHO_DIRECAO} do Campus ${campus.trim() || '[campus]'}`,
+    '',
+    `Assunto: Pagamento das bolsas de ${mes}`,
+    '',
+    corpoTexto,
+    '',
+    secoesTexto.join('\n\n'),
+    '',
+    `Total geral: ${valor}`,
+    '',
+    'Atenciosamente,',
+    '[nome]',
+    coordenacao,
+  ].join('\n');
+
+  return {
+    titulo: `Despacho à ${BOLSA_DESPACHO_DIRECAO}: ${projetos.length} projeto(s) (${competenciaLabel(lote.ano, lote.mes)})`,
+    html,
+    texto,
+  };
 }

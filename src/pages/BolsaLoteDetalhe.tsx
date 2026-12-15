@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Banknote, Download, FileText, Loader2, Send, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { BolsaDespachoUnicoDialog } from '@/components/bolsas/BolsaDespachoUnicoDialog';
 import { BolsaDespachosDialog } from '@/components/bolsas/BolsaDespachosDialog';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { PageBreadcrumb } from '@/components/design-system/PageBreadcrumb';
@@ -15,7 +16,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/contexts/AuthContext';
-import { entradasDeDespachoDoLote, gerarDespachosDoLote, type DespachoGerado } from '@/lib/bolsaDespachos';
+import {
+  entradasDeDespachoDoLote,
+  gerarDespachoUnicoDoLote,
+  gerarDespachosDoLote,
+  type DespachoGerado,
+  type EntradaDeDespachoDoLote,
+} from '@/lib/bolsaDespachos';
 import {
   gerarCsvListaPagamento,
   gerarXlsxListaPagamento,
@@ -58,6 +65,7 @@ export default function BolsaLoteDetalhe() {
   const [ob, setOb] = useState('');
   const [pagoEm, setPagoEm] = useState(() => new Date().toISOString().slice(0, 10));
   const [despachos, setDespachos] = useState<DespachoGerado[]>([]);
+  const [escolhendoProjetos, setEscolhendoProjetos] = useState(false);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -100,6 +108,10 @@ export default function BolsaLoteDetalhe() {
     [parcelas],
   );
   const semDados = useMemo(() => itensSemDadosDePagamento(itensLista), [itensLista]);
+  const entradasDespacho = useMemo(
+    () => (lote ? entradasDeDespachoDoLote(lote, parcelas, userCampus.nome) : []),
+    [lote, parcelas, userCampus.nome],
+  );
 
   const executar = async (chave: string, fn: () => Promise<unknown>, sucesso: string) => {
     setOcupado(chave);
@@ -120,9 +132,20 @@ export default function BolsaLoteDetalhe() {
   const aberto = lote.situacao === 'aberto';
   const alerta = alertaLoteSemOb(lote);
 
-  const gerarDespachos = () => {
-    setDespachos(gerarDespachosDoLote(entradasDeDespachoDoLote(lote, parcelas, userCampus.nome)));
+  const marcarDespachosGerados = () => {
     if (coordenacao && aberto) void bolsasService.atualizarLote(lote.id, { despachos_gerados_em: new Date().toISOString() }).catch(() => undefined);
+  };
+
+  const gerarDespachosPorProjeto = () => {
+    setDespachos(gerarDespachosDoLote(entradasDespacho));
+    marcarDespachosGerados();
+  };
+
+  const gerarDespachoUnico = (selecionadas: EntradaDeDespachoDoLote[]) => {
+    const despacho = gerarDespachoUnicoDoLote({ ...lote, processo_suap: processo }, selecionadas, userCampus.nome);
+    setEscolhendoProjetos(false);
+    setDespachos(despacho ? [despacho] : []);
+    marcarDespachosGerados();
   };
 
   const baixarLista = (formato: 'csv' | 'xlsx') => {
@@ -144,7 +167,8 @@ export default function BolsaLoteDetalhe() {
         actions={
           <div className="flex flex-wrap gap-2">
             <Badge variant="secondary" className="self-center">{BOLSA_LOTE_SITUACAO_LABEL[lote.situacao]}</Badge>
-            <Button variant="outline" onClick={gerarDespachos}><FileText className="mr-2 h-4 w-4" /> Despachos à Direção</Button>
+            <Button variant="outline" onClick={() => setEscolhendoProjetos(true)}><FileText className="mr-2 h-4 w-4" /> Despacho único à Direção</Button>
+            <Button variant="outline" onClick={gerarDespachosPorProjeto}><FileText className="mr-2 h-4 w-4" /> Despachos por projeto</Button>
             <Button variant="outline" onClick={() => baixarLista('xlsx')}><Download className="mr-2 h-4 w-4" /> Lista Pix (Excel)</Button>
             <Button variant="outline" onClick={() => baixarLista('csv')}><Download className="mr-2 h-4 w-4" /> Lista Pix (CSV)</Button>
           </div>
@@ -248,7 +272,8 @@ export default function BolsaLoteDetalhe() {
         </Table>
       </DataTablePanel>
 
-      <BolsaDespachosDialog open={despachos.length > 0} onOpenChange={(aberto2) => !aberto2 && setDespachos([])} titulo="Despachos à Direção de Administração" despachos={despachos} />
+      <BolsaDespachoUnicoDialog open={escolhendoProjetos} onOpenChange={setEscolhendoProjetos} entradas={entradasDespacho} onGerar={gerarDespachoUnico} />
+      <BolsaDespachosDialog open={despachos.length > 0} onOpenChange={(aberto2) => !aberto2 && setDespachos([])} titulo="Despacho à Direção de Administração" despachos={despachos} />
     </div>
   );
 }

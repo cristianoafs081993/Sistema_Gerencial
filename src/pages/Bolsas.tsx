@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, Banknote, ClipboardCheck, Download, Plus, Search } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, Download, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 
@@ -9,7 +9,6 @@ import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkeleton';
 import { MobileCardList, MobileDataCard } from '@/components/design-system/ResponsiveDataView';
-import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,7 +34,7 @@ type Linha = {
 };
 
 export default function BolsasPage() {
-  const { userCampus, canAccessScreen } = useAuth();
+  const { userCampus } = useAuth();
   const navigate = useNavigate();
   const [projetos, setProjetos] = useState<BolsaProjeto[]>([]);
   const [parcelas, setParcelas] = useState<BolsaParcela[]>([]);
@@ -82,24 +81,6 @@ export default function BolsasPage() {
       });
   }, [projetos, parcelas, competencias, busca, tipo]);
 
-  const totais = useMemo(
-    () =>
-      linhas.reduce(
-        (soma, linha) => ({
-          orcamento: soma.orcamento + linha.resumo.orcamento,
-          previsto: soma.previsto + linha.resumo.previsto,
-          pago: soma.pago + linha.resumo.pago,
-          aPagar: soma.aPagar + linha.resumo.aPagar,
-          saldoLivre: soma.saldoLivre + linha.resumo.saldoLivre,
-        }),
-        { orcamento: 0, previsto: 0, pago: 0, aPagar: 0, saldoLivre: 0 },
-      ),
-    [linhas],
-  );
-
-  const paraAvaliar = competencias.filter((competencia) => competencia.situacao === 'enviada').length;
-  const alertas = linhas.flatMap((linha) => linha.alertas.map((alerta) => ({ ...alerta, projeto: linha.projeto })));
-
   const exportar = () => {
     const rows = linhas.map(({ projeto, resumo }) => ({
       Projeto: projeto.titulo,
@@ -121,63 +102,18 @@ export default function BolsasPage() {
 
   if (carregando && projetos.length === 0) return <PageLoadingSkeleton label="Carregando bolsas..." />;
 
-  const resumoCards = [
-    { label: 'Orçamento', valor: totais.orcamento },
-    { label: 'Previsto', valor: totais.previsto },
-    { label: 'Pago', valor: totais.pago },
-    { label: 'A pagar', valor: totais.aPagar },
-    { label: 'Saldo livre', valor: totais.saldoLivre },
-  ];
-
   return (
     <div className="space-y-6">
       <PageHeader
         description="Projetos de ensino, pesquisa e extensão com bolsistas, orçamento e pagamentos."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild>
-              <Link to="/bolsas/avaliacao">
-                <ClipboardCheck className="mr-2 h-4 w-4" /> Avaliar meses
-                {paraAvaliar ? <Badge className="ml-2" variant="secondary">{paraAvaliar}</Badge> : null}
-              </Link>
-            </Button>
-            {canAccessScreen('bolsas-lotes') ? (
-              <Button variant="outline" asChild>
-                <Link to="/bolsas/lotes"><Banknote className="mr-2 h-4 w-4" /> Pagamentos</Link>
-              </Button>
-            ) : null}
             <Button onClick={() => setNovoAberto(true)}>
               <Plus className="mr-2 h-4 w-4" /> Novo projeto
             </Button>
           </div>
         }
       />
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        {resumoCards.map((card) => (
-          <div key={card.label} className="rounded-lg border bg-card p-3">
-            <p className="text-xs text-muted-foreground">{card.label}</p>
-            <p className={`text-lg font-semibold ${card.label === 'Saldo livre' && card.valor < 0 ? 'text-destructive' : ''}`}>{formatarMoeda(card.valor)}</p>
-          </div>
-        ))}
-      </div>
-
-      {alertas.length ? (
-        <SectionPanel title="Pontos de atenção">
-          <ul className="space-y-2 text-sm">
-            {alertas.map((alerta) => (
-              <li key={`${alerta.tipo}-${alerta.referenciaId}`} className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                <span>
-                  <Link className="font-medium underline-offset-2 hover:underline" to={`/bolsas/projeto/${alerta.projeto.id}`}>{alerta.projeto.titulo}</Link>
-                  {': '}
-                  {alerta.mensagem}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </SectionPanel>
-      ) : null}
 
       <DataTablePanel
         title="Projetos"
