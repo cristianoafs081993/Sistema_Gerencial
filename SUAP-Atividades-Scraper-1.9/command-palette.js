@@ -551,7 +551,7 @@
 
   function retainSolrecfinHistory(entries, now = new Date()) {
     const months = new Set(solrecfinMonths(now));
-    return (Array.isArray(entries) ? entries : []).filter(entry => entry?.captureId)
+    return (Array.isArray(entries) ? entries : []).filter(entry => entry?.captureId && entry.ug !== SOLRECFIN_REITORIA_UG)
       .map(entry => ({ ...entry, day: solrecfinDay(entry.capturedAt) }))
       .filter(entry => entry.day && months.has(entry.day.slice(0, 7)));
   }
@@ -564,7 +564,7 @@
     const operation = solrecfinQueue.then(async () => {
       await solrecfinReady;
       await refreshSolrecfinHistory();
-      await change();
+      return change();
     });
     solrecfinQueue = operation.catch(() => {});
     return operation;
@@ -608,6 +608,20 @@
     return field ? { field, cents: solrecfinMoneyToCents(field.value) } : null;
   }
 
+  // NPs emitidas pela UG da Reitoria não exigem solicitação de recursos: não entram no solrecfin.
+  const SOLRECFIN_REITORIA_UG = '158155';
+
+  function solrecfinUg(record, basicFields = solrecfinFields(record).filter(field => field.sectionKey === 'dados-basicos')) {
+    const field = basicFields.find(candidate => /ugEmitente/i.test(String(candidate.id || '')))
+      || basicFields.find(candidate => /^ug\s+emitente|^unidade\s+gestora\s+emitente/.test(normalizeSolrecfinText(candidate.label)));
+    return String(record?.document?.ug || field?.value || '').match(/\d{6}/)?.[0] || '';
+  }
+
+  function isSolrecfinReitoria(entryOrRecord) {
+    const ug = typeof entryOrRecord?.ug === 'string' ? entryOrRecord.ug : solrecfinUg(entryOrRecord);
+    return ug === SOLRECFIN_REITORIA_UG;
+  }
+
   function buildSolrecfinEntry(record) {
     const fields = solrecfinFields(record);
     const basicFields = fields.filter(field => field.sectionKey === 'dados-basicos');
@@ -645,6 +659,7 @@
       captureId: String(record?.captureId || `${Date.now()}-${Math.random()}`),
       capturedAt: record?.finishedAt || record?.startedAt || new Date().toISOString(),
       document: [record?.document?.year, record?.document?.type, record?.document?.number].filter(Boolean).join(' '),
+      ug: solrecfinUg(record, basicFields),
       process,
       creditor: basicText(/:nomeCredorDevedor/, /^nome do credor/).slice(0, 120),
       creditorCode: basicText(/:credorDevedor$/, /^codigo do credor/).replace(/\D/g, '').slice(0, 14),
@@ -700,6 +715,7 @@
   async function rememberSolrecfinCapture(record) {
     return queueSolrecfinChange(async () => {
       const entry = buildSolrecfinEntry(record);
+      if (isSolrecfinReitoria(entry)) return { skipped: 'reitoria' };
       entry.day = solrecfinDay(entry.capturedAt);
       if (solrecfinDays().includes(entry.day) && !solrecfinEntries.some(item => item.captureId === entry.captureId)) {
         solrecfinEntries = [...solrecfinEntries, entry];
@@ -6205,7 +6221,9 @@
     if (!IS_SIAFI_PAGE) return;
     const record = event?.detail?.record || event?.detail;
     const savePromise = record
-      ? rememberSolrecfinCapture(record).catch(() => {
+      ? rememberSolrecfinCapture(record).then(result => {
+        if (result?.skipped === 'reitoria') showProcessSyncNotice('NP da Reitoria (UG 158155): não entra no solrecfin.');
+      }).catch(() => {
         showProcessSyncNotice('Não foi possível salvar a captura no solrecfin.');
       })
       : Promise.resolve();
