@@ -468,7 +468,7 @@ Desde a 1.9.57, a última aplicação completa ou captura parcial com todos os d
 
 ## Pagamento de bolsas (Coordenação → Orientador → Lote → COFIN)
 
-- Cadastro: `Bolsas.tsx` / `BolsaProjetoDetalhe.tsx` → `bolsasService` → `bolsa_projetos`, `bolsa_projeto_documentos_modelo`, `bolsa_bolsistas`; ao salvar o bolsista, `bolsa_gerar_parcelas` recria as parcelas `prevista` (mantém liberadas, em processo e pagas).
+- Cadastro: `Bolsas.tsx` / `BolsaProjetoDetalhe.tsx` → `bolsasService` → `bolsa_projetos`, `bolsa_projeto_documentos_modelo`, `bolsa_bolsistas`; ao salvar o bolsista, `bolsa_gerar_parcelas` recria as parcelas `prevista` (mantém liberadas, em processo e pagas) e falha se o total do projeto passar do orçamento.
 - Mês: `bolsa_abrir_competencia` cria `bolsa_competencias` e copia os documentos pedidos para `bolsa_competencia_documentos`.
 - Envio do orientador: `BolsaCompetencia.tsx` → upload no bucket `bolsas-docs` → `bolsa_registrar_documento` (grava caminho, SHA-256, `apagar_em`) → `bolsa_enviar_competencia`.
 - Avaliação: coordenação aprova ou devolve cada PDF, marca "anexado no SUAP" (muda `apagar_em` para 30 dias) e `bolsa_aprovar_competencia` passa as parcelas do mês dos bolsistas marcados para `liberada`.
