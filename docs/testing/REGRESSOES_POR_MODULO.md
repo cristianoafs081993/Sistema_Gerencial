@@ -6,6 +6,10 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Importacao SIAFI de empenhos gravada em lote (15/12/2026):
+- `siafiParser.test.ts` (**gravacao em lote**): 700 NEs (450 existentes, 250 novas) gravam com 4 consultas, 3 upserts e 2 inserts, sem PATCH por NE, mantendo colunas que o CSV nao traz (`descricao` vazia, `dimensao`, `componente_funcional`, `processo`); lote que falha volta a gravar uma a uma e conta erro so na NE com problema; NE repetida (numero resumido e numero com UG) e gravada depois do lote, sem duas linhas iguais no mesmo upsert.
+- `helpers/empenhosTableMock.ts` aceita `upsert` com `onConflict: 'campus_uasg,numero'`, `insert` de varias linhas e conta as chamadas de escrita; recusa lote com chave repetida ou linhas de formatos diferentes, como o PostgREST.
+
 Telas que so carregavam com refresh apos deploy (07/12/2026):
 - `RouteErrorBoundary.test.tsx` e `chunkReload.test.ts`: falha de versao antiga mostra carregamento e recarrega uma unica vez por pagina, sem piscar "Nao foi possivel abrir esta tela"; `vite:preloadError` nao e cancelado; se ja recarregou ha menos de 30 s, aparece "O SIAGES foi atualizado" com botao.
 - `chunkReload.test.ts`: reconhece as mensagens de arquivo de tela ausente (Chrome, Firefox, Safari, CSS) sem confundir com outros erros e recarrega uma unica vez dentro da janela de 30 s.

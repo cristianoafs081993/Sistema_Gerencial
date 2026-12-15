@@ -186,4 +186,105 @@ describe('siafi-parser', () => {
       expect(inserts).toHaveLength(0);
     });
   });
+  describe('gravacao em lote', () => {
+    const ne = (numeroCompleto: string, extra: Partial<SiafiEmpenhoData> = {}): SiafiEmpenhoData => ({
+      numeroCompleto,
+      numeroResumido: numeroCompleto.match(/(\d{4}NE\d+)/)![1],
+      processo: '',
+      favorecidoNome: '',
+      favorecidoDocumento: '',
+      descricao: 'NE',
+      naturezaDespesa: '339039',
+      planoInterno: 'PI',
+      ptres: '229513',
+      isRap: false,
+      valorEmpenhado: 100,
+      valorLiquidadoOficial: 0,
+      valorPagoOficial: 0,
+      valorLiquidadoAPagar: 0,
+      rapInscrito: 0,
+      rapALiquidar: 0,
+      rapLiquidado: 0,
+      rapPago: 0,
+      rapAPagar: 0,
+      ...extra,
+    });
+
+    const existente = (id: string, numero: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      campus_uasg: '158366',
+      numero,
+      tipo: 'exercicio',
+      status: 'pendente',
+      descricao: 'antiga',
+      data_empenho: '2026-01-01',
+      dimensao: 'DIM',
+      componente_funcional: 'CF',
+      origem_recurso: 'OR',
+      natureza_despesa: 'ND',
+      processo: 'P',
+      favorecido_nome: 'F',
+      favorecido_documento: 'D',
+      plano_interno: 'PI0',
+      ...extra,
+    });
+
+    const numeroNe = (i: number) => `2026NE${String(i).padStart(6, '0')}`;
+
+    it('grava 700 NEs em 3 upserts e 2 inserts, sem um PATCH por NE, preservando colunas que o CSV nao traz', async () => {
+      const tabela = createEmpenhosTableMock(Array.from({ length: 450 }, (_, i) => existente(`e${i}`, numeroNe(i))));
+      vi.mocked(supabase.from).mockImplementation(tabela.from as never);
+      const progresso: number[] = [];
+
+      const data = Array.from({ length: 700 }, (_, i) =>
+        ne(`15836626435${numeroNe(i)}`, { valorEmpenhado: i, descricao: i % 2 ? 'nova desc' : '' }),
+      );
+      const result = await syncSiafiDataToDb(data, (feitos) => progresso.push(feitos), { campusUasg: '158366' });
+
+      expect(result).toMatchObject({ atualizados: 450, criados: 250, erros: 0 });
+      expect(tabela.chamadas).toEqual({ select: 4, upsert: 3, insert: 2, update: 0 });
+      expect(progresso[progresso.length - 1]).toBe(700);
+      expect(tabela.rows.find((row) => row.id === 'e0')).toMatchObject({
+        descricao: 'antiga',
+        dimensao: 'DIM',
+        componente_funcional: 'CF',
+        processo: 'P',
+        origem_recurso: '229513',
+        valor: 0,
+      });
+      expect(tabela.rows.find((row) => row.id === 'e1')).toMatchObject({ descricao: 'nova desc', valor: 1 });
+    });
+
+    it('quando o lote falha, refaz uma a uma e conta como erro so a NE com problema', async () => {
+      const tabela = createEmpenhosTableMock(
+        [existente('a', numeroNe(1)), existente('b', numeroNe(2))],
+        { falharUpsert: true, falharInsertEmLote: true, numerosComErro: [numeroNe(2), numeroNe(4)] },
+      );
+      vi.mocked(supabase.from).mockImplementation(tabela.from as never);
+
+      const result = await syncSiafiDataToDb(
+        [1, 2, 3, 4].map((i) => ne(`15836626435${numeroNe(i)}`)),
+        undefined,
+        { campusUasg: '158366' },
+      );
+
+      expect(result).toMatchObject({ atualizados: 1, criados: 1, erros: 2 });
+      expect(tabela.chamadas).toMatchObject({ upsert: 1, update: 2, insert: 3 });
+    });
+
+    it('NE repetida (numero resumido e numero com UG) e gravada depois do lote, sem conflito no upsert', async () => {
+      const tabela = createEmpenhosTableMock([]);
+      vi.mocked(supabase.from).mockImplementation(tabela.from as never);
+
+      const result = await syncSiafiDataToDb(
+        [ne('2026NE000009', { valorEmpenhado: 5 }), ne('158366264352026NE000009', { valorEmpenhado: 7 })],
+        undefined,
+        { campusUasg: '158366' },
+      );
+
+      expect(result).toMatchObject({ atualizados: 1, criados: 1, erros: 0 });
+      expect(tabela.rows).toHaveLength(1);
+      expect(tabela.rows[0].valor).toBe(7);
+    });
+  });
 });
