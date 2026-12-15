@@ -263,7 +263,7 @@ describe('preferências do servidor na extensão', () => {
     expect(ids).not.toContain('acao');
     expect(ids).not.toContain('encs');
     expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'suap')).toHaveLength(8);
-    expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'siafi')).toHaveLength(6);
+    expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'siafi')).toHaveLength(7);
     expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'siages')).toHaveLength(8);
   });
 

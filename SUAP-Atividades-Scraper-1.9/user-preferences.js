@@ -34,7 +34,7 @@
     'ne', 'empenho', 'condh', 'con', 'contrato', 'contratos',
     'alu', 'aluno', 'alunos', 'mat', 'matricula',
     'docto', 'documento', 'documentos', 'tela', 'modulo',
-    'dedcod', 'codded', 'deducao', 'ddf', 'print', 'printup', 'solrecfin', 'sincronizar',
+    'dedcod', 'codded', 'deducao', 'ddf', 'print', 'printup', 'prints', 'solrecfin', 'sincronizar',
   ]);
 
   const PALETTE_COMMAND_SYSTEMS = Object.freeze([
@@ -59,6 +59,7 @@
     Object.freeze({ id: 'ddf055', system: 'siafi', shortcut: 'ddf055', label: 'Preencher dedução DDF055', description: 'No SIAFI, código DARF, natureza, vencimento e valor', example: 'ddf055' }),
     Object.freeze({ id: 'print', system: 'siafi', shortcut: 'print', label: 'Capturar liquidação', description: 'No SIAFI, PDF e JSON', example: 'print' }),
     Object.freeze({ id: 'printup', system: 'siafi', shortcut: 'printup', label: 'Capturar e anexar no SUAP', description: 'No SIAFI, abre o upload do processo', example: 'printup' }),
+    Object.freeze({ id: 'prints', system: 'siafi', shortcut: 'prints', label: 'Capturar liquidações em lote', description: 'No SIAFI, do primeiro ao último DH da lista', example: 'prints 2026RP000261 2026RP000268' }),
     Object.freeze({ id: 'solrecfin', system: 'siafi', shortcut: 'solrecfin', label: 'Solicitar financeiro', description: 'Soma das capturas por código e fonte e relatório mensal', example: 'solrecfin' }),
     Object.freeze({ id: 'ne', system: 'siages', shortcut: 'ne', label: 'Buscar empenho', description: 'Saldo e dados da nota de empenho', example: 'ne 2026NE000123' }),
     Object.freeze({ id: 'condh', system: 'siages', shortcut: 'condh', label: 'Consultar RP/NP', description: 'Documentos hábeis por CPF/CNPJ ou número', example: 'condh 12345678000190' }),

@@ -25,6 +25,8 @@ Depois de cada captura concluída, o JSON é resumido no acumulador local. Use *
 
 Na 1.9.81, os arquivos começam pelo número do processo (ex.: `23035.002988.2026-97 - 2026NP000123 - EMPRESA LTDA.pdf`). O comando **Ctrl+K → printup → Enter** (**Capturar e anexar no SUAP**) faz a captura e salva uma cópia em Downloads. Também envia o PDF ao Supabase e abre o upload do mesmo processo no SUAP com o documento já no campo Arquivo, inclusive quando o SUAP está em outro perfil do Chrome logado na mesma conta SIAGES. Você só confere e clica em Salvar. Digitar `print` mostra os dois comandos, com `print` primeiro; `printup` mostra só o novo. Detalhes, limpeza diária e restrições: [SIAFI_EVIDENCE](SIAFI_EVIDENCE.md#printup-captura-e-upload-no-suap).
 
+Na 1.9.133, **Ctrl+K → prints 2026RP000261 2026RP000268** captura em lote a partir da lista "Documentos Hábeis encontrados": abre cada DH da faixa, baixa o PDF do `print` e volta à lista. Detalhes: [SIAFI_EVIDENCE](SIAFI_EVIDENCE.md#prints-captura-em-lote).
+
 Abrir a paleta no SIAFI e digitar `print` ou `printup` não dispara consultas de empenhos/contratos; essas consultas continuam disponíveis ao solicitar outras buscas. Durante a captura, Ctrl+K mantém a paleta fechada para preservar as imagens. O comando fica oculto fora de um DH SIAFI HTTPS reconhecido. Operação, saídas e restrições: [SIAFI_EVIDENCE](SIAFI_EVIDENCE.md).
 
 ## Relatório mensal de liquidações (solrecfin)
@@ -89,7 +91,7 @@ Cada conjunto é consultado uma vez e fica na memória da página por 5 minutos;
 
 ## Destaque de comandos
 
-Desde 1.9.109, a palavra de comando digitada no início do campo aparece em verde, com um fundo suave (ex.: `condh`, `ne 2026NE…`, `enc 498930`, `print`). Termos de busca comuns ficam sem destaque. Prefixos como `ne`, `con`, `c`, `proc` e `alu` só destacam depois do espaço ou dos dois-pontos; comandos que rodam sozinhos (`condh`, `print`, `printup`, `solrecfin`, `dedcod`, `deducao`, `ddf055`, `sincronizar`) destacam assim que a palavra está completa. Atalhos personalizados em "Sua conta" (comandos, uploads, encaminhamentos e documentos) também contam. O destaque é desenhado por baixo do campo, que fica com o texto transparente; cursor, seleção e rolagem continuam os do campo.
+Desde 1.9.109, a palavra de comando digitada no início do campo aparece em verde, com um fundo suave (ex.: `condh`, `ne 2026NE…`, `enc 498930`, `print`). Termos de busca comuns ficam sem destaque. Prefixos como `ne`, `con`, `c`, `proc` e `alu` só destacam depois do espaço ou dos dois-pontos; comandos que rodam sozinhos (`condh`, `print`, `printup`, `prints`, `solrecfin`, `dedcod`, `deducao`, `ddf055`, `sincronizar`) destacam assim que a palavra está completa. Atalhos personalizados em "Sua conta" (comandos, uploads, encaminhamentos e documentos) também contam. O destaque é desenhado por baixo do campo, que fica com o texto transparente; cursor, seleção e rolagem continuam os do campo.
 
 ## Cache e consumo
 

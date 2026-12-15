@@ -300,17 +300,18 @@
   // A palette chooses print or printup; "Nova captura" repeats the last mode.
   async function start(options) {
     show();
-    if (running) return;
+    if (running) return { ok: false, error: 'Já existe uma captura em andamento.' };
     if (options && typeof options.upload === 'boolean') uploadMode = options.upload;
     uploadGeneration++;
     toolbar.querySelector('[data-suap-upload]').hidden = true;
     toolbar.querySelector('[data-suap-actions]').replaceChildren();
-    if (modal()) { status('Retorne do pré-doc antes de iniciar a captura.'); return; }
-    if (pendingEdits()) { status('Conclua a edição da aba no SIAFI antes de capturar.'); return; }
+    const refuse = message => { status(message); return { ok: false, error: message }; };
+    if (modal()) return refuse('Retorne do pré-doc antes de iniciar a captura.');
+    if (pendingEdits()) return refuse('Conclua a edição da aba no SIAFI antes de capturar.');
     const originalTab = core.getTabs(document).find(tab => tab.active)?.id;
-    if (!originalTab) { status('Não foi possível identificar a aba ativa do DH.'); return; }
+    if (!originalTab) return refuse('Não foi possível identificar a aba ativa do DH.');
     let tabs;
-    try { tabs = core.planTabs(document); } catch (error) { status(error.message); return; }
+    try { tabs = core.planTabs(document); } catch (error) { return refuse(error.message); }
     const originalScroll = { x: scrollX, y: scrollY };
     const pages = [];
     cancelled = false; running = true; pageCount = 0;
@@ -337,15 +338,18 @@
       toolbar.querySelector('[data-close]').focus();
       lastRecord.finishedAt = new Date().toISOString();
     }
-    if (failure) { status(`Não foi gerado comprovante: ${failure.message}`); return; }
+    if (failure) return refuse(`Não foi gerado comprovante: ${failure.message}`);
     let files;
     try {
       files = downloads(lastRecord, pages);
       status(lastRecord.status === 'complete' ? 'Captura pronta. O PDF foi baixado; baixe o JSON se precisar.' : `Captura parcial: ${lastRecord.warnings.join(' ')} Confira os avisos no JSON.`);
-    } catch (error) { status(`Falha ao gerar os arquivos: ${error.message}`); return; }
+    } catch (error) { return refuse(`Falha ao gerar os arquivos: ${error.message}`); }
     // print baixa o PDF sozinho; no printup, sendToSuap faz esse download antes do envio.
     if (uploadMode) await sendToSuap(lastRecord, files.name, files.pdfBytes);
     else toolbar.querySelector('[data-results] a[download$=".pdf"]')?.click();
+    // prints (lote) fecha a janela para seguir ao próximo DH.
+    if (options?.batch) close();
+    return { ok: true, status: lastRecord.status, fileName: `${files.name}.pdf`, warnings: lastRecord.warnings.slice() };
   }
   function blockDuringCapture(event) {
     if (running && event.type === 'keydown' && event.key === 'Escape') {
@@ -394,7 +398,7 @@
   document.addEventListener('keydown', blockDuringCapture, true);
   const available = () => location.protocol === 'https:' && location.hostname === 'siafi.tesouro.gov.br' && Boolean(root());
   // Shared only with other content scripts in the extension's isolated world.
-  globalThis.SiagesSiafiEvidence = { available, isRunning: () => running, show, start: options => available() ? start(options) : Promise.resolve() };
+  globalThis.SiagesSiafiEvidence = { available, isRunning: () => running, show, start: options => available() ? start(options) : Promise.resolve({ ok: false, error: 'Nenhum documento hábil aberto.' }) };
   if (window.__SIAGES_SIAFI_EVIDENCE_TEST__) window.__siagesSiafiEvidence = { start, selectTab, pendingEdits, captureTab, screenshotPages, unscroll, getRecord: () => lastRecord, destroy() {
     toolbar?.remove(); objectUrls.forEach(url => URL.revokeObjectURL(url));
     document.removeEventListener('click', blockDuringCapture, true); document.removeEventListener('keydown', blockDuringCapture, true);

@@ -45,6 +45,19 @@ O `up` manual também anexa a captura pendente do processo: o processo vem do pa
 
 Os PDFs do printup duram no máximo até o fim do dia. A extensão apaga cada um ao salvar no SUAP, e a Edge Function `cleanup-siafi-capturas` roda às 00:05 em Brasília removendo tudo o que restou do dia anterior. O fluxo está detalhado em [SUPABASE_FUNCTIONS](../ops/SUPABASE_FUNCTIONS.md) e [TABLE_CATALOG](../database/TABLE_CATALOG.md). O `print` continua local: não envia nada ao Supabase; apenas baixa o PDF sozinho ao fim da captura. O JSON mantém a finalidade de conferência e informa que os dados não atestam registro, liquidação ou pagamento.
 
+## prints: captura em lote
+
+Na extensão 1.9.133, **Ctrl+K → prints** repete o `print` em uma faixa de DHs, sem enviar nada ao SIAGES:
+
+1. Faça a consulta de documentos hábeis no SIAFI até a lista **Documentos Hábeis encontrados**.
+2. Digite `prints` seguido do primeiro e do último DH e tecle **Enter**. Formatos aceitos: `prints 2026RP000261 2026RP000268`, `prints 2026RP261 268`, `prints RP 261 268`, `prints 261 a 268` e `prints 261-268`. Sem tipo ou ano, a extensão usa os da lista na tela (quando únicos). Sem números, abre um painel com os campos **Primeiro DH** e **Último DH**. Limite de 300 números por lote.
+3. Para cada número, a extensão encontra o link na lista (passando pelas páginas com as setas do paginador), abre o DH, faz a mesma captura do `print` com pré-docs, baixa o PDF e volta à lista pelo botão **Retornar/Voltar** do DH (na falta dele, pelo voltar do navegador). Nunca clica em Cancelar, Registrar ou Confirmar.
+4. O painel no canto inferior direito mostra o progresso e o resultado por DH. Números que não estão na lista ficam como "não está na lista" e o lote segue. **Esc** cancela o DH em captura e pausa o lote; **Parar lote** encerra. Se a extensão não reconhecer a página (sem lista e sem DH), o lote pausa: volte à lista e clique em **Continuar**.
+
+Mantenha a aba SIAFI selecionada durante todo o lote. Na primeira vez, o Chrome pode perguntar se o SIAFI pode baixar vários arquivos: permita. O estado do lote fica no `sessionStorage` da aba (chave `siages-siafi-prints`) e sobrevive às recargas do SIAFI ao abrir e fechar DHs. A lista precisa estar em ordem de número (crescente ou decrescente). O JSON de cada DH não é baixado no lote; use `print` no DH quando precisar dele. Código: `siafi-evidence-batch.js`; a captura de cada DH chama `SiagesSiafiEvidence.start({ upload: false, batch: true })`, que agora devolve `{ ok, status, fileName, warnings }` ou `{ ok: false, error }`.
+
+Validação 1.9.133 em 15/12/2026: `siafiEvidenceBatch.test.ts` cobre a leitura da faixa, a navegação lista → DH → lista com troca de página, números ausentes, retomada após recarga e o comando na paleta. A navegação no SIAFI real (nomes do botão Retornar e do paginador) foi escrita por heurística, sem acesso à tela real, e precisa ser conferida no primeiro uso.
+
 ## Implementação e operação
 
 `command-palette.js` encaminha a ação `action-siafi-print` à API `SiagesSiafiEvidence`, compartilhada somente no mundo isolado dos content scripts. No SIAFI, abrir a paleta e digitar `print` não inicia consultas SIAGES; outras buscas continuam carregando os dados quando solicitadas. `siafi-evidence-core.js` extrai campos e planeja abas; `siafi-evidence.js` coordena navegação e cria o diálogo somente sob comando; `siafi-evidence-pdf.js` escreve o PDF com JPEGs; `siafi-evidence-background.js` usa `chrome.tabs.captureVisibleTab` em PNG. O worker valida host HTTPS, frame principal e aba ativa antes/depois da espera, serializa capturas e respeita duas chamadas por segundo. Não há novas permissões no manifesto.
