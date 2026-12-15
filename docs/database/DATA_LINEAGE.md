@@ -469,8 +469,8 @@ Desde a 1.9.57, a última aplicação completa ou captura parcial com todos os d
 ## Pagamento de bolsas (Coordenação → Orientador → Lote → COFIN)
 
 - Cadastro: `Bolsas.tsx` / `BolsaProjetoDetalhe.tsx` → `bolsasService` → `bolsa_projetos`, `bolsa_projeto_documentos_modelo`, `bolsa_bolsistas`; ao salvar o bolsista, `bolsa_gerar_parcelas` recria as parcelas `prevista` (mantém liberadas, em processo e pagas) e falha se o total do projeto passar do orçamento.
-- Mês: `bolsa_abrir_competencia` cria `bolsa_competencias` e copia os documentos pedidos para `bolsa_competencia_documentos`.
+- Parcela do projeto: `bolsa_abrir_competencia` cria a Nª parcela em `bolsa_competencias` e copia os documentos pedidos para `bolsa_competencia_documentos`.
 - Envio do orientador: `BolsaCompetencia.tsx` → upload no bucket `bolsas-docs` → `bolsa_registrar_documento` (grava caminho, SHA-256, `apagar_em`) → `bolsa_enviar_competencia`.
-- Avaliação: coordenação aprova ou devolve cada PDF, marca "anexado no SUAP" (muda `apagar_em` para 30 dias) e `bolsa_aprovar_competencia` passa as parcelas do mês dos bolsistas marcados para `liberada`.
-- Lote: `BolsasLotes.tsx` agrupa as liberadas por mês + empenho (`agruparParcelasEmLotes`) → `bolsa_criar_lote` (parcelas `em_processo`) → `BolsaLoteDetalhe.tsx` gera os despachos à Direção de Administração (`bolsaDespachos.ts`, um por projeto) e a lista Pix (`bolsaListaPagamento.ts`, CSV/XLSX no navegador, sem gravar arquivo) → `bolsa_enviar_lote_cofin` → COFIN `bolsa_registrar_pagamento` (parcelas `paga`, OB no lote).
+- Avaliação: coordenação aprova ou devolve cada PDF, marca "anexado no SUAP" (muda `apagar_em` para 30 dias) e `bolsa_aprovar_competencia` passa a parcela de mesmo número dos bolsistas marcados para `liberada`.
+- Lote: `BolsasLotes.tsx` agrupa as liberadas por empenho (`agruparParcelasEmLotes`) → `bolsa_criar_lote` (parcelas `em_processo`) → `BolsaLoteDetalhe.tsx` gera os despachos à Direção de Administração (`bolsaDespachos.ts`, um por projeto) e a lista Pix (`bolsaListaPagamento.ts`, CSV/XLSX no navegador, sem gravar arquivo) → `bolsa_enviar_lote_cofin` → COFIN `bolsa_registrar_pagamento` (parcelas `paga`, OB no lote).
 - Guarda: `cleanup-bolsas-pdfs` apaga do Storage os PDFs com `apagar_em` vencido e grava `apagado_em`; a linha do documento continua no histórico.

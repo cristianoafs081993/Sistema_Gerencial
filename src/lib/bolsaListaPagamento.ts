@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 
-import { arredondarCentavos, competenciaLabel, formatarCpf } from '@/lib/bolsas';
+import { arredondarCentavos, formatarCpf } from '@/lib/bolsas';
 
 // Lista de pagamento das bolsas para a COFIN.
 // O formato exato que a COFIN pede ainda não foi definido: todo o layout fica neste arquivo
@@ -68,8 +68,9 @@ export function itensSemDadosDePagamento(itens: ItemListaPagamento[]) {
   return itens.filter((item) => !item.chavePix.trim() && !(item.banco.trim() && item.agencia.trim() && item.conta.trim()));
 }
 
-export function nomeArquivoListaPagamento(ano: number, mes: number, empenho: string, extensao: 'csv' | 'xlsx') {
-  const competencia = competenciaLabel(ano, mes).replace('/', '-');
+/** Nome do arquivo: data de criação do lote (AAAA-MM-DD) e empenho. */
+export function nomeArquivoListaPagamento(criadoEm: string, empenho: string, extensao: 'csv' | 'xlsx') {
+  const competencia = (criadoEm || '').slice(0, 10) || 'sem-data';
   const empenhoLimpo = empenho.replace(/[^\w-]+/g, '') || 'sem-empenho';
   return `lista-pagamento-bolsas-${competencia}-${empenhoLimpo}.${extensao}`;
 }

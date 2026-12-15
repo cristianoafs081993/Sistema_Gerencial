@@ -20,8 +20,7 @@ import {
   BOLSA_PARCELA_SITUACAO_LABEL,
   BOLSA_TIPO_LABEL,
   alertasDoProjeto,
-  competenciaAtual,
-  competenciaLabel,
+  parcelaLabel,
   formatarMoeda,
   mascararCpf,
   resumirOrcamento,
@@ -45,9 +44,8 @@ export default function BolsaProjetoDetalhePage() {
   const [carregando, setCarregando] = useState(true);
   const [bolsistaAberto, setBolsistaAberto] = useState<{ aberto: boolean; bolsista: BolsaBolsista | null }>({ aberto: false, bolsista: null });
   const [novoDocumento, setNovoDocumento] = useState({ titulo: '', instrucoes: '', obrigatorio: true });
-  const atual = competenciaAtual();
-  const [novoMes, setNovoMes] = useState({ ano: atual.ano, mes: atual.mes, prazo: '' });
-  const [abrindoMes, setAbrindoMes] = useState(false);
+  const [novaParcela, setNovaParcela] = useState<{ numero: number | null; prazo: string }>({ numero: null, prazo: '' });
+  const [abrindoParcela, setAbrindoParcela] = useState(false);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -80,6 +78,7 @@ export default function BolsaProjetoDetalhePage() {
 
   const resumo = useMemo(() => resumirOrcamento(projeto?.orcamento_total ?? 0, parcelas), [projeto, parcelas]);
   const alertas = useMemo(() => (projeto ? alertasDoProjeto(projeto, parcelas, competencias) : []), [projeto, parcelas, competencias]);
+  const proximaParcela = useMemo(() => competencias.reduce((maior, competencia) => Math.max(maior, competencia.numero), 0) + 1, [competencias]);
   const nomeBolsista = useMemo(() => new Map(bolsistas.map((bolsista) => [bolsista.id, bolsista.nome])), [bolsistas]);
 
   const acao = async (fn: () => Promise<unknown>, sucesso: string) => {
@@ -92,19 +91,19 @@ export default function BolsaProjetoDetalhePage() {
     }
   };
 
-  const abrirMes = async () => {
-    setAbrindoMes(true);
+  const abrirParcela = async () => {
+    setAbrindoParcela(true);
     try {
       if (!modelos.length) {
-        toast.error('Cadastre antes os documentos que o orientador envia todo mês.');
+        toast.error('Cadastre antes os documentos que o orientador envia em cada parcela.');
         return;
       }
-      const id = await bolsasService.abrirCompetencia(projetoId, novoMes.ano, novoMes.mes, novoMes.prazo || null);
+      const id = await bolsasService.abrirCompetencia(projetoId, novaParcela.numero ?? proximaParcela, novaParcela.prazo || null);
       navigate(`/bolsas/competencia/${id}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Não foi possível abrir o mês.');
+      toast.error(error instanceof Error ? error.message : 'Não foi possível abrir a parcela.');
     } finally {
-      setAbrindoMes(false);
+      setAbrindoParcela(false);
     }
   };
 
@@ -149,9 +148,9 @@ export default function BolsaProjetoDetalhePage() {
       <Tabs defaultValue="bolsistas">
         <TabsList className="flex-wrap">
           <TabsTrigger value="bolsistas">Bolsistas ({bolsistas.length})</TabsTrigger>
-          <TabsTrigger value="meses">Meses ({competencias.length})</TabsTrigger>
-          <TabsTrigger value="documentos">Documentos do mês ({modelos.length})</TabsTrigger>
-          <TabsTrigger value="parcelas">Parcelas</TabsTrigger>
+          <TabsTrigger value="parcelas-projeto">Parcelas ({competencias.length})</TabsTrigger>
+          <TabsTrigger value="documentos">Documentos por parcela ({modelos.length})</TabsTrigger>
+          <TabsTrigger value="parcelas">Pagamentos</TabsTrigger>
         </TabsList>
 
         <TabsContent value="bolsistas">
@@ -184,7 +183,7 @@ export default function BolsaProjetoDetalhePage() {
                       <TableCell>{mascararCpf(bolsista.cpf)}</TableCell>
                       <TableCell>
                         {bolsista.recebe_bolsa
-                          ? `${bolsista.numero_parcelas} × ${formatarMoeda(bolsista.valor_mensal)}${bolsista.inicio_ano && bolsista.inicio_mes ? ` desde ${competenciaLabel(bolsista.inicio_ano, bolsista.inicio_mes)}` : ''}`
+                          ? `${bolsista.numero_parcelas} × ${formatarMoeda(bolsista.valor_mensal)}${bolsista.primeira_parcela > 1 ? ` desde a ${parcelaLabel(bolsista.primeira_parcela)}` : ''}`
                           : 'Voluntário'}
                       </TableCell>
                       <TableCell>{bolsista.chave_pix ? 'Informada' : bolsista.conta ? 'Conta' : <span className="text-destructive">Falta</span>}</TableCell>
@@ -214,42 +213,46 @@ export default function BolsaProjetoDetalhePage() {
           </SectionPanel>
         </TabsContent>
 
-        <TabsContent value="meses">
-          <SectionPanel title="Meses" description="Cada mês o orientador envia os documentos e a coordenação avalia.">
+        <TabsContent value="parcelas-projeto">
+          <SectionPanel title="Parcelas" description="Em cada parcela o orientador envia os documentos e a coordenação avalia. Aprovar a parcela libera o pagamento dela.">
             {podeGerir ? (
               <div className="mb-4 flex flex-wrap items-end gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="mes-novo">Mês</Label>
-                  <Input id="mes-novo" type="month" className="w-44" value={`${novoMes.ano}-${String(novoMes.mes).padStart(2, '0')}`} onChange={(e) => {
-                    const [ano, mes] = e.target.value.split('-').map(Number);
-                    if (ano && mes) setNovoMes((atualMes) => ({ ...atualMes, ano, mes }));
-                  }} />
+                  <Label htmlFor="parcela-nova">Parcela</Label>
+                  <Input
+                    id="parcela-nova"
+                    type="number"
+                    min={1}
+                    className="w-28"
+                    value={novaParcela.numero ?? proximaParcela}
+                    onChange={(e) => setNovaParcela((atual) => ({ ...atual, numero: Math.max(1, Number(e.target.value) || 1) }))}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="prazo-novo">Prazo do orientador</Label>
-                  <Input id="prazo-novo" type="date" className="w-44" value={novoMes.prazo} onChange={(e) => setNovoMes((atualMes) => ({ ...atualMes, prazo: e.target.value }))} />
+                  <Input id="prazo-novo" type="date" className="w-44" value={novaParcela.prazo} onChange={(e) => setNovaParcela((atual) => ({ ...atual, prazo: e.target.value }))} />
                 </div>
-                <Button onClick={() => void abrirMes()} disabled={abrindoMes}>
-                  {abrindoMes ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarPlus className="mr-2 h-4 w-4" />}
-                  Abrir mês
+                <Button onClick={() => void abrirParcela()} disabled={abrindoParcela}>
+                  {abrindoParcela ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarPlus className="mr-2 h-4 w-4" />}
+                  Abrir parcela
                 </Button>
               </div>
             ) : null}
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Mês</TableHead>
+                  <TableHead>Parcela</TableHead>
                   <TableHead>Prazo</TableHead>
                   <TableHead>Situação</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {competencias.length === 0 ? (
-                  <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Nenhum mês aberto.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Nenhuma parcela aberta.</TableCell></TableRow>
                 ) : (
                   competencias.map((competencia) => (
                     <TableRow key={competencia.id} className="cursor-pointer" onClick={() => navigate(`/bolsas/competencia/${competencia.id}`)}>
-                      <TableCell className="font-medium">{competenciaLabel(competencia.ano, competencia.mes)}</TableCell>
+                      <TableCell className="font-medium">{parcelaLabel(competencia.numero)}</TableCell>
                       <TableCell>{competencia.prazo ? new Date(`${competencia.prazo}T12:00:00`).toLocaleDateString('pt-BR') : '-'}</TableCell>
                       <TableCell><Badge variant="secondary">{BOLSA_COMPETENCIA_SITUACAO_LABEL[competencia.situacao]}</Badge></TableCell>
                     </TableRow>
@@ -261,7 +264,7 @@ export default function BolsaProjetoDetalhePage() {
         </TabsContent>
 
         <TabsContent value="documentos">
-          <SectionPanel title="Documentos pedidos todo mês" description="A lista é copiada para cada mês aberto. PDF de até 10 MB.">
+          <SectionPanel title="Documentos pedidos em cada parcela" description="A lista é copiada para cada parcela aberta. PDF de até 10 MB.">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -293,7 +296,7 @@ export default function BolsaProjetoDetalhePage() {
               <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
                 <div className="space-y-1.5">
                   <Label htmlFor="doc-titulo">Documento</Label>
-                  <Input id="doc-titulo" placeholder="Frequência mensal" value={novoDocumento.titulo} onChange={(e) => setNovoDocumento((doc) => ({ ...doc, titulo: e.target.value }))} />
+                  <Input id="doc-titulo" placeholder="Frequência" value={novoDocumento.titulo} onChange={(e) => setNovoDocumento((doc) => ({ ...doc, titulo: e.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="doc-instrucoes">Orientação ao orientador</Label>
@@ -327,11 +330,11 @@ export default function BolsaProjetoDetalhePage() {
         </TabsContent>
 
         <TabsContent value="parcelas">
-          <SectionPanel title="Parcelas" description="Cancelar uma parcela prevista ou liberada devolve o valor ao saldo.">
+          <SectionPanel title="Pagamentos" description="Cancelar uma parcela prevista ou liberada devolve o valor ao saldo.">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Mês</TableHead>
+                  <TableHead>Parcela</TableHead>
                   <TableHead>Bolsista</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
                   <TableHead>Situação</TableHead>
@@ -345,7 +348,7 @@ export default function BolsaProjetoDetalhePage() {
                 ) : (
                   parcelas.map((parcela) => (
                     <TableRow key={parcela.id} className={parcela.situacao === 'cancelada' ? 'opacity-60' : ''}>
-                      <TableCell>{competenciaLabel(parcela.ano, parcela.mes)}</TableCell>
+                      <TableCell>{parcelaLabel(parcela.numero)}</TableCell>
                       <TableCell>{nomeBolsista.get(parcela.bolsista_id) ?? '-'}</TableCell>
                       <TableCell className="text-right">{formatarMoeda(parcela.valor)}</TableCell>
                       <TableCell><Badge variant={parcela.situacao === 'paga' ? 'default' : 'secondary'}>{BOLSA_PARCELA_SITUACAO_LABEL[parcela.situacao]}</Badge></TableCell>

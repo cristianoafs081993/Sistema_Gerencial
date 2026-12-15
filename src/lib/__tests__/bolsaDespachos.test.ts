@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BOLSA_DESPACHO_DIRECAO,
+  descreverParcelas,
   entradasDeDespachoDoLote,
   gerarDespachoOrientadorCoordenacao,
   gerarDespachoOrientadorDirecao,
@@ -20,8 +21,7 @@ const entrada: DespachoBolsaEntrada = {
     empenho: '2026NE000123',
     orientador_nome: 'Maria Souza',
   },
-  ano: 2026,
-  mes: 11,
+  parcelas: [3],
   bolsistas: [
     { nome: 'Bruno', matricula: '2026101', valor: 400.1 },
     { nome: 'Ana & Cia', matricula: '2026100', valor: 700 },
@@ -32,6 +32,8 @@ const entrada: DespachoBolsaEntrada = {
 describe('despachos das bolsas', () => {
   it('despacho a coordenacao vai para a coordenacao do tipo de bolsa, com o total', () => {
     const despacho = gerarDespachoOrientadorCoordenacao(entrada);
+    expect(despacho.texto).toContain('referente à 3ª parcela');
+    expect(despacho.texto).not.toMatch(/novembro|nov\/2026/);
     expect(despacho.html).toContain('Extensão');
     expect(despacho.texto).toContain('Total: R$');
     expect(despacho.texto).toContain('1.100,10');
@@ -50,18 +52,24 @@ describe('despachos das bolsas', () => {
     expect(despacho.texto).toContain(BOLSA_DESPACHO_DIRECAO);
     expect(despacho.texto).toContain('2026NE000123');
     expect(despacho.texto).toContain('Maria Souza');
+    expect(despacho.texto).toContain('pagamento das bolsas da 3ª parcela');
+  });
+
+  it('descreve uma ou varias parcelas sem citar mes', () => {
+    expect(descreverParcelas([3]).texto).toBe('da 3ª parcela');
+    expect(descreverParcelas([3, 2, 3]).texto).toBe('das 2ª e 3ª parcelas');
+    expect(descreverParcelas([1, 2, 3], 'a').texto).toBe('às 1ª, 2ª e 3ª parcelas');
   });
 
   it('gera um despacho por projeto do lote', () => {
     const projetoA = { ...entrada.projeto, id: 'a', titulo: 'Projeto B' };
     const projetoB = { ...entrada.projeto, id: 'b', titulo: 'Projeto A' };
     const entradas = entradasDeDespachoDoLote(
-      { ano: 2026, mes: 11 },
       [
-        { valor: 700, bolsista: { nome: 'Ana', matricula: '1' }, projeto: projetoA },
-        { valor: 700, bolsista: { nome: 'Bia', matricula: '2' }, projeto: projetoB },
-        { valor: 300, bolsista: { nome: 'Caio', matricula: '3' }, projeto: projetoA },
-        { valor: 100, bolsista: null, projeto: null },
+        { numero: 3, valor: 700, bolsista: { nome: 'Ana', matricula: '1' }, projeto: projetoA },
+        { numero: 3, valor: 700, bolsista: { nome: 'Bia', matricula: '2' }, projeto: projetoB },
+        { numero: 3, valor: 300, bolsista: { nome: 'Caio', matricula: '3' }, projeto: projetoA },
+        { numero: 3, valor: 100, bolsista: null, projeto: null },
       ],
       'Currais Novos',
     );
@@ -76,16 +84,15 @@ describe('despachos das bolsas', () => {
     const projetoA = { ...entrada.projeto, id: 'a', titulo: 'Projeto B', orientador_nome: 'Joana' };
     const projetoB = { ...entrada.projeto, id: 'b', titulo: 'Projeto A', tipo: 'pesquisa' as const };
     const entradas = entradasDeDespachoDoLote(
-      { ano: 2026, mes: 11 },
       [
-        { valor: 700, bolsista: { nome: 'Ana', matricula: '1' }, projeto: projetoA },
-        { valor: 400.1, bolsista: { nome: 'Bia', matricula: '2' }, projeto: projetoB },
-        { valor: 300, bolsista: { nome: 'Caio', matricula: '3' }, projeto: projetoA },
+        { numero: 3, valor: 700, bolsista: { nome: 'Ana', matricula: '1' }, projeto: projetoA },
+        { numero: 3, valor: 400.1, bolsista: { nome: 'Bia', matricula: '2' }, projeto: projetoB },
+        { numero: 3, valor: 300, bolsista: { nome: 'Caio', matricula: '3' }, projeto: projetoA },
       ],
       'Currais Novos',
     );
     const despacho = gerarDespachoUnicoDoLote(
-      { ano: 2026, mes: 11, empenho: '2026NE000123', processo_suap: '23000.000009/2026-00' },
+      { empenho: '2026NE000123', processo_suap: '23000.000009/2026-00' },
       entradas,
       'Currais Novos',
     );
@@ -102,15 +109,16 @@ describe('despachos das bolsas', () => {
     expect(texto).toContain('Coordenação de bolsas');
     expect(texto.indexOf('1. Projeto A')).toBeLessThan(texto.indexOf('2. Projeto B'));
     expect(despacho!.html).toContain('Projeto A');
+    expect(texto).toContain('Parcela: 3ª parcela');
   });
 
   it('despacho unico escapa o HTML e devolve null sem bolsistas', () => {
     const entradaLote = { ...entrada, projeto: { ...entrada.projeto } };
-    const despacho = gerarDespachoUnicoDoLote({ ano: 2026, mes: 11, empenho: '2026NE000123' }, [entradaLote], 'Currais Novos');
+    const despacho = gerarDespachoUnicoDoLote({ empenho: '2026NE000123' }, [entradaLote], 'Currais Novos');
     expect(despacho!.html).not.toContain('<b>nas</b>');
     expect(despacho!.html).toContain('&lt;b&gt;nas&lt;/b&gt;');
     expect(despacho!.texto).toContain('do projeto relacionado');
     expect(despacho!.texto).toContain('Coordenação de Extensão');
-    expect(gerarDespachoUnicoDoLote({ ano: 2026, mes: 11, empenho: 'x' }, [{ ...entrada, bolsistas: [] }], 'Currais Novos')).toBeNull();
+    expect(gerarDespachoUnicoDoLote({ empenho: 'x' }, [{ ...entrada, bolsistas: [] }], 'Currais Novos')).toBeNull();
   });
 });

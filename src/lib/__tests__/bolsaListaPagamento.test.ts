@@ -61,7 +61,7 @@ describe('lista de pagamento das bolsas', () => {
     expect(linhas[0].Nome).toBe('Ana');
   });
 
-  it('da um nome de arquivo com mes e empenho', () => {
-    expect(nomeArquivoListaPagamento(2026, 11, '2026NE000123', 'xlsx')).toBe('lista-pagamento-bolsas-nov-2026-2026NE000123.xlsx');
+  it('da um nome de arquivo com a data do lote e o empenho', () => {
+    expect(nomeArquivoListaPagamento('2026-12-15T15:00:00Z', '2026NE000123', 'xlsx')).toBe('lista-pagamento-bolsas-2026-12-15-2026NE000123.xlsx');
   });
 });

@@ -1,6 +1,6 @@
 # Pagamento de bolsas
 
-Módulo para acompanhar e pagar bolsas de ensino, pesquisa e extensão, no molde da Documentação Mensal IMR. A coordenação do tipo de bolsa cadastra o projeto, o orientador e os alunos; o orientador manda a documentação do mês; a coordenação avalia, libera as bolsas e gera em lote os despachos e a lista Pix para a COFIN.
+Módulo para acompanhar e pagar bolsas de ensino, pesquisa e extensão, no molde da Documentação Mensal IMR. A coordenação do tipo de bolsa cadastra o projeto, o orientador e os alunos; o orientador manda a documentação de cada parcela; a coordenação avalia, libera as bolsas e gera em lote os despachos e a lista Pix para a COFIN.
 
 ## Papéis
 
@@ -11,11 +11,11 @@ Módulo para acompanhar e pagar bolsas de ensino, pesquisa e extensão, no molde
 
 ## Fluxo
 
-1. Coordenação cria o projeto (orçamento, empenho, orientador) e os bolsistas (recebe bolsa, valor, quantidade de parcelas, mês de início, Pix ou conta). As parcelas são geradas sozinhas e não podem passar do orçamento do projeto (o diálogo do bolsista e o banco barram). A edição do projeto fica no ícone de lápis de cada linha da lista.
-2. Coordenação abre o mês: os documentos pedidos do projeto são copiados para o mês, com prazo.
-3. Orientador envia os PDFs, pode gerar o despacho à coordenação e envia o mês.
-4. Coordenação aprova ou devolve cada PDF, marca o que já anexou no SUAP, escolhe quem recebe e aprova o mês: as parcelas ficam liberadas.
-5. Em Lotes, as liberadas são agrupadas por mês + empenho. Ao criar o lote, saem o despacho à Direção de Administração e a lista Pix em Excel/CSV. O despacho pode ser único (a coordenação escolhe quais projetos do lote entram, todos marcados de início, e sai um texto só para eles, com uma tabela por projeto e o total geral, assinado pela coordenação) ou um por projeto (assinado pelo orientador).
+1. Coordenação cria o projeto (orçamento, empenho, orientador) e os bolsistas (recebe bolsa, valor, quantidade de parcelas, parcela em que começa, Pix ou conta). Não há mês: tudo é contado em parcelas do projeto (1ª, 2ª...). As parcelas são geradas sozinhas e não podem passar do orçamento do projeto (o diálogo do bolsista e o banco barram). A edição do projeto fica no ícone de lápis de cada linha da lista.
+2. Coordenação abre a parcela N do projeto (por padrão a próxima): os documentos pedidos são copiados para ela, com prazo.
+3. Orientador envia os PDFs, pode gerar o despacho à coordenação e envia a parcela.
+4. Coordenação aprova ou devolve cada PDF, marca o que já anexou no SUAP, escolhe quem recebe e aprova a parcela: a parcela N desses bolsistas fica liberada.
+5. Em Lotes, as liberadas são agrupadas por empenho (parcelas de números diferentes podem ir no mesmo lote; o lote é identificado pela data em que foi criado). Ao criar o lote, saem o despacho à Direção de Administração e a lista Pix em Excel/CSV. O despacho pode ser único (a coordenação escolhe quais projetos do lote entram, todos marcados de início, e sai um texto só para eles, com uma tabela por projeto e o total geral, assinado pela coordenação) ou um por projeto (assinado pelo orientador).
 6. Coordenação informa o processo SUAP e marca como enviado à COFIN; a COFIN registra a OB e as bolsas ficam pagas.
 
 ## Decisões tomadas por padrão (fáceis de mudar)
@@ -24,9 +24,9 @@ Módulo para acompanhar e pagar bolsas de ensino, pesquisa e extensão, no molde
 | --- | --- | --- |
 | Prazo de guarda dos PDFs do orientador | 30 dias depois de anexado no SUAP; 90 dias depois do envio se nunca for anexado. Despachos gerados não são guardados | `BOLSA_GUARDA_PDF` em `lib/bolsas.ts` e `bolsa_calcular_apagar_em` no banco |
 | Formato da lista Pix da COFIN | Colunas Nº, Nome, CPF, Matrícula, Projeto, Chave Pix, Banco, Agência, Conta, Valor, com linha de total; Excel e CSV. Sem LC do SIAFI | `lib/bolsaListaPagamento.ts` |
-| Agrupamento do lote | Um lote por mês e empenho | `chaveDeLote` em `lib/bolsas.ts` e a checagem de `bolsa_criar_lote` |
+| Agrupamento do lote | Um lote por empenho | `chaveDeLote` em `lib/bolsas.ts` e a checagem de `bolsa_criar_lote` |
 | Acesso do aluno | Nenhum | — |
-| Despachos | Orientador → coordenação do tipo (documentação do mês), orientador → Direção de Administração (pedido de pagamento, um por projeto) e coordenação → Direção (despacho único do lote, vários projetos) | `lib/bolsaDespachos.ts` |
+| Despachos | Orientador → coordenação do tipo (documentação da parcela), orientador → Direção de Administração (pedido de pagamento, um por projeto) e coordenação → Direção (despacho único do lote, vários projetos) | `lib/bolsaDespachos.ts` |
 
 ## Fora desta versão
 

@@ -6,8 +6,7 @@ import type { EntradaDeDespachoDoLote } from '@/lib/bolsaDespachos';
 const projeto = (id: string, titulo: string, tipo: 'ensino' | 'extensao'): EntradaDeDespachoDoLote => ({
   projetoId: id,
   projeto: { titulo, tipo, edital: '1/2026', processo_suap: '', empenho: '2026NE1', orientador_nome: 'Maria' },
-  ano: 2026,
-  mes: 11,
+  parcelas: [2],
   bolsistas: [{ nome: 'Ana', matricula: '1', valor: 700 }],
   campus: 'Currais Novos',
 });

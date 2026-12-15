@@ -17,13 +17,13 @@ export const BOLSAS_BUCKET = 'bolsas-docs';
 const PROJETO_COLUNAS =
   'id,org_id,campus_uasg,titulo,tipo,edital,processo_suap,empenho,vigencia_inicio,vigencia_fim,orientador_user_id,orientador_nome,orientador_matricula,orientador_email,orcamento_total,situacao,observacoes,created_at,updated_at';
 const BOLSISTA_COLUNAS =
-  'id,projeto_id,nome,matricula,cpf,email,recebe_bolsa,valor_mensal,numero_parcelas,inicio_ano,inicio_mes,banco,agencia,conta,chave_pix,situacao,desligado_em';
-const PARCELA_COLUNAS = 'id,bolsista_id,projeto_id,numero,ano,mes,valor,situacao,competencia_id,lote_id,ob_numero,pago_em';
-const COMPETENCIA_COLUNAS = 'id,projeto_id,ano,mes,prazo,situacao,enviado_em,avaliado_em,observacao';
+  'id,projeto_id,nome,matricula,cpf,email,recebe_bolsa,valor_mensal,numero_parcelas,primeira_parcela,banco,agencia,conta,chave_pix,situacao,desligado_em';
+const PARCELA_COLUNAS = 'id,bolsista_id,projeto_id,numero,valor,situacao,competencia_id,lote_id,ob_numero,pago_em';
+const COMPETENCIA_COLUNAS = 'id,projeto_id,numero,prazo,situacao,enviado_em,avaliado_em,observacao';
 const DOCUMENTO_COLUNAS =
   'id,competencia_id,projeto_id,titulo,instrucoes,obrigatorio,anexar_no_suap,ordem,storage_path,nome_arquivo,tamanho_bytes,enviado_em,avaliacao,nota,anexado_suap_em,apagar_em,apagado_em';
 const LOTE_COLUNAS =
-  'id,ano,mes,empenho,processo_suap,total,situacao,despachos_gerados_em,lista_gerada_em,enviado_cofin_em,ob_numero,pago_em,created_at';
+  'id,empenho,processo_suap,total,situacao,despachos_gerados_em,lista_gerada_em,enviado_cofin_em,ob_numero,pago_em,created_at';
 
 const numero = (valor: unknown) => Number(valor) || 0;
 
@@ -31,7 +31,7 @@ function normalizarProjeto(row: Record<string, unknown>): BolsaProjeto {
   return { ...(row as BolsaProjeto), orcamento_total: numero(row.orcamento_total) };
 }
 function normalizarBolsista(row: Record<string, unknown>): BolsaBolsista {
-  return { ...(row as BolsaBolsista), valor_mensal: numero(row.valor_mensal) };
+  return { ...(row as BolsaBolsista), valor_mensal: numero(row.valor_mensal), primeira_parcela: numero(row.primeira_parcela) || 1 };
 }
 function normalizarParcela(row: Record<string, unknown>): BolsaParcela {
   return { ...(row as BolsaParcela), valor: numero(row.valor) };
@@ -90,7 +90,7 @@ export const bolsasService = {
     if (error) throw error;
   },
 
-  // ---------------- documentos pedidos todo mês
+  // ---------------- documentos pedidos em cada parcela
   async listarDocumentosModelo(projetoId: string): Promise<BolsaDocumentoModelo[]> {
     const { data, error } = await supabase
       .from('bolsa_projeto_documentos_modelo')
@@ -149,7 +149,7 @@ export const bolsasService = {
 
   // ---------------- parcelas
   async listarParcelas(projetoId?: string): Promise<BolsaParcela[]> {
-    let query = supabase.from('bolsa_parcelas').select(PARCELA_COLUNAS).order('ano').order('mes').order('numero');
+    let query = supabase.from('bolsa_parcelas').select(PARCELA_COLUNAS).order('numero');
     if (projetoId) query = query.eq('projeto_id', projetoId);
     const { data, error } = await query;
     if (error) throw error;
@@ -168,8 +168,7 @@ export const bolsasService = {
       .select(
         `${PARCELA_COLUNAS},bolsista:bolsa_bolsistas(nome,matricula,cpf,chave_pix,banco,agencia,conta),projeto:bolsa_projetos(id,titulo,tipo,edital,processo_suap,empenho,orientador_nome)`,
       )
-      .order('ano')
-      .order('mes');
+      .order('numero');
     if (filtro.situacao) query = query.eq('situacao', filtro.situacao);
     if (filtro.loteId) query = query.eq('lote_id', filtro.loteId);
     const { data, error } = await query;
@@ -181,14 +180,13 @@ export const bolsasService = {
     }));
   },
 
-  // ---------------- meses (competências) e documentos
+  // ---------------- parcelas do projeto (competências) e documentos
   async listarCompetencias(projetoId: string): Promise<BolsaCompetencia[]> {
     const { data, error } = await supabase
       .from('bolsa_competencias')
       .select(COMPETENCIA_COLUNAS)
       .eq('projeto_id', projetoId)
-      .order('ano', { ascending: false })
-      .order('mes', { ascending: false });
+      .order('numero', { ascending: false });
     if (error) throw error;
     return (data || []) as BolsaCompetencia[];
   },
@@ -198,8 +196,8 @@ export const bolsasService = {
       .from('bolsa_competencias')
       .select(`${COMPETENCIA_COLUNAS},projeto:bolsa_projetos(id,titulo,tipo,orientador_nome)`)
       .in('situacao', ['enviada', 'com_pendencia', 'aberta'])
-      .order('ano', { ascending: false })
-      .order('mes', { ascending: false });
+      .order('enviado_em', { ascending: true, nullsFirst: false })
+      .order('numero');
     if (error) throw error;
     return (data || []) as unknown as CompetenciaParaAvaliar[];
   },
@@ -210,11 +208,11 @@ export const bolsasService = {
     return (data as BolsaCompetencia | null) ?? null;
   },
 
-  async abrirCompetencia(projetoId: string, ano: number, mes: number, prazo: string | null): Promise<string> {
+  /** Abre a parcela N do projeto (sem número: a próxima) para o orientador enviar os documentos. */
+  async abrirCompetencia(projetoId: string, numero: number | null, prazo: string | null): Promise<string> {
     const { data, error } = await supabase.rpc('bolsa_abrir_competencia', {
       p_projeto_id: projetoId,
-      p_ano: ano,
-      p_mes: mes,
+      p_numero: numero,
       p_prazo: prazo,
     });
     if (error) throw error;
@@ -231,7 +229,7 @@ export const bolsasService = {
     return (data || []) as BolsaCompetenciaDocumento[];
   },
 
-  /** Envia o PDF de um documento do mês (orientador ou coordenação). */
+  /** Envia o PDF de um documento da parcela (orientador ou coordenação). */
   async enviarDocumento(documento: BolsaCompetenciaDocumento, projeto: Pick<BolsaProjeto, 'org_id' | 'campus_uasg'>, arquivo: File) {
     const ehPdf = arquivo.type === 'application/pdf' || arquivo.name.toLowerCase().endsWith('.pdf');
     if (!ehPdf) throw new Error('Envie o documento em PDF.');
@@ -305,8 +303,6 @@ export const bolsasService = {
     let query = supabase
       .from('bolsa_lotes_pagamento')
       .select(LOTE_COLUNAS)
-      .order('ano', { ascending: false })
-      .order('mes', { ascending: false })
       .order('created_at', { ascending: false });
     if (campusUasg) query = query.eq('campus_uasg', campusUasg);
     const { data, error } = await query;

@@ -18,7 +18,7 @@ import {
   BOLSA_COMPETENCIA_SITUACAO_LABEL,
   BOLSA_DOCUMENTO_AVALIACAO_LABEL,
   BOLSA_PARCELA_SITUACAO_LABEL,
-  competenciaLabel,
+  parcelaLabel,
   formatarMoeda,
   type BolsaBolsistaResumo,
   type BolsaCompetencia,
@@ -39,7 +39,7 @@ export default function BolsaCompetenciaPage({ modo }: Props) {
   const [projeto, setProjeto] = useState<BolsaProjeto | null>(null);
   const [documentos, setDocumentos] = useState<BolsaCompetenciaDocumento[]>([]);
   const [bolsistas, setBolsistas] = useState<BolsaBolsistaResumo[]>([]);
-  const [parcelasDoMes, setParcelasDoMes] = useState<BolsaParcela[]>([]);
+  const [parcelasDaVez, setParcelasDaVez] = useState<BolsaParcela[]>([]);
   const [podeGerir, setPodeGerir] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -63,16 +63,16 @@ export default function BolsaCompetenciaPage({ modo }: Props) {
         bolsasService.listarParcelas(comp.projeto_id),
         bolsasService.podeGerirProjeto(comp.projeto_id),
       ]);
-      const doMes = parcelas.filter((parcela) => parcela.ano === comp.ano && parcela.mes === comp.mes && parcela.situacao !== 'cancelada');
+      const daVez = parcelas.filter((parcela) => parcela.numero === comp.numero && parcela.situacao !== 'cancelada');
       setProjeto(proj);
       setDocumentos(docs);
       setBolsistas(resumo);
-      setParcelasDoMes(doMes);
+      setParcelasDaVez(daVez);
       setPodeGerir(gerir);
-      setSelecionados(new Set(doMes.filter((parcela) => parcela.situacao === 'prevista').map((parcela) => parcela.bolsista_id)));
+      setSelecionados(new Set(daVez.filter((parcela) => parcela.situacao === 'prevista').map((parcela) => parcela.bolsista_id)));
       setObservacao(comp.observacao || '');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Erro ao carregar o mês.');
+      toast.error(error instanceof Error ? error.message : 'Erro ao carregar a parcela.');
     } finally {
       setCarregando(false);
     }
@@ -123,25 +123,25 @@ export default function BolsaCompetenciaPage({ modo }: Props) {
 
   const gerarDespacho = () => {
     if (!projeto || !competencia) return;
-    const itens = parcelasDoMes.map((parcela) => ({
+    const itens = parcelasDaVez.map((parcela) => ({
       nome: nomes.get(parcela.bolsista_id)?.nome ?? '',
       matricula: nomes.get(parcela.bolsista_id)?.matricula ?? '',
       valor: parcela.valor,
     }));
     if (!itens.length) {
-      toast.error('Nenhum bolsista tem bolsa prevista neste mês.');
+      toast.error('Nenhum bolsista tem bolsa prevista nesta parcela.');
       return;
     }
-    setDespachos([gerarDespachoOrientadorCoordenacao({ projeto, ano: competencia.ano, mes: competencia.mes, bolsistas: itens, campus: userCampus.nome })]);
+    setDespachos([gerarDespachoOrientadorCoordenacao({ projeto, parcelas: [competencia.numero], bolsistas: itens, campus: userCampus.nome })]);
   };
 
-  if (carregando && !competencia) return <PageLoadingSkeleton label="Carregando mês..." />;
+  if (carregando && !competencia) return <PageLoadingSkeleton label="Carregando parcela..." />;
   if (!competencia || !projeto) {
-    return <p className="text-muted-foreground">Mês não encontrado ou sem acesso.</p>;
+    return <p className="text-muted-foreground">Parcela não encontrada ou sem acesso.</p>;
   }
 
   const raiz = modo === 'orientador' ? { label: 'Meus projetos de bolsa', to: '/bolsas/orientador' } : { label: 'Bolsas', to: '/bolsas' };
-  const mesLabel = competenciaLabel(competencia.ano, competencia.mes);
+  const parcelaTitulo = parcelaLabel(competencia.numero);
 
   return (
     <div className="space-y-6">
@@ -149,11 +149,11 @@ export default function BolsaCompetenciaPage({ modo }: Props) {
         items={[
           raiz,
           ...(modo === 'coordenacao' ? [{ label: projeto.titulo, to: `/bolsas/projeto/${projeto.id}` }] : [{ label: projeto.titulo }]),
-          { label: mesLabel },
+          { label: parcelaTitulo },
         ]}
       />
       <PageHeader
-        title={`${projeto.titulo}: ${mesLabel}`}
+        title={`${projeto.titulo}: ${parcelaTitulo}`}
         description={
           competencia.prazo && aceitaEnvio
             ? `Documentos até ${new Date(`${competencia.prazo}T12:00:00`).toLocaleDateString('pt-BR')}.`
@@ -185,7 +185,7 @@ export default function BolsaCompetenciaPage({ modo }: Props) {
 
       <input ref={arquivoRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => void aoEscolherArquivo(e.target.files?.[0])} />
 
-      <SectionPanel title="Documentos do mês" description="Envie cada documento em PDF, até 10 MB. Os PDFs são apagados depois de anexados ao SUAP.">
+      <SectionPanel title="Documentos da parcela" description="Envie cada documento em PDF, até 10 MB. Os PDFs são apagados depois de anexados ao SUAP.">
         <div className="space-y-3">
           {documentos.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum documento pedido.</p> : null}
           {documentos.map((doc) => (
@@ -263,10 +263,10 @@ export default function BolsaCompetenciaPage({ modo }: Props) {
         </div>
       </SectionPanel>
 
-      <SectionPanel title="Bolsas do mês" description={modo === 'coordenacao' && podeGerir ? 'Marque quem recebe neste mês e aprove para liberar o pagamento.' : undefined}>
+      <SectionPanel title="Bolsistas desta parcela" description={modo === 'coordenacao' && podeGerir ? 'Marque quem recebe nesta parcela e aprove para liberar o pagamento.' : undefined}>
         <div className="space-y-2">
-          {parcelasDoMes.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma bolsa prevista neste mês.</p> : null}
-          {parcelasDoMes.map((parcela) => {
+          {parcelasDaVez.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma bolsa prevista nesta parcela.</p> : null}
+          {parcelasDaVez.map((parcela) => {
             const bolsista = nomes.get(parcela.bolsista_id);
             const marcavel = modo === 'coordenacao' && podeGerir && parcela.situacao === 'prevista';
             return (
@@ -293,12 +293,12 @@ export default function BolsaCompetenciaPage({ modo }: Props) {
         </div>
         {modo === 'coordenacao' && podeGerir && competencia.situacao !== 'cancelada' ? (
           <div className="mt-4 space-y-3">
-            <Textarea rows={2} placeholder="Pendência para o orientador (ao devolver o mês)" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+            <Textarea rows={2} placeholder="Pendência para o orientador (ao devolver a parcela)" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
                 disabled={!observacao.trim() || ocupado === 'devolver'}
-                onClick={() => void executar('devolver', () => bolsasService.devolverCompetencia(competencia.id, observacao.trim()), 'Mês devolvido ao orientador.')}
+                onClick={() => void executar('devolver', () => bolsasService.devolverCompetencia(competencia.id, observacao.trim()), 'Parcela devolvida ao orientador.')}
               >
                 <Undo2 className="mr-2 h-4 w-4" /> Devolver com pendência
               </Button>
@@ -311,12 +311,12 @@ export default function BolsaCompetenciaPage({ modo }: Props) {
                       const liberadas = await bolsasService.aprovarCompetencia(competencia.id, Array.from(selecionados));
                       toast.info(`${liberadas} bolsa(s) liberada(s) para pagamento.`);
                     },
-                    'Mês aprovado.',
+                    'Parcela aprovada.',
                   )
                 }
               >
                 {ocupado === 'aprovar' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
-                Aprovar mês e liberar {selecionados.size} bolsa(s)
+                Aprovar parcela e liberar {selecionados.size} bolsa(s)
               </Button>
             </div>
           </div>

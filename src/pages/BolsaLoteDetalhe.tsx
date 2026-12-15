@@ -35,7 +35,8 @@ import {
   BOLSA_LOTE_SITUACAO_LABEL,
   BOLSA_PARCELA_SITUACAO_LABEL,
   alertaLoteSemOb,
-  competenciaLabel,
+  loteLabel,
+  parcelaLabel,
   formatarMoeda,
   mascararCpf,
   type BolsaLote,
@@ -109,7 +110,7 @@ export default function BolsaLoteDetalhe() {
   );
   const semDados = useMemo(() => itensSemDadosDePagamento(itensLista), [itensLista]);
   const entradasDespacho = useMemo(
-    () => (lote ? entradasDeDespachoDoLote(lote, parcelas, userCampus.nome) : []),
+    () => (lote ? entradasDeDespachoDoLote(parcelas, userCampus.nome) : []),
     [lote, parcelas, userCampus.nome],
   );
 
@@ -151,7 +152,7 @@ export default function BolsaLoteDetalhe() {
   const baixarLista = (formato: 'csv' | 'xlsx') => {
     if (semDados.length) toast.warning(`${semDados.length} bolsista(s) sem chave Pix nem conta. Confira antes de enviar.`);
     const linhas = montarLinhasListaPagamento(itensLista);
-    const nome = nomeArquivoListaPagamento(lote.ano, lote.mes, lote.empenho, formato);
+    const nome = nomeArquivoListaPagamento(lote.created_at, lote.empenho, formato);
     if (formato === 'csv') baixar(gerarCsvListaPagamento(linhas), 'text/csv;charset=utf-8', nome);
     else baixar(gerarXlsxListaPagamento(linhas), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', nome);
     if (coordenacao && aberto) void bolsasService.atualizarLote(lote.id, { lista_gerada_em: new Date().toISOString() }).catch(() => undefined);
@@ -159,10 +160,10 @@ export default function BolsaLoteDetalhe() {
 
   return (
     <div className="space-y-6">
-      <PageBreadcrumb items={[{ label: 'Lotes de pagamento', to: '/bolsas/lotes' }, { label: competenciaLabel(lote.ano, lote.mes) }]} />
+      <PageBreadcrumb items={[{ label: 'Lotes de pagamento', to: '/bolsas/lotes' }, { label: loteLabel(lote) }]} />
       <PageHeader
         eyebrow="Lote de pagamento"
-        title={`${competenciaLabel(lote.ano, lote.mes, 'longo')} · empenho ${lote.empenho}`}
+        title={`${loteLabel(lote)} · empenho ${lote.empenho}`}
         description={`${parcelas.length} bolsa(s) · ${formatarMoeda(lote.total)}`}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -254,6 +255,7 @@ export default function BolsaLoteDetalhe() {
               <TableHead>Bolsista</TableHead>
               <TableHead>CPF</TableHead>
               <TableHead>Projeto</TableHead>
+              <TableHead>Parcela</TableHead>
               <TableHead className="text-right">Valor</TableHead>
               <TableHead>Situação</TableHead>
             </TableRow>
@@ -264,6 +266,7 @@ export default function BolsaLoteDetalhe() {
                 <TableCell>{parcela.bolsista?.nome}<div className="text-xs text-muted-foreground">{parcela.bolsista?.matricula}</div></TableCell>
                 <TableCell>{mascararCpf(parcela.bolsista?.cpf)}</TableCell>
                 <TableCell>{parcela.projeto?.titulo}</TableCell>
+                <TableCell>{parcelaLabel(parcela.numero, 'curto')}</TableCell>
                 <TableCell className="text-right">{formatarMoeda(parcela.valor)}</TableCell>
                 <TableCell><Badge variant="outline">{BOLSA_PARCELA_SITUACAO_LABEL[parcela.situacao]}</Badge></TableCell>
               </TableRow>
