@@ -1614,7 +1614,9 @@ function parseSiafiEmpenhos(text: string): ParsedEmailCsvImport {
             (value, index) => index !== colNE && index !== colMetrica && String(value || '').trim(),
           );
         const saldoRapOficial = parseCurrency(colValor >= 0 ? cols[colValor] : fallbackValue || '');
-        const numeroResumido = numeroCompleto.match(/(\d{4}NE\d+)/)?.[1] || numeroCompleto;
+        // Linhas de cabeçalho repetidas no meio do CSV ("NE CCor") não têm número de NE: ignorar.
+        const numeroResumido = numeroCompleto.match(/(\d{4}NE\d+)/)?.[1];
+        if (!numeroResumido) return null;
 
         return {
           numeroCompleto,
@@ -1725,7 +1727,9 @@ function parseSiafiEmpenhos(text: string): ParsedEmailCsvImport {
       const numeroCompleto = String(cols[colNE] || '').trim();
       if (!numeroCompleto || !numeroCompleto.includes('NE')) return null;
 
-      const numeroResumido = numeroCompleto.match(/(\d{4}NE\d+)/)?.[1] || numeroCompleto;
+      // Linhas de cabeçalho repetidas no meio do CSV ("NE CCor") não têm número de NE: ignorar.
+      const numeroResumido = numeroCompleto.match(/(\d{4}NE\d+)/)?.[1];
+      if (!numeroResumido) return null;
       const anoEmpenho = Number.parseInt(numeroResumido.slice(0, 4), 10);
       const isRap = anoEmpenho < currentYear;
       const safeValue = (index: number) => (index >= 0 && index < cols.length ? cols[index] : '');

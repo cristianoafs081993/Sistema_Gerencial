@@ -40,6 +40,20 @@ describe('siafi-parser', () => {
     });
   });
 
+  it('ignora a linha de cabecalho repetida no meio do CSV', () => {
+    const cabecalho = 'NE CCor;Num. Processo;Favorecido Nome;Favorecido Numero;Descricao;Natureza Despesa;PI Codigo;PTRES;DESPESAS EMPENHADAS (CONTROLE EMPENHO);DESPESAS LIQUIDADAS (CONTROLE EMPENHO);DESPESAS LIQUIDADAS A PAGAR(CONTROLE EMPENHO);DESPESAS PAGAS (CONTROLE EMPENHO);RESTOS A PAGAR INSCRITOS;RESTOS A PAGAR NAO PROCESSADOS REINSCRITOS;RESTOS A PAGAR NAO PROCES. LIQUIDADOS A PAGAR;RESTOS A PAGAR PAGOS;RESTOS A PAGAR A PAGAR';
+    const rows = parseSiafiCsvText(
+      [
+        cabecalho,
+        '158366264352026NE000010;23001.000010/2026-11;Fornecedor B;12345678000190;Empenho exercicio;339039;PI123ADN;123456;2.000,00;1.500,00;500,00;1.000,00;0,00;0,00;0,00;0,00;0,00',
+        cabecalho,
+        '158366264352026NE000012;23001.000012/2026-11;Fornecedor C;98765432000190;Outro empenho;339030;PI456ADN;654321;300,00;0,00;0,00;0,00;0,00;0,00;0,00;0,00;0,00',
+      ].join('\n'),
+    );
+
+    expect(rows.map((row) => row.numeroResumido)).toEqual(['2026NE000010', '2026NE000012']);
+  });
+
   it('usa zero quando a coluna nova nao vier no CSV RAP', () => {
     const rows = parseSiafiCsvText(
       [

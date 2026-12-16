@@ -17,7 +17,7 @@ describe('Suape - Menu de Colagem Inteligente Alt+V (suapProcessPastePicker)', (
     document.body.innerHTML = '';
   });
 
-  it('declara o comando Alt+V e content script global com all_frames no manifest.json', () => {
+  it('declara o comando Alt+V e o content script dos sites de trabalho com all_frames no manifest.json', () => {
     expect(manifest.commands?.['open-process-paste']).toEqual({
       suggested_key: {
         default: 'Alt+V',
@@ -29,7 +29,9 @@ describe('Suape - Menu de Colagem Inteligente Alt+V (suapProcessPastePicker)', (
       (entry: { js: string[] }) => entry.js?.includes('process-paste-picker.js')
     );
     expect(pickerEntry).toBeDefined();
-    expect(pickerEntry.matches).toContain('<all_urls>');
+    // Carregamento híbrido: pré-carregado só nos sites de trabalho; nos demais o Alt+V injeta o menu sob demanda.
+    expect(pickerEntry.matches).not.toContain('<all_urls>');
+    expect(pickerEntry.matches).toEqual(expect.arrayContaining(['https://suap.ifrn.edu.br/*', 'https://siafi.tesouro.gov.br/*']));
     expect(pickerEntry.css).toContain('process-paste-picker.css');
     expect(pickerEntry.all_frames).toBe(true);
     expect(pickerEntry.run_at).toBe('document_idle');

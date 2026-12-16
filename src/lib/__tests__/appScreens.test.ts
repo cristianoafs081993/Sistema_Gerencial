@@ -54,4 +54,19 @@ describe('app screen registry', () => {
     expect(directorScreenIds).not.toContain(ADMIN_USERS_SCREEN_ID);
     expect(directorScreenIds).not.toContain('modelos-documentos');
   });
+
+  it('mapeia as rotas do modulo de bolsas para as telas certas', () => {
+    expect(getScreenForPath('/bolsas')?.id).toBe('bolsas');
+    expect(getScreenForPath('/bolsas/projeto/abc')?.id).toBe('bolsas');
+    expect(getScreenForPath('/bolsas/competencia/abc')?.id).toBe('bolsas');
+    expect(getScreenForPath('/bolsas/lotes')?.id).toBe('bolsas-lotes');
+    expect(getScreenForPath('/bolsas/lotes/abc')?.id).toBe('bolsas-lotes');
+    expect(getScreenForPath('/bolsas/orientador')?.id).toBe('bolsas-orientador');
+    expect(getScreenForPath('/bolsas/orientador/competencia/abc')?.id).toBe('bolsas-orientador');
+  });
+
+  it('a coordenacao de bolsas tambem ve os lotes, mas o orientador nao', () => {
+    expect(expandScreenAccessIds(['bolsas'])).toEqual(['bolsas', 'bolsas-lotes']);
+    expect(expandScreenAccessIds(['bolsas-orientador'])).toEqual(['bolsas-orientador']);
+  });
 });

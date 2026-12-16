@@ -442,6 +442,24 @@ describe('emailCsvIngestion', () => {
     ]);
   });
 
+  it('ignora a linha de cabecalho repetida no meio do CSV do SIAFI', () => {
+    const cabecalho = 'NE CCor;Num. Processo;Data Emissao;Favorecido Nome;Favorecido Numero;Descricao;Natureza Despesa;PI Codigo;PTRES;DESPESAS EMPENHADAS (CONTROLE EMPENHO);DESPESAS LIQUIDADAS (CONTROLE EMPENHO);DESPESAS LIQUIDADAS A PAGAR(CONTROLE EMPENHO);DESPESAS PAGAS (CONTROLE EMPENHO);RESTOS A PAGAR INSCRITOS;RESTOS A PAGAR NAO PROCESSADOS A LIQUIDAR;RESTOS A PAGAR NAO PROCES. LIQUIDADOS A PAGAR;RESTOS A PAGAR PAGOS;RESTOS A PAGAR A PAGAR';
+    const parsed = parseEmailCsvImport({
+      fileName: 'Exec_NE_Exercicio_RAP_UG_Executora.csv',
+      text: [
+        cabecalho,
+        '158366264352026NE000010;23001.000010/2026-11;15/03/2026;Fornecedor B;12345678000190;Empenho exercicio;339039;PI123ADN;123456;2.000,00;1.500,00;500,00;1.000,00;0,00;0,00;0,00;0,00;0,00',
+        cabecalho,
+        '158366264352025NE000011;23001.000011/2025-11;2025-04-20;Fornecedor C;98765432000190;Empenho RAP;339030;PI456ADN;654321;0,00;0,00;0,00;0,00;3.000,00;1.000,00;300,00;500,00;2.500,00',
+      ].join('\n'),
+    });
+
+    if (parsed.pipeline !== 'siafi_empenhos') {
+      throw new Error('pipeline inesperado');
+    }
+    expect(parsed.rows.map((row) => row.numeroResumido)).toEqual(['2026NE000010', '2025NE000011']);
+  });
+
   it('parseia o CSV do SIAFI com valores de exercicio e RAP usando a nova coluna de liquidado a pagar', () => {
     const parsed = parseEmailCsvImport({
       fileName: 'Exec_NE_Exercicio_RAP_UG_Executora.csv',

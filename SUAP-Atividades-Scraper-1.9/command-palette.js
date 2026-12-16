@@ -491,6 +491,9 @@
   let condhPermissionToken = '';
   let condhPermissionPromise = null;
   let comprarState = { key: '', status: 'idle', proprias: [], ifrn: [], error: '' };
+  // Pregões do próprio campus sem registro de preços (sem ata): consulta à parte, para não atrasar as atas.
+  let comprarPregoes = { key: '', status: 'idle', itens: [], error: '' };
+  let comprarPregoesSequence = 0;
   let comprarCarona = { key: '', status: 'idle', itens: [], codigos: [], error: '' };
   let comprarCaronaOpen = false;
   // Blocos do comprar abertos com "Ver mais"; valem só para a busca atual (key).
@@ -510,6 +513,12 @@
   let inputEl = null;
   let listEl = null;
   let detailDialogEl = null;
+  // Modo ampliado: lista à esquerda e painel de detalhes do item selecionado à direita.
+  let previewPaneEl = null;
+  let previewBodyEl = null;
+  let previewTitleEl = null;
+  let previewTimer = null;
+  let previewResultKey = '';
   let paletteReturnFocus = null;
   let processBadgesCleanup = () => {};
   let pdfFocusGuardCleanup = () => {};
@@ -551,7 +560,7 @@
 
   function retainSolrecfinHistory(entries, now = new Date()) {
     const months = new Set(solrecfinMonths(now));
-    return (Array.isArray(entries) ? entries : []).filter(entry => entry?.captureId)
+    return (Array.isArray(entries) ? entries : []).filter(entry => entry?.captureId && entry.ug !== SOLRECFIN_REITORIA_UG)
       .map(entry => ({ ...entry, day: solrecfinDay(entry.capturedAt) }))
       .filter(entry => entry.day && months.has(entry.day.slice(0, 7)));
   }
@@ -564,7 +573,7 @@
     const operation = solrecfinQueue.then(async () => {
       await solrecfinReady;
       await refreshSolrecfinHistory();
-      await change();
+      return change();
     });
     solrecfinQueue = operation.catch(() => {});
     return operation;
@@ -608,6 +617,20 @@
     return field ? { field, cents: solrecfinMoneyToCents(field.value) } : null;
   }
 
+  // NPs emitidas pela UG da Reitoria não exigem solicitação de recursos: não entram no solrecfin.
+  const SOLRECFIN_REITORIA_UG = '158155';
+
+  function solrecfinUg(record, basicFields = solrecfinFields(record).filter(field => field.sectionKey === 'dados-basicos')) {
+    const field = basicFields.find(candidate => /ugEmitente/i.test(String(candidate.id || '')))
+      || basicFields.find(candidate => /^ug\s+emitente|^unidade\s+gestora\s+emitente/.test(normalizeSolrecfinText(candidate.label)));
+    return String(record?.document?.ug || field?.value || '').match(/\d{6}/)?.[0] || '';
+  }
+
+  function isSolrecfinReitoria(entryOrRecord) {
+    const ug = typeof entryOrRecord?.ug === 'string' ? entryOrRecord.ug : solrecfinUg(entryOrRecord);
+    return ug === SOLRECFIN_REITORIA_UG;
+  }
+
   function buildSolrecfinEntry(record) {
     const fields = solrecfinFields(record);
     const basicFields = fields.filter(field => field.sectionKey === 'dados-basicos');
@@ -645,6 +668,7 @@
       captureId: String(record?.captureId || `${Date.now()}-${Math.random()}`),
       capturedAt: record?.finishedAt || record?.startedAt || new Date().toISOString(),
       document: [record?.document?.year, record?.document?.type, record?.document?.number].filter(Boolean).join(' '),
+      ug: solrecfinUg(record, basicFields),
       process,
       creditor: basicText(/:nomeCredorDevedor/, /^nome do credor/).slice(0, 120),
       creditorCode: basicText(/:credorDevedor$/, /^codigo do credor/).replace(/\D/g, '').slice(0, 14),
@@ -700,6 +724,7 @@
   async function rememberSolrecfinCapture(record) {
     return queueSolrecfinChange(async () => {
       const entry = buildSolrecfinEntry(record);
+      if (isSolrecfinReitoria(entry)) return { skipped: 'reitoria' };
       entry.day = solrecfinDay(entry.capturedAt);
       if (solrecfinDays().includes(entry.day) && !solrecfinEntries.some(item => item.captureId === entry.captureId)) {
         solrecfinEntries = [...solrecfinEntries, entry];
@@ -1044,6 +1069,11 @@
 
   // Lucide SVG Icons Map
   const ICONS = {
+    bookmark: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+    bookmarkFilled: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+    history: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+    maximize: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>',
+    minimize: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>',
     search: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
     receipt: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>',
     fileStack: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7h-3a2 2 0 0 1-2-2V2"/><path d="M21 6v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l5 5Z"/><path d="M3 8v12a2 2 0 0 0 2 2h12"/></svg>',
@@ -2331,32 +2361,84 @@
       .replace(/'/g, '&#039;');
   }
 
+  // Busca por nome e CPF/CNPJ: sem acentos e com ou sem máscara (mesma regra de src/lib/paletteSearch.ts).
+  const SEARCH_COMBINING_MARKS = /[\u0300-\u036f]/g;
+
+  function searchDigits(value) {
+    return String(value ?? '').replace(/\D/g, '');
+  }
+
+  function looksLikeDocumentQuery(query, minDigits = 4) {
+    const raw = String(query || '').trim();
+    return /^[\d.\-/\s*]+$/.test(raw) && searchDigits(raw).length >= minDigits;
+  }
+
+  function scoreNameMatch(name, query) {
+    const text = normalizeSearchText(name).replace(/\s+/g, ' ').trim();
+    const q = normalizeSearchText(query).replace(/\s+/g, ' ').trim();
+    if (!text || !q) return 0;
+    if (text.startsWith(q)) return 5000;
+    const words = q.split(' ').filter(Boolean);
+    if (words.length > 1 && words.every((word) => text.includes(word))) return 4000;
+    if (text.includes(q)) return 3000;
+    return 0;
+  }
+
+  function scoreDocumentMatch(documentValue, query, { minDigits, full, partial }) {
+    const doc = searchDigits(documentValue);
+    const digits = searchDigits(query);
+    if (!doc || digits.length < minDigits) return 0;
+    if ((digits.length === 11 || digits.length === 14) && doc === digits) return full;
+    return doc.includes(digits) ? partial : 0;
+  }
+
+  function findHighlightRange(text, query) {
+    const clean = String(query || '').trim();
+    if (!text || !clean) return null;
+    let normalized = '';
+    const normalizedToOriginal = [];
+    for (let index = 0; index < text.length; index += 1) {
+      const piece = text[index].normalize('NFD').replace(SEARCH_COMBINING_MARKS, '').toLowerCase();
+      for (const char of piece) {
+        normalized += char;
+        normalizedToOriginal.push(index);
+      }
+    }
+    const normalizedQuery = clean.normalize('NFD').replace(SEARCH_COMBINING_MARKS, '').toLowerCase();
+    const textIndex = normalizedQuery ? normalized.indexOf(normalizedQuery) : -1;
+    if (textIndex !== -1) {
+      return [normalizedToOriginal[textIndex], normalizedToOriginal[textIndex + normalizedQuery.length - 1] + 1];
+    }
+    const queryDigits = searchDigits(clean);
+    if (queryDigits.length < 2) return null;
+    let textDigits = '';
+    const digitToOriginal = [];
+    for (let index = 0; index < text.length; index += 1) {
+      if (/\d/.test(text[index])) {
+        textDigits += text[index];
+        digitToOriginal.push(index);
+      }
+    }
+    const digitIndex = textDigits.indexOf(queryDigits);
+    if (digitIndex === -1) return null;
+    const start = digitToOriginal[digitIndex];
+    const end = digitToOriginal[digitIndex + queryDigits.length - 1] + 1;
+    // Só atravessa separadores de máscara, nunca palavras entre números distantes.
+    return /^[\d.\-/\s*]+$/.test(text.slice(start, end)) ? [start, end] : null;
+  }
+
   function highlightMatch(text, query) {
     if (!text) return '';
-    const safeText = escapeHtml(text);
-    if (!query || !query.trim()) return safeText;
+    const value = String(text);
+    const safeText = escapeHtml(value);
+    if (!query || !String(query).trim()) return safeText;
 
-    const clean = query.trim().toLowerCase();
-    const lowerText = String(text).toLowerCase();
-    const index = lowerText.indexOf(clean);
-
-    if (index === -1) {
-      const digitsOnly = clean.replace(/\D/g, '');
-      if (digitsOnly.length >= 2) {
-        const digitIdx = String(text).indexOf(digitsOnly);
-        if (digitIdx !== -1) {
-          const before = escapeHtml(String(text).slice(0, digitIdx));
-          const match = escapeHtml(String(text).slice(digitIdx, digitIdx + digitsOnly.length));
-          const after = escapeHtml(String(text).slice(digitIdx + digitsOnly.length));
-          return `${before}<span class="suape-cp-highlight">${match}</span>${after}`;
-        }
-      }
-      return safeText;
-    }
-
-    const before = escapeHtml(String(text).slice(0, index));
-    const match = escapeHtml(String(text).slice(index, index + clean.length));
-    const after = escapeHtml(String(text).slice(index + clean.length));
+    const range = findHighlightRange(value, query);
+    if (!range) return safeText;
+    const [start, end] = range;
+    const before = escapeHtml(value.slice(0, start));
+    const match = escapeHtml(value.slice(start, end));
+    const after = escapeHtml(value.slice(end));
     return `${before}<span class="suape-cp-highlight">${match}</span>${after}`;
   }
 
@@ -2368,8 +2450,6 @@
     const words = q.split(/\s+/).filter(Boolean);
 
     const num = (emp.numero || '').toLowerCase();
-    const fav = (emp.favorecido_nome || '').toLowerCase();
-    const doc = (emp.favorecido_documento || '').replace(/\D/g, '');
     const proc = (emp.processo || '').toLowerCase();
     const pi = (emp.plano_interno || '').toLowerCase();
     const desc = (emp.descricao || '').toLowerCase();
@@ -2386,7 +2466,9 @@
     else if (num.startsWith(q) || (canonicalQueryNe && num.startsWith(canonicalQueryNe))) score += 15000;
     else if (num.includes(q) || (num && q.includes(num))) score += 10000;
 
-    if (digits.length >= 1) {
+    // CPF/CNPJ com máscara (ex.: 133.884.434-24) não é número de NE: não pontua pelos dígitos da NE.
+    const isMaskedDocument = /[./*-]/.test(q) && looksLikeDocumentQuery(q, 5);
+    if (digits.length >= 1 && !isMaskedDocument) {
       const numDigits = num.replace(/\D/g, '');
       const sequentialPart = num.replace(/^.*?ne0*/i, '');
       const rawSequentialDigits = digits.replace(/^0+/, '') || '0';
@@ -2403,12 +2485,8 @@
       else if (pi.includes(q)) score += 3500;
     }
 
-    // 3. Favorecido
-    if (fav) {
-      if (fav.startsWith(q)) score += 5000;
-      else if (fav.includes(q)) score += 3000;
-      else if (words.length > 1 && words.every((w) => fav.includes(w))) score += 4000;
-    }
+    // 3. Favorecido (sem acentos, palavras em qualquer ordem)
+    score += scoreNameMatch(emp.favorecido_nome, rawQuery);
 
     // 4. Descrição
     if (desc) {
@@ -2419,8 +2497,12 @@
     // 5. Processo
     if (proc && q.length >= 3 && proc.includes(q)) score += 1500;
 
-    // 6. CPF/CNPJ (5+ digits)
-    if (doc && digits.length >= 5 && doc.includes(digits)) score += 1000;
+    // 6. CPF/CNPJ com ou sem máscara (5+ dígitos; documento completo sobe para o topo)
+    score += scoreDocumentMatch(emp.favorecido_documento, rawQuery, {
+      minDigits: 5,
+      full: 9000,
+      partial: looksLikeDocumentQuery(rawQuery, 5) ? 3500 : 1000,
+    });
 
     return score;
   }
@@ -2433,8 +2515,6 @@
     const words = q.split(/\s+/).filter(Boolean);
 
     const num = (cont.numero || '').toLowerCase();
-    const forn = (cont.fornecedorNome || '').toLowerCase();
-    const doc = String(cont.fornecedorDocumento || '').replace(/\D/g, '');
     const obj = (cont.objeto || '').toLowerCase();
     const proc = (cont.processo || '').toLowerCase();
 
@@ -2457,17 +2537,11 @@
       else if (num.replace(/\D/g, '').includes(digits)) score += 6000;
     }
 
-    // 3. Fornecedor
-    if (forn) {
-      if (forn.startsWith(q)) score += 5000;
-      else if (forn.includes(q)) score += 3000;
-      else if (words.length > 1 && words.every((w) => forn.includes(w))) score += 4000;
-    }
+    // 3. Fornecedor (sem acentos, palavras em qualquer ordem)
+    score += scoreNameMatch(cont.fornecedorNome, rawQuery);
 
-    // 3b. CPF/CNPJ do Fornecedor
-    if (doc && digits.length >= 4 && doc.includes(digits)) {
-      score += digits.length >= 11 && doc === digits ? 9000 : 3500;
-    }
+    // 3b. CPF/CNPJ do Fornecedor, com ou sem máscara
+    score += scoreDocumentMatch(cont.fornecedorDocumento, rawQuery, { minDigits: 4, full: 9000, partial: 3500 });
 
     // 4. Objeto
     if (obj) {
@@ -2673,8 +2747,11 @@
     return digits;
   }
 
+  // Depois de `condh`: CPF/CNPJ inteiro ou em parte (com ou sem máscara), número/final da RP/NP ou nome
+  // do favorecido (mesma regra de parseCondhConsulta em src/lib/paletteSearch.ts).
   function parseCondhQuery(query) {
     const raw = String(query || '').trim();
+    if (!raw) return null;
     const digits = raw.replace(/\D/g, '');
     if (/^[\d.\-/\s]+$/.test(raw) && /^(?:\d{11}|\d{14})$/.test(digits)) {
       return { kind: 'favorecido', value: digits, label: formatCondhDocument(digits) };
@@ -2685,7 +2762,17 @@
       return { kind: 'numero', value: number, label: getCondhDisplayNumber(number) };
     }
     if (/^\d+$/.test(raw)) {
-      return { kind: 'numero-parcial', value: raw, label: `número final ${raw}` };
+      return digits.length >= 5
+        ? { kind: 'numero-ou-documento', value: digits, label: `final ou CPF/CNPJ com ${digits}` }
+        : { kind: 'numero-parcial', value: raw, label: `número final ${raw}` };
+    }
+    if (/^[\d.\-/\s*]+$/.test(raw) && digits.length >= 5) {
+      return { kind: 'documento-parcial', value: digits, label: `CPF/CNPJ com ${raw}` };
+    }
+
+    const words = normalizeSearchText(raw).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+    if (words.join('').replace(/[^a-z]/g, '').length >= 3) {
+      return { kind: 'nome', value: words.join(' '), words, label: `"${raw}"` };
     }
     return null;
   }
@@ -2712,13 +2799,23 @@
         select: 'id,valor_original,valor_pago,estado,processo,favorecido_nome,favorecido_documento,data_emissao,fonte_sof,empenho_numero',
         order: 'data_emissao.desc.nullslast,id.desc',
       };
+      // Só RP/NP. Os valores vêm de parseCondhQuery e têm apenas letras e dígitos.
+      const somenteRpNp = 'id.ilike.*NP*,id.ilike.*RP*';
       if (query.kind === 'favorecido') {
         const formatted = formatCondhDocument(query.value);
         filters.favorecido_documento = `in.(${query.value},${formatted})`;
-        filters.or = '(id.ilike.*NP*,id.ilike.*RP*)';
+        filters.or = `(${somenteRpNp})`;
+      } else if (query.kind === 'numero-ou-documento') {
+        filters.and = `(or(${somenteRpNp}),or(id.ilike.*${query.value},favorecido_documento.ilike.*${query.value}*))`;
+      } else if (query.kind === 'documento-parcial') {
+        filters.favorecido_documento = `ilike.*${query.value}*`;
+        filters.or = `(${somenteRpNp})`;
+      } else if (query.kind === 'nome') {
+        filters.and = `(${query.words.map((word) => `favorecido_nome.ilike.*${word}*`).join(',')})`;
+        filters.or = `(${somenteRpNp})`;
       } else {
         filters.id = `ilike.*${query.value}`;
-        filters.or = '(id.ilike.*NP*,id.ilike.*RP*)';
+        filters.or = `(${somenteRpNp})`;
       }
       const start = (page - 1) * 20;
       const response = await fetchAuthenticatedFromSupabase(
@@ -2749,9 +2846,10 @@
     void loadCondhPage(query, 1);
   }
 
-  // Comando "comprar <termo>": opções de compra por ata de registro de preços, em ordem de prioridade:
-  // 1) atas em que o campus é gerenciador ou participante, 2) itens em atas de outras unidades do IFRN,
-  // 3) carona (adesão) em atas de outros órgãos, consultada só quando o usuário abre o bloco.
+  // Comando "comprar <termo>": opções de compra, em ordem de prioridade:
+  // 1) atas em que o campus é gerenciador ou participante, 2) pregões do próprio campus sem registro de preços
+  // (sem ata; servem de referência de fornecedor e preço), 3) itens em atas de outras unidades do IFRN,
+  // 4) carona (adesão) em atas de outros órgãos, consultada só quando o usuário abre o bloco.
   const COMPRAR_SELECT = [
     'linha_key', 'item_key', 'ata_key', 'numero_ata', 'unidade_gerenciadora_codigo', 'unidade_gerenciadora_nome',
     'data_vigencia_final', 'dias_para_vencer', 'link_ata_pncp', 'numero_item', 'codigo_item', 'descricao_item',
@@ -2759,6 +2857,11 @@
     'saldo_empenho', 'saldo_adesoes', 'aceita_adesao',
   ].join(',');
   const COMPRAR_MIN_CHARS = 3;
+  const COMPRAR_PREGAO_SELECT = [
+    'numero_controle_pncp', 'numero_item', 'descricao', 'material_ou_servico', 'unidade_medida', 'quantidade',
+    'valor_unitario_estimado', 'valor_total_estimado', 'situacao_item', 'tem_resultado',
+    'licitacoes_pncp!inner(numero_compra,ano_compra,sequencial_compra,cnpj_orgao,processo,objeto_compra,srp,uasg_codigo,uasg_nome,modalidade_nome,situacao_compra_nome,data_publicacao_pncp,valor_total_homologado)',
+  ].join(',');
   // Itens por bloco antes do "Ver mais": mantém os três blocos (e a carona) visíveis de cara.
   const COMPRAR_GROUP_PREVIEW = 3;
   const COMPRAR_GROUP_LIMIT = 100;
@@ -2771,6 +2874,8 @@
     comprarRequestSequence += 1;
     clearTimeout(comprarDebounceTimer);
     comprarState = { key: '', status: 'idle', proprias: [], ifrn: [], error: '' };
+    comprarPregoesSequence += 1;
+    comprarPregoes = { key: '', status: 'idle', itens: [], error: '' };
     comprarCarona = { key: '', status: 'idle', itens: [], codigos: [], error: '' };
     comprarCaronaOpen = false;
     comprarExpanded = { key: '', groups: new Set() };
@@ -3082,8 +3187,8 @@
   async function openDataCommandDetail(id, row) {
     const command = DATA_COMMANDS[id];
     const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = command.detailTitle(row);
+    const view = beginDetailView(command.detailTitle(row));
+    const body = view.body;
     const render = (extraHtml) => {
       setElementHtml(body, `
         <div class="suape-cp-metric-grid">
@@ -3104,7 +3209,7 @@
     };
     const loading = command.detailExtra ? '<p class="suape-cp-empty-desc">Carregando...</p>' : '';
     render(loading);
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
     if (!command.detailExtra) return;
     let extra = '';
     try {
@@ -3112,8 +3217,8 @@
     } catch (_) {
       extra = '<p class="suape-cp-empty-desc">Não foi possível carregar os dados relacionados.</p>';
     }
-    if (!detailOverlayEl.classList.contains('suape-cp-visible')) return;
-    if (detailDialogEl.querySelector('.suape-cp-detail-title').textContent !== command.detailTitle(row)) return;
+    if (!view.isAlive()) return;
+    if (view.titleEl.textContent !== command.detailTitle(row)) return;
     render(extra);
   }
 
@@ -3186,15 +3291,54 @@
     renderResults();
   }
 
+  function comprarPregaoFilters(term, campusUasg) {
+    const filters = {
+      select: COMPRAR_PREGAO_SELECT,
+      'licitacoes_pncp.uasg_codigo': `eq.${campusUasg}`,
+      'licitacoes_pncp.srp': 'is.false',
+      limit: '200',
+    };
+    const words = term.split(' ').filter(Boolean).slice(0, 5);
+    filters.and = `(${words.map((word) => `descricao.ilike."*${word}*"`).join(',')})`;
+    return filters;
+  }
+
+  function comprarPregaoKey(item) {
+    return `${item.numero_controle_pncp || ''}#${item.numero_item ?? ''}`;
+  }
+
+  async function loadComprarPregoes(term, key, campusUasg) {
+    const requestId = ++comprarPregoesSequence;
+    try {
+      const rows = await fetchFromSupabase('licitacoes_pncp_itens', encodeRestQuery(comprarPregaoFilters(term, campusUasg)));
+      if (requestId !== comprarPregoesSequence) return;
+      const itens = (Array.isArray(rows) ? rows : [])
+        .filter((row) => row && row.licitacoes_pncp && row.licitacoes_pncp.srp !== true)
+        .map((row) => ({ ...row, pregao_key: comprarPregaoKey(row) }))
+        .sort((a, b) => String(b.licitacoes_pncp.data_publicacao_pncp || '').localeCompare(String(a.licitacoes_pncp.data_publicacao_pncp || ''))
+          || (Number(a.numero_item) || 0) - (Number(b.numero_item) || 0));
+      comprarPregoes = { key, status: 'success', itens, error: '' };
+    } catch (error) {
+      if (requestId !== comprarPregoesSequence) return;
+      comprarPregoes = { key, status: 'error', itens: [], error: error?.message || 'Não foi possível consultar os pregões.' };
+    }
+    if (comprarState.key === key && comprarState.status !== 'loading') renderResults();
+  }
+
   function ensureComprarSearch(term) {
     const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
     const key = `${campusUasg}:${term.toLowerCase()}`;
     if (comprarState.key === key) return;
+    comprarPregoesSequence += 1;
+    comprarPregoes = { key, status: 'loading', itens: [], error: '' };
     comprarRequestSequence += 1;
     comprarState = { key, status: 'loading', proprias: [], ifrn: [], error: '' };
     clearTimeout(comprarDebounceTimer);
     // Espera a pessoa parar de digitar antes de consultar.
-    comprarDebounceTimer = setTimeout(() => { void loadComprarResults(term); }, 350);
+    comprarDebounceTimer = setTimeout(() => {
+      void loadComprarPregoes(term, key, campusUasg);
+      void loadComprarResults(term);
+    }, 350);
   }
 
   // Códigos CATMAT/CATSER mais frequentes entre os itens encontrados (a carona busca por código).
@@ -3433,6 +3577,12 @@
     if (staleCampusUasg) void refreshStalePaletteData(staleCampusUasg);
   }
 
+  const EXPANDED_STORAGE_KEY = 'siages-palette-expanded';
+  let paletteExpanded = false;
+  try {
+    paletteExpanded = localStorage.getItem(EXPANDED_STORAGE_KEY) === '1';
+  } catch (_) {}
+
   const THEME_STORAGE_KEY = 'siages-palette-theme';
   let currentPaletteTheme = 'light'; // 'light' | 'dark'
 
@@ -3508,6 +3658,8 @@
                 <div class="suape-cp-input-highlight" aria-hidden="true"></div>
                 <input type="text" class="suape-cp-input" placeholder="Digite um comando, NE, contrato, fornecedor ou módulo..." autocomplete="off" spellcheck="false" autofocus />
               </div>
+              <button type="button" class="suape-cp-theme-btn" id="suape-cp-save-search" title="Salvar esta busca (Ctrl + S)" aria-label="Salvar esta busca" aria-pressed="false" disabled></button>
+              <button type="button" class="suape-cp-theme-btn" id="suape-cp-expand-toggle" title="Ampliar (Shift + Enter)" aria-label="Ampliar a busca" aria-pressed="false"></button>
               <button type="button" class="suape-cp-theme-btn" id="suape-cp-theme-toggle" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro"></button>
               <span class="suape-cp-kbd">ESC</span>
             </div>
@@ -3541,11 +3693,20 @@
               </button>
             </div>
           </div>
-          <div class="suape-cp-list"></div>
+          <div class="suape-cp-main">
+            <div class="suape-cp-list"></div>
+            <aside class="suape-cp-preview" aria-live="polite">
+              <div class="suape-cp-preview-header">
+                <h3 class="suape-cp-preview-title">Detalhes</h3>
+              </div>
+              <div class="suape-cp-preview-body"></div>
+            </aside>
+          </div>
           <div class="suape-cp-footer">
             <div class="suape-cp-footer-left">
               <span><kbd class="suape-cp-key">↑</kbd> <kbd class="suape-cp-key">↓</kbd> Navegar</span>
               <span><kbd class="suape-cp-key">↵</kbd> Selecionar</span>
+              <span><kbd class="suape-cp-key">Shift</kbd> <kbd class="suape-cp-key">↵</kbd> <span class="suape-cp-expand-label">Ampliar</span></span>
             </div>
             <div class="suape-cp-footer-right">
               <span>Sistema Gerencial</span>
@@ -3577,6 +3738,18 @@
         });
       });
 
+      nextOverlayEl.querySelector('#suape-cp-save-search')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleSavedCurrentSearch();
+        nextInputEl.focus();
+      });
+
+      nextOverlayEl.querySelector('#suape-cp-expand-toggle')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setPaletteExpanded(!paletteExpanded);
+        nextInputEl.focus();
+      });
+
       // Theme toggle events
       nextOverlayEl.querySelector('#suape-cp-theme-toggle')?.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -3589,6 +3762,8 @@
         selectedIndex = 0;
         if (IS_SIAFI_PAGE && !['print','printup','solrecfin'].some(command=>command.startsWith(nextInputEl.value.trim().toLowerCase()))) loadData(false);
         renderResults();
+        updateSaveSearchButton();
+        scheduleRememberLastSearch();
       });
 
       nextInputEl.addEventListener('keydown', handleKeyNavigation);
@@ -3636,8 +3811,13 @@
       listEl = nextListEl;
       detailOverlayEl = nextDetailOverlayEl;
       detailDialogEl = nextDetailDialogEl;
+      previewPaneEl = nextOverlayEl.querySelector('.suape-cp-preview');
+      previewBodyEl = previewPaneEl?.querySelector('.suape-cp-preview-body') || null;
+      previewTitleEl = previewPaneEl?.querySelector('.suape-cp-preview-title') || null;
+      previewResultKey = '';
 
       applyPaletteTheme(currentPaletteTheme);
+      applyPaletteExpanded();
     } catch (error) {
       nextOverlayEl.remove?.();
       nextDetailOverlayEl.remove?.();
@@ -3647,6 +3827,9 @@
       listEl = null;
       detailOverlayEl = null;
       detailDialogEl = null;
+      previewPaneEl = null;
+      previewBodyEl = null;
+      previewTitleEl = null;
       throw error;
     }
   }
@@ -3671,13 +3854,25 @@
       if (currentResults.length > 0) {
         selectedIndex = (selectedIndex + 1) % currentResults.length;
         updateSelectedVisual();
+        schedulePreview();
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (currentResults.length > 0) {
         selectedIndex = (selectedIndex - 1 + currentResults.length) % currentResults.length;
         updateSelectedVisual();
+        schedulePreview();
       }
+    } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 's' || e.key === 'S' || e.code === 'KeyS')) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSavedCurrentSearch();
+    } else if (e.key === 'Delete' && currentResults[selectedIndex]?.type === 'saved_search' && !(inputEl?.value || '').trim()) {
+      e.preventDefault();
+      removeSavedSearchResult(currentResults[selectedIndex]);
+    } else if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      setPaletteExpanded(!paletteExpanded);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (currentResults[selectedIndex]) {
@@ -4130,7 +4325,7 @@
     if (!query) {
       renderCondhMessage(
         'Buscar RP/NP',
-        'Digite um CPF/CNPJ (11 ou 14 dígitos) ou o número de uma RP/NP, como 2026NP000085.',
+        'Digite o nome do favorecido, um CPF/CNPJ (com ou sem pontuação, inteiro ou em parte) ou o número de uma RP/NP, como 2026NP000085.',
       );
       return;
     }
@@ -4189,7 +4384,8 @@
               <span class="suape-cp-badge">${escapeHtml(status)}</span>
             </div>
             <p class="suape-cp-item-subtitle">
-              <span class="suape-cp-subtitle-main">${escapeHtml(documento.favorecido_nome || 'Favorecido não informado')}</span>
+              <span class="suape-cp-subtitle-main">${highlightMatch(documento.favorecido_nome || 'Favorecido não informado', String(queryText || '').trim())}</span>
+              ${documento.favorecido_documento ? `<span class="suape-cp-subtitle-extra">(${highlightMatch(formatCondhDocument(searchDigits(documento.favorecido_documento)), String(queryText || '').trim())})</span>` : ''}
               <span class="suape-cp-subtitle-extra">• Emissão: ${formatDate(documento.data_emissao)}</span>
               ${documento.empenho_numero ? `<span class="suape-cp-subtitle-extra">• NE: <span class="suape-cp-code">${escapeHtml(documento.empenho_numero)}</span></span>` : ''}
             </p>
@@ -4298,7 +4494,7 @@
     if (term.length < COMPRAR_MIN_CHARS) {
       renderCondhMessage(
         'Comprar por ata de registro de preços',
-        `Digite o item que quer comprar, como "comprar papel A4". Mostra primeiro as atas de ${campusName}, depois as de outras unidades do IFRN e, por último, as opções de carona.`,
+        `Digite o item que quer comprar, como "comprar papel A4". Mostra primeiro as atas de ${campusName}, depois os pregões do campus sem ata, as atas de outras unidades do IFRN e, por último, as opções de carona.`,
       );
       return;
     }
@@ -4337,8 +4533,37 @@
 
     html += comprarMoreHtml('proprias', state.proprias.length, proprias.length, '#0d9488');
 
+    const pregoesState = comprarPregoes.key === state.key ? comprarPregoes : { status: 'loading', itens: [], error: '' };
+    const pregoes = visibleComprarItems('pregoes', pregoesState.itens);
+    html += comprarGroupHeader(`2. Pregões de ${campusName} sem ata`, pregoesState.status === 'success' ? `${pregoesState.itens.length} item(ns)` : '', '#b45309');
+    if (pregoesState.status === 'loading' || pregoesState.status === 'idle') {
+      html += '<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">Procurando nos pregões do campus...</p>';
+    } else if (pregoesState.status === 'error') {
+      html += `<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">${escapeHtml(pregoesState.error)}</p>`;
+    } else if (!pregoes.length) {
+      html += `<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">Nenhum pregão de ${escapeHtml(campusName)} sem registro de preços com esse item.</p>`;
+    }
+    for (const item of pregoes) {
+      const index = currentResults.push({ type: 'comprar_pregao', data: item }) - 1;
+      const compra = item.licitacoes_pncp || {};
+      html += comprarItemHtml(index, {
+        title: comprarItemTitle({ descricao_item: item.descricao, numero_item: item.numero_item }),
+        badges: [comprarPregaoNumero(compra), 'Sem ata'],
+        subtitle: [
+          item.situacao_item || compra.situacao_compra_nome || 'Situação não informada',
+          compra.data_publicacao_pncp ? `Publicado em ${formatDate(compra.data_publicacao_pncp)}` : '',
+          item.quantidade ? `Qtd. ${formatNumber(comprarNumber(item.quantidade) || 0)}` : '',
+        ].filter(Boolean),
+        metaLabel: 'Estimado',
+        metaValue: formatCurrency(comprarNumber(item.valor_unitario_estimado) || 0),
+        hint: 'Detalhes ↵',
+        color: '#b45309',
+      });
+    }
+    html += comprarMoreHtml('pregoes', pregoesState.itens.length, pregoes.length, '#b45309');
+
     const ifrn = visibleComprarItems('ifrn', state.ifrn);
-    html += comprarGroupHeader('2. Outras unidades do IFRN', `${state.ifrn.length} item(ns)`, '#2563eb');
+    html += comprarGroupHeader('3. Outras unidades do IFRN', `${state.ifrn.length} item(ns)`, '#2563eb');
     if (!ifrn.length) {
       html += '<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">Nenhuma outra ata vigente do IFRN com esse item.</p>';
     }
@@ -4371,7 +4596,7 @@
         <div class="suape-cp-item-icon" style="color: #9333ea; background: #9333ea15;">${ICONS.search}</div>
         <div class="suape-cp-item-body">
           <div class="suape-cp-item-title-row">
-            <span class="suape-cp-item-title-text">3. Carona em atas de outros órgãos</span>
+            <span class="suape-cp-item-title-text">4. Carona em atas de outros órgãos</span>
             ${caronaCount ? `<span class="suape-cp-badge">${escapeHtml(caronaCount)}</span>` : ''}
           </div>
           <p class="suape-cp-item-subtitle"><span class="suape-cp-subtitle-main">${comprarCaronaOpen ? 'Atas vigentes de outros órgãos, do menor preço para o maior.' : 'Consulta o Compras.gov pelos códigos dos itens encontrados.'}</span></p>
@@ -4489,6 +4714,11 @@
   }
 
   function renderResults() {
+    renderResultsList();
+    schedulePreview();
+  }
+
+  function renderResultsList() {
     if (commandPaletteDisposed || !listEl) return;
     updateCommandHighlight();
 
@@ -4600,6 +4830,10 @@
       currentResults.push({ type: 'suap_document_search', data: suapDocumentSearchAction });
     }
 
+    // Buscas salvas e a última busca aparecem no topo enquanto o campo está vazio.
+    const savedSearchResults = !String(query || '').trim() ? getSavedSearchResults() : [];
+    if (savedSearchResults.length > 0) currentResults.unshift(...savedSearchResults);
+
     // Update counts on scope chips
     const countAllEl = overlayEl?.querySelector('#suape-cp-count-all');
     const countProcEl = overlayEl?.querySelector('#suape-cp-count-processo');
@@ -4641,6 +4875,11 @@
 
     let html = '';
     let globalIndex = 0;
+
+    if (savedSearchResults.length > 0) {
+      html += savedSearchesBlockHtml(savedSearchResults, selectedIndex);
+      globalIndex += savedSearchResults.length;
+    }
 
     function renderStudentBlock() {
       if (!suapStudentAction) return '';
@@ -4855,6 +5094,7 @@
               </div>
               <p class="suape-cp-item-subtitle">
                 <span class="suape-cp-subtitle-main">${highlightMatch(emp.favorecido_nome || 'Favorecido não informado', query)}</span>
+                ${emp.favorecido_documento ? `<span class="suape-cp-subtitle-extra">(${highlightMatch(formatCondhDocument(searchDigits(emp.favorecido_documento)), query)})</span>` : ''}
                 ${emp.plano_interno ? `<span class="suape-cp-subtitle-extra">• PI: <span class="suape-cp-code">${highlightMatch(emp.plano_interno, query)}</span></span>` : ''}
               </p>
             </div>
@@ -4936,7 +5176,7 @@
               </div>
               <p class="suape-cp-item-subtitle">
                 <span class="suape-cp-subtitle-main">${highlightMatch(cont.fornecedorNome || 'Fornecedor não informado', query)}</span>
-                ${cont.fornecedorDocumento ? `<span class="suape-cp-subtitle-extra">(${escapeHtml(cont.fornecedorDocumento)})</span>` : ''}
+                ${cont.fornecedorDocumento ? `<span class="suape-cp-subtitle-extra">(${highlightMatch(cont.fornecedorDocumento, query)})</span>` : ''}
                 ${cont.objeto ? `<span class="suape-cp-subtitle-extra">• ${highlightMatch(cont.objeto, query)}</span>` : ''}
               </p>
               ${hasVigencia || cont.processo ? `
@@ -5077,6 +5317,7 @@
     }
 
     setElementHtml(listEl, html);
+    bindSavedSearchRemoveButtons();
 
     // Attach click and hover events
     listEl.querySelectorAll('.suape-cp-item').forEach((item) => {
@@ -5110,8 +5351,21 @@
   }
 
   async function openResultDetail(result, e, flowOptions = {}) {
+    if (result?.type === 'saved_search') {
+      restoreSavedSearch(result.data);
+      return;
+    }
     const flowSteps = Number(flowOptions?.flowSteps || 0);
     reportPaletteUsage('palette_command', result);
+    if (isInlinePreviewActive() && PREVIEW_RESULT_TYPES.has(result?.type)) {
+      const index = currentResults.indexOf(result);
+      if (index >= 0 && index !== selectedIndex) {
+        selectedIndex = index;
+        updateSelectedVisual();
+      }
+      clearTimeout(previewTimer);
+      previewResultKey = previewKeyFor(result, index);
+    }
     if (result.type === 'action' && result.data.unavailableReason) {
       closePalette();
       showProcessSyncNotice(`${result.data.title}: ${result.data.unavailableReason}`);
@@ -5273,6 +5527,8 @@
       void openComprarAtaDetail(result.data);
     } else if (result.type === 'comprar_carona') {
       openComprarCaronaDetail(result.data);
+    } else if (result.type === 'comprar_pregao') {
+      void openComprarPregaoDetail(result.data);
     } else if (result.type === 'contrato') {
       openContratoDetail(result.data);
     } else if (result.type === 'action' && result.data.externalUrl) {
@@ -5290,6 +5546,394 @@
     }
   }
 
+  // ===== Buscas salvas =====
+  // Ficam no chrome.storage.local, para valer em qualquer site onde a paleta abre.
+  const SAVED_SEARCHES_STORAGE_KEY = 'siages-palette-saved-searches';
+  const LAST_SEARCH_STORAGE_KEY = 'siages-palette-last-search';
+  const SAVED_SEARCHES_LIMIT = 12;
+  const LAST_SEARCH_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+  const SAVED_SEARCHES_HANDOFF = '\u0000buscas-salvas';
+  let savedSearchesCache = [];
+  let lastSearchCache = null;
+  let savedSearchesLoaded = false;
+  let rememberLastSearchTimer = null;
+
+  function normalizeSavedQuery(value) {
+    return String(value || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function savedSearchKey(entry) {
+    return `${normalizeSavedQuery(entry?.query).toLowerCase()}|${entry?.scope || 'all'}`;
+  }
+
+  function sanitizeSavedEntry(entry) {
+    const query = normalizeSavedQuery(entry?.query).slice(0, 200);
+    if (!query) return null;
+    const scope = typeof entry?.scope === 'string' && entry.scope ? entry.scope.slice(0, 30) : 'all';
+    const at = Number(entry?.at || entry?.savedAt) || Date.now();
+    return { query, scope, at };
+  }
+
+  function readPaletteStorage(keys) {
+    return new Promise((resolve) => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local?.get) {
+          chrome.storage.local.get(keys, (result) => {
+            void chrome.runtime?.lastError;
+            resolve(result || {});
+          });
+          return;
+        }
+      } catch (_) {}
+      const result = {};
+      keys.forEach((key) => {
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw) result[key] = JSON.parse(raw);
+        } catch (_) {}
+      });
+      resolve(result);
+    });
+  }
+
+  function writePaletteStorage(values) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local?.set) {
+        chrome.storage.local.set(values, () => { void chrome.runtime?.lastError; });
+        return;
+      }
+    } catch (_) {}
+    Object.entries(values).forEach(([key, value]) => {
+      try {
+        if (value === null || value === undefined) localStorage.removeItem(key);
+        else localStorage.setItem(key, JSON.stringify(value));
+      } catch (_) {}
+    });
+  }
+
+  async function loadSavedSearches() {
+    const before = JSON.stringify([savedSearchesCache, lastSearchCache]);
+    const stored = await readPaletteStorage([SAVED_SEARCHES_STORAGE_KEY, LAST_SEARCH_STORAGE_KEY]);
+    const list = Array.isArray(stored?.[SAVED_SEARCHES_STORAGE_KEY]) ? stored[SAVED_SEARCHES_STORAGE_KEY] : [];
+    savedSearchesCache = list.map(sanitizeSavedEntry).filter(Boolean).slice(0, SAVED_SEARCHES_LIMIT);
+    lastSearchCache = sanitizeSavedEntry(stored?.[LAST_SEARCH_STORAGE_KEY]);
+    savedSearchesLoaded = true;
+    updateSaveSearchButton();
+    return before !== JSON.stringify([savedSearchesCache, lastSearchCache]);
+  }
+
+  function currentSearchEntry() {
+    const query = normalizeSavedQuery(inputEl?.value);
+    if (!query) return null;
+    return { query, scope: activeScope || 'all', at: Date.now() };
+  }
+
+  function isCurrentSearchSaved() {
+    const entry = currentSearchEntry();
+    if (!entry) return false;
+    const key = savedSearchKey(entry);
+    return savedSearchesCache.some((saved) => savedSearchKey(saved) === key);
+  }
+
+  function updateSaveSearchButton() {
+    const button = overlayEl?.querySelector('#suape-cp-save-search');
+    if (!button) return;
+    const hasQuery = Boolean(currentSearchEntry());
+    const saved = hasQuery && isCurrentSearchSaved();
+    button.disabled = !hasQuery;
+    button.classList.toggle('suape-cp-save-active', saved);
+    button.setAttribute('aria-pressed', saved ? 'true' : 'false');
+    const label = saved ? 'Busca salva (Ctrl + S para tirar)' : 'Salvar esta busca (Ctrl + S)';
+    button.title = label;
+    button.setAttribute('aria-label', saved ? 'Tirar esta busca das salvas' : 'Salvar esta busca');
+    setElementHtml(button, saved ? ICONS.bookmarkFilled : ICONS.bookmark);
+  }
+
+  function showSavedSearchNotice(text) {
+    const footer = overlayEl?.querySelector('.suape-cp-footer-left');
+    if (!footer) return;
+    let notice = footer.querySelector('.suape-cp-save-notice');
+    if (!notice) {
+      notice = document.createElement('span');
+      notice.className = 'suape-cp-save-notice';
+      notice.setAttribute('role', 'status');
+      footer.appendChild(notice);
+    }
+    notice.textContent = text;
+    clearTimeout(notice._hideTimer);
+    notice._hideTimer = setTimeout(() => { notice.textContent = ''; }, 2500);
+  }
+
+  function toggleSavedCurrentSearch() {
+    const entry = currentSearchEntry();
+    if (!entry) return;
+    const key = savedSearchKey(entry);
+    const already = savedSearchesCache.some((saved) => savedSearchKey(saved) === key);
+    savedSearchesCache = already
+      ? savedSearchesCache.filter((saved) => savedSearchKey(saved) !== key)
+      : [entry, ...savedSearchesCache.filter((saved) => savedSearchKey(saved) !== key)].slice(0, SAVED_SEARCHES_LIMIT);
+    writePaletteStorage({ [SAVED_SEARCHES_STORAGE_KEY]: savedSearchesCache });
+    updateSaveSearchButton();
+    showSavedSearchNotice(already ? 'Busca tirada das salvas' : 'Busca salva. Ela aparece com o campo vazio.');
+  }
+
+  function rememberLastSearch() {
+    clearTimeout(rememberLastSearchTimer);
+    rememberLastSearchTimer = null;
+    const entry = currentSearchEntry();
+    if (!entry || entry.query.length < 3) return;
+    lastSearchCache = entry;
+    writePaletteStorage({ [LAST_SEARCH_STORAGE_KEY]: lastSearchCache });
+  }
+
+  function scheduleRememberLastSearch() {
+    clearTimeout(rememberLastSearchTimer);
+    rememberLastSearchTimer = setTimeout(rememberLastSearch, 800);
+  }
+
+  function getSavedSearchResults() {
+    if (activeScope !== 'all' && activeScope) return [];
+    const results = [];
+    const savedKeys = new Set(savedSearchesCache.map(savedSearchKey));
+    if (lastSearchCache && !savedKeys.has(savedSearchKey(lastSearchCache)) && Date.now() - lastSearchCache.at <= LAST_SEARCH_MAX_AGE_MS) {
+      results.push({ type: 'saved_search', data: { ...lastSearchCache, last: true } });
+    }
+    savedSearchesCache.forEach((entry) => results.push({ type: 'saved_search', data: { ...entry, last: false } }));
+    return results;
+  }
+
+  const SAVED_SCOPE_LABELS = {
+    all: '', empenhos: 'Empenhos', contratos: 'Contratos', screens: 'Módulos', actions: 'Ações Rápidas', processo: 'Processos',
+  };
+
+  function savedSearchWhen(at) {
+    try {
+      const date = new Date(at);
+      const today = new Date();
+      const sameDay = date.toDateString() === today.toDateString();
+      const time = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      return sameDay ? `hoje às ${time}` : `${date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${time}`;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function savedSearchesBlockHtml(results, selected) {
+    let block = `
+      <div class="suape-cp-group-header">
+        <span class="suape-cp-group-title" style="color: #0f766e;">
+          ${ICONS.bookmark}
+          Buscas salvas
+        </span>
+      </div>
+    `;
+    results.forEach((result, index) => {
+      const entry = result.data;
+      const scopeLabel = SAVED_SCOPE_LABELS[entry.scope] || '';
+      const subtitle = [entry.last ? 'Última busca' : 'Salva', savedSearchWhen(entry.at), scopeLabel ? `filtro ${scopeLabel}` : ''].filter(Boolean).join(' • ');
+      block += `
+        <div class="suape-cp-item suape-cp-saved-search ${index === selected ? 'suape-cp-item-selected' : ''}" data-index="${index}">
+          <div class="suape-cp-item-icon" style="color: #0f766e; background: #0f766e15;">
+            ${entry.last ? ICONS.history : ICONS.bookmarkFilled}
+          </div>
+          <div class="suape-cp-item-body">
+            <span class="suape-cp-screen-title">${escapeHtml(entry.query)}</span>
+            <span class="suape-cp-action-sub">${escapeHtml(subtitle)}</span>
+          </div>
+          <button type="button" class="suape-cp-saved-remove" data-saved-remove="${index}" title="Tirar da lista (Delete)" aria-label="Tirar ${escapeHtml(entry.query)} da lista">×</button>
+          <span class="suape-cp-item-action-hint">Retomar ↵</span>
+        </div>
+      `;
+    });
+    return `${block}<div class="suape-cp-divider"></div>`;
+  }
+
+  function bindSavedSearchRemoveButtons() {
+    listEl?.querySelectorAll('[data-saved-remove]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const result = currentResults[Number(button.dataset.savedRemove)];
+        if (result?.type === 'saved_search') removeSavedSearchResult(result);
+        inputEl?.focus();
+      });
+    });
+  }
+
+  function removeSavedSearchResult(result) {
+    const entry = result?.data;
+    if (!entry) return;
+    if (entry.last) {
+      lastSearchCache = null;
+      writePaletteStorage({ [LAST_SEARCH_STORAGE_KEY]: null });
+    } else {
+      const key = savedSearchKey(entry);
+      savedSearchesCache = savedSearchesCache.filter((saved) => savedSearchKey(saved) !== key);
+      writePaletteStorage({ [SAVED_SEARCHES_STORAGE_KEY]: savedSearchesCache });
+    }
+    if (selectedIndex > 0) selectedIndex -= 1;
+    renderResults();
+  }
+
+  function restoreSavedSearch(entry) {
+    if (!entry || !inputEl || !overlayEl) return;
+    const scope = entry.scope || 'all';
+    activeScope = scope;
+    overlayEl.querySelectorAll('.suape-cp-chip').forEach((chip) => chip.classList.toggle('suape-cp-chip-active', (chip.dataset.scope || 'all') === scope));
+    inputEl.value = entry.query;
+    inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+    inputEl.focus();
+    try { inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length); } catch (_) {}
+  }
+
+  // ===== Modo ampliado =====
+  // Os detalhes abrem no painel à direita quando a paleta está ampliada e no modal quando não está.
+  const PREVIEW_RESULT_TYPES = new Set(['empenho', 'contrato', 'condh_document', 'data_row', 'comprar_ata', 'comprar_carona', 'comprar_pregao']);
+
+  function isInlinePreviewActive() {
+    return Boolean(paletteExpanded && previewPaneEl?.isConnected && previewBodyEl && overlayEl?.classList.contains('suape-cp-visible'));
+  }
+
+  function beginDetailView(title) {
+    if (isInlinePreviewActive()) {
+      // Um corpo novo a cada item: respostas atrasadas de um item anterior escrevem num nó já descartado.
+      const fresh = document.createElement('div');
+      fresh.className = 'suape-cp-preview-body';
+      previewBodyEl.replaceWith(fresh);
+      previewBodyEl = fresh;
+      if (previewTitleEl) previewTitleEl.textContent = title;
+      return {
+        inline: true,
+        body: fresh,
+        titleEl: previewTitleEl,
+        isAlive: () => fresh.isConnected && Boolean(overlayEl?.classList.contains('suape-cp-visible')),
+      };
+    }
+    const titleEl = detailDialogEl.querySelector('.suape-cp-detail-title');
+    titleEl.textContent = title;
+    return {
+      inline: false,
+      body: detailDialogEl.querySelector('.suape-cp-detail-body'),
+      titleEl,
+      isAlive: () => detailOverlayEl.classList.contains('suape-cp-visible'),
+    };
+  }
+
+  function showDetailView(view) {
+    if (!view.inline) detailOverlayEl.classList.add('suape-cp-visible');
+  }
+
+  function previewKeyFor(result, index) {
+    if (!result) return 'none';
+    const data = result.data || {};
+    if (data.row) {
+      const rowId = data.row.id ?? data.row.numero ?? JSON.stringify(data.row).slice(0, 160);
+      return `${result.type}:${data.id || ''}:${rowId}`;
+    }
+    const id = data.pregao_key || data.linha_key || data.item_key || data.chave || data.numero || data.id || data.numeroAta || data.group || `${index}`;
+    return `${result.type}:${id}`;
+  }
+
+  function applyPaletteExpanded() {
+    if (!overlayEl) return;
+    overlayEl.classList.toggle('suape-cp-expanded', paletteExpanded);
+    const button = overlayEl.querySelector('#suape-cp-expand-toggle');
+    if (button) {
+      setElementHtml(button, paletteExpanded ? ICONS.minimize : ICONS.maximize);
+      const label = paletteExpanded ? 'Reduzir (Shift + Enter)' : 'Ampliar (Shift + Enter)';
+      button.title = label;
+      button.setAttribute('aria-label', paletteExpanded ? 'Reduzir a busca' : 'Ampliar a busca');
+      button.setAttribute('aria-pressed', String(paletteExpanded));
+    }
+    const footerLabel = overlayEl.querySelector('.suape-cp-expand-label');
+    if (footerLabel) footerLabel.textContent = paletteExpanded ? 'Reduzir' : 'Ampliar';
+  }
+
+  function setPaletteExpanded(value) {
+    paletteExpanded = Boolean(value);
+    try {
+      localStorage.setItem(EXPANDED_STORAGE_KEY, paletteExpanded ? '1' : '0');
+    } catch (_) {}
+    applyPaletteExpanded();
+    previewResultKey = '';
+    if (paletteExpanded) {
+      closeDetailModal();
+      schedulePreview(0);
+    }
+    if (listEl) {
+      const selected = listEl.querySelector('.suape-cp-item-selected');
+      selected?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }
+
+  function schedulePreview(delay = 180) {
+    if (!isInlinePreviewActive()) return;
+    clearTimeout(previewTimer);
+    if (delay <= 0) {
+      renderSelectedPreview();
+      return;
+    }
+    previewTimer = setTimeout(renderSelectedPreview, delay);
+  }
+
+  function renderPreviewEmpty(title, description) {
+    const view = beginDetailView(title);
+    setElementHtml(view.body, `
+      <div class="suape-cp-empty">
+        <p class="suape-cp-empty-title">${escapeHtml(title)}</p>
+        ${description ? `<p class="suape-cp-empty-desc">${escapeHtml(description)}</p>` : ''}
+      </div>
+    `);
+  }
+
+  function renderGenericPreview(result, index) {
+    const item = listEl?.querySelector(`.suape-cp-item[data-index="${index}"]`);
+    const title = (item?.querySelector('.suape-cp-item-title-text')?.textContent || result.data?.title || 'Item selecionado').trim();
+    const subtitle = (item?.querySelector('.suape-cp-item-subtitle')?.textContent || result.data?.description || '').replace(/\s+/g, ' ').trim();
+    const hint = (item?.querySelector('.suape-cp-item-action-hint')?.textContent || '').replace(/↵/g, '').trim();
+    const actionLabel = hint || 'Abrir';
+    const view = beginDetailView(title);
+    setElementHtml(view.body, `
+      <div class="suape-cp-info-card">
+        <p class="suape-cp-entry-title" style="margin:0;">${escapeHtml(title)}</p>
+        ${subtitle ? `<p class="suape-cp-entry-desc" style="margin:6px 0 0;">${escapeHtml(subtitle)}</p>` : ''}
+      </div>
+      <p class="suape-cp-empty-desc" style="margin:0;">Este item não tem detalhes para mostrar aqui. Enter executa a ação.</p>
+      <div class="suape-cp-detail-links">
+        <button type="button" class="suape-cp-detail-link-btn" data-preview-run="1">${escapeHtml(actionLabel)} ↵</button>
+      </div>
+    `);
+    view.body.querySelector('[data-preview-run]')?.addEventListener('click', () => {
+      const current = currentResults[index];
+      if (current) void openResultDetail(current);
+    });
+  }
+
+  function renderSelectedPreview() {
+    clearTimeout(previewTimer);
+    if (!isInlinePreviewActive()) return;
+    const index = selectedIndex;
+    const result = currentResults[index];
+    if (!result) {
+      previewResultKey = 'none';
+      renderPreviewEmpty('Nada selecionado', 'Digite algo na busca e use ↑ ↓ para ver os detalhes de cada resultado aqui.');
+      return;
+    }
+    const key = previewKeyFor(result, index);
+    if (key === previewResultKey && previewBodyEl?.isConnected) return;
+    previewResultKey = key;
+    switch (result.type) {
+      case 'empenho': openEmpenhoDetail(result.data); return;
+      case 'contrato': void openContratoDetail(result.data); return;
+      case 'condh_document': void openCondhDocumentDetail(result.data); return;
+      case 'data_row': void openDataCommandDetail(result.data.id, result.data.row); return;
+      case 'comprar_ata': void openComprarAtaDetail(result.data); return;
+      case 'comprar_carona': openComprarCaronaDetail(result.data); return;
+      case 'comprar_pregao': void openComprarPregaoDetail(result.data); return;
+      default: renderGenericPreview(result, index);
+    }
+  }
+
   // Empenho Detail Modal
   function openEmpenhoDetail(emp) {
     const saldo = calculateEmpenhoSaldo(emp);
@@ -5297,8 +5941,8 @@
     const liquidado = Number(emp.valor_liquidado_oficial || emp.valor_liquidado || 0);
     const pago = Number(emp.valor_pago_oficial || 0);
 
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Nota de Empenho: ${emp.numero}`;
+    const view = beginDetailView(`Nota de Empenho: ${emp.numero}`);
+    const body = view.body;
 
     setElementHtml(body, `
       <div class="suape-cp-metric-grid">
@@ -5366,7 +6010,7 @@
       </div>
     `);
 
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
   }
 
   function comprarLinkButtons(links) {
@@ -5381,7 +6025,8 @@
       button.addEventListener('click', () => {
         const url = button.dataset.url;
         if (!url) return;
-        closePalette();
+        // Abre em outra aba e deixa a paleta como está, com a pesquisa e o item aberto.
+        rememberLastSearch();
         window.open(url, '_blank');
       });
     });
@@ -5392,7 +6037,7 @@
     return `<div class="suape-cp-info-row"><span class="suape-cp-info-key">${escapeHtml(label)}:</span><span class="suape-cp-info-val${mono ? ' font-mono' : ''}">${escapeHtml(value)}</span></div>`;
   }
 
-  function renderComprarAtaDetail(body, row, unidades) {
+  function renderComprarAtaDetail(body, row, unidades, siblings = null) {
     const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
     const campusRow = unidades.find((unidade) => String(unidade.unidade_codigo || '').trim() === campusUasg);
     const gerenciadora = unidades.find((unidade) => String(unidade.tipo_unidade || '').toUpperCase() === 'GERENCIADORA') || row;
@@ -5451,21 +6096,48 @@
         { label: 'Abrir no SIAGES', url: row.ata_key ? `${SIAGES_APP_URL}/atas-registro-precos?ata=${encodeURIComponent(row.ata_key)}` : '' },
         { label: 'Abrir no PNCP', url: row.link_ata_pncp || '' },
       ])}
+
+      ${Array.isArray(siblings) ? `<div class="suape-cp-sibling-list" style="display:flex;flex-direction:column;gap:8px;">${comprarAtaSiblingsHtml(row, siblings)}</div>` : ''}
     `);
     bindComprarLinkButtons(body);
+    if (Array.isArray(siblings)) {
+      const siblingRows = [];
+      const seen = new Set([row.item_key]);
+      for (const sibling of siblings) {
+        const key = sibling.item_key || `${sibling.numero_item}`;
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        siblingRows.push(siblings.find((other) => (other.item_key || `${other.numero_item}`) === key && String(other.tipo_unidade || '').toUpperCase() === 'GERENCIADORA') || sibling);
+      }
+      body.querySelectorAll('[data-sibling-index]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const next = siblingRows[Number(button.dataset.siblingIndex)];
+          if (next) void openComprarAtaDetail({ ...next, aceita_adesao: next.aceita_adesao ?? row.aceita_adesao });
+        });
+      });
+    }
   }
 
   async function openComprarAtaDetail(row) {
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Ata ${row.numero_ata || ''}`.trim();
+    const view = beginDetailView(`Ata ${row.numero_ata || ''}`.trim());
+    const body = view.body;
     setElementHtml(body, `
       <div class="suape-cp-empty">
         <div class="suape-cp-spinner"></div>
         <p class="suape-cp-empty-title">Carregando a ata...</p>
       </div>
     `);
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
     let unidades = [];
+    // No modo ampliado, a tela mostra também os outros itens da mesma ata para navegar entre eles.
+    const siblingsPromise = view.inline && row.ata_key
+      ? fetchFromSupabase('atas_registro_precos_itens_saldo', encodeRestQuery({
+        select: COMPRAR_SELECT,
+        ata_key: `eq.${row.ata_key}`,
+        order: 'numero_item.asc',
+        limit: '500',
+      })).then((rows) => (Array.isArray(rows) ? rows : [])).catch(() => null)
+      : Promise.resolve(null);
     try {
       const rows = await fetchFromSupabase('atas_registro_precos_itens_saldo', encodeRestQuery({
         select: COMPRAR_SELECT,
@@ -5476,13 +6148,43 @@
     } catch (_) {
       unidades = [row];
     }
-    if (!detailOverlayEl.classList.contains('suape-cp-visible')) return;
-    renderComprarAtaDetail(body, row, unidades.length ? unidades : [row]);
+    const siblings = await siblingsPromise;
+    if (!view.isAlive()) return;
+    renderComprarAtaDetail(body, row, unidades.length ? unidades : [row], siblings);
+  }
+
+  function comprarAtaSiblingsHtml(row, siblings) {
+    if (!Array.isArray(siblings)) return '';
+    const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
+    const byItem = new Map();
+    for (const sibling of siblings) {
+      const key = sibling.item_key || `${sibling.numero_item}`;
+      if (!key || key === row.item_key) continue;
+      const entry = byItem.get(key) || { row: sibling, saldoCampus: null, saldoTotal: 0, unidades: 0 };
+      const saldo = comprarNumber(sibling.saldo_empenho) || 0;
+      entry.saldoTotal += saldo;
+      entry.unidades += 1;
+      if (String(sibling.unidade_codigo || '').trim() === campusUasg) entry.saldoCampus = saldo;
+      if (String(sibling.tipo_unidade || '').toUpperCase() === 'GERENCIADORA') entry.row = { ...sibling };
+      byItem.set(key, entry);
+    }
+    const items = Array.from(byItem.values());
+    const heading = `<div class="suape-cp-group-header"><span class="suape-cp-group-title">Outros itens desta ata (${items.length})</span></div>`;
+    if (!items.length) return `${heading}<p class="suape-cp-empty-desc">A ata não tem outros itens vigentes.</p>`;
+    return `${heading}${items.map((entry, i) => `
+      <button type="button" class="suape-cp-entry-card suape-cp-sibling-item" data-sibling-index="${i}">
+        <span class="suape-cp-entry-top">
+          <span class="suape-cp-entry-title">Item ${escapeHtml(entry.row.numero_item || '—')} • ${escapeHtml(comprarItemTitle(entry.row))}</span>
+          <span class="suape-cp-entry-value">${formatCurrency(entry.row.valor_unitario || 0)}</span>
+        </span>
+        <span class="suape-cp-entry-desc">${entry.saldoCampus !== null ? `Saldo do seu campus ${formatNumber(entry.saldoCampus)} • ` : ''}Saldo ${formatNumber(entry.saldoTotal)} em ${entry.unidades} unidade(s)</span>
+      </button>
+    `).join('')}`;
   }
 
   function openComprarCaronaDetail(item) {
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Carona: ata ${item.numeroAta || ''}`.trim();
+    const view = beginDetailView(`Carona: ata ${item.numeroAta || ''}`.trim());
+    const body = view.body;
     setElementHtml(body, `
       <div class="suape-cp-metric-grid">
         <div class="suape-cp-metric-card">
@@ -5508,20 +6210,101 @@
       ${comprarLinkButtons([{ label: 'Abrir no PNCP', url: item.linkAtaPncp || '' }])}
     `);
     bindComprarLinkButtons(body);
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
+  }
+
+  function comprarPregaoNumero(compra) {
+    const numero = String(compra?.numero_compra || '').trim();
+    const ano = compra?.ano_compra ? `/${compra.ano_compra}` : '';
+    return numero ? `Pregão ${numero.padStart(5, '0')}${ano}` : 'Pregão';
+  }
+
+  function comprarPregaoPncpUrl(compra) {
+    const cnpj = String(compra?.cnpj_orgao || '').replace(/\D/g, '');
+    const ano = Number(compra?.ano_compra);
+    const sequencial = Number(compra?.sequencial_compra);
+    if (cnpj.length !== 14 || !ano || !sequencial) return '';
+    return `https://pncp.gov.br/app/editais/${cnpj}/${ano}/${sequencial}`;
+  }
+
+  async function openComprarPregaoDetail(item) {
+    const compra = item.licitacoes_pncp || {};
+    const title = `${comprarPregaoNumero(compra)} • item ${item.numero_item ?? '—'}`;
+    const view = beginDetailView(title);
+    const body = view.body;
+    const render = (resultadosHtml) => {
+      setElementHtml(body, `
+        <div class="suape-cp-metric-grid">
+          <div class="suape-cp-metric-card">
+            <p class="suape-cp-metric-label">Unitário estimado</p>
+            <p class="suape-cp-metric-value">${formatCurrency(comprarNumber(item.valor_unitario_estimado) || 0)}</p>
+          </div>
+          <div class="suape-cp-metric-card metric-highlight">
+            <p class="suape-cp-metric-label">Quantidade</p>
+            <p class="suape-cp-metric-value">${item.quantidade ? formatNumber(comprarNumber(item.quantidade) || 0) : '—'}${item.unidade_medida ? ` <small>${escapeHtml(item.unidade_medida)}</small>` : ''}</p>
+          </div>
+        </div>
+        <div class="suape-cp-info-card">
+          <p class="suape-cp-entry-desc" style="margin:0 0 8px;">${escapeHtml(comprarItemTitle({ descricao_item: item.descricao, numero_item: item.numero_item }))}</p>
+          ${comprarInfoRow('Pregão', `${comprarPregaoNumero(compra)}${compra.modalidade_nome ? ` (${compra.modalidade_nome})` : ''}`)}
+          ${comprarInfoRow('Unidade', compra.uasg_nome || compra.uasg_codigo || '')}
+          ${comprarInfoRow('Situação do item', item.situacao_item || '')}
+          ${comprarInfoRow('Publicado no PNCP', compra.data_publicacao_pncp ? formatDate(compra.data_publicacao_pncp) : '')}
+          ${comprarInfoRow('Processo', compra.processo || '', true)}
+          ${comprarInfoRow('Objeto', compra.objeto_compra || '')}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${resultadosHtml}</div>
+        <p class="suape-cp-empty-desc" style="margin-top:10px;">Pregão sem registro de preços: não há ata para empenhar de novo. Use como referência de fornecedor e preço, ou procure o contrato ou o empenho que saiu dele.</p>
+        ${comprarLinkButtons([{ label: 'Abrir no PNCP', url: comprarPregaoPncpUrl(compra) }])}
+      `);
+      bindComprarLinkButtons(body);
+    };
+    render('<p class="suape-cp-empty-desc">Carregando o resultado...</p>');
+    showDetailView(view);
+    let resultadosHtml = '';
+    try {
+      const rows = await fetchFromSupabase('licitacoes_pncp_resultados', encodeRestQuery({
+        select: 'fornecedor_nome,fornecedor_ni,quantidade_homologada,valor_unitario_homologado,valor_total_homologado,situacao,data_resultado',
+        numero_controle_pncp: `eq.${item.numero_controle_pncp}`,
+        numero_item: `eq.${item.numero_item}`,
+        order: 'sequencial_resultado.asc',
+      }));
+      const resultados = Array.isArray(rows) ? rows : [];
+      resultadosHtml = resultados.length ? `
+        <p class="suape-cp-entry-title" style="margin:0;">Resultado (${resultados.length})</p>
+        ${resultados.map((r) => `
+          <div class="suape-cp-entry-card">
+            <div class="suape-cp-entry-top">
+              <span class="suape-cp-entry-title">${escapeHtml(r.fornecedor_nome || 'Fornecedor não informado')}</span>
+              <span class="suape-cp-entry-value">${formatCurrency(comprarNumber(r.valor_unitario_homologado) || 0)}</span>
+            </div>
+            <p class="suape-cp-entry-desc">${[
+              r.quantidade_homologada ? `Homologado ${formatNumber(comprarNumber(r.quantidade_homologada) || 0)}` : '',
+              r.valor_total_homologado ? `Total ${formatCurrency(comprarNumber(r.valor_total_homologado) || 0)}` : '',
+              r.data_resultado ? `em ${formatDate(r.data_resultado)}` : '',
+              r.situacao || '',
+            ].filter(Boolean).map(escapeHtml).join(' • ')}</p>
+          </div>
+        `).join('')}
+      ` : '<p class="suape-cp-empty-desc">Este item ainda não tem resultado registrado no PNCP.</p>';
+    } catch (_) {
+      resultadosHtml = '<p class="suape-cp-empty-desc">Não foi possível carregar o resultado deste item.</p>';
+    }
+    if (!view.isAlive() || view.titleEl.textContent !== title) return;
+    render(resultadosHtml);
   }
 
   async function openCondhDocumentDetail(documento) {
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
     const displayId = getCondhDisplayNumber(documento.id);
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Documento hábil: ${displayId}`;
+    const view = beginDetailView(`Documento hábil: ${displayId}`);
+    const body = view.body;
     setElementHtml(body, `
       <div class="suape-cp-empty">
         <div class="suape-cp-spinner"></div>
         <p class="suape-cp-empty-title">Carregando detalhes de ${escapeHtml(displayId)}...</p>
       </div>
     `);
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
 
     try {
       const accessToken = await getCondhAuthorizedSession();
@@ -5603,8 +6386,8 @@
 
   // Contrato Detail Modal
   async function openContratoDetail(cont) {
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Contrato ${cont.numero}`;
+    const view = beginDetailView(`Contrato ${cont.numero}`);
+    const body = view.body;
 
     setElementHtml(body, `
       <div class="suape-cp-empty">
@@ -5614,7 +6397,7 @@
       </div>
     `);
 
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
 
     let faturas = [];
     let itens = [];
@@ -5873,6 +6656,10 @@
     }
     selectedIndex = 0;
     renderResults();
+    updateSaveSearchButton();
+    void loadSavedSearches().then((changed) => {
+      if (changed && !commandPaletteDisposed && overlayEl?.classList.contains('suape-cp-visible') && !(inputEl?.value || '').trim()) renderResults();
+    });
     if (!IS_SIAFI_PAGE && !localCommand) loadData(false);
     // Relê os atalhos do popup a cada abertura, sem depender só do aviso de mudança do Chrome.
     void loadUserPreferences().then((loaded) => {
@@ -5900,6 +6687,7 @@
 
   function closePalette() {
     const wasVisible = overlayEl?.classList.contains('suape-cp-visible');
+    if (wasVisible) rememberLastSearch();
     if (overlayEl) overlayEl.classList.remove('suape-cp-visible');
     closeDetailModal();
     if (wasVisible) {
@@ -6028,11 +6816,35 @@
     }
   } catch (_) {}
 
+  // A paleta nativa do SIAGES não tem os comandos que só existem na extensão. Ao digitar um deles,
+  // a extensão fecha a nativa e abre a sua paleta com o mesmo texto, para seguir a busca ali.
+  const EXTENSION_ONLY_NATIVE_HANDOFF = /^(?:comprar|cr[eé]ditos?|desc|descentraliza\S*|ativ|atividades?)\s/i;
+  function nativeHandoffCommand(value) {
+    const text = String(value || '').replace(/^\s+/, '');
+    if (text.trim().toLowerCase() === 'solrecfin') return 'solrecfin';
+    if (/^(?:buscas?\s+salvas|salvas)$/i.test(text.trim())) return SAVED_SEARCHES_HANDOFF;
+    return EXTENSION_ONLY_NATIVE_HANDOFF.test(text) ? text : '';
+  }
   const nativeSolrecfinInput = event => {
-    if (!IS_SIAGES_PAGE || !event.target.matches?.('[cmdk-input]') || !event.target.closest('[role="dialog"]') || event.target.value.trim().toLowerCase() !== 'solrecfin') return;
+    if (!IS_SIAGES_PAGE || !event.target.matches?.('[cmdk-input]') || !event.target.closest('[role="dialog"]')) return;
+    const command = nativeHandoffCommand(event.target.value);
+    if (!command) return;
     event.target.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', code:'Escape', bubbles:true, cancelable:true }));
     clearTimeout(solrecfinNativeTimer);
-    solrecfinNativeTimer = setTimeout(() => openPalette('solrecfin'), 0);
+    solrecfinNativeTimer = setTimeout(() => {
+      if (command === SAVED_SEARCHES_HANDOFF) {
+        openPalette();
+        return;
+      }
+      openPalette(command);
+      if (command !== 'solrecfin') void loadData(false);
+      if (inputEl && command !== 'solrecfin') {
+        // Cursor no fim, sem selecionar, para a pessoa continuar digitando o termo.
+        requestAnimationFrame(() => {
+          try { inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length); } catch (_) {}
+        });
+      }
+    }, 0);
   };
   if (IS_SIAGES_PAGE) document.addEventListener('input', nativeSolrecfinInput);
 
@@ -6205,7 +7017,9 @@
     if (!IS_SIAFI_PAGE) return;
     const record = event?.detail?.record || event?.detail;
     const savePromise = record
-      ? rememberSolrecfinCapture(record).catch(() => {
+      ? rememberSolrecfinCapture(record).then(result => {
+        if (result?.skipped === 'reitoria') showProcessSyncNotice('NP da Reitoria (UG 158155): não entra no solrecfin.');
+      }).catch(() => {
         showProcessSyncNotice('Não foi possível salvar a captura no solrecfin.');
       })
       : Promise.resolve();
