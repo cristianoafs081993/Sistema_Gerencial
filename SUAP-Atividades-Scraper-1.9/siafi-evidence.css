@@ -20,3 +20,17 @@
 #siages-siafi-evidence [data-analysis] summary { cursor:pointer; font-weight:bold; }
 #siages-siafi-evidence [data-analysis] input:not([type="checkbox"]), #siages-siafi-evidence select { box-sizing:border-box; max-width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; color:#1b2b3a; background:#fff; }
 #siages-siafi-evidence [data-analysis] button, #siages-siafi-evidence [data-analysis] a { margin:6px 6px 0 0; }
+/* prints: painel do lote no canto, sem bloquear a tela do SIAFI. */
+#siages-siafi-prints { position:fixed; right:16px; bottom:16px; z-index:2147483646; color:#1b2b3a; font:14px/1.5 Arial,sans-serif; text-align:left; }
+#siages-siafi-prints[hidden], #siages-siafi-prints [hidden] { display:none !important; }
+#siages-siafi-prints [role="dialog"] { box-sizing:border-box; width:380px; max-width:calc(100vw - 32px); max-height:60vh; overflow:auto; padding:16px; border:1px solid #dde6f0; border-radius:12px; background:#fff; box-shadow:0 8px 30px #0b294526; }
+#siages-siafi-prints .siages-evidence-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+#siages-siafi-prints label { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; font-size:13px; }
+#siages-siafi-prints input { box-sizing:border-box; padding:7px 8px; border:1px solid #cbd5e1; border-radius:6px; font:14px Arial,sans-serif; }
+#siages-siafi-prints .siages-evidence-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+#siages-siafi-prints button { padding:7px 12px; border:1px solid #1976d2; border-radius:8px; background:#1976d2; color:#fff; font:bold 13px/1.4 Arial,sans-serif; cursor:pointer; }
+#siages-siafi-prints [data-close], #siages-siafi-prints [data-stop] { background:#fff; color:#1565c0; }
+#siages-siafi-prints p { margin:8px 0 0; font-size:12px; color:#5b6b7b; }
+#siages-siafi-prints ol { margin:8px 0 0; padding-left:20px; font-size:12px; }
+#siages-siafi-prints li[data-error] { color:#b42318; }
+@media print { #siages-siafi-prints { display:none !important; } }

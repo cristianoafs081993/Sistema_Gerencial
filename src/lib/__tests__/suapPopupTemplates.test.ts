@@ -724,8 +724,8 @@ it('lista os comandos fixos da paleta e permite trocar só o atalho', async () =
     {
       system: 'siafi',
       title: 'SIAFI',
-      count: '6 comandos',
-      shortcuts: ['dedcod', 'deducao', 'ddf055', 'print', 'printup', 'solrecfin'],
+      count: '7 comandos',
+      shortcuts: ['dedcod', 'deducao', 'ddf055', 'print', 'printup', 'prints', 'solrecfin'],
     },
     {
       system: 'siages',

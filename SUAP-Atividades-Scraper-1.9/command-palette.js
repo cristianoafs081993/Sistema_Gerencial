@@ -1200,6 +1200,16 @@
       siafiOnly: true,
     },
     {
+      id: 'action-siafi-prints',
+      title: 'Capturar liquidações em lote (prints)',
+      subtitle: 'Informe o primeiro e o último DH: prints 2026RP000261 2026RP000268',
+      keywords: 'prints lote varios print captura liquidacao pdf faixa rp np',
+      icon: 'fileText',
+      color: '#1976d2',
+      siafiPageOnly: true,
+      acceptsArgs: true,
+    },
+    {
       id: 'action-solrecfin',
       title: 'Solicitar financeiro (solrecfin)',
       subtitle: 'Somar capturas SIAFI por código e fonte',
@@ -1745,6 +1755,7 @@
         ddf055: 'action-siafi-ddf055',
         print: 'action-siafi-print',
         printup: 'action-siafi-printup',
+        prints: 'action-siafi-prints',
         solrecfin: 'action-solrecfin',
       };
       const actionId = actionMap[parsed.id];
@@ -2074,6 +2085,7 @@
     'action-siafi-ddf055': 'ddf055',
     'action-siafi-print': 'print',
     'action-siafi-printup': 'printup',
+    'action-siafi-prints': 'prints',
     'action-solrecfin': 'solrecfin',
     'action-suap-sync-now': 'sincronizar',
   });
@@ -3760,7 +3772,7 @@
       // Input events
       nextInputEl.addEventListener('input', () => {
         selectedIndex = 0;
-        if (IS_SIAFI_PAGE && !['print','printup','solrecfin'].some(command=>command.startsWith(nextInputEl.value.trim().toLowerCase()))) loadData(false);
+        if (IS_SIAFI_PAGE && !(['print','printup','prints','solrecfin'].some(command=>command.startsWith(nextInputEl.value.trim().toLowerCase())) || /^prints\s/i.test(nextInputEl.value.trim()))) loadData(false);
         renderResults();
         updateSaveSearchButton();
         scheduleRememberLastSearch();
@@ -4264,9 +4276,13 @@
       // próprio atalho; o atalho exato vem antes das ações que só citam a palavra.
       matchingActions = systemActions.flatMap((act) => {
         const shortcut = SYSTEM_ACTION_SHORTCUTS[act.id] || '';
-        const exact = Boolean(qLower && (shortcut === qLower || (SYSTEM_ACTION_ALIASES[act.id] || []).includes(qLower)));
+        // prints aceita a faixa depois do atalho ("prints 261 268").
+        const exact = Boolean(qLower && (shortcut === qLower || (SYSTEM_ACTION_ALIASES[act.id] || []).includes(qLower)
+          || (act.acceptsArgs && shortcut && qLower.startsWith(`${shortcut} `))));
         const unavailableReason = act.suapOnly && !IS_SUAP_PAGE
           ? 'Disponível só nas páginas do SUAP.'
+          : act.siafiPageOnly && !globalThis.SiagesSiafiBatch?.available()
+            ? 'Disponível no SIAFI, na lista de documentos hábeis.'
           : act.siafiOnly && !globalThis.SiagesSiafiEvidence?.available()
             ? 'Disponível no SIAFI, com um documento hábil aberto.'
             : '';
@@ -4656,7 +4672,7 @@
     'vis', 'cie', 'ciencia', 'notificar',
   ];
   // Comandos que funcionam sozinhos: destacam assim que a palavra está completa.
-  const STANDALONE_COMMAND_WORDS = ['credito', 'creditos', 'desc', 'descentralizacao', 'descentralizacoes', 'ativ', 'atividade', 'atividades', 'condh', 'print', 'printup', 'solrecfin', 'dedcod', 'deducao', 'dob035', 'ddf055', 'sincronizar'];
+  const STANDALONE_COMMAND_WORDS = ['credito', 'creditos', 'desc', 'descentralizacao', 'descentralizacoes', 'ativ', 'atividade', 'atividades', 'condh', 'print', 'printup', 'prints', 'solrecfin', 'dedcod', 'deducao', 'dob035', 'ddf055', 'sincronizar'];
 
   function getCommandKeywordSets() {
     const prefix = new Set(PREFIX_COMMAND_WORDS);
@@ -5442,6 +5458,14 @@
         pendingSiafiChain = null;
         hideFlowBanner();
       }
+      return;
+    }
+    if (result.type === 'action' && result.data.id === 'action-siafi-prints') {
+      const batch = globalThis.SiagesSiafiBatch;
+      if (!batch?.available()) { renderResults(); return; }
+      const typed = String(inputEl?.value || '');
+      closePalette();
+      batch.open(typed);
       return;
     }
     if (result.type === 'action' && result.data.id === 'action-solrecfin') {
