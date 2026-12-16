@@ -1651,8 +1651,19 @@ describe('paleta global da extensao Suape', () => {
     const messageListeners: Array<(message: unknown, sender: unknown, sendResponse: (res: unknown) => void) => unknown> = [];
     const tabsSendMessage = vi.fn((_tabId: number, _msg: unknown, cb?: (res: unknown) => void) => cb?.(undefined));
     const tabsUpdate = vi.fn(async () => ({}));
-    const scriptingInsertCss = vi.fn(async () => undefined);
-    const scriptingExecuteScript = vi.fn(async () => []);
+    const scriptingInsertCss = vi.fn(async (_details: { target: unknown; files: string[] }) => undefined);
+    const scriptingExecuteScript = vi.fn(
+      async (_details: { target: unknown; files?: string[]; func?: unknown }) => [] as Array<{ frameId?: number; result?: unknown }>,
+    );
+    type TabUpdatedListener = (tabId: number, changeInfo: { status?: string }, tab: { url?: string }) => void;
+    const tabUpdatedListeners: TabUpdatedListener[] = [];
+    const tabsOnUpdated = {
+      addListener: vi.fn((cb: TabUpdatedListener) => { tabUpdatedListeners.push(cb); }),
+      removeListener: vi.fn((cb: TabUpdatedListener) => {
+        const index = tabUpdatedListeners.indexOf(cb);
+        if (index >= 0) tabUpdatedListeners.splice(index, 1);
+      }),
+    };
 
     const chromeBg = {
       storage: { local: { get: vi.fn(async () => ({})), set: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) } },
@@ -1666,6 +1677,7 @@ describe('paleta global da extensao Suape', () => {
         query: vi.fn(async () => [{ id: 10, url: 'chrome://newtab/' }]),
         sendMessage: tabsSendMessage,
         update: tabsUpdate,
+        onUpdated: tabsOnUpdated,
       },
       scripting: {
         insertCSS: scriptingInsertCss,
@@ -1679,33 +1691,104 @@ describe('paleta global da extensao Suape', () => {
     const bgScope: Record<string, unknown> = {};
     new Function('chrome', 'fetch', 'globalThis', readFileSync(extensionFixturePath('background.js'), 'utf8'))(chromeBg, globalThis.fetch, bgScope);
 
+    const paletteFiles = ['extension-auth-client.js', 'user-preferences.js', 'command-palette.js'];
+    // Ouvintes permanentes do background (popup da ação, retorno do login SUAP) ficam antes do da paleta.
+    const permanentTabListeners = tabUpdatedListeners.length;
+    const paletteLoadListener = () => tabUpdatedListeners[permanentTabListeners];
+
     // Nova guia redireciona para Google com hash de abertura automática
     await commandListeners[0]('open-command-palette', { id: 10, url: 'chrome://newtab/' });
     expect(tabsUpdate).toHaveBeenCalledWith(10, { url: 'https://www.google.com/#siagesOpenPalette=1' });
+    expect(tabUpdatedListeners).toHaveLength(permanentTabListeners + 1);
 
-    // Aba HTTP sem content script recebe injeção sob demanda e reenvio da mensagem
+    // Modelo híbrido: o Google não pré-carrega a paleta, então ela é injetada quando a página termina de carregar.
+    // Outra aba, eventos intermediários e a própria Nova Guia não disparam a injeção.
+    paletteLoadListener()(11, { status: 'complete' }, { url: 'https://www.google.com/' });
+    paletteLoadListener()(10, { status: 'loading' }, { url: 'https://www.google.com/#siagesOpenPalette=1' });
+    paletteLoadListener()(10, { status: 'complete' }, { url: 'chrome://newtab/' });
+    expect(scriptingExecuteScript).not.toHaveBeenCalled();
+
+    // Leitura dos frames (função com allFrames): só o iframe http(s) comum recebe o encaminhador;
+    // o frame principal já tem a paleta, o gov.br de autenticação e o about:blank ficam de fora.
+    const tabFrames = [
+      { frameId: 0, result: { url: 'https://www.google.com/', focused: true } },
+      { frameId: 3, result: { url: 'https://ads.example.com/frame', focused: false } },
+      { frameId: 4, result: { url: 'https://sso.acesso.gov.br/login', focused: false } },
+      { frameId: 5, result: { url: 'about:blank', focused: false } },
+    ];
+    const answerScripts = (probeResult: boolean) => async (details: { target: unknown; files?: string[]; func?: unknown }) => {
+      if (!details.func) return [];
+      if ((details.target as { allFrames?: boolean }).allFrames) return tabFrames;
+      return [{ result: probeResult }];
+    };
+
+    // O script injetado abre a paleta pela âncora; o background confirma e não envia alternância (fecharia a paleta)
+    scriptingExecuteScript.mockImplementation(answerScripts(true));
+    const sendCallsBeforeLoad = tabsSendMessage.mock.calls.length;
+    paletteLoadListener()(10, { status: 'complete' }, { url: 'https://www.google.com/#siagesOpenPalette=1' });
+    await vi.waitFor(() => expect(scriptingExecuteScript).toHaveBeenCalledWith({
+      target: { tabId: 10, frameIds: [3] },
+      files: ['command-palette.js'],
+    }));
+    expect(scriptingInsertCss).toHaveBeenCalledWith({ target: { tabId: 10 }, files: ['command-palette.css'] });
+    expect(scriptingExecuteScript).toHaveBeenNthCalledWith(1, { target: { tabId: 10 }, files: paletteFiles });
+    expect(scriptingExecuteScript).not.toHaveBeenCalledWith(expect.objectContaining({
+      target: { tabId: 10, allFrames: true },
+      files: expect.anything(),
+    }));
+    expect(tabsSendMessage.mock.calls.length).toBe(sendCallsBeforeLoad);
+    expect(tabUpdatedListeners).toHaveLength(permanentTabListeners);
+
+    // Se a âncora se perder no redirecionamento, a mensagem de alternância abre a paleta
+    await commandListeners[0]('open-command-palette', { id: 12, url: 'chrome://newtab/' });
+    scriptingExecuteScript.mockImplementation(answerScripts(false));
+    paletteLoadListener()(12, { status: 'complete' }, { url: 'https://www.google.com/' });
+    await vi.waitFor(() => expect(tabsSendMessage).toHaveBeenLastCalledWith(
+      12,
+      { source: 'siages-command-palette', action: 'toggle-command-palette' },
+      expect.any(Function),
+    ));
+    await vi.waitFor(() => expect(scriptingExecuteScript).toHaveBeenLastCalledWith({
+      target: { tabId: 12, frameIds: [3] },
+      files: ['command-palette.js'],
+    }));
+
+    // Aba HTTP sem content script recebe injeção sob demanda no frame principal e reenvio da mensagem
+    scriptingExecuteScript.mockReset();
+    scriptingInsertCss.mockClear();
     let injected = false;
-    scriptingExecuteScript.mockImplementation(async () => {
+    scriptingExecuteScript.mockImplementation(async (details) => {
       injected = true;
-      return [];
+      return answerScripts(false)(details);
     });
     tabsSendMessage.mockImplementation((_tabId: number, _msg: unknown, cb?: (res: unknown) => void) => {
       cb?.(injected ? { ok: true } : undefined);
     });
     await commandListeners[0]('open-command-palette', { id: 20, url: 'https://www.google.com/' });
     expect(scriptingInsertCss).toHaveBeenCalledWith({
-      target: { tabId: 20, allFrames: true },
+      target: { tabId: 20 },
       files: ['command-palette.css'],
     });
-    expect(scriptingExecuteScript).toHaveBeenCalledWith({
-      target: { tabId: 20, allFrames: true },
-      files: ['extension-auth-client.js', 'command-palette.js'],
+    expect(scriptingExecuteScript).toHaveBeenNthCalledWith(1, {
+      target: { tabId: 20 },
+      files: paletteFiles,
     });
-    expect(tabsSendMessage).toHaveBeenCalledWith(
+    expect(tabsSendMessage).toHaveBeenLastCalledWith(
       20,
       { source: 'siages-command-palette', action: 'toggle-command-palette' },
       expect.any(Function),
     );
+    // Os iframes só recebem o encaminhador de Ctrl+K depois que a paleta já abriu no frame principal
+    await vi.waitFor(() => expect(scriptingExecuteScript).toHaveBeenNthCalledWith(3, {
+      target: { tabId: 20, frameIds: [3] },
+      files: ['command-palette.js'],
+    }));
+    expect(scriptingExecuteScript).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      target: { tabId: 20, allFrames: true },
+      func: expect.any(Function),
+    }));
+    const lastToggleOrder = tabsSendMessage.mock.invocationCallOrder[tabsSendMessage.mock.invocationCallOrder.length - 1];
+    expect(scriptingExecuteScript.mock.invocationCallOrder[1]).toBeGreaterThan(lastToggleOrder);
   });
 
   it('encadeia ações no SUAP com banner Cancelar próxima, proteção contra erro/reload e ponte do printup', async () => {

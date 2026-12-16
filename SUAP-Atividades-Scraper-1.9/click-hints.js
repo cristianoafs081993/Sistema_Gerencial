@@ -592,5 +592,7 @@
     if (active) handleActiveKeydown(event);
   };
   window.__suapeClickHintsKeydownHandler = handleDocumentKeydown;
+  // Usado por on-demand-shortcuts.js para abrir o modo logo após a injeção sob demanda.
+  window.__suapeClickHintsToggle = toggleHints;
   document.addEventListener('keydown', handleDocumentKeydown, true);
 })();
