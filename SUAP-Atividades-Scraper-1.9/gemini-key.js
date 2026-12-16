@@ -5,7 +5,7 @@
  * caracteres. Nada daqui grava a chave no chrome.storage nem em log.
  */
 (function (scope) {
-  const HELP_URL = 'https://aistudio.google.com/app/apikey';
+  const HELP_URL = 'https://aistudio.google.com/api-keys';
   const MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1';
   const REQUIRED_CODE = 'GEMINI_KEY_REQUIRED';
 

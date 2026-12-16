@@ -12,7 +12,7 @@ export type GeminiKeyStatus = {
   required: boolean;
 };
 
-export const GEMINI_KEY_HELP_URL = 'https://aistudio.google.com/app/apikey';
+export const GEMINI_KEY_HELP_URL = 'https://aistudio.google.com/api-keys';
 
 const GEMINI_MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1';
 
