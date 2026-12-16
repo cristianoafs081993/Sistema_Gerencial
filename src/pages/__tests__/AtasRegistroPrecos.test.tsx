@@ -178,6 +178,18 @@ describe('AtasRegistroPrecos', () => {
     expect(within(secao).queryByText(/Origem do vínculo/)).not.toBeInTheDocument();
   });
 
+  it('nao mostra botao de exportar nem titulo na lista de atas', async () => {
+    mockedService.list.mockResolvedValue({ rows: [], count: 6 });
+    renderPage();
+    await screen.findByText('BOTIJÃO PARA GÁS 13 KG');
+    expect(screen.queryByRole('button', { name: /Exportar/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Atas' }));
+    await waitFor(() => expect(mockedService.list).toHaveBeenCalled());
+    expect(screen.queryByText(/Atas com participação de/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ata\(s\) no filtro atual/)).not.toBeInTheDocument();
+  });
+
   it('busca carona em outros orgaos sob demanda', async () => {
     mockedService.buscarCarona.mockResolvedValue({
       codigos: ['461517'],
