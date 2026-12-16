@@ -158,7 +158,8 @@ const mockConsumosInsumos = [
   {
     id: 'consumo-req-1',
     origem: 'requisicao_compra' as const,
-    consumo_em: '2026-09-03T10:00:00.000Z',
+    // O painel filtra pelo mês atual por padrão; data fixa fazia o teste passar só em setembro de 2026.
+    consumo_em: new Date().toISOString(),
     ambiente_id: 'amb-refeitorio',
     ambiente_nome: 'Refeitório',
     ambiente_codigo: 'REFEITORIO',

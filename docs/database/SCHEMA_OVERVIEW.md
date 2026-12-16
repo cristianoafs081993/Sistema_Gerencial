@@ -265,3 +265,18 @@ A migration `20261204120000_create_imr_documentacao.sql` cria o módulo de entre
 - Função `can_manage_imr_documentacao()` libera acesso autenticado por órgão/campus para superadmin, grupos `diretores`/`fiscais-de-contratos`/`fiscal-contratos`/`teste` ou permissão explícita na tela `imr-documentacao`.
 - Registra a tela `imr-documentacao` (`/imr-documentacao`, grupo `contratos`) em `app_screens`, `org_module_permissions` e `user_group_screen_permissions`.
 - A migration `20261204130000_add_imr_fornecedor_cpf_suap.sql` adiciona `imr_contratos.fornecedor_cpfs_autorizados` (`TEXT[]` + índice GIN) para autorizar login do fornecedor pelo SUAP via CPF ou matrícula SUAP cadastrados pelo fiscal.
+
+## Pagamento de bolsas (15/12/2026)
+
+As migrations `20261215120000_create_bolsas_pagamento.sql` e `20261215121000_schedule_bolsas_pdfs_cleanup.sql` criam o módulo de pagamento de bolsas de ensino, pesquisa e extensão, no molde da Documentação Mensal IMR:
+
+- Tabelas: `bolsa_projetos`, `bolsa_projeto_documentos_modelo`, `bolsa_bolsistas`, `bolsa_parcelas`, `bolsa_competencias`, `bolsa_competencia_documentos`, `bolsa_lotes_pagamento` e `bolsa_eventos` (append-only). Detalhes em `TABLE_CATALOG.md`.
+- Storage privado `bolsas-docs` (PDF, 10 MB), sem acesso `anon`.
+- Grupos novos em `user_groups`: `coordenacao-bolsas`, `coordenacao-bolsas-ensino`, `coordenacao-bolsas-pesquisa`, `coordenacao-bolsas-extensao`. A COFIN usa o grupo `cofinc` que já existe.
+- Telas `bolsas`, `bolsas-lotes` e `bolsas-orientador` em `app_screens`, liberadas em `org_module_permissions` para todos os órgãos; os grupos de coordenação recebem `bolsas` e `bolsas-lotes`, e `cofinc` recebe `bolsas-lotes`. A tela do orientador não depende de grupo: `fetchUserAccess` libera quando `bolsa_sou_orientador()` é verdadeiro.
+- Limpeza diária dos PDFs vencidos: cron `bolsas-pdfs-cleanup-daily` (`20 3 * * *` UTC) → `dispatch_bolsas_pdfs_cleanup()` → Edge Function `cleanup-bolsas-pdfs`, com segredo `bolsas_pdfs_cleanup_secret` no Vault. O disparo não chama a função quando não há PDF vencido.
+- Reversão: `siages/bolsas/reverter_bolsas.sql` na pasta do projeto.
+
+Orçamento (`20261215140000_bolsas_bloquear_orcamento_excedido.sql`): as parcelas não canceladas de um projeto não passam de `orcamento_total`. `bolsa_gerar_parcelas` chama `bolsa_checar_orcamento` no fim e falha (`23514`) se o total passar do orçamento e tiver aumentado; projeto que já estava estourado pode reduzir parcelas. O trigger `bolsa_projetos_orcamento_guard` impede diminuir `orcamento_total` para baixo das parcelas previstas.
+
+Sem mês (`20261215150000_bolsas_parcelas_sem_mes.sql`): o módulo passa a contar só parcelas. `bolsa_competencias` troca `ano`/`mes` por `numero` (a Nª parcela do projeto, única por projeto); `bolsa_parcelas.numero` vira o número da parcela no projeto e perde `ano`/`mes`; `bolsa_bolsistas` troca `inicio_ano`/`inicio_mes` por `primeira_parcela`; `bolsa_lotes_pagamento` perde `ano`/`mes` e agrupa só por empenho. Os dados existentes foram convertidos numerando os meses usados em cada projeto (1, 2, 3...). `bolsa_abrir_competencia(projeto, numero, prazo)` abre a parcela N (sem número, a próxima); `bolsa_aprovar_competencia` libera a parcela de mesmo número; `bolsa_gerar_parcelas` numera a partir de `primeira_parcela`, pulando números já usados pelo bolsista.

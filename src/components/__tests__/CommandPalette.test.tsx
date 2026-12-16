@@ -351,8 +351,8 @@ describe('CommandPalette — Entity Search & Navigation', () => {
     );
 
     const searchInput = screen.getByPlaceholderText(/digite um comando, ne, contrato/i);
-    fireEvent.change(searchInput, { target: { value: 'condh abc' } });
-    expect(screen.getByText(/cpf\/cnpj com 11 ou 14 dígitos, o número de uma rp\/np.*sufixo numérico/i)).toBeInTheDocument();
+    fireEvent.change(searchInput, { target: { value: 'condh ab' } });
+    expect(screen.getByText(/nome do favorecido \(3 letras ou mais\), um cpf\/cnpj inteiro ou em parte, o número de uma rp\/np/i)).toBeInTheDocument();
     expect(transparenciaMock.getDocumentosPorFavorecido).not.toHaveBeenCalled();
 
     fireEvent.change(searchInput, { target: { value: 'condh 07805649000129' } });
@@ -464,6 +464,56 @@ describe('CommandPalette — Entity Search & Navigation', () => {
     expect(screen.getByText('2025NE800456')).toBeInTheDocument();
     expect(screen.getByText(/PAPELARIA CENTRAL LTDA/i)).toBeInTheDocument();
     expect(screen.getByText('RAP')).toBeInTheDocument();
+  });
+
+  it('busca empenhos pelo CPF/CNPJ do favorecido com ou sem máscara, inteiro ou em parte', () => {
+    renderWithProviders(
+      <CommandPalette open={true} onOpenChange={vi.fn()} empenhosList={mockEmpenhos} contratosList={mockContratos} />,
+    );
+    const searchInput = screen.getByPlaceholderText(/digite um comando, ne, contrato/i);
+
+    for (const value of ['12.345.678/0001-90', '12345678000190', '12.345.678']) {
+      fireEvent.change(searchInput, { target: { value } });
+      expect(screen.getByText('2026NE000123')).toBeInTheDocument();
+      expect(screen.queryByText('2025NE800456')).not.toBeInTheDocument();
+    }
+    // O CPF/CNPJ aparece ao lado do nome do favorecido.
+    expect(screen.getAllByText('12.345.678/0001-90').length).toBeGreaterThan(0);
+  });
+
+  it('busca empenhos e contratos pelo nome sem acento e com as palavras fora de ordem', () => {
+    const contratos: Contrato[] = [
+      { ...mockContratos[0], fornecedorNome: 'SEGURANÇA PATRIMONIAL LTDA', cnpj: '98765432000110' } as Contrato,
+    ];
+    renderWithProviders(
+      <CommandPalette open={true} onOpenChange={vi.fn()} empenhosList={mockEmpenhos} contratosList={contratos} />,
+    );
+    const searchInput = screen.getByPlaceholderText(/digite um comando, ne, contrato/i);
+
+    fireEvent.change(searchInput, { target: { value: 'central papelária' } });
+    expect(screen.getByText('2025NE800456')).toBeInTheDocument();
+    expect(screen.queryByText('2026NE000123')).not.toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: 'seguranca patrimonial' } });
+    expect(screen.getByText('Contrato 12/2024')).toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: '98.765.432/0001-10' } });
+    expect(screen.getByText('Contrato 12/2024')).toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: '98765432' } });
+    expect(screen.getByText('Contrato 12/2024')).toBeInTheDocument();
+  });
+
+  it('busca RP/NP pelo nome do favorecido no comando condh', async () => {
+    renderWithProviders(
+      <CommandPalette open={true} onOpenChange={vi.fn()} empenhosList={[]} contratosList={[]} />,
+    );
+    fireEvent.change(screen.getByPlaceholderText(/digite um comando, ne, contrato/i), {
+      target: { value: 'condh Edielív Bezerra' },
+    });
+
+    await waitFor(() => expect(transparenciaMock.getDocumentosPorFavorecido).toHaveBeenCalledWith('Edielív Bezerra', { page: 1, perPage: 20 }));
+    expect(await screen.findByText(/nenhum documento rp ou np encontrado para "edielív bezerra"/i)).toBeInTheDocument();
   });
 
   it('permite buscar contratos pelo número ou fornecedor', () => {
@@ -783,7 +833,8 @@ describe('CommandPalette — Entity Search & Navigation', () => {
     // Seleciona o contrato para abrir o dossiê completo com 5 abas
     fireEvent.click(screen.getByText('Contrato 00045/2025'));
 
-    expect(await screen.findByRole('tab', { name: /Empenhos/i })).toBeInTheDocument();
+    // O dossiê (ContratoApiDetailsSheet) é carregado sob demanda; no CI o primeiro import passa de 1s.
+    expect(await screen.findByRole('tab', { name: /Empenhos/i }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Faturas/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Termos/i })).toBeInTheDocument();
 

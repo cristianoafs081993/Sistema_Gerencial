@@ -145,6 +145,8 @@ Opcional:
   - opcional, padrao 16 novas tentativas por erro de cota do Gemini
 - `OPENROUTER_API_KEY` e `OPENROUTER_MODEL`
   - segundo provedor de reparo, acionado quando o Gemini falhar e houver contexto textual explicito
+- `PROCESS_PDF_CONTRATOS_MATCH`
+  - padrao ligado; `false` desliga o uso da nota do Contratos.gov.br (`contratos_api_faturas`) antes da IA, sem novo deploy do codigo
 
 Observacoes operacionais:
 

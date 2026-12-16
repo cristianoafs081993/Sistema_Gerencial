@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SIAGES",
-  "version": "1.9.132",
+  "version": "1.9.140",
   "description": "Paleta Ctrl+K, resumo de processos, caminho BPMN, dados financeiros, atalhos e documentos com IA no SIAGES, SUAP e Comprasnet.",
   "permissions": [
     "activeTab",
@@ -88,13 +88,9 @@
     },
     {
       "matches": [
-        "<all_urls>"
-      ],
-      "exclude_matches": [
-        "https://www.siages.com.br/*",
-        "https://suap.ifrn.edu.br/*",
-        "https://acesso.gov.br/*",
-        "https://*.acesso.gov.br/*"
+        "https://siafi.tesouro.gov.br/*",
+        "https://*.comprasnet.gov.br/*",
+        "https://cnetmobile.estaleiro.serpro.gov.br/*"
       ],
       "css": [
         "command-palette.css"
@@ -109,11 +105,11 @@
     },
     {
       "matches": [
-        "<all_urls>"
-      ],
-      "exclude_matches": [
-        "https://acesso.gov.br/*",
-        "https://*.acesso.gov.br/*"
+        "https://www.siages.com.br/*",
+        "https://suap.ifrn.edu.br/*",
+        "https://siafi.tesouro.gov.br/*",
+        "https://*.comprasnet.gov.br/*",
+        "https://cnetmobile.estaleiro.serpro.gov.br/*"
       ],
       "css": [
         "click-hints.css"
@@ -126,11 +122,11 @@
     },
     {
       "matches": [
-        "<all_urls>"
-      ],
-      "exclude_matches": [
-        "https://acesso.gov.br/*",
-        "https://*.acesso.gov.br/*"
+        "https://www.siages.com.br/*",
+        "https://suap.ifrn.edu.br/*",
+        "https://siafi.tesouro.gov.br/*",
+        "https://*.comprasnet.gov.br/*",
+        "https://cnetmobile.estaleiro.serpro.gov.br/*"
       ],
       "css": [
         "process-paste-picker.css"
@@ -138,6 +134,25 @@
       "js": [
         "invoice-dedupe.js",
         "process-paste-picker.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "exclude_matches": [
+        "https://acesso.gov.br/*",
+        "https://*.acesso.gov.br/*",
+        "https://www.siages.com.br/*",
+        "https://suap.ifrn.edu.br/*",
+        "https://siafi.tesouro.gov.br/*",
+        "https://*.comprasnet.gov.br/*",
+        "https://cnetmobile.estaleiro.serpro.gov.br/*"
+      ],
+      "js": [
+        "on-demand-shortcuts.js"
       ],
       "run_at": "document_idle",
       "all_frames": true

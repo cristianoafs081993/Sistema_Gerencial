@@ -88,7 +88,10 @@ export const appScreens: AppScreen[] = [
     path: '/projetos',
     icon: FolderKanban,
     sortOrder: 10,
-  },
+  },  { id: 'bolsas', groupId: 'projetos', name: 'Bolsas', path: '/bolsas', icon: GraduationCap, sortOrder: 20 },
+  { id: 'bolsas-lotes', groupId: 'projetos', name: 'Pagamento de bolsas', path: '/bolsas/lotes', icon: Banknote, sortOrder: 21 },
+  { id: 'bolsas-orientador', groupId: 'projetos', name: 'Meus projetos de bolsa', path: '/bolsas/orientador', icon: ClipboardCheck, sortOrder: 22 },
+
   { id: 'dashboard', groupId: 'orcamentario', name: 'Dashboard', path: '/', icon: LayoutDashboard, sortOrder: 10 },
   { id: 'planejamento', groupId: 'orcamentario', name: 'Planejamento', path: '/planejamento', icon: FileText, sortOrder: 20 },
   { id: 'descentralizacoes', groupId: 'orcamentario', name: 'Descentralizações', path: '/descentralizacoes', icon: ArrowDownRight, sortOrder: 30 },
@@ -229,6 +232,8 @@ export const appScreens: AppScreen[] = [
 ];
 
 const impliedScreenAccess: Record<string, string[]> = {
+  // A coordenação de bolsas monta os lotes; a COFIN só recebe a tela de lotes.
+  bolsas: ['bolsas-lotes'],
   'pesquisa-precos': ['cadastro-fornecedores', 'pesquisa-precos-ead'],
   'refeitorio': ['refeitorio-insumos', 'requisicao-compra'],
   'requisicao-compra': ['refeitorio', 'refeitorio-insumos'],

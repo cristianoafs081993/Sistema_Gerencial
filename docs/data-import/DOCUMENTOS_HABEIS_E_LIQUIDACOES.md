@@ -130,3 +130,9 @@ CSV recomendado: `21 -Retenções por NP.csv`. O importador converte `Documento 
 ## Cabeçalho da tela
 
 - A tela não tem mais o botão "Atualizar Dados" no cabeçalho. A lista recarrega pelas consultas do React Query (`['transparencia', ...]`) ao abrir a tela e ao mudar busca, datas, ordenação ou página.
+
+## Consulta pela paleta (`condh`)
+
+- `transparenciaService.getDocumentosPorFavorecido` só lê `documentos_habeis` (NP/RP); não grava nada e não muda a importação.
+- Desde a extensão 1.9.137 aceita nome do favorecido (cada palavra vira um `ilike` em `favorecido_nome`), CPF/CNPJ inteiro com ou sem máscara (`in` com as duas formas), parte do CPF/CNPJ (`ilike` em `favorecido_documento`) e o número ou o final da NP/RP. A interpretação da consulta fica em `src/lib/paletteSearch.ts` (`parseCondhConsulta`).
+- A importação grava `favorecido_documento` só com dígitos; a busca parcial depende disso. Detalhes em `docs/integrations/CONDH_COMMAND.md`.
