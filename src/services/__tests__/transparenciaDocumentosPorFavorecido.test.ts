@@ -154,8 +154,40 @@ describe('transparenciaService.getDocumentosPorFavorecido', () => {
     ]);
   });
 
-  it('não consulta o banco quando a entrada não é CPF/CNPJ nem um número RP/NP', async () => {
-    await expect(transparenciaService.getDocumentosPorFavorecido('123.456')).resolves.toEqual({ data: [], total: 0 });
+  it('busca pelo nome do favorecido, sem acentos e com todas as palavras', async () => {
+    const { builder } = mockDocumentQuery({ data: [], error: null, count: 0 });
+
+    await transparenciaService.getDocumentosPorFavorecido('Associação  Angicos');
+
+    expect(builder.ilike).toHaveBeenNthCalledWith(1, 'favorecido_nome', '%associacao%');
+    expect(builder.ilike).toHaveBeenNthCalledWith(2, 'favorecido_nome', '%angicos%');
+    expect(builder.or).toHaveBeenCalledWith('id.ilike.%NP%,id.ilike.%RP%');
+    expect(builder.in).not.toHaveBeenCalled();
+  });
+
+  it('busca por parte do CPF/CNPJ digitada com máscara', async () => {
+    const { builder } = mockDocumentQuery({ data: [], error: null, count: 0 });
+
+    await transparenciaService.getDocumentosPorFavorecido('07.805.649');
+
+    expect(builder.ilike).toHaveBeenCalledWith('favorecido_documento', '%07805649%');
+    expect(builder.or).toHaveBeenCalledWith('id.ilike.%NP%,id.ilike.%RP%');
+  });
+
+  it('com 5 a 10 dígitos sem máscara busca o final da RP/NP ou um trecho do CPF/CNPJ', async () => {
+    const { builder } = mockDocumentQuery({ data: [], error: null, count: 0 });
+
+    await transparenciaService.getDocumentosPorFavorecido('805649');
+
+    expect(builder.or).toHaveBeenCalledWith(
+      'and(or(id.ilike.%NP%,id.ilike.%RP%),or(id.ilike.%805649,favorecido_documento.ilike.%805649%))',
+    );
+    expect(builder.ilike).not.toHaveBeenCalled();
+  });
+
+  it('não consulta o banco quando a entrada não é nome, CPF/CNPJ nem um número RP/NP', async () => {
+    await expect(transparenciaService.getDocumentosPorFavorecido('12.3')).resolves.toEqual({ data: [], total: 0 });
+    await expect(transparenciaService.getDocumentosPorFavorecido('ab')).resolves.toEqual({ data: [], total: 0 });
     expect(supabaseMock.from).not.toHaveBeenCalled();
   });
 });
