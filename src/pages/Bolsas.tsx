@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Download, Pencil, Plus, Search } from 'lucide-react';
+import { AlertTriangle, Pencil, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
-import * as XLSX from 'xlsx';
 
 import { BolsaProjetoDialog } from '@/components/bolsas/BolsaProjetoDialog';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
@@ -87,38 +86,12 @@ export default function BolsasPage() {
       });
   }, [projetos, parcelas, competencias, busca, tipo]);
 
-  const exportar = () => {
-    const rows = linhas.map(({ projeto, resumo }) => ({
-      Projeto: projeto.titulo,
-      Tipo: BOLSA_TIPO_LABEL[projeto.tipo],
-      Orientador: projeto.orientador_nome,
-      Edital: projeto.edital,
-      Empenho: projeto.empenho,
-      'Orçamento (R$)': resumo.orcamento,
-      'Previsto (R$)': resumo.previsto,
-      'Pago (R$)': resumo.pago,
-      'A pagar (R$)': resumo.aPagar,
-      'Saldo livre (R$)': resumo.saldoLivre,
-    }));
-    const planilha = XLSX.utils.json_to_sheet(rows);
-    const pasta = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(pasta, planilha, 'Acompanhamento');
-    XLSX.writeFile(pasta, `acompanhamento-bolsas-${new Date().toISOString().slice(0, 10)}.xlsx`);
-  };
-
   if (carregando && projetos.length === 0) return <PageLoadingSkeleton label="Carregando bolsas..." />;
 
   return (
     <div className="space-y-6">
       <PageHeader
         description="Projetos de ensino, pesquisa e extensão com bolsistas, orçamento e pagamentos."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setNovoAberto(true)}>
-              <Plus className="mr-2 h-4 w-4" /> Novo projeto
-            </Button>
-          </div>
-        }
       />
 
       <DataTablePanel
@@ -137,8 +110,8 @@ export default function BolsasPage() {
                 ))}
               </SelectContent>
             </Select>
-            <Button variant="outline" size="sm" onClick={exportar} disabled={!linhas.length}>
-              <Download className="mr-2 h-4 w-4" /> Planilha
+            <Button size="sm" onClick={() => setNovoAberto(true)}>
+              <Plus className="mr-2 h-4 w-4" /> Novo projeto
             </Button>
           </div>
         }
