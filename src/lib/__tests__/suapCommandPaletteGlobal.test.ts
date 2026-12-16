@@ -117,6 +117,7 @@ afterEach(() => {
   document.documentElement.classList.remove('dark');
   document.body.innerHTML = '';
   try { localStorage.removeItem('siages-palette-theme'); } catch { /* noop */ }
+  try { localStorage.removeItem('siages-palette-expanded'); } catch { /* noop */ }
   try { sessionStorage.removeItem('siagesFlowChainV1'); } catch { /* noop */ }
   delete (window as typeof window & Record<string, unknown>).__suapeCommandPaletteLoaded;
   if (originalLocationDescriptor) Object.defineProperty(window, 'location', originalLocationDescriptor);
@@ -2246,5 +2247,126 @@ describe('paleta global da extensao Suape', () => {
     reloadPalette();
     await waitFor(() => expect(assignedUrl).toContain('/processo_eletronico/processo/encaminhar/498930/#siagesEncaminhar='));
     expect(window.sessionStorage.getItem('siagesFlowChainV1')).toBeNull();
+  });
+
+  it('modo ampliado mostra os detalhes do item selecionado ao lado da lista e os outros itens da mesma ata', async () => {
+    vi.useFakeTimers();
+    installExtensionAuth();
+    const row = (overrides: Record<string, unknown>) => ({
+      item_key: 'item-a', ata_key: 'ata-a', numero_ata: '00001/2026', unidade_gerenciadora_codigo: '158366',
+      unidade_gerenciadora_nome: 'CAMPUS CURRAIS NOVOS', data_vigencia_final: '2027-06-10', dias_para_vencer: 190,
+      numero_item: '00001', codigo_item: '20460', descricao_item: 'Cadeira plástica empilhável', fornecedor_nome: 'Fornecedor A',
+      valor_unitario: 50, unidade_codigo: '158366', tipo_unidade: 'GERENCIADORA', saldo_empenho: 30, aceita_adesao: true,
+      ...overrides,
+    });
+    const rows = [
+      row({}),
+      row({ unidade_codigo: '158369', tipo_unidade: 'PARTICIPANTE', saldo_empenho: 10 }),
+      row({ item_key: 'item-c', numero_item: '00002', descricao_item: 'Cadeira escolar com prancheta', valor_unitario: 120, saldo_empenho: 7 }),
+      row({ item_key: 'item-b', ata_key: 'ata-b', numero_ata: '00004/2026', unidade_gerenciadora_codigo: '158369', descricao_item: 'Cadeira giratória', unidade_codigo: '158369', saldo_empenho: 5 }),
+    ];
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requests.push(url);
+      if (url.includes('atas_registro_precos_itens_saldo')) {
+        const params = new URL(url).searchParams;
+        const itemKey = params.get('item_key')?.replace(/^eq\./, '');
+        const ataKey = params.get('ata_key')?.replace(/^eq\./, '');
+        const data = rows.filter((r) => (!itemKey || r.item_key === itemKey) && (!ataKey || r.ata_key === ataKey));
+        return { ok: true, status: 200, json: async () => data };
+      }
+      return new Promise(() => {});
+    }));
+    const settle = async () => { for (let i = 0; i < 3; i += 1) { await vi.advanceTimersByTimeAsync(250); await flushMicrotasks(); } };
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    const input = openPalette();
+    fireEvent.input(input, { target: { value: 'comprar cadeira' } });
+    await vi.advanceTimersByTimeAsync(400);
+    await flushMicrotasks();
+
+    const overlay = document.getElementById('suape-cp-overlay')!;
+    expect(overlay).not.toHaveClass('suape-cp-expanded');
+    fireEvent.click(document.getElementById('suape-cp-expand-toggle')!);
+    expect(overlay).toHaveClass('suape-cp-expanded');
+    expect(localStorage.getItem('siages-palette-expanded')).toBe('1');
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+
+    const preview = () => document.querySelector('.suape-cp-preview')!;
+    await settle();
+    expect(preview()).toHaveTextContent('Unidades (2)');
+    expect(document.querySelector('.suape-cp-preview-title')).toHaveTextContent('Ata 00001/2026');
+    expect(preview()).toHaveTextContent('Outros itens desta ata (1)');
+    expect(preview()).toHaveTextContent('Cadeira escolar com prancheta');
+    // Os detalhes ficam no painel, sem abrir o modal por cima da lista.
+    expect(document.getElementById('suape-cp-detail-overlay')).not.toHaveClass('suape-cp-visible');
+    expect(requests.some((url) => new URL(url).searchParams.get('ata_key') === 'eq.ata-a')).toBe(true);
+
+    // Clicar num item da mesma ata troca o painel para ele.
+    fireEvent.click(preview().querySelector('[data-sibling-index="0"]')!);
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    await settle();
+    expect(preview()).toHaveTextContent('item 00002');
+    expect(preview()).toHaveTextContent('Outros itens desta ata (1)');
+    expect(preview()).toHaveTextContent('Cadeira plástica empilhável');
+
+    // Navegar com as setas atualiza o painel com o item selecionado.
+    const giratoriaIndex = Array.from(document.querySelectorAll<HTMLElement>('.suape-cp-list .suape-cp-item'))
+      .find((el) => el.textContent?.includes('Cadeira giratória'))!.dataset.index;
+    let steps = 0;
+    while (document.querySelector('.suape-cp-item-selected')?.getAttribute('data-index') !== giratoriaIndex && steps < 10) {
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      steps += 1;
+    }
+    await vi.advanceTimersByTimeAsync(250);
+    await flushMicrotasks();
+    await settle();
+    expect(document.querySelector('.suape-cp-preview-title')).toHaveTextContent('Ata 00004/2026');
+
+    // Shift+Enter volta ao tamanho normal; Enter abre o modal de detalhes como antes.
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(overlay).not.toHaveClass('suape-cp-expanded');
+    expect(localStorage.getItem('siages-palette-expanded')).toBe('0');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    await settle();
+    expect(document.getElementById('suape-cp-detail-overlay')).toHaveClass('suape-cp-visible');
+    expect(document.querySelector('#suape-cp-detail-overlay .suape-cp-detail-body')).not.toHaveTextContent('Outros itens desta ata');
+  });
+
+  it('no SIAGES, "comprar" digitado na paleta do site passa para a paleta da extensão com o mesmo texto', async () => {
+    Object.defineProperty(window, 'location', { configurable: true, value: {
+      protocol: 'https:', hostname: 'www.siages.com.br', pathname: '/empenhos', href: 'https://www.siages.com.br/empenhos',
+    } });
+    installExtensionAuth();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    const nativeInput = document.createElement('input');
+    nativeInput.setAttribute('cmdk-input', '');
+    dialog.appendChild(nativeInput);
+    document.body.appendChild(dialog);
+    const escapes: string[] = [];
+    nativeInput.addEventListener('keydown', (event) => escapes.push(event.key));
+
+    // Busca comum continua na paleta do site.
+    fireEvent.input(nativeInput, { target: { value: 'compras' } });
+    fireEvent.input(nativeInput, { target: { value: 'atividades' } });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(escapes).toEqual([]);
+    expect(document.getElementById('suape-cp-overlay')).toBeNull();
+
+    fireEvent.input(nativeInput, { target: { value: 'comprar ca' } });
+    expect(escapes).toEqual(['Escape']);
+    await waitFor(() => expect(document.getElementById('suape-cp-overlay')).toHaveClass('suape-cp-visible'));
+    expect(document.querySelector<HTMLInputElement>('.suape-cp-input')!.value).toBe('comprar ca');
+    expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Comprar por ata de registro de preços');
   });
 });
