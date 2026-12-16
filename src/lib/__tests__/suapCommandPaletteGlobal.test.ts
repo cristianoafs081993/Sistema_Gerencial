@@ -128,6 +128,8 @@ afterEach(() => {
   document.body.innerHTML = '';
   try { localStorage.removeItem('siages-palette-theme'); } catch { /* noop */ }
   try { localStorage.removeItem('siages-palette-expanded'); } catch { /* noop */ }
+  try { localStorage.removeItem('siages-palette-saved-searches'); } catch { /* noop */ }
+  try { localStorage.removeItem('siages-palette-last-search'); } catch { /* noop */ }
   try { sessionStorage.removeItem('siagesFlowChainV1'); } catch { /* noop */ }
   delete (window as typeof window & Record<string, unknown>).__suapeCommandPaletteLoaded;
   if (originalLocationDescriptor) Object.defineProperty(window, 'location', originalLocationDescriptor);
@@ -227,10 +229,10 @@ describe('paleta global da extensao Suape', () => {
     const list = document.querySelector('.suape-cp-list')!;
     expect(list).toHaveTextContent('1. Atas de Currais Novos');
     expect(list).toHaveTextContent('Gerenciadora');
-    expect(list).toHaveTextContent('2. Outras unidades do IFRN');
+    expect(list).toHaveTextContent('3. Outras unidades do IFRN');
     expect(list).toHaveTextContent('Cadeira giratória');
     expect(list).toHaveTextContent('Saldo 8 em 2 unidade(s)');
-    expect(list).toHaveTextContent('3. Carona em atas de outros órgãos');
+    expect(list).toHaveTextContent('4. Carona em atas de outros órgãos');
     expect(requests.some(({ url }) => url.includes('/functions/v1/'))).toBe(false);
 
     fireEvent.click(list.querySelector('[data-comprar-toggle]')!);
@@ -337,6 +339,11 @@ describe('paleta global da extensao Suape', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     fireEvent.click(document.querySelector<HTMLElement>('.suape-cp-detail-link-btn')!);
     expect(open).toHaveBeenCalledWith('https://www.siages.com.br/credito-disponivel', '_blank');
+    // Abrir a tela do SIAGES pelos detalhes não fecha a paleta; Esc fecha os detalhes e depois a paleta.
+    expect(document.getElementById('suape-cp-overlay')).toHaveClass('suape-cp-visible');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.getElementById('suape-cp-overlay')).not.toHaveClass('suape-cp-visible');
 
     const creditoRequests = requests.filter((url) => url.includes('creditos_disponiveis_detalhes')).length;
     const reopened = openPalette();
@@ -2416,6 +2423,160 @@ describe('paleta global da extensao Suape', () => {
     await settle();
     expect(document.getElementById('suape-cp-detail-overlay')).toHaveClass('suape-cp-visible');
     expect(document.querySelector('#suape-cp-detail-overlay .suape-cp-detail-body')).not.toHaveTextContent('Outros itens desta ata');
+  });
+
+  it('comprar mostra os pregões do próprio campus sem registro de preços, com o resultado nos detalhes', async () => {
+    vi.useFakeTimers();
+    installExtensionAuth();
+    const requests: string[] = [];
+    const pregaoItem = {
+      numero_controle_pncp: '10877412000168-1-000132/2026', numero_item: 3, descricao: 'Cadeira fixa para auditório',
+      material_ou_servico: 'M', unidade_medida: 'Unidade', quantidade: '40.0000', valor_unitario_estimado: '310.5000',
+      valor_total_estimado: '12420', situacao_item: 'Homologado', tem_resultado: true,
+      licitacoes_pncp: {
+        numero_compra: '90007', ano_compra: 2026, sequencial_compra: 132, cnpj_orgao: '10877412000168', processo: '23035.000123/2026-11',
+        objeto_compra: 'Mobiliário para o auditório', srp: false, uasg_codigo: '158366', uasg_nome: 'CAMPUS CURRAIS NOVOS',
+        modalidade_nome: 'Pregão - Eletrônico', situacao_compra_nome: 'Divulgada no PNCP', data_publicacao_pncp: '2026-07-17T10:00:00+00:00',
+      },
+    };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requests.push(url);
+      if (url.includes('atas_registro_precos_itens_saldo')) return { ok: true, status: 200, json: async () => [] };
+      if (url.includes('licitacoes_pncp_itens')) return { ok: true, status: 200, json: async () => [pregaoItem] };
+      if (url.includes('licitacoes_pncp_resultados')) {
+        return { ok: true, status: 200, json: async () => [
+          { fornecedor_nome: 'Móveis Seridó LTDA', quantidade_homologada: 40, valor_unitario_homologado: 289.9, valor_total_homologado: 11596, situacao: 'Informado', data_resultado: '2026-08-02' },
+        ] };
+      }
+      return new Promise(() => {});
+    }));
+    const opened: string[] = [];
+    vi.spyOn(window, 'open').mockImplementation(((url?: string | URL) => { opened.push(String(url)); return null; }) as typeof window.open);
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    const input = openPalette();
+    fireEvent.input(input, { target: { value: 'comprar cadeira fixa' } });
+    for (let i = 0; i < 3; i += 1) { await vi.advanceTimersByTimeAsync(250); await flushMicrotasks(); }
+
+    const pregaoRequest = new URL(requests.find((url) => url.includes('licitacoes_pncp_itens'))!);
+    expect(pregaoRequest.searchParams.get('licitacoes_pncp.uasg_codigo')).toBe('eq.158366');
+    expect(pregaoRequest.searchParams.get('licitacoes_pncp.srp')).toBe('is.false');
+    expect(pregaoRequest.searchParams.get('and')).toBe('(descricao.ilike."*cadeira*",descricao.ilike."*fixa*")');
+    expect(pregaoRequest.searchParams.get('select')).toContain('licitacoes_pncp!inner(');
+
+    const list = document.querySelector('.suape-cp-list')!;
+    expect(list).toHaveTextContent('2. Pregões de Currais Novos sem ata');
+    expect(list).toHaveTextContent('Cadeira fixa para auditório');
+    expect(list).toHaveTextContent('Pregão 90007/2026');
+    expect(list).toHaveTextContent('Publicado em 17/07/2026');
+
+    const item = Array.from(list.querySelectorAll<HTMLElement>('.suape-cp-item')).find((el) => el.textContent?.includes('Cadeira fixa para auditório'))!;
+    fireEvent.click(item);
+    for (let i = 0; i < 3; i += 1) { await vi.advanceTimersByTimeAsync(250); await flushMicrotasks(); }
+    const detail = document.querySelector('#suape-cp-detail-overlay .suape-cp-detail-body')!;
+    expect(document.querySelector('#suape-cp-detail-overlay .suape-cp-detail-title')).toHaveTextContent('Pregão 90007/2026 • item 3');
+    expect(detail).toHaveTextContent('Resultado (1)');
+    expect(detail).toHaveTextContent('Móveis Seridó LTDA');
+    expect(detail).toHaveTextContent('não há ata para empenhar de novo');
+    const resultadoRequest = new URL(requests.find((url) => url.includes('licitacoes_pncp_resultados'))!);
+    expect(resultadoRequest.searchParams.get('numero_controle_pncp')).toBe('eq.10877412000168-1-000132/2026');
+    expect(resultadoRequest.searchParams.get('numero_item')).toBe('eq.3');
+
+    fireEvent.click(Array.from(detail.querySelectorAll<HTMLButtonElement>('.suape-cp-detail-link-btn')).find((b) => b.textContent?.includes('PNCP'))!);
+    expect(opened).toEqual(['https://pncp.gov.br/app/editais/10877412000168/2026/132']);
+    expect(document.getElementById('suape-cp-overlay')).toHaveClass('suape-cp-visible');
+  });
+
+  it('abrir no PNCP ou no SIAGES pelos detalhes deixa a paleta aberta com a pesquisa', async () => {
+    vi.useFakeTimers();
+    installExtensionAuth();
+    const row = {
+      item_key: 'item-a', ata_key: 'ata-a', numero_ata: '00001/2026', unidade_gerenciadora_codigo: '158366',
+      unidade_gerenciadora_nome: 'CAMPUS CURRAIS NOVOS', data_vigencia_final: '2027-06-10', dias_para_vencer: 190,
+      numero_item: '00001', codigo_item: '20460', descricao_item: 'Cadeira plástica empilhável', fornecedor_nome: 'Fornecedor A',
+      valor_unitario: 50, unidade_codigo: '158366', tipo_unidade: 'GERENCIADORA', saldo_empenho: 30, aceita_adesao: true,
+      link_ata_pncp: 'https://pncp.gov.br/app/atas/10877412000168/2026/77/1',
+    };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('atas_registro_precos_itens_saldo')) return { ok: true, status: 200, json: async () => [row] };
+      return new Promise(() => {});
+    }));
+    const opened: string[] = [];
+    vi.spyOn(window, 'open').mockImplementation(((url?: string | URL) => { opened.push(String(url)); return null; }) as typeof window.open);
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    const input = openPalette();
+    fireEvent.input(input, { target: { value: 'comprar cadeira' } });
+    for (let i = 0; i < 3; i += 1) { await vi.advanceTimersByTimeAsync(250); await flushMicrotasks(); }
+    fireEvent.keyDown(input, { key: 'Enter' });
+    for (let i = 0; i < 3; i += 1) { await vi.advanceTimersByTimeAsync(250); await flushMicrotasks(); }
+
+    const pncp = Array.from(document.querySelectorAll<HTMLButtonElement>('#suape-cp-detail-overlay .suape-cp-detail-link-btn'))
+      .find((button) => button.textContent?.includes('Abrir no PNCP'))!;
+    fireEvent.click(pncp);
+    expect(opened).toEqual(['https://pncp.gov.br/app/atas/10877412000168/2026/77/1']);
+    expect(document.getElementById('suape-cp-overlay')).toHaveClass('suape-cp-visible');
+    expect(document.getElementById('suape-cp-detail-overlay')).toHaveClass('suape-cp-visible');
+    expect(input.value).toBe('comprar cadeira');
+
+    const siages = Array.from(document.querySelectorAll<HTMLButtonElement>('#suape-cp-detail-overlay .suape-cp-detail-link-btn'))
+      .find((button) => button.textContent?.includes('Abrir no SIAGES'))!;
+    fireEvent.click(siages);
+    expect(opened[1]).toBe('https://www.siages.com.br/atas-registro-precos?ata=ata-a');
+    expect(document.getElementById('suape-cp-overlay')).toHaveClass('suape-cp-visible');
+  });
+
+  it('salva a busca com Ctrl+S e a mostra para retomar quando a paleta abre de novo', async () => {
+    vi.useFakeTimers();
+    installExtensionAuth();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    const flush = async () => { await vi.advanceTimersByTimeAsync(50); await flushMicrotasks(); };
+
+    let input = openPalette();
+    await flush();
+    const saveButton = () => document.getElementById('suape-cp-save-search') as HTMLButtonElement;
+    expect(saveButton()).toBeDisabled();
+    fireEvent.input(input, { target: { value: 'comprar cadeira' } });
+    expect(saveButton()).not.toBeDisabled();
+    fireEvent.keyDown(input, { key: 's', code: 'KeyS', ctrlKey: true });
+    expect(saveButton()).toHaveAttribute('aria-pressed', 'true');
+    expect(JSON.parse(localStorage.getItem('siages-palette-saved-searches') || '[]')).toEqual([
+      expect.objectContaining({ query: 'comprar cadeira', scope: 'all' }),
+    ]);
+    expect(document.querySelector('.suape-cp-footer')).toHaveTextContent('Busca salva');
+
+    // Uma segunda busca, sem salvar, fica guardada como a última busca ao fechar.
+    fireEvent.input(input, { target: { value: 'ne 2026ne000123' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(document.getElementById('suape-cp-overlay')).not.toHaveClass('suape-cp-visible');
+    expect(JSON.parse(localStorage.getItem('siages-palette-last-search') || 'null')).toEqual(
+      expect.objectContaining({ query: 'ne 2026ne000123' }),
+    );
+
+    input = openPalette();
+    await flush();
+    expect(input.value).toBe('');
+    const saved = () => Array.from(document.querySelectorAll<HTMLElement>('.suape-cp-list .suape-cp-saved-search'));
+    expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Buscas salvas');
+    expect(saved().map((el) => el.querySelector('.suape-cp-screen-title')?.textContent)).toEqual(['ne 2026ne000123', 'comprar cadeira']);
+    expect(saved()[0]).toHaveTextContent('Última busca');
+
+    // Delete tira a última busca; Enter retoma a salva com o mesmo texto.
+    fireEvent.keyDown(input, { key: 'Delete' });
+    expect(localStorage.getItem('siages-palette-last-search')).toBeNull();
+    expect(saved().map((el) => el.querySelector('.suape-cp-screen-title')?.textContent)).toEqual(['comprar cadeira']);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.value).toBe('comprar cadeira');
+    expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Procurando atas');
+    expect(saveButton()).toHaveAttribute('aria-pressed', 'true');
+
+    // Ctrl+S de novo tira a busca das salvas.
+    fireEvent.keyDown(input, { key: 's', code: 'KeyS', ctrlKey: true });
+    expect(JSON.parse(localStorage.getItem('siages-palette-saved-searches') || '[]')).toEqual([]);
   });
 
   it('no SIAGES, "comprar" digitado na paleta do site passa para a paleta da extensão com o mesmo texto', async () => {

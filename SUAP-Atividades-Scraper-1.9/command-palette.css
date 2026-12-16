@@ -1393,6 +1393,47 @@ button.suape-cp-sibling-item .suape-cp-entry-value {
   }
 }
 
+/* Buscas salvas (1.9.138) */
+#suape-cp-save-search:disabled {
+  opacity: 0.4 !important;
+  cursor: default !important;
+  transform: none !important;
+}
+#suape-cp-save-search.suape-cp-save-active {
+  color: var(--suape-cp-primary) !important;
+  border-color: var(--suape-cp-primary-border) !important;
+  background: var(--suape-cp-primary-soft) !important;
+}
+.suape-cp-saved-search .suape-cp-saved-remove {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin-left: 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.suape-cp-saved-search:hover .suape-cp-saved-remove,
+.suape-cp-saved-search.suape-cp-item-selected .suape-cp-saved-remove {
+  opacity: 1;
+}
+.suape-cp-saved-search .suape-cp-saved-remove:hover {
+  background: #ef444415;
+  color: #dc2626;
+}
+.suape-cp-save-notice {
+  color: #0f766e;
+  font-weight: 600;
+}
+.suape-cp-save-notice:empty {
+  display: none;
+}
+
 /* Badges de ID de Processo na Caixa de Processos do SUAP */
 .suape-process-id-badge {
   display: inline-flex !important;
