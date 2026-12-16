@@ -4,13 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
-  Download,
   ExternalLink,
   Loader2,
   Search,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
-import { toast } from 'sonner';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
@@ -29,14 +26,12 @@ import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
 import type { AtaCaronaItem } from '@/lib/atasRegistroPrecos';
 import {
-  buildItensSaldoExportRows,
   diasParaVencerDe,
   formatDataCurta,
   formatMoeda,
   formatQuantidade,
   formatTempoDecorrido,
   formatVencimento,
-  getItensSaldoExportFileName,
   getSaldoTone,
   getVigenciaTone,
   papelDaUnidade,
@@ -468,7 +463,6 @@ export default function AtasRegistroPrecos() {
   const [searchParams, setSearchParams] = useSearchParams();
   // Vindo da tela de Pregões ("Ver saldo"), abre direto o detalhe da ata.
   const [selectedAtaKey, setSelectedAtaKey] = useState<string | null>(() => searchParams.get('ata'));
-  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     if (userCampus?.codigo) setCampus(userCampus.codigo);
@@ -528,23 +522,6 @@ export default function AtasRegistroPrecos() {
   const ultimoSucesso = syncStatusQuery.data?.ultimoSucesso ?? null;
 
   const resetPage = () => setPage(1);
-
-  const handleExport = async () => {
-    setIsExporting(true);
-    try {
-      const { rows } = await atasRegistroPrecosService.listItensSaldo({ ...itensParams, page: 1, pageSize: 5000 });
-      const exportRows = buildItensSaldoExportRows(rows, escopo);
-      const worksheet = XLSX.utils.json_to_sheet(exportRows);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Itens de atas');
-      XLSX.writeFile(workbook, getItensSaldoExportFileName(escopo, escopo === 'campus' ? campus : null));
-      toast.success(`${exportRows.length} item(ns) exportado(s).`);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Não foi possível exportar.');
-    } finally {
-      setIsExporting(false);
-    }
-  };
 
   const itensResult = itensQuery.data ?? { rows: [], count: 0 };
   const atasResult = atasQuery.data ?? { rows: [] as AtaRegistroPrecoRow[], count: 0 };
@@ -648,14 +625,7 @@ export default function AtasRegistroPrecos() {
       {visao === 'carona' ? <CaronaPanel search={searchInput} /> : null}
 
       {visao === 'itens' ? (
-        <DataTablePanel
-          actions={(
-            <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => void handleExport()} disabled={isExporting || itensResult.count === 0}>
-              {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              Exportar
-            </Button>
-          )}
-        >
+        <DataTablePanel>
           <Table>
             <TableHeader>
               <TableRow>
@@ -716,7 +686,7 @@ export default function AtasRegistroPrecos() {
       ) : null}
 
       {visao === 'atas' ? (
-        <DataTablePanel title={`Atas com participação de ${campusLabel}`} description={`${atasResult.count} ata(s) no filtro atual`}>
+        <DataTablePanel>
           <Table>
             <TableHeader>
               <TableRow>

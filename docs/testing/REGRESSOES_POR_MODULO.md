@@ -243,6 +243,7 @@ Atas e ARP:
 - a busca local deve cobrir descricao/codigo do item e fornecedor materializados, exibindo a correspondencia e indicando atas ainda sem itens carregados
 - a contagem de participantes deve usar texto claro (`participante(s)`) e manter hover com as UASGs participantes materializadas
 - a navegacao deve manter `/atas-registro-precos` como tela de producao acessivel ao grupo `Diretores`
+- `AtasRegistroPrecos.test.tsx`: a lista de itens nao tem botao `Exportar` (sem planilha) e a lista de atas nao tem titulo nem a contagem `ata(s) no filtro atual`
 
 Almoxarifado:
 
