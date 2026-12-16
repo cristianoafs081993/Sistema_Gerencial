@@ -188,12 +188,13 @@ describe('DataContext', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     mockedAtividadesService.getAll.mockRejectedValue(new Error('upstream request timeout'));
     await act(async () => { await result.current.refreshData(); });
-    expect(result.current.dataError).toContain('atividades');
+    // O estado de erro da consulta chega num tick seguinte ao refetch.
+    await waitFor(() => expect(result.current.dataError).toContain('atividades'));
     expect(result.current.hasInitialDataError).toBe(false);
     expect(result.current.getTotalPlanejado()).toBe(200);
     mockedAtividadesService.getAll.mockResolvedValue([]);
     await act(async () => { await result.current.refreshData(); });
-    expect(result.current.dataError).toBeNull();
+    await waitFor(() => expect(result.current.dataError).toBeNull());
     expect(result.current.getTotalPlanejado()).toBe(0);
   });
 
