@@ -340,8 +340,8 @@ describe('process-document 1.9', () => {
       const listeners = testWindow.chrome!.storage.onChanged.addListener.mock.calls.map(([listener]) => listener as (changes: object, area: string) => void);
       const change = (newValue: unknown) => listeners.forEach((listener) => listener({ 'siages-user-preferences': { newValue } }, 'sync'));
       change({ hiddenSummaryBlocks: ['beneficiario', 'rps-nps', 'documento-pagamento', 'dados-bancarios', 'retencoes-empenhos', 'conclusao', 'caminho-processo', 'lista-credores'] });
-      expect(summary).toHaveTextContent('Os blocos do Resumo estão ocultos');
       expect(summary).not.toHaveTextContent('1.250,00');
+      expect(summary).not.toHaveTextContent('Os blocos do Resumo estão ocultos');
 
       change({});
       expect(summary).toHaveTextContent('Fornecedor Alfa');
@@ -413,7 +413,8 @@ describe('process-document 1.9', () => {
           },
         },
       }, 'local'));
-      expect(summary).toHaveTextContent('Os blocos do Resumo estão ocultos por configuração do administrador.');
+      expect(summary).not.toHaveTextContent('Fornecedor Alfa');
+      expect(summary).not.toHaveTextContent('Os blocos do Resumo estão ocultos');
 
       // Superadmin: continua enxergando Dados bancários mesmo com a política para outros usuários ativa.
       localValues['siages-extension-session'] = {
