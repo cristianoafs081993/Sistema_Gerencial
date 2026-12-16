@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  agruparParcelasDoProjeto,
   agruparParcelasEmLotes,
   alertaLoteSemOb,
   alertasDoProjeto,
@@ -120,6 +121,27 @@ describe('bolsas: parcelas e orcamento', () => {
       new Date('2026-12-15T18:00:00'),
     );
     expect(alertas).toEqual([]);
+  });
+});
+
+describe('bolsas: parcelas e pagamentos juntos', () => {
+  const parcela = (id: string, numero: number, situacao: 'prevista' | 'paga' | 'cancelada', valor = 700) => ({
+    id, bolsista_id: `b-${id}`, projeto_id: 'p1', numero, valor, situacao, competencia_id: null, lote_id: null, ob_numero: '', pago_em: null,
+  });
+  const competencia = (numero: number) => ({
+    id: `c${numero}`, projeto_id: 'p1', numero, prazo: null, situacao: 'aberta' as const, enviado_em: null, avaliado_em: null, observacao: '',
+  });
+
+  it('junta documentos e pagamentos por numero, em ordem, sem somar canceladas', () => {
+    const grupos = agruparParcelasDoProjeto(
+      [parcela('a', 2, 'prevista'), parcela('b', 1, 'paga'), parcela('c', 1, 'cancelada'), parcela('d', 1, 'prevista', 400)],
+      [competencia(1), competencia(3)],
+    );
+    expect(grupos.map((g) => [g.numero, g.competencia?.id ?? null, g.parcelas.map((p) => p.id), g.total])).toEqual([
+      [1, 'c1', ['b', 'c', 'd'], 1100],
+      [2, null, ['a'], 700],
+      [3, 'c3', [], 0],
+    ]);
   });
 });
 
