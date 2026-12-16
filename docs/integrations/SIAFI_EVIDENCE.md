@@ -47,7 +47,7 @@ Os PDFs do printup duram no máximo até o fim do dia. A extensão apaga cada um
 
 ## prints: captura em lote
 
-Na extensão 1.9.141, **Ctrl+K → prints** repete o `print` em uma faixa de DHs, sem enviar nada ao SIAGES:
+Na extensão 1.9.142, **Ctrl+K → prints** repete o `print` em uma faixa de DHs, sem enviar nada ao SIAGES:
 
 1. Faça a consulta de documentos hábeis no SIAFI até a lista **Documentos Hábeis encontrados**.
 2. Digite `prints` seguido do primeiro e do último DH e tecle **Enter**. Formatos aceitos: `prints 2026RP000261 2026RP000268`, `prints 2026RP261 268`, `prints RP 261 268`, `prints 261 a 268` e `prints 261-268`. Sem tipo ou ano, a extensão usa os da lista na tela (quando únicos). Sem números, abre um painel com os campos **Primeiro DH** e **Último DH**. Limite de 300 números por lote.
@@ -60,7 +60,7 @@ Validação em 15/12/2026: `siafiEvidenceBatch.test.ts` cobre a leitura da faixa
 
 ## Implementação e operação
 
-`command-palette.js` encaminha a ação `action-siafi-print` à API `SiagesSiafiEvidence`, compartilhada somente no mundo isolado dos content scripts. No SIAFI, abrir a paleta e digitar `print` não inicia consultas SIAGES; outras buscas continuam carregando os dados quando solicitadas. `siafi-evidence-core.js` extrai campos e planeja abas; `siafi-evidence.js` coordena navegação e cria o diálogo somente sob comando; `siafi-evidence-pdf.js` escreve o PDF com JPEGs; `siafi-evidence-background.js` usa `chrome.tabs.captureVisibleTab` em PNG. O worker valida host HTTPS, frame principal e aba ativa antes/depois da espera, serializa capturas e respeita duas chamadas por segundo. A permissão `downloads` (1.9.141) é usada só pelo `prints`, para gravar o PDF de cada DH a partir do frame principal do SIAFI.
+`command-palette.js` encaminha a ação `action-siafi-print` à API `SiagesSiafiEvidence`, compartilhada somente no mundo isolado dos content scripts. No SIAFI, abrir a paleta e digitar `print` não inicia consultas SIAGES; outras buscas continuam carregando os dados quando solicitadas. `siafi-evidence-core.js` extrai campos e planeja abas; `siafi-evidence.js` coordena navegação e cria o diálogo somente sob comando; `siafi-evidence-pdf.js` escreve o PDF com JPEGs; `siafi-evidence-background.js` usa `chrome.tabs.captureVisibleTab` em PNG. O worker valida host HTTPS, frame principal e aba ativa antes/depois da espera, serializa capturas e respeita duas chamadas por segundo. A permissão `downloads` (1.9.142) é usada só pelo `prints`, para gravar o PDF de cada DH a partir do frame principal do SIAFI.
 
 O alertador de pré-doc continua protegendo registro/saída. Somente a troca de abas solicitada pelo coletor recebe exceção temporária no mundo isolado da extensão. Downloads internos ao painel são liberados. Documento alterado, sessão expirada, troca de aba, timeout e falhas de permissão interrompem a operação. Cliques/teclas fora do painel são bloqueados durante a coleta; não execute outra automação na mesma aba.
 
