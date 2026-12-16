@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.131');
+    expect(manifest.version).toBe('1.9.136');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -28,7 +28,7 @@ describe('pacote da extensao Suape 1.9', () => {
     const commandPalettes = manifest.content_scripts.filter((entry: { js: string[] }) => entry.js.includes('command-palette.js'));
     const clickHints = manifest.content_scripts.find((entry: { js: string[] }) => entry.js.includes('click-hints.js'));
     const suapCommandPalette = commandPalettes.find((entry: { matches: string[] }) => entry.matches.includes('https://suap.ifrn.edu.br/*'));
-    const globalCommandPalette = commandPalettes.find((entry: { matches: string[] }) => entry.matches.includes('<all_urls>'));
+    const workSitesCommandPalette = commandPalettes.find((entry: { matches: string[] }) => entry.matches.includes('https://siafi.tesouro.gov.br/*'));
     const siagesCommandBridge=commandPalettes.find((entry:{matches:string[]})=>entry.matches.includes('https://www.siages.com.br/*'));
     expect(siagesCommandBridge).toMatchObject({js:['extension-auth-client.js','user-preferences.js','command-palette.js'],css:['command-palette.css']});
 
@@ -115,19 +115,20 @@ describe('pacote da extensao Suape 1.9', () => {
       js: ['comprasnet-predoc-alert.js'],
       run_at: 'document_idle',
     });
-    expect(globalCommandPalette).toMatchObject({
-      matches: ['<all_urls>'],
-      exclude_matches: [
-        'https://www.siages.com.br/*',
-        'https://suap.ifrn.edu.br/*',
-        'https://acesso.gov.br/*',
-        'https://*.acesso.gov.br/*',
+    // Modelo híbrido (1.9.135): a paleta só fica pré-carregada nos sites de trabalho; nos demais o
+    // background.js injeta sob demanda pelo comando Ctrl+K, sem custo nas páginas em que não é usada.
+    expect(workSitesCommandPalette).toMatchObject({
+      matches: [
+        'https://siafi.tesouro.gov.br/*',
+        'https://*.comprasnet.gov.br/*',
+        'https://cnetmobile.estaleiro.serpro.gov.br/*',
       ],
       css: ['command-palette.css'],
       js: ['extension-auth-client.js', 'user-preferences.js', 'command-palette.js'],
       run_at: 'document_idle',
       all_frames: true,
     });
+    expect(commandPalettes.some((entry: { matches: string[] }) => entry.matches.includes('<all_urls>'))).toBe(false);
     expect(fs.existsSync(extensionFixturePath('user-preferences.js'))).toBe(true);
     expect(manifest.commands?.['open-command-palette']).toEqual({
       suggested_key: {
@@ -136,9 +137,15 @@ describe('pacote da extensao Suape 1.9', () => {
       },
       description: expect.stringContaining('Ctrl+K'),
     });
+    // Carregamento híbrido: os atalhos de clique só entram de antemão nos sites de trabalho.
     expect(clickHints).toMatchObject({
-      matches: ['<all_urls>'],
-      exclude_matches: ['https://acesso.gov.br/*', 'https://*.acesso.gov.br/*'],
+      matches: [
+        'https://www.siages.com.br/*',
+        'https://suap.ifrn.edu.br/*',
+        'https://siafi.tesouro.gov.br/*',
+        'https://*.comprasnet.gov.br/*',
+        'https://cnetmobile.estaleiro.serpro.gov.br/*',
+      ],
       css: ['click-hints.css'],
       js: ['click-hints.js'],
       run_at: 'document_idle',
@@ -317,14 +324,21 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(cpScript).toContain('result.data.unavailableReason');
   });
 
-  it('injeta a paleta global no Comprasnet sem duplicar a paleta nativa do SIAGES', () => {
+  it('pré-carrega a paleta no Comprasnet e no SIAFI sem duplicar a paleta nativa do SIAGES', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
-    const globalPalette = manifest.content_scripts.find((entry: { js: string[] }) => entry.js.includes('command-palette.js') && entry.matches.includes('<all_urls>'));
+    const palettes = manifest.content_scripts.filter((entry: { js: string[] }) => entry.js.includes('command-palette.js'));
+    const workSitesPalette = palettes.find((entry: { matches: string[] }) => entry.matches.includes('https://siafi.tesouro.gov.br/*'));
 
-    expect(globalPalette.exclude_matches).toContain('https://www.siages.com.br/*');
-    expect(globalPalette.exclude_matches).toContain('https://suap.ifrn.edu.br/*');
-    expect(globalPalette.exclude_matches).not.toContain('https://cnetmobile.estaleiro.serpro.gov.br/*');
-    expect(globalPalette.matches).toContain('<all_urls>');
+    // Cada site tem uma única entrada da paleta: SIAGES e SUAP nas próprias, os demais sites de trabalho juntos.
+    const allMatches = palettes.flatMap((entry: { matches: string[] }) => entry.matches);
+    expect(new Set(allMatches).size).toBe(allMatches.length);
+    expect(workSitesPalette.matches).toEqual(expect.arrayContaining([
+      'https://*.comprasnet.gov.br/*',
+      'https://cnetmobile.estaleiro.serpro.gov.br/*',
+    ]));
+    expect(workSitesPalette.matches).not.toContain('https://www.siages.com.br/*');
+    expect(workSitesPalette.matches).not.toContain('https://suap.ifrn.edu.br/*');
+    expect(allMatches).not.toContain('<all_urls>');
   });
 
   it('inclui o modo global de atalhos mnemônicos sem permissões adicionais', () => {
@@ -359,14 +373,42 @@ describe('pacote da extensao Suape 1.9', () => {
     const pickerScript = manifest.content_scripts.find((entry: { js?: string[] }) =>
       entry.js?.includes('process-paste-picker.js')
     );
+    // Carregamento híbrido: o menu do Alt+V só entra de antemão nos sites de trabalho.
     expect(pickerScript).toMatchObject({
-      matches: ['<all_urls>'],
-      exclude_matches: ['https://acesso.gov.br/*', 'https://*.acesso.gov.br/*'],
+      matches: [
+        'https://www.siages.com.br/*',
+        'https://suap.ifrn.edu.br/*',
+        'https://siafi.tesouro.gov.br/*',
+        'https://*.comprasnet.gov.br/*',
+        'https://cnetmobile.estaleiro.serpro.gov.br/*',
+      ],
       css: ['process-paste-picker.css'],
       js: ['invoice-dedupe.js', 'process-paste-picker.js'],
       run_at: 'document_idle',
       all_frames: true,
     });
+  });
+
+  it('carrega Ctrl+; e Alt+V sob demanda fora dos sites de trabalho com um gatilho leve', () => {
+    const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8')) as {
+      content_scripts: Array<{ matches: string[]; exclude_matches?: string[]; js: string[]; all_frames?: boolean }>;
+    };
+    const trigger = manifest.content_scripts.find((entry) => entry.js.includes('on-demand-shortcuts.js'));
+    const clickHints = manifest.content_scripts.find((entry) => entry.js.includes('click-hints.js'));
+    const picker = manifest.content_scripts.find((entry) => entry.js.includes('process-paste-picker.js'));
+    const triggerScript = fs.readFileSync(extensionFixturePath('on-demand-shortcuts.js'), 'utf8');
+    const backgroundScript = fs.readFileSync(extensionFixturePath('background.js'), 'utf8');
+
+    expect(trigger).toMatchObject({ matches: ['<all_urls>'], js: ['on-demand-shortcuts.js'], run_at: 'document_idle', all_frames: true });
+    // Cada frame recebe o recurso completo (sites de trabalho) ou só o gatilho (demais sites), nunca os dois.
+    expect(clickHints?.matches).toEqual(picker?.matches);
+    expect(trigger?.exclude_matches).toEqual(expect.arrayContaining(clickHints?.matches ?? []));
+    expect(manifest.content_scripts.filter((entry) => entry.js.includes('click-hints.js'))).toHaveLength(1);
+    expect(manifest.content_scripts.filter((entry) => entry.js.includes('process-paste-picker.js'))).toHaveLength(1);
+    // O gatilho não carrega nada pesado: só escuta as duas teclas e pede a injeção ao background.
+    expect(Buffer.byteLength(triggerScript, 'utf8')).toBeLessThan(4096);
+    expect(triggerScript).toContain("source: SOURCE, type: 'load-feature', feature");
+    expect(backgroundScript).toContain("const ON_DEMAND_SHORTCUTS_SOURCE = 'siages-on-demand-shortcuts'");
   });
 
   it('não injeta scripts globais no domínio de autenticação gov.br', () => {
@@ -376,7 +418,8 @@ describe('pacote da extensao Suape 1.9', () => {
     const authExclusions = ['https://acesso.gov.br/*', 'https://*.acesso.gov.br/*'];
     const globalEntries = manifest.content_scripts.filter((entry) => entry.matches.includes('<all_urls>'));
 
-    expect(globalEntries).toHaveLength(4);
+    // Restam o expansor de texto e o gatilho leve dos atalhos sob demanda.
+    expect(globalEntries).toHaveLength(2);
     for (const entry of globalEntries) {
       expect(entry.exclude_matches).toEqual(expect.arrayContaining(authExclusions));
     }

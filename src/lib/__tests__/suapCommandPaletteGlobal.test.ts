@@ -117,6 +117,7 @@ afterEach(() => {
   document.documentElement.classList.remove('dark');
   document.body.innerHTML = '';
   try { localStorage.removeItem('siages-palette-theme'); } catch { /* noop */ }
+  try { localStorage.removeItem('siages-palette-expanded'); } catch { /* noop */ }
   try { sessionStorage.removeItem('siagesFlowChainV1'); } catch { /* noop */ }
   delete (window as typeof window & Record<string, unknown>).__suapeCommandPaletteLoaded;
   if (originalLocationDescriptor) Object.defineProperty(window, 'location', originalLocationDescriptor);
@@ -1651,8 +1652,19 @@ describe('paleta global da extensao Suape', () => {
     const messageListeners: Array<(message: unknown, sender: unknown, sendResponse: (res: unknown) => void) => unknown> = [];
     const tabsSendMessage = vi.fn((_tabId: number, _msg: unknown, cb?: (res: unknown) => void) => cb?.(undefined));
     const tabsUpdate = vi.fn(async () => ({}));
-    const scriptingInsertCss = vi.fn(async () => undefined);
-    const scriptingExecuteScript = vi.fn(async () => []);
+    const scriptingInsertCss = vi.fn(async (_details: { target: unknown; files: string[] }) => undefined);
+    const scriptingExecuteScript = vi.fn(
+      async (_details: { target: unknown; files?: string[]; func?: unknown }) => [] as Array<{ frameId?: number; result?: unknown }>,
+    );
+    type TabUpdatedListener = (tabId: number, changeInfo: { status?: string }, tab: { url?: string }) => void;
+    const tabUpdatedListeners: TabUpdatedListener[] = [];
+    const tabsOnUpdated = {
+      addListener: vi.fn((cb: TabUpdatedListener) => { tabUpdatedListeners.push(cb); }),
+      removeListener: vi.fn((cb: TabUpdatedListener) => {
+        const index = tabUpdatedListeners.indexOf(cb);
+        if (index >= 0) tabUpdatedListeners.splice(index, 1);
+      }),
+    };
 
     const chromeBg = {
       storage: { local: { get: vi.fn(async () => ({})), set: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) } },
@@ -1666,6 +1678,7 @@ describe('paleta global da extensao Suape', () => {
         query: vi.fn(async () => [{ id: 10, url: 'chrome://newtab/' }]),
         sendMessage: tabsSendMessage,
         update: tabsUpdate,
+        onUpdated: tabsOnUpdated,
       },
       scripting: {
         insertCSS: scriptingInsertCss,
@@ -1679,33 +1692,104 @@ describe('paleta global da extensao Suape', () => {
     const bgScope: Record<string, unknown> = {};
     new Function('chrome', 'fetch', 'globalThis', readFileSync(extensionFixturePath('background.js'), 'utf8'))(chromeBg, globalThis.fetch, bgScope);
 
+    const paletteFiles = ['extension-auth-client.js', 'user-preferences.js', 'command-palette.js'];
+    // Ouvintes permanentes do background (popup da ação, retorno do login SUAP) ficam antes do da paleta.
+    const permanentTabListeners = tabUpdatedListeners.length;
+    const paletteLoadListener = () => tabUpdatedListeners[permanentTabListeners];
+
     // Nova guia redireciona para Google com hash de abertura automática
     await commandListeners[0]('open-command-palette', { id: 10, url: 'chrome://newtab/' });
     expect(tabsUpdate).toHaveBeenCalledWith(10, { url: 'https://www.google.com/#siagesOpenPalette=1' });
+    expect(tabUpdatedListeners).toHaveLength(permanentTabListeners + 1);
 
-    // Aba HTTP sem content script recebe injeção sob demanda e reenvio da mensagem
+    // Modelo híbrido: o Google não pré-carrega a paleta, então ela é injetada quando a página termina de carregar.
+    // Outra aba, eventos intermediários e a própria Nova Guia não disparam a injeção.
+    paletteLoadListener()(11, { status: 'complete' }, { url: 'https://www.google.com/' });
+    paletteLoadListener()(10, { status: 'loading' }, { url: 'https://www.google.com/#siagesOpenPalette=1' });
+    paletteLoadListener()(10, { status: 'complete' }, { url: 'chrome://newtab/' });
+    expect(scriptingExecuteScript).not.toHaveBeenCalled();
+
+    // Leitura dos frames (função com allFrames): só o iframe http(s) comum recebe o encaminhador;
+    // o frame principal já tem a paleta, o gov.br de autenticação e o about:blank ficam de fora.
+    const tabFrames = [
+      { frameId: 0, result: { url: 'https://www.google.com/', focused: true } },
+      { frameId: 3, result: { url: 'https://ads.example.com/frame', focused: false } },
+      { frameId: 4, result: { url: 'https://sso.acesso.gov.br/login', focused: false } },
+      { frameId: 5, result: { url: 'about:blank', focused: false } },
+    ];
+    const answerScripts = (probeResult: boolean) => async (details: { target: unknown; files?: string[]; func?: unknown }) => {
+      if (!details.func) return [];
+      if ((details.target as { allFrames?: boolean }).allFrames) return tabFrames;
+      return [{ result: probeResult }];
+    };
+
+    // O script injetado abre a paleta pela âncora; o background confirma e não envia alternância (fecharia a paleta)
+    scriptingExecuteScript.mockImplementation(answerScripts(true));
+    const sendCallsBeforeLoad = tabsSendMessage.mock.calls.length;
+    paletteLoadListener()(10, { status: 'complete' }, { url: 'https://www.google.com/#siagesOpenPalette=1' });
+    await vi.waitFor(() => expect(scriptingExecuteScript).toHaveBeenCalledWith({
+      target: { tabId: 10, frameIds: [3] },
+      files: ['command-palette.js'],
+    }));
+    expect(scriptingInsertCss).toHaveBeenCalledWith({ target: { tabId: 10 }, files: ['command-palette.css'] });
+    expect(scriptingExecuteScript).toHaveBeenNthCalledWith(1, { target: { tabId: 10 }, files: paletteFiles });
+    expect(scriptingExecuteScript).not.toHaveBeenCalledWith(expect.objectContaining({
+      target: { tabId: 10, allFrames: true },
+      files: expect.anything(),
+    }));
+    expect(tabsSendMessage.mock.calls.length).toBe(sendCallsBeforeLoad);
+    expect(tabUpdatedListeners).toHaveLength(permanentTabListeners);
+
+    // Se a âncora se perder no redirecionamento, a mensagem de alternância abre a paleta
+    await commandListeners[0]('open-command-palette', { id: 12, url: 'chrome://newtab/' });
+    scriptingExecuteScript.mockImplementation(answerScripts(false));
+    paletteLoadListener()(12, { status: 'complete' }, { url: 'https://www.google.com/' });
+    await vi.waitFor(() => expect(tabsSendMessage).toHaveBeenLastCalledWith(
+      12,
+      { source: 'siages-command-palette', action: 'toggle-command-palette' },
+      expect.any(Function),
+    ));
+    await vi.waitFor(() => expect(scriptingExecuteScript).toHaveBeenLastCalledWith({
+      target: { tabId: 12, frameIds: [3] },
+      files: ['command-palette.js'],
+    }));
+
+    // Aba HTTP sem content script recebe injeção sob demanda no frame principal e reenvio da mensagem
+    scriptingExecuteScript.mockReset();
+    scriptingInsertCss.mockClear();
     let injected = false;
-    scriptingExecuteScript.mockImplementation(async () => {
+    scriptingExecuteScript.mockImplementation(async (details) => {
       injected = true;
-      return [];
+      return answerScripts(false)(details);
     });
     tabsSendMessage.mockImplementation((_tabId: number, _msg: unknown, cb?: (res: unknown) => void) => {
       cb?.(injected ? { ok: true } : undefined);
     });
     await commandListeners[0]('open-command-palette', { id: 20, url: 'https://www.google.com/' });
     expect(scriptingInsertCss).toHaveBeenCalledWith({
-      target: { tabId: 20, allFrames: true },
+      target: { tabId: 20 },
       files: ['command-palette.css'],
     });
-    expect(scriptingExecuteScript).toHaveBeenCalledWith({
-      target: { tabId: 20, allFrames: true },
-      files: ['extension-auth-client.js', 'command-palette.js'],
+    expect(scriptingExecuteScript).toHaveBeenNthCalledWith(1, {
+      target: { tabId: 20 },
+      files: paletteFiles,
     });
-    expect(tabsSendMessage).toHaveBeenCalledWith(
+    expect(tabsSendMessage).toHaveBeenLastCalledWith(
       20,
       { source: 'siages-command-palette', action: 'toggle-command-palette' },
       expect.any(Function),
     );
+    // Os iframes só recebem o encaminhador de Ctrl+K depois que a paleta já abriu no frame principal
+    await vi.waitFor(() => expect(scriptingExecuteScript).toHaveBeenNthCalledWith(3, {
+      target: { tabId: 20, frameIds: [3] },
+      files: ['command-palette.js'],
+    }));
+    expect(scriptingExecuteScript).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      target: { tabId: 20, allFrames: true },
+      func: expect.any(Function),
+    }));
+    const lastToggleOrder = tabsSendMessage.mock.invocationCallOrder[tabsSendMessage.mock.invocationCallOrder.length - 1];
+    expect(scriptingExecuteScript.mock.invocationCallOrder[1]).toBeGreaterThan(lastToggleOrder);
   });
 
   it('encadeia ações no SUAP com banner Cancelar próxima, proteção contra erro/reload e ponte do printup', async () => {
@@ -2163,5 +2247,126 @@ describe('paleta global da extensao Suape', () => {
     reloadPalette();
     await waitFor(() => expect(assignedUrl).toContain('/processo_eletronico/processo/encaminhar/498930/#siagesEncaminhar='));
     expect(window.sessionStorage.getItem('siagesFlowChainV1')).toBeNull();
+  });
+
+  it('modo ampliado mostra os detalhes do item selecionado ao lado da lista e os outros itens da mesma ata', async () => {
+    vi.useFakeTimers();
+    installExtensionAuth();
+    const row = (overrides: Record<string, unknown>) => ({
+      item_key: 'item-a', ata_key: 'ata-a', numero_ata: '00001/2026', unidade_gerenciadora_codigo: '158366',
+      unidade_gerenciadora_nome: 'CAMPUS CURRAIS NOVOS', data_vigencia_final: '2027-06-10', dias_para_vencer: 190,
+      numero_item: '00001', codigo_item: '20460', descricao_item: 'Cadeira plástica empilhável', fornecedor_nome: 'Fornecedor A',
+      valor_unitario: 50, unidade_codigo: '158366', tipo_unidade: 'GERENCIADORA', saldo_empenho: 30, aceita_adesao: true,
+      ...overrides,
+    });
+    const rows = [
+      row({}),
+      row({ unidade_codigo: '158369', tipo_unidade: 'PARTICIPANTE', saldo_empenho: 10 }),
+      row({ item_key: 'item-c', numero_item: '00002', descricao_item: 'Cadeira escolar com prancheta', valor_unitario: 120, saldo_empenho: 7 }),
+      row({ item_key: 'item-b', ata_key: 'ata-b', numero_ata: '00004/2026', unidade_gerenciadora_codigo: '158369', descricao_item: 'Cadeira giratória', unidade_codigo: '158369', saldo_empenho: 5 }),
+    ];
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requests.push(url);
+      if (url.includes('atas_registro_precos_itens_saldo')) {
+        const params = new URL(url).searchParams;
+        const itemKey = params.get('item_key')?.replace(/^eq\./, '');
+        const ataKey = params.get('ata_key')?.replace(/^eq\./, '');
+        const data = rows.filter((r) => (!itemKey || r.item_key === itemKey) && (!ataKey || r.ata_key === ataKey));
+        return { ok: true, status: 200, json: async () => data };
+      }
+      return new Promise(() => {});
+    }));
+    const settle = async () => { for (let i = 0; i < 3; i += 1) { await vi.advanceTimersByTimeAsync(250); await flushMicrotasks(); } };
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    const input = openPalette();
+    fireEvent.input(input, { target: { value: 'comprar cadeira' } });
+    await vi.advanceTimersByTimeAsync(400);
+    await flushMicrotasks();
+
+    const overlay = document.getElementById('suape-cp-overlay')!;
+    expect(overlay).not.toHaveClass('suape-cp-expanded');
+    fireEvent.click(document.getElementById('suape-cp-expand-toggle')!);
+    expect(overlay).toHaveClass('suape-cp-expanded');
+    expect(localStorage.getItem('siages-palette-expanded')).toBe('1');
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+
+    const preview = () => document.querySelector('.suape-cp-preview')!;
+    await settle();
+    expect(preview()).toHaveTextContent('Unidades (2)');
+    expect(document.querySelector('.suape-cp-preview-title')).toHaveTextContent('Ata 00001/2026');
+    expect(preview()).toHaveTextContent('Outros itens desta ata (1)');
+    expect(preview()).toHaveTextContent('Cadeira escolar com prancheta');
+    // Os detalhes ficam no painel, sem abrir o modal por cima da lista.
+    expect(document.getElementById('suape-cp-detail-overlay')).not.toHaveClass('suape-cp-visible');
+    expect(requests.some((url) => new URL(url).searchParams.get('ata_key') === 'eq.ata-a')).toBe(true);
+
+    // Clicar num item da mesma ata troca o painel para ele.
+    fireEvent.click(preview().querySelector('[data-sibling-index="0"]')!);
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    await settle();
+    expect(preview()).toHaveTextContent('item 00002');
+    expect(preview()).toHaveTextContent('Outros itens desta ata (1)');
+    expect(preview()).toHaveTextContent('Cadeira plástica empilhável');
+
+    // Navegar com as setas atualiza o painel com o item selecionado.
+    const giratoriaIndex = Array.from(document.querySelectorAll<HTMLElement>('.suape-cp-list .suape-cp-item'))
+      .find((el) => el.textContent?.includes('Cadeira giratória'))!.dataset.index;
+    let steps = 0;
+    while (document.querySelector('.suape-cp-item-selected')?.getAttribute('data-index') !== giratoriaIndex && steps < 10) {
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      steps += 1;
+    }
+    await vi.advanceTimersByTimeAsync(250);
+    await flushMicrotasks();
+    await settle();
+    expect(document.querySelector('.suape-cp-preview-title')).toHaveTextContent('Ata 00004/2026');
+
+    // Shift+Enter volta ao tamanho normal; Enter abre o modal de detalhes como antes.
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(overlay).not.toHaveClass('suape-cp-expanded');
+    expect(localStorage.getItem('siages-palette-expanded')).toBe('0');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    await settle();
+    expect(document.getElementById('suape-cp-detail-overlay')).toHaveClass('suape-cp-visible');
+    expect(document.querySelector('#suape-cp-detail-overlay .suape-cp-detail-body')).not.toHaveTextContent('Outros itens desta ata');
+  });
+
+  it('no SIAGES, "comprar" digitado na paleta do site passa para a paleta da extensão com o mesmo texto', async () => {
+    Object.defineProperty(window, 'location', { configurable: true, value: {
+      protocol: 'https:', hostname: 'www.siages.com.br', pathname: '/empenhos', href: 'https://www.siages.com.br/empenhos',
+    } });
+    installExtensionAuth();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    const nativeInput = document.createElement('input');
+    nativeInput.setAttribute('cmdk-input', '');
+    dialog.appendChild(nativeInput);
+    document.body.appendChild(dialog);
+    const escapes: string[] = [];
+    nativeInput.addEventListener('keydown', (event) => escapes.push(event.key));
+
+    // Busca comum continua na paleta do site.
+    fireEvent.input(nativeInput, { target: { value: 'compras' } });
+    fireEvent.input(nativeInput, { target: { value: 'atividades' } });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(escapes).toEqual([]);
+    expect(document.getElementById('suape-cp-overlay')).toBeNull();
+
+    fireEvent.input(nativeInput, { target: { value: 'comprar ca' } });
+    expect(escapes).toEqual(['Escape']);
+    await waitFor(() => expect(document.getElementById('suape-cp-overlay')).toHaveClass('suape-cp-visible'));
+    expect(document.querySelector<HTMLInputElement>('.suape-cp-input')!.value).toBe('comprar ca');
+    expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Comprar por ata de registro de preços');
   });
 });

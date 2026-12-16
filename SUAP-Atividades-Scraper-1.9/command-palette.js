@@ -510,6 +510,12 @@
   let inputEl = null;
   let listEl = null;
   let detailDialogEl = null;
+  // Modo ampliado: lista à esquerda e painel de detalhes do item selecionado à direita.
+  let previewPaneEl = null;
+  let previewBodyEl = null;
+  let previewTitleEl = null;
+  let previewTimer = null;
+  let previewResultKey = '';
   let paletteReturnFocus = null;
   let processBadgesCleanup = () => {};
   let pdfFocusGuardCleanup = () => {};
@@ -1044,6 +1050,8 @@
 
   // Lucide SVG Icons Map
   const ICONS = {
+    maximize: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>',
+    minimize: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>',
     search: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
     receipt: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>',
     fileStack: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7h-3a2 2 0 0 1-2-2V2"/><path d="M21 6v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l5 5Z"/><path d="M3 8v12a2 2 0 0 0 2 2h12"/></svg>',
@@ -3082,8 +3090,8 @@
   async function openDataCommandDetail(id, row) {
     const command = DATA_COMMANDS[id];
     const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = command.detailTitle(row);
+    const view = beginDetailView(command.detailTitle(row));
+    const body = view.body;
     const render = (extraHtml) => {
       setElementHtml(body, `
         <div class="suape-cp-metric-grid">
@@ -3104,7 +3112,7 @@
     };
     const loading = command.detailExtra ? '<p class="suape-cp-empty-desc">Carregando...</p>' : '';
     render(loading);
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
     if (!command.detailExtra) return;
     let extra = '';
     try {
@@ -3112,8 +3120,8 @@
     } catch (_) {
       extra = '<p class="suape-cp-empty-desc">Não foi possível carregar os dados relacionados.</p>';
     }
-    if (!detailOverlayEl.classList.contains('suape-cp-visible')) return;
-    if (detailDialogEl.querySelector('.suape-cp-detail-title').textContent !== command.detailTitle(row)) return;
+    if (!view.isAlive()) return;
+    if (view.titleEl.textContent !== command.detailTitle(row)) return;
     render(extra);
   }
 
@@ -3433,6 +3441,12 @@
     if (staleCampusUasg) void refreshStalePaletteData(staleCampusUasg);
   }
 
+  const EXPANDED_STORAGE_KEY = 'siages-palette-expanded';
+  let paletteExpanded = false;
+  try {
+    paletteExpanded = localStorage.getItem(EXPANDED_STORAGE_KEY) === '1';
+  } catch (_) {}
+
   const THEME_STORAGE_KEY = 'siages-palette-theme';
   let currentPaletteTheme = 'light'; // 'light' | 'dark'
 
@@ -3508,6 +3522,7 @@
                 <div class="suape-cp-input-highlight" aria-hidden="true"></div>
                 <input type="text" class="suape-cp-input" placeholder="Digite um comando, NE, contrato, fornecedor ou módulo..." autocomplete="off" spellcheck="false" autofocus />
               </div>
+              <button type="button" class="suape-cp-theme-btn" id="suape-cp-expand-toggle" title="Ampliar (Shift + Enter)" aria-label="Ampliar a busca" aria-pressed="false"></button>
               <button type="button" class="suape-cp-theme-btn" id="suape-cp-theme-toggle" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro"></button>
               <span class="suape-cp-kbd">ESC</span>
             </div>
@@ -3541,11 +3556,20 @@
               </button>
             </div>
           </div>
-          <div class="suape-cp-list"></div>
+          <div class="suape-cp-main">
+            <div class="suape-cp-list"></div>
+            <aside class="suape-cp-preview" aria-live="polite">
+              <div class="suape-cp-preview-header">
+                <h3 class="suape-cp-preview-title">Detalhes</h3>
+              </div>
+              <div class="suape-cp-preview-body"></div>
+            </aside>
+          </div>
           <div class="suape-cp-footer">
             <div class="suape-cp-footer-left">
               <span><kbd class="suape-cp-key">↑</kbd> <kbd class="suape-cp-key">↓</kbd> Navegar</span>
               <span><kbd class="suape-cp-key">↵</kbd> Selecionar</span>
+              <span><kbd class="suape-cp-key">Shift</kbd> <kbd class="suape-cp-key">↵</kbd> <span class="suape-cp-expand-label">Ampliar</span></span>
             </div>
             <div class="suape-cp-footer-right">
               <span>Sistema Gerencial</span>
@@ -3575,6 +3599,12 @@
           if (IS_SIAFI_PAGE && ['empenhos', 'contratos'].includes(activeScope)) loadData(false);
           renderResults();
         });
+      });
+
+      nextOverlayEl.querySelector('#suape-cp-expand-toggle')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setPaletteExpanded(!paletteExpanded);
+        nextInputEl.focus();
       });
 
       // Theme toggle events
@@ -3636,8 +3666,13 @@
       listEl = nextListEl;
       detailOverlayEl = nextDetailOverlayEl;
       detailDialogEl = nextDetailDialogEl;
+      previewPaneEl = nextOverlayEl.querySelector('.suape-cp-preview');
+      previewBodyEl = previewPaneEl?.querySelector('.suape-cp-preview-body') || null;
+      previewTitleEl = previewPaneEl?.querySelector('.suape-cp-preview-title') || null;
+      previewResultKey = '';
 
       applyPaletteTheme(currentPaletteTheme);
+      applyPaletteExpanded();
     } catch (error) {
       nextOverlayEl.remove?.();
       nextDetailOverlayEl.remove?.();
@@ -3647,6 +3682,9 @@
       listEl = null;
       detailOverlayEl = null;
       detailDialogEl = null;
+      previewPaneEl = null;
+      previewBodyEl = null;
+      previewTitleEl = null;
       throw error;
     }
   }
@@ -3671,13 +3709,18 @@
       if (currentResults.length > 0) {
         selectedIndex = (selectedIndex + 1) % currentResults.length;
         updateSelectedVisual();
+        schedulePreview();
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (currentResults.length > 0) {
         selectedIndex = (selectedIndex - 1 + currentResults.length) % currentResults.length;
         updateSelectedVisual();
+        schedulePreview();
       }
+    } else if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      setPaletteExpanded(!paletteExpanded);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (currentResults[selectedIndex]) {
@@ -4489,6 +4532,11 @@
   }
 
   function renderResults() {
+    renderResultsList();
+    schedulePreview();
+  }
+
+  function renderResultsList() {
     if (commandPaletteDisposed || !listEl) return;
     updateCommandHighlight();
 
@@ -5112,6 +5160,15 @@
   async function openResultDetail(result, e, flowOptions = {}) {
     const flowSteps = Number(flowOptions?.flowSteps || 0);
     reportPaletteUsage('palette_command', result);
+    if (isInlinePreviewActive() && PREVIEW_RESULT_TYPES.has(result?.type)) {
+      const index = currentResults.indexOf(result);
+      if (index >= 0 && index !== selectedIndex) {
+        selectedIndex = index;
+        updateSelectedVisual();
+      }
+      clearTimeout(previewTimer);
+      previewResultKey = previewKeyFor(result, index);
+    }
     if (result.type === 'action' && result.data.unavailableReason) {
       closePalette();
       showProcessSyncNotice(`${result.data.title}: ${result.data.unavailableReason}`);
@@ -5290,6 +5347,153 @@
     }
   }
 
+  // ===== Modo ampliado =====
+  // Os detalhes abrem no painel à direita quando a paleta está ampliada e no modal quando não está.
+  const PREVIEW_RESULT_TYPES = new Set(['empenho', 'contrato', 'condh_document', 'data_row', 'comprar_ata', 'comprar_carona']);
+
+  function isInlinePreviewActive() {
+    return Boolean(paletteExpanded && previewPaneEl?.isConnected && previewBodyEl && overlayEl?.classList.contains('suape-cp-visible'));
+  }
+
+  function beginDetailView(title) {
+    if (isInlinePreviewActive()) {
+      // Um corpo novo a cada item: respostas atrasadas de um item anterior escrevem num nó já descartado.
+      const fresh = document.createElement('div');
+      fresh.className = 'suape-cp-preview-body';
+      previewBodyEl.replaceWith(fresh);
+      previewBodyEl = fresh;
+      if (previewTitleEl) previewTitleEl.textContent = title;
+      return {
+        inline: true,
+        body: fresh,
+        titleEl: previewTitleEl,
+        isAlive: () => fresh.isConnected && Boolean(overlayEl?.classList.contains('suape-cp-visible')),
+      };
+    }
+    const titleEl = detailDialogEl.querySelector('.suape-cp-detail-title');
+    titleEl.textContent = title;
+    return {
+      inline: false,
+      body: detailDialogEl.querySelector('.suape-cp-detail-body'),
+      titleEl,
+      isAlive: () => detailOverlayEl.classList.contains('suape-cp-visible'),
+    };
+  }
+
+  function showDetailView(view) {
+    if (!view.inline) detailOverlayEl.classList.add('suape-cp-visible');
+  }
+
+  function previewKeyFor(result, index) {
+    if (!result) return 'none';
+    const data = result.data || {};
+    if (data.row) {
+      const rowId = data.row.id ?? data.row.numero ?? JSON.stringify(data.row).slice(0, 160);
+      return `${result.type}:${data.id || ''}:${rowId}`;
+    }
+    const id = data.linha_key || data.item_key || data.chave || data.numero || data.id || data.numeroAta || data.group || `${index}`;
+    return `${result.type}:${id}`;
+  }
+
+  function applyPaletteExpanded() {
+    if (!overlayEl) return;
+    overlayEl.classList.toggle('suape-cp-expanded', paletteExpanded);
+    const button = overlayEl.querySelector('#suape-cp-expand-toggle');
+    if (button) {
+      setElementHtml(button, paletteExpanded ? ICONS.minimize : ICONS.maximize);
+      const label = paletteExpanded ? 'Reduzir (Shift + Enter)' : 'Ampliar (Shift + Enter)';
+      button.title = label;
+      button.setAttribute('aria-label', paletteExpanded ? 'Reduzir a busca' : 'Ampliar a busca');
+      button.setAttribute('aria-pressed', String(paletteExpanded));
+    }
+    const footerLabel = overlayEl.querySelector('.suape-cp-expand-label');
+    if (footerLabel) footerLabel.textContent = paletteExpanded ? 'Reduzir' : 'Ampliar';
+  }
+
+  function setPaletteExpanded(value) {
+    paletteExpanded = Boolean(value);
+    try {
+      localStorage.setItem(EXPANDED_STORAGE_KEY, paletteExpanded ? '1' : '0');
+    } catch (_) {}
+    applyPaletteExpanded();
+    previewResultKey = '';
+    if (paletteExpanded) {
+      closeDetailModal();
+      schedulePreview(0);
+    }
+    if (listEl) {
+      const selected = listEl.querySelector('.suape-cp-item-selected');
+      selected?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }
+
+  function schedulePreview(delay = 180) {
+    if (!isInlinePreviewActive()) return;
+    clearTimeout(previewTimer);
+    if (delay <= 0) {
+      renderSelectedPreview();
+      return;
+    }
+    previewTimer = setTimeout(renderSelectedPreview, delay);
+  }
+
+  function renderPreviewEmpty(title, description) {
+    const view = beginDetailView(title);
+    setElementHtml(view.body, `
+      <div class="suape-cp-empty">
+        <p class="suape-cp-empty-title">${escapeHtml(title)}</p>
+        ${description ? `<p class="suape-cp-empty-desc">${escapeHtml(description)}</p>` : ''}
+      </div>
+    `);
+  }
+
+  function renderGenericPreview(result, index) {
+    const item = listEl?.querySelector(`.suape-cp-item[data-index="${index}"]`);
+    const title = (item?.querySelector('.suape-cp-item-title-text')?.textContent || result.data?.title || 'Item selecionado').trim();
+    const subtitle = (item?.querySelector('.suape-cp-item-subtitle')?.textContent || result.data?.description || '').replace(/\s+/g, ' ').trim();
+    const hint = (item?.querySelector('.suape-cp-item-action-hint')?.textContent || '').replace(/↵/g, '').trim();
+    const actionLabel = hint || 'Abrir';
+    const view = beginDetailView(title);
+    setElementHtml(view.body, `
+      <div class="suape-cp-info-card">
+        <p class="suape-cp-entry-title" style="margin:0;">${escapeHtml(title)}</p>
+        ${subtitle ? `<p class="suape-cp-entry-desc" style="margin:6px 0 0;">${escapeHtml(subtitle)}</p>` : ''}
+      </div>
+      <p class="suape-cp-empty-desc" style="margin:0;">Este item não tem detalhes para mostrar aqui. Enter executa a ação.</p>
+      <div class="suape-cp-detail-links">
+        <button type="button" class="suape-cp-detail-link-btn" data-preview-run="1">${escapeHtml(actionLabel)} ↵</button>
+      </div>
+    `);
+    view.body.querySelector('[data-preview-run]')?.addEventListener('click', () => {
+      const current = currentResults[index];
+      if (current) void openResultDetail(current);
+    });
+  }
+
+  function renderSelectedPreview() {
+    clearTimeout(previewTimer);
+    if (!isInlinePreviewActive()) return;
+    const index = selectedIndex;
+    const result = currentResults[index];
+    if (!result) {
+      previewResultKey = 'none';
+      renderPreviewEmpty('Nada selecionado', 'Digite algo na busca e use ↑ ↓ para ver os detalhes de cada resultado aqui.');
+      return;
+    }
+    const key = previewKeyFor(result, index);
+    if (key === previewResultKey && previewBodyEl?.isConnected) return;
+    previewResultKey = key;
+    switch (result.type) {
+      case 'empenho': openEmpenhoDetail(result.data); return;
+      case 'contrato': void openContratoDetail(result.data); return;
+      case 'condh_document': void openCondhDocumentDetail(result.data); return;
+      case 'data_row': void openDataCommandDetail(result.data.id, result.data.row); return;
+      case 'comprar_ata': void openComprarAtaDetail(result.data); return;
+      case 'comprar_carona': openComprarCaronaDetail(result.data); return;
+      default: renderGenericPreview(result, index);
+    }
+  }
+
   // Empenho Detail Modal
   function openEmpenhoDetail(emp) {
     const saldo = calculateEmpenhoSaldo(emp);
@@ -5297,8 +5501,8 @@
     const liquidado = Number(emp.valor_liquidado_oficial || emp.valor_liquidado || 0);
     const pago = Number(emp.valor_pago_oficial || 0);
 
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Nota de Empenho: ${emp.numero}`;
+    const view = beginDetailView(`Nota de Empenho: ${emp.numero}`);
+    const body = view.body;
 
     setElementHtml(body, `
       <div class="suape-cp-metric-grid">
@@ -5366,7 +5570,7 @@
       </div>
     `);
 
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
   }
 
   function comprarLinkButtons(links) {
@@ -5392,7 +5596,7 @@
     return `<div class="suape-cp-info-row"><span class="suape-cp-info-key">${escapeHtml(label)}:</span><span class="suape-cp-info-val${mono ? ' font-mono' : ''}">${escapeHtml(value)}</span></div>`;
   }
 
-  function renderComprarAtaDetail(body, row, unidades) {
+  function renderComprarAtaDetail(body, row, unidades, siblings = null) {
     const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
     const campusRow = unidades.find((unidade) => String(unidade.unidade_codigo || '').trim() === campusUasg);
     const gerenciadora = unidades.find((unidade) => String(unidade.tipo_unidade || '').toUpperCase() === 'GERENCIADORA') || row;
@@ -5451,21 +5655,48 @@
         { label: 'Abrir no SIAGES', url: row.ata_key ? `${SIAGES_APP_URL}/atas-registro-precos?ata=${encodeURIComponent(row.ata_key)}` : '' },
         { label: 'Abrir no PNCP', url: row.link_ata_pncp || '' },
       ])}
+
+      ${Array.isArray(siblings) ? `<div class="suape-cp-sibling-list" style="display:flex;flex-direction:column;gap:8px;">${comprarAtaSiblingsHtml(row, siblings)}</div>` : ''}
     `);
     bindComprarLinkButtons(body);
+    if (Array.isArray(siblings)) {
+      const siblingRows = [];
+      const seen = new Set([row.item_key]);
+      for (const sibling of siblings) {
+        const key = sibling.item_key || `${sibling.numero_item}`;
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        siblingRows.push(siblings.find((other) => (other.item_key || `${other.numero_item}`) === key && String(other.tipo_unidade || '').toUpperCase() === 'GERENCIADORA') || sibling);
+      }
+      body.querySelectorAll('[data-sibling-index]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const next = siblingRows[Number(button.dataset.siblingIndex)];
+          if (next) void openComprarAtaDetail({ ...next, aceita_adesao: next.aceita_adesao ?? row.aceita_adesao });
+        });
+      });
+    }
   }
 
   async function openComprarAtaDetail(row) {
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Ata ${row.numero_ata || ''}`.trim();
+    const view = beginDetailView(`Ata ${row.numero_ata || ''}`.trim());
+    const body = view.body;
     setElementHtml(body, `
       <div class="suape-cp-empty">
         <div class="suape-cp-spinner"></div>
         <p class="suape-cp-empty-title">Carregando a ata...</p>
       </div>
     `);
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
     let unidades = [];
+    // No modo ampliado, a tela mostra também os outros itens da mesma ata para navegar entre eles.
+    const siblingsPromise = view.inline && row.ata_key
+      ? fetchFromSupabase('atas_registro_precos_itens_saldo', encodeRestQuery({
+        select: COMPRAR_SELECT,
+        ata_key: `eq.${row.ata_key}`,
+        order: 'numero_item.asc',
+        limit: '500',
+      })).then((rows) => (Array.isArray(rows) ? rows : [])).catch(() => null)
+      : Promise.resolve(null);
     try {
       const rows = await fetchFromSupabase('atas_registro_precos_itens_saldo', encodeRestQuery({
         select: COMPRAR_SELECT,
@@ -5476,13 +5707,43 @@
     } catch (_) {
       unidades = [row];
     }
-    if (!detailOverlayEl.classList.contains('suape-cp-visible')) return;
-    renderComprarAtaDetail(body, row, unidades.length ? unidades : [row]);
+    const siblings = await siblingsPromise;
+    if (!view.isAlive()) return;
+    renderComprarAtaDetail(body, row, unidades.length ? unidades : [row], siblings);
+  }
+
+  function comprarAtaSiblingsHtml(row, siblings) {
+    if (!Array.isArray(siblings)) return '';
+    const campusUasg = cachedCampusUasg || DEFAULT_CAMPUS_UASG;
+    const byItem = new Map();
+    for (const sibling of siblings) {
+      const key = sibling.item_key || `${sibling.numero_item}`;
+      if (!key || key === row.item_key) continue;
+      const entry = byItem.get(key) || { row: sibling, saldoCampus: null, saldoTotal: 0, unidades: 0 };
+      const saldo = comprarNumber(sibling.saldo_empenho) || 0;
+      entry.saldoTotal += saldo;
+      entry.unidades += 1;
+      if (String(sibling.unidade_codigo || '').trim() === campusUasg) entry.saldoCampus = saldo;
+      if (String(sibling.tipo_unidade || '').toUpperCase() === 'GERENCIADORA') entry.row = { ...sibling };
+      byItem.set(key, entry);
+    }
+    const items = Array.from(byItem.values());
+    const heading = `<div class="suape-cp-group-header"><span class="suape-cp-group-title">Outros itens desta ata (${items.length})</span></div>`;
+    if (!items.length) return `${heading}<p class="suape-cp-empty-desc">A ata não tem outros itens vigentes.</p>`;
+    return `${heading}${items.map((entry, i) => `
+      <button type="button" class="suape-cp-entry-card suape-cp-sibling-item" data-sibling-index="${i}">
+        <span class="suape-cp-entry-top">
+          <span class="suape-cp-entry-title">Item ${escapeHtml(entry.row.numero_item || '—')} • ${escapeHtml(comprarItemTitle(entry.row))}</span>
+          <span class="suape-cp-entry-value">${formatCurrency(entry.row.valor_unitario || 0)}</span>
+        </span>
+        <span class="suape-cp-entry-desc">${entry.saldoCampus !== null ? `Saldo do seu campus ${formatNumber(entry.saldoCampus)} • ` : ''}Saldo ${formatNumber(entry.saldoTotal)} em ${entry.unidades} unidade(s)</span>
+      </button>
+    `).join('')}`;
   }
 
   function openComprarCaronaDetail(item) {
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Carona: ata ${item.numeroAta || ''}`.trim();
+    const view = beginDetailView(`Carona: ata ${item.numeroAta || ''}`.trim());
+    const body = view.body;
     setElementHtml(body, `
       <div class="suape-cp-metric-grid">
         <div class="suape-cp-metric-card">
@@ -5508,20 +5769,20 @@
       ${comprarLinkButtons([{ label: 'Abrir no PNCP', url: item.linkAtaPncp || '' }])}
     `);
     bindComprarLinkButtons(body);
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
   }
 
   async function openCondhDocumentDetail(documento) {
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
     const displayId = getCondhDisplayNumber(documento.id);
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Documento hábil: ${displayId}`;
+    const view = beginDetailView(`Documento hábil: ${displayId}`);
+    const body = view.body;
     setElementHtml(body, `
       <div class="suape-cp-empty">
         <div class="suape-cp-spinner"></div>
         <p class="suape-cp-empty-title">Carregando detalhes de ${escapeHtml(displayId)}...</p>
       </div>
     `);
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
 
     try {
       const accessToken = await getCondhAuthorizedSession();
@@ -5603,8 +5864,8 @@
 
   // Contrato Detail Modal
   async function openContratoDetail(cont) {
-    const body = detailDialogEl.querySelector('.suape-cp-detail-body');
-    detailDialogEl.querySelector('.suape-cp-detail-title').textContent = `Contrato ${cont.numero}`;
+    const view = beginDetailView(`Contrato ${cont.numero}`);
+    const body = view.body;
 
     setElementHtml(body, `
       <div class="suape-cp-empty">
@@ -5614,7 +5875,7 @@
       </div>
     `);
 
-    detailOverlayEl.classList.add('suape-cp-visible');
+    showDetailView(view);
 
     let faturas = [];
     let itens = [];
@@ -6028,11 +6289,30 @@
     }
   } catch (_) {}
 
+  // A paleta nativa do SIAGES não tem os comandos que só existem na extensão. Ao digitar um deles,
+  // a extensão fecha a nativa e abre a sua paleta com o mesmo texto, para seguir a busca ali.
+  const EXTENSION_ONLY_NATIVE_HANDOFF = /^(?:comprar|cr[eé]ditos?|desc|descentraliza\S*|ativ|atividades?)\s/i;
+  function nativeHandoffCommand(value) {
+    const text = String(value || '').replace(/^\s+/, '');
+    if (text.trim().toLowerCase() === 'solrecfin') return 'solrecfin';
+    return EXTENSION_ONLY_NATIVE_HANDOFF.test(text) ? text : '';
+  }
   const nativeSolrecfinInput = event => {
-    if (!IS_SIAGES_PAGE || !event.target.matches?.('[cmdk-input]') || !event.target.closest('[role="dialog"]') || event.target.value.trim().toLowerCase() !== 'solrecfin') return;
+    if (!IS_SIAGES_PAGE || !event.target.matches?.('[cmdk-input]') || !event.target.closest('[role="dialog"]')) return;
+    const command = nativeHandoffCommand(event.target.value);
+    if (!command) return;
     event.target.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', code:'Escape', bubbles:true, cancelable:true }));
     clearTimeout(solrecfinNativeTimer);
-    solrecfinNativeTimer = setTimeout(() => openPalette('solrecfin'), 0);
+    solrecfinNativeTimer = setTimeout(() => {
+      openPalette(command);
+      if (command !== 'solrecfin') void loadData(false);
+      if (inputEl && command !== 'solrecfin') {
+        // Cursor no fim, sem selecionar, para a pessoa continuar digitando o termo.
+        requestAnimationFrame(() => {
+          try { inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length); } catch (_) {}
+        });
+      }
+    }, 0);
   };
   if (IS_SIAGES_PAGE) document.addEventListener('input', nativeSolrecfinInput);
 

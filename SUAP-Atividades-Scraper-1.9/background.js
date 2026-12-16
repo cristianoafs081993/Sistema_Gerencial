@@ -1329,36 +1329,16 @@ async function triggerCommandPaletteInTab(targetTab, action = 'toggle-command-pa
   }
 
   const tabUrl = String(tab.url || tab.pendingUrl || '');
-  let isHttpPage = false;
-  try {
-    isHttpPage = ['http:', 'https:'].includes(new URL(tabUrl).protocol);
-  } catch {
-    isHttpPage = false;
-  }
 
   if (
     action === 'toggle-command-palette'
-    && isHttpPage
-    && !isRestrictedCommandPaletteUrl(tabUrl)
+    && isInjectablePageUrl(tabUrl)
     && chrome?.scripting?.executeScript
   ) {
-    const injectIntoTarget = async (target) => {
-      if (chrome?.scripting?.insertCSS) {
-        await chrome.scripting.insertCSS({ target, files: ['command-palette.css'] }).catch(() => undefined);
-      }
-      await chrome.scripting.executeScript({
-        target,
-        files: ['extension-auth-client.js', 'command-palette.js'],
-      });
-    };
-
     try {
-      try {
-        await injectIntoTarget({ tabId: tab.id, allFrames: true });
-      } catch {
-        await injectIntoTarget({ tabId: tab.id });
-      }
+      await injectCommandPaletteTopFrame(tab.id);
       if (await sendCommandPaletteMessageToTab(tab.id, action)) {
+        injectCommandPaletteChildFrames(tab.id);
         return { ok: true, injected: true };
       }
     } catch {
@@ -1368,7 +1348,8 @@ async function triggerCommandPaletteInTab(targetTab, action = 'toggle-command-pa
 
   if (action === 'toggle-command-palette' && isBrowserNewTabUrl(tabUrl) && chrome?.tabs?.update) {
     try {
-      await chrome.tabs.update(tab.id, { url: 'https://www.google.com/#siagesOpenPalette=1' });
+      openCommandPaletteAfterLoad(tab.id);
+      await chrome.tabs.update(tab.id, { url: COMMAND_PALETTE_NEW_TAB_URL });
       return { ok: true, navigated: true };
     } catch {
       return { ok: false };
@@ -1378,12 +1359,190 @@ async function triggerCommandPaletteInTab(targetTab, action = 'toggle-command-pa
   return { ok: false };
 }
 
+// Modelo híbrido (1.9.135): o manifesto só carrega a paleta de antemão no SIAGES, SUAP, SIAFI e
+// Comprasnet. Nos demais sites o atalho injeta os scripts apenas na aba em que foi usado. O frame
+// principal vem primeiro para a paleta abrir sem esperar os iframes; os frames filhos recebem só o
+// encaminhador de Ctrl+K/Esc e a guarda de foco do PDF, em seguida e sem bloquear a abertura.
+const COMMAND_PALETTE_FILES = ['extension-auth-client.js', 'user-preferences.js', 'command-palette.js'];
+const COMMAND_PALETTE_NEW_TAB_URL = 'https://www.google.com/#siagesOpenPalette=1';
+const COMMAND_PALETTE_NEW_TAB_WAIT_MS = 30000;
+
+async function injectCommandPaletteTopFrame(tabId) {
+  const target = { tabId };
+  if (chrome?.scripting?.insertCSS) {
+    await chrome.scripting.insertCSS({ target, files: ['command-palette.css'] }).catch(() => undefined);
+  }
+  await chrome.scripting.executeScript({ target, files: COMMAND_PALETTE_FILES });
+}
+
+function injectCommandPaletteChildFrames(tabId) {
+  // O frame principal já tem a paleta; os iframes só recebem o script se forem páginas http(s)
+  // fora do gov.br de autenticação, a mesma regra das entradas do manifesto.
+  void (async () => {
+    try {
+      const frameIds = (await readInjectableFrames(tabId))
+        .map((frame) => frame.frameId)
+        .filter((frameId) => frameId !== 0);
+      if (frameIds.length) {
+        await chrome.scripting.executeScript({ target: { tabId, frameIds }, files: ['command-palette.js'] });
+      }
+    } catch {
+      // Frames bloqueados não impedem o uso da paleta no frame principal.
+    }
+  })();
+}
+
+function isInjectablePageUrl(rawUrl) {
+  try {
+    const { protocol } = new URL(String(rawUrl || ''));
+    return ['http:', 'https:'].includes(protocol) && !isRestrictedCommandPaletteUrl(rawUrl);
+  } catch {
+    return false;
+  }
+}
+
+// Lê o endereço e o foco de cada frame da aba. Só esta função curta roda nos frames: os recursos
+// da extensão entram depois, apenas nos frames http(s) fora de acesso.gov.br. "focused" marca o
+// frame que tem o campo em foco (o documento com foco cujo elemento ativo não é outro iframe).
+async function readInjectableFrames(tabId) {
+  const results = await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    func: () => {
+      const tag = document.activeElement?.tagName;
+      return { url: location.href, focused: document.hasFocus() && tag !== 'IFRAME' && tag !== 'FRAME' };
+    },
+  });
+  return (Array.isArray(results) ? results : [])
+    .filter((entry) => typeof entry?.frameId === 'number' && isInjectablePageUrl(entry.result?.url))
+    .map((entry) => ({ frameId: entry.frameId, focused: Boolean(entry.result?.focused) }));
+}
+
+// Carregamento híbrido dos atalhos de clique (Ctrl+;) e do menu de colagem (Alt+V): o manifesto só
+// os carrega de antemão nos sites de trabalho. Nos demais, on-demand-shortcuts.js (ou o comando
+// Alt+V) pede a injeção, feita só no frame em que o atalho foi usado.
+const ON_DEMAND_SHORTCUTS_SOURCE = 'siages-on-demand-shortcuts';
+const ON_DEMAND_FEATURES = Object.freeze({
+  'click-hints': Object.freeze({ css: ['click-hints.css'], js: ['click-hints.js'] }),
+  'process-paste': Object.freeze({ css: ['process-paste-picker.css'], js: ['invoice-dedupe.js', 'process-paste-picker.js'] }),
+});
+
+async function injectOnDemandFeature(tabId, feature, frameIds) {
+  const files = ON_DEMAND_FEATURES[feature];
+  const target = { tabId, frameIds };
+  if (chrome?.scripting?.insertCSS) {
+    await chrome.scripting.insertCSS({ target, files: files.css }).catch(() => undefined);
+  }
+  await chrome.scripting.executeScript({ target, files: files.js });
+}
+
+async function sendProcessPasteMessageToTab(tabId, frameId) {
+  if (typeof tabId !== 'number' || !chrome?.tabs?.sendMessage) return false;
+  const message = { action: 'open-process-paste' };
+  return new Promise((resolve) => {
+    const callback = (response) => {
+      void chrome.runtime?.lastError;
+      resolve(Boolean(response?.ok));
+    };
+    try {
+      const maybePromise = typeof frameId === 'number'
+        ? chrome.tabs.sendMessage(tabId, message, { frameId }, callback)
+        : chrome.tabs.sendMessage(tabId, message, callback);
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then((response) => resolve(Boolean(response?.ok))).catch(() => resolve(false));
+      }
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+// Alt+V: o frame com o campo em foco responde { ok: true } quando o menu está carregado. Sem
+// resposta, injeta o menu nesse frame (ou no principal, se nenhum tiver foco) e repete a mensagem.
+async function triggerProcessPasteInTab(targetTab) {
+  let tab = targetTab;
+  if (!tab?.id) {
+    const [activeTab] = await queryTabs({ active: true, currentWindow: true });
+    tab = activeTab;
+  }
+  if (typeof tab?.id !== 'number') return { ok: false };
+
+  if (await sendProcessPasteMessageToTab(tab.id)) return { ok: true };
+
+  if (!isInjectablePageUrl(tab.url || tab.pendingUrl) || !chrome?.scripting?.executeScript) return { ok: false };
+  try {
+    const frames = await readInjectableFrames(tab.id);
+    const frame = frames.find((entry) => entry.focused) || frames.find((entry) => entry.frameId === 0);
+    if (!frame) return { ok: false };
+    await injectOnDemandFeature(tab.id, 'process-paste', [frame.frameId]);
+    if (await sendProcessPasteMessageToTab(tab.id, frame.frameId)) {
+      return { ok: true, injected: true, frameId: frame.frameId };
+    }
+  } catch {
+    // A aba pode bloquear scripting (ex.: páginas internas ou Chrome Web Store).
+  }
+  return { ok: false };
+}
+
+// A Nova Guia não aceita scripts: o atalho leva a aba ao Google e injeta a paleta quando a página
+// termina de carregar. O próprio script lê #siagesOpenPalette=1 e abre; se a âncora se perder no
+// caminho, a mensagem de alternância abre a paleta.
+function openCommandPaletteAfterLoad(tabId) {
+  const onUpdated = chrome?.tabs?.onUpdated;
+  if (!onUpdated?.addListener || !chrome?.scripting?.executeScript) return;
+  let timer = null;
+  const stop = () => {
+    try { onUpdated.removeListener?.(listener); } catch { /* listener já removido */ }
+    if (timer) clearTimeout(timer);
+  };
+  const listener = (updatedTabId, changeInfo, updatedTab) => {
+    if (updatedTabId !== tabId || changeInfo?.status !== 'complete') return;
+    const url = String(updatedTab?.url || '');
+    if (!/^https:\/\/www\.google\.[^/]+\//i.test(url)) return;
+    stop();
+    void (async () => {
+      try {
+        await injectCommandPaletteTopFrame(tabId);
+        const [probe] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: () => Boolean(document.getElementById('suape-cp-overlay')?.classList.contains('suape-cp-visible')),
+        });
+        if (!probe?.result) await sendCommandPaletteMessageToTab(tabId);
+        injectCommandPaletteChildFrames(tabId);
+      } catch {
+        // A aba pode ter sido fechada ou navegado para uma página bloqueada.
+      }
+    })();
+  };
+  onUpdated.addListener(listener);
+  timer = setTimeout(stop, COMMAND_PALETTE_NEW_TAB_WAIT_MS);
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.source === COMMAND_PALETTE_SOURCE && ['toggle-in-top-frame', 'close-in-top-frame'].includes(message.type)) {
     const action = message.type === 'close-in-top-frame' ? 'close-command-palette' : 'toggle-command-palette';
     void triggerCommandPaletteInTab(sender?.tab, action)
       .then((result) => sendResponse({ ok: true, ...result }))
       .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha ao acionar a paleta.' }));
+    return true;
+  }
+  if (message?.source === ON_DEMAND_SHORTCUTS_SOURCE && message.type === 'load-feature') {
+    const tabId = sender?.tab?.id;
+    const frameId = sender?.frameId;
+    const feature = String(message.feature || '');
+    if (
+      sender?.id !== chrome.runtime.id
+      || typeof tabId !== 'number'
+      || typeof frameId !== 'number'
+      || !Object.prototype.hasOwnProperty.call(ON_DEMAND_FEATURES, feature)
+      || !isInjectablePageUrl(sender?.url)
+      || !chrome?.scripting?.executeScript
+    ) {
+      sendResponse({ ok: false, error: 'Pedido de carregamento recusado.' });
+      return undefined;
+    }
+    void injectOnDemandFeature(tabId, feature, [frameId])
+      .then(() => sendResponse({ ok: true }))
+      .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha ao carregar o atalho.' }));
     return true;
   }
   if (message?.source === 'siages-siafi-analysis') {
@@ -1784,10 +1943,7 @@ if (chrome?.commands?.onCommand) {
     }
     if (command === 'open-process-paste') {
       try {
-        const [activeTab] = tab?.id ? [tab] : await chrome.tabs.query({ active: true, currentWindow: true });
-        if (activeTab?.id) {
-          chrome.tabs.sendMessage(activeTab.id, { action: 'open-process-paste' });
-        }
+        await triggerProcessPasteInTab(tab);
       } catch {
         // Ignora erro
       }
