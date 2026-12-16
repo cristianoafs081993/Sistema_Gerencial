@@ -1100,21 +1100,6 @@
     }
     if (isSummaryBlockVisible('caminho-processo')) renderProcessFlow(container);
     if (isSummaryBlockVisible('lista-credores')) renderLcCard(container);
-    // Tudo oculto: explica onde reativar, em vez de deixar a aba vazia.
-    const effectiveHidden = isSuperAdminUser
-      ? hiddenSummaryBlocks
-      : new Set([...hiddenSummaryBlocks, ...policyHiddenSummaryBlocks]);
-    if (effectiveHidden.size && !container.querySelector('.suape-section, .suape-flow-card')) {
-      const allBlockedByPolicy = !isSuperAdminUser && userPreferencesApi &&
-        policyHiddenSummaryBlocks.size >= userPreferencesApi.SUMMARY_BLOCKS.length;
-      container.appendChild(createElement(
-        'div',
-        'suape-empty suape-summary-hidden-note',
-        allBlockedByPolicy
-          ? 'Os blocos do Resumo estão ocultos por configuração do administrador.'
-          : 'Os blocos do Resumo estão ocultos. Escolha quais mostrar no popup da extensão, em “Painel do processo”.',
-      ));
-    }
   }
 
   function applyUserPreferences(raw) {

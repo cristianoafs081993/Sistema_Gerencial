@@ -3760,7 +3760,7 @@ async function saveSummaryBlocks(hiddenSummaryBlocks) {
     const visible = availableBlocks.filter((block) => !hidden.has(block.id)).length;
     setFormMessage(summaryBlocksMessage, visible
       ? `Resumo atualizado: ${visible} de ${total} blocos visíveis.`
-      : 'Todos os blocos ocultos. O Resumo vai mostrar um aviso para reativá-los aqui.');
+      : 'Todos os blocos ocultos. O Resumo fica vazio até você reativá-los aqui.');
   } catch (error) {
     setFormMessage(summaryBlocksMessage, formatExtensionAuthError(error), true);
     renderSummaryBlocks();
