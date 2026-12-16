@@ -1019,11 +1019,14 @@
 
   // Listener para acionamento via chrome.commands (se registrado no manifest)
   if (globalThis.chrome?.runtime?.onMessage) {
-    chrome.runtime.onMessage.addListener((message) => {
+    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (message?.action === 'toggle-process-paste' || message?.action === 'open-process-paste') {
-        if (!shouldHandleCommandInThisFrame()) return;
+        if (!shouldHandleCommandInThisFrame()) return undefined;
         togglePicker();
+        // A resposta diz ao background que algum frame tratou o comando; sem ela, ele injeta o menu.
+        if (typeof sendResponse === 'function') sendResponse({ ok: true });
       }
+      return undefined;
     });
   }
 
