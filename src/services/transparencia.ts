@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { DocumentoDespesa, DocumentoDespesaAPI, OperacaoEmpenho, DocumentoItem, Retencao, CreditoDisponivel } from '@/types';
 import { formatarDocumento, parseCurrency } from '@/lib/utils';
+import { parseCondhConsulta } from '@/lib/paletteSearch';
 import { addDays, format, isAfter, isBefore, parse } from 'date-fns';
 import { dominioService } from './dominio';
 import { creditosDisponiveisService } from './creditosDisponiveis';
@@ -519,14 +520,8 @@ export const transparenciaService = {
         favorecidoDocumentoOuNumero: string,
         options?: { page?: number; perPage?: number; client?: SupabaseClient },
     ): Promise<{ data: DocumentoDespesa[]; total: number }> {
-        const consulta = favorecidoDocumentoOuNumero.trim();
-        const documentoNormalizado = consulta.replace(/\D/g, '');
-        const numeroDocumento = consulta.toUpperCase().replace(/[^A-Z0-9]/g, '');
-        const isBuscaPorDocumento = /^[\d.\-/\s]+$/.test(consulta) && /^(?:\d{11}|\d{14})$/.test(documentoNormalizado);
-        const isBuscaPorNumeroCompleto = /^\d{4,}(?:NP|RP)\d+$/.test(numeroDocumento);
-        const isBuscaPorNumeroParcial = /^\d+$/.test(consulta) && !isBuscaPorDocumento;
-        const isBuscaPorNumero = isBuscaPorNumeroCompleto || isBuscaPorNumeroParcial;
-        if (!isBuscaPorDocumento && !isBuscaPorNumero) {
+        const consulta = parseCondhConsulta(favorecidoDocumentoOuNumero);
+        if (!consulta) {
             return { data: [], total: 0 };
         }
 
@@ -539,16 +534,28 @@ export const transparenciaService = {
             .from('documentos_habeis')
             .select(DOCUMENTOS_HABEIS_SELECT, { count: 'exact' });
 
-        if (isBuscaPorDocumento) {
-            const documentoFormatado = formatarDocumento(documentoNormalizado);
+        // Só documentos de origem RP ou NP. Os valores abaixo têm apenas letras e dígitos (ver parseCondhConsulta).
+        const somenteRpNp = 'id.ilike.%NP%,id.ilike.%RP%';
+        if (consulta.kind === 'favorecido') {
+            const documentoFormatado = formatarDocumento(consulta.value);
             query = query
-                .in('favorecido_documento', Array.from(new Set([documentoNormalizado, documentoFormatado])))
-                .or('id.ilike.%NP%,id.ilike.%RP%');
+                .in('favorecido_documento', Array.from(new Set([consulta.value, documentoFormatado])))
+                .or(somenteRpNp);
+        } else if (consulta.kind === 'numero' || consulta.kind === 'numero-parcial') {
+            query = query
+                .ilike('id', `%${consulta.value}`)
+                .or(somenteRpNp);
+        } else if (consulta.kind === 'numero-ou-documento') {
+            query = query.or(`and(or(${somenteRpNp}),or(id.ilike.%${consulta.value},favorecido_documento.ilike.%${consulta.value}%))`);
+        } else if (consulta.kind === 'documento-parcial') {
+            query = query
+                .ilike('favorecido_documento', `%${consulta.value}%`)
+                .or(somenteRpNp);
         } else {
-            const sufixo = isBuscaPorNumeroCompleto ? numeroDocumento : consulta;
-            query = query
-                .ilike('id', `%${sufixo}`)
-                .or('id.ilike.%NP%,id.ilike.%RP%');
+            for (const palavra of consulta.words) {
+                query = query.ilike('favorecido_nome', `%${palavra}%`);
+            }
+            query = query.or(somenteRpNp);
         }
 
         const { data, error, count } = await query

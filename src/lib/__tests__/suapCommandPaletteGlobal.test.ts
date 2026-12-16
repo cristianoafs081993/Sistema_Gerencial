@@ -65,6 +65,16 @@ function createFetchMock(options: {
       rows = documents.filter((documento) => {
         const id = String(documento.id || '').toUpperCase();
         if (!/(NP|RP)/.test(id)) return false;
+        const normalizedDocument = String(documento.favorecido_documento || '').replace(/\D/g, '');
+        const andFilter = url.searchParams.get('and') || '';
+        const nameWords = Array.from(andFilter.matchAll(/favorecido_nome\.ilike\.\*([^*]+)\*/g)).map((match) => match[1]);
+        if (nameWords.length) {
+          const name = String(documento.favorecido_nome || '').toLowerCase();
+          return nameWords.every((word) => name.includes(word));
+        }
+        const eitherMatch = andFilter.match(/or\(id\.ilike\.\*(\d+),favorecido_documento\.ilike\.\*(\d+)\*\)/);
+        if (eitherMatch) return id.endsWith(eitherMatch[1]) || normalizedDocument.includes(eitherMatch[2]);
+        if (beneficiaryFilter?.startsWith('ilike.*')) return normalizedDocument.includes(beneficiaryFilter.slice('ilike.*'.length, -1));
         if (beneficiaryFilter) {
           const wanted = beneficiaryFilter.match(/^in\.\((.*)\)$/)?.[1]?.split(',') || [];
           const normalized = String(documento.favorecido_documento || '').replace(/\D/g, '');
@@ -527,6 +537,36 @@ describe('paleta global da extensao Suape', () => {
     const request = requests.find(({ url }) => url.pathname.endsWith('/documentos_habeis'))!;
     expect(request.url.searchParams.get('id')).toBe('ilike.*82');
     expect(request.url.searchParams.get('or')).toBe('(id.ilike.*NP*,id.ilike.*RP*)');
+  });
+
+  it('busca RP e NP pelo nome do favorecido e por parte do CPF/CNPJ no comando condh', async () => {
+    installExtensionAuth();
+    const documents = [
+      documentRow({ id: '158366264352026NP000090', favorecido_nome: 'ASSOCIACAO DOS PRODUTORES DE ANGICOS', favorecido_documento: '45699339000166' }),
+      documentRow({ id: '158366264352026NP000091', favorecido_nome: 'ECO FACILITIES LTDA', favorecido_documento: '19945028000120' }),
+    ];
+    const { fetchMock, requests } = createFetchMock({ documents });
+    vi.stubGlobal('fetch', fetchMock);
+    window.eval(contentScript);
+    const input = openPalette();
+    await flushMicrotasks();
+    const documentRequests = () => requests.filter(({ url }) => url.pathname.endsWith('/documentos_habeis'));
+
+    fireEvent.input(input, { target: { value: 'condh Associação Angicos' } });
+    await waitFor(() => expect(document.body.textContent).toContain('2026NP000090'));
+    expect(document.body.textContent).not.toContain('2026NP000091');
+    expect(documentRequests().at(-1)!.url.searchParams.get('and')).toBe('(favorecido_nome.ilike.*associacao*,favorecido_nome.ilike.*angicos*)');
+    expect(documentRequests().at(-1)!.url.searchParams.get('or')).toBe('(id.ilike.*NP*,id.ilike.*RP*)');
+
+    fireEvent.input(input, { target: { value: 'condh 19.945.028' } });
+    await waitFor(() => expect(document.body.textContent).toContain('2026NP000091'));
+    expect(document.body.textContent).not.toContain('2026NP000090');
+    expect(documentRequests().at(-1)!.url.searchParams.get('favorecido_documento')).toBe('ilike.*19945028*');
+
+    fireEvent.input(input, { target: { value: 'condh 945028' } });
+    await waitFor(() => expect(documentRequests().at(-1)!.url.searchParams.get('and'))
+      .toBe('(or(id.ilike.*NP*,id.ilike.*RP*),or(id.ilike.*945028,favorecido_documento.ilike.*945028*))'));
+    await waitFor(() => expect(document.body.textContent).toContain('2026NP000091'));
   });
 
   it('percorre resultados em páginas de 20 documentos', async () => {
@@ -1244,6 +1284,46 @@ describe('paleta global da extensao Suape', () => {
     // Abrir detalhes do empenho e verificar exibição da UASG / Campus
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(document.querySelector('.suape-cp-detail-body')?.textContent).toContain('158366 — Currais Novos'));
+  });
+
+  it('busca empenhos pelo nome sem acento e pelo CPF/CNPJ com ou sem máscara', async () => {
+    installExtensionAuth();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      const table = url.pathname.split('/').at(-1);
+      if (table === 'empenhos') {
+        const rows = [
+          {
+            id: 'emp-cn-120', campus_uasg: '158366', numero: '2026NE000120', descricao: 'Merenda', valor: 5000,
+            status: 'pendente', tipo: 'exercicio', favorecido_nome: 'ASSOCIACAO DOS PRODUTORES RURAIS DE ANGICOS',
+            favorecido_documento: '45.699.339/0001-66',
+          },
+          {
+            id: 'emp-cn-121', campus_uasg: '158366', numero: '2026NE000121', descricao: 'Bolsa', valor: 700,
+            status: 'pendente', tipo: 'exercicio', favorecido_nome: 'LUCAS GABRIEL GUEDES LIMEIRA',
+            favorecido_documento: '133.884.434-24',
+          },
+        ];
+        return { ok: true, status: 200, json: async () => rows, headers: { get: () => null } };
+      }
+      return { ok: true, status: 200, json: async () => [], headers: { get: () => null } };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    window.eval(contentScript);
+    const input = openPalette();
+    await flushMicrotasks();
+
+    for (const value of ['associação angicos', '45699339000166', '45.699.339/0001-66']) {
+      fireEvent.input(input, { target: { value } });
+      await waitFor(() => expect(document.body.textContent).toContain('2026NE000120'));
+      expect(document.body.textContent).not.toContain('2026NE000121');
+    }
+    for (const value of ['limeira lucas', '133.884.434', '13388443424']) {
+      fireEvent.input(input, { target: { value } });
+      await waitFor(() => expect(document.body.textContent).toContain('2026NE000121'));
+      expect(document.body.textContent).not.toContain('2026NE000120');
+    }
+    expect(document.querySelector('.suape-cp-highlight')?.textContent).toBe('133.884.434-24');
   });
 
   it('exibe contratos com busca por CNPJ, badge de vigência e dossiê com 4 abas (Empenhos, Faturas, Itens, Termos) usando as colunas reais do PostgREST', async () => {
