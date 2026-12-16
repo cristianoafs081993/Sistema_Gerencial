@@ -6,8 +6,11 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
-    // Threads iniciam mais rápido que processos no Windows (~10% mais rápido na suíte completa)
-    pool: "threads",
+    // Threads iniciam mais rápido que processos no Windows (~10% mais rápido na suíte completa).
+    // No CI o npm instala o pacote opcional canvas (via pdfjs-dist), e o jsdom passa a carregá-lo;
+    // o binário nativo do canvas 2.x não carrega em mais de uma thread ("Module did not self-register")
+    // e derrubava metade dos arquivos de teste. Lá usamos processos.
+    pool: process.env.CI ? "forks" : "threads",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],

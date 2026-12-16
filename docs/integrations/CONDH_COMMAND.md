@@ -7,6 +7,11 @@ O comando `condh` consulta documentos hábeis de origem RP ou NP. Ele está disp
 - `condh 07.805.649/0001-29` ou `condh 07805649000129`: busca pelo CPF/CNPJ do favorecido, com ou sem pontuação. São aceitos 11 ou 14 dígitos, sem validação dos dígitos verificadores.
 - `condh 2026NP000085` ou `condh 2026RP000085`: busca pelo número da RP/NP. A pesquisa também encontra o identificador completo quando ele contém um prefixo antes do número do documento.
 - `condh 82`: busca pelo sufixo numérico; neste exemplo, retorna RP e NP terminadas em `82`, como `2026NP000082` e `2026RP000082`. Entradas numéricas com 11 ou 14 dígitos são interpretadas como CPF/CNPJ, não como sufixo.
+- `condh 07.805.649` ou `condh ***.696.419-**`: busca por parte do CPF/CNPJ digitada com pontuação (pelo menos 5 dígitos; os asteriscos do CPF mascarado do SIAFI são ignorados).
+- `condh 805649`: de 5 a 10 dígitos sem pontuação, traz tanto RP/NP terminadas nesses dígitos quanto as de favorecido cujo CPF/CNPJ os contém. Até 4 dígitos continua sendo só o final do número.
+- `condh Associação Angicos`: busca pelo nome do favorecido (pelo menos 3 letras), sem diferenciar acentos nem maiúsculas; todas as palavras precisam aparecer no nome, em qualquer ordem.
+
+A interpretação fica em `parseCondhConsulta` (`src/lib/paletteSearch.ts`), usada pela paleta do site e por `transparenciaService.getDocumentosPorFavorecido`; a extensão repete a mesma regra em `parseCondhQuery` (`command-palette.js`, desde 1.9.137). Os resultados mostram o CPF/CNPJ do favorecido ao lado do nome, com o trecho buscado em destaque.
 
 ## Comportamento
 

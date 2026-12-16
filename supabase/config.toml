@@ -104,6 +104,10 @@ verify_jwt = false
 [functions.cleanup-siafi-capturas]
 verify_jwt = false
 
+# Internal cron secret or service_role, validated in handler.
+[functions.cleanup-bolsas-pdfs]
+verify_jwt = false
+
 [functions.fornecedor-imr-portal]
 verify_jwt = false
 

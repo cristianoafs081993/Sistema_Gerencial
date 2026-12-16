@@ -286,6 +286,35 @@ describe('process-document 1.9', () => {
     expect(summary?.querySelectorAll('.suape-copy').length).toBeGreaterThan(8);
   });
 
+  it('avisa quando a nota veio do Contratos.gov.br e onde a leitura do PDF discorda', async () => {
+    const api = loadProcessScript();
+    await api.installToolkit();
+    await waitFor(() => expect(document.getElementById('siages-suap-finance-frame')).toBeTruthy());
+    const frame = document.getElementById('siages-suap-finance-frame') as HTMLIFrameElement;
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br', source: frame.contentWindow,
+      data: { source: 'siages', type: 'siages:suap-process-snapshot', version: 1, payload: {
+        fallback: { suapId: '322', processNumber: '23035.000002.2026-11' },
+        process: { suapId: '322', numProcesso: '23035.000002.2026-11', status: 'processing_extraction', beneficiario: 'Fornecedor Beta', cpfCnpj: '11.205.406/0001-27', dadosCompletos: {
+          val_nf: '4.100,00',
+          notas_fiscais: [{ numero: '6396', data_emissao: '17/11/2026', valor: '4.100,00' }],
+          empenhos: ['2026NE000083'],
+          contratos_instrumento_cobranca: {
+            fonte: 'contratos.gov.br',
+            divergencias: [{ campo: 'valor', contratos: '4.100,00', ia: '4.010,00' }],
+            numeros_corrigidos_pela_chave: [{ lancado: '3.396', chave: '6396' }],
+          },
+        } },
+      } },
+    }));
+
+    const summary = document.querySelector('[data-panel="summary"]');
+    expect(summary).toHaveTextContent('Fornecedor, nota, valor e empenho vieram do Contratos.gov.br.');
+    expect(summary).toHaveTextContent('Confira o valor: no Contratos está 4.100,00, na leitura do PDF 4.010,00.');
+    expect(summary).toHaveTextContent('No Contratos a nota foi lançada como 3.396; vale 6396, da chave de acesso.');
+    expect(summary).toHaveTextContent('2026NE000083');
+  });
+
   it('oculta os blocos do Resumo escolhidos no popup e reage à mudança com o painel aberto', async () => {
     const testWindow = window as typeof window & { SiagesUserPreferences?: unknown; chrome?: { storage: { onChanged: { addListener: ReturnType<typeof vi.fn> } } } };
     syncValues['siages-user-preferences'] = { hiddenSummaryBlocks: ['beneficiario', 'dados-bancarios'] };
@@ -311,8 +340,8 @@ describe('process-document 1.9', () => {
       const listeners = testWindow.chrome!.storage.onChanged.addListener.mock.calls.map(([listener]) => listener as (changes: object, area: string) => void);
       const change = (newValue: unknown) => listeners.forEach((listener) => listener({ 'siages-user-preferences': { newValue } }, 'sync'));
       change({ hiddenSummaryBlocks: ['beneficiario', 'rps-nps', 'documento-pagamento', 'dados-bancarios', 'retencoes-empenhos', 'conclusao', 'caminho-processo', 'lista-credores'] });
-      expect(summary).toHaveTextContent('Os blocos do Resumo estão ocultos');
       expect(summary).not.toHaveTextContent('1.250,00');
+      expect(summary).not.toHaveTextContent('Os blocos do Resumo estão ocultos');
 
       change({});
       expect(summary).toHaveTextContent('Fornecedor Alfa');
@@ -384,7 +413,8 @@ describe('process-document 1.9', () => {
           },
         },
       }, 'local'));
-      expect(summary).toHaveTextContent('Os blocos do Resumo estão ocultos por configuração do administrador.');
+      expect(summary).not.toHaveTextContent('Fornecedor Alfa');
+      expect(summary).not.toHaveTextContent('Os blocos do Resumo estão ocultos');
 
       // Superadmin: continua enxergando Dados bancários mesmo com a política para outros usuários ativa.
       localValues['siages-extension-session'] = {

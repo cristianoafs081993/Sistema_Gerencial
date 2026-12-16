@@ -62,6 +62,8 @@ npm run test:integration
 - Prefira testar regras de negocio como funcoes puras (ex.: `src/lib/requisicaoCompraSaldo.ts`) em vez de exercitar a regra pela interface. Testes de interface ficam para o que so existe na tela.
 - Testes que nao usam DOM devem declarar `// @vitest-environment node` na primeira linha: iniciar o jsdom em cada arquivo e o maior custo cumulativo da suite.
 - Ao interromper uma execucao no meio, confira se nao sobraram processos `vitest` em segundo plano (eles disputam CPU e distorcem a medicao).
+- Localmente a suite roda em threads (mais rapido no Windows); com `CI` definido (GitHub Actions) roda em processos (`forks`). No CI o npm instala o pacote opcional `canvas`, que o jsdom carrega e que nao funciona em mais de uma thread.
+- Nao fixe datas em dados de teste quando a tela filtra por periodo relativo (mes atual, ultimos 30 dias): use `new Date()` para o teste nao vencer com o calendario.
 
 ## Criterio de conclusao
 

@@ -102,6 +102,23 @@ async function fetchTerceirizadoAccess(user: User): Promise<TerceirizadoAccessRo
   return (data as TerceirizadoAccessRow | null) || null;
 }
 
+/**
+ * O orientador de bolsa não precisa de grupo: basta estar vinculado (usuário ou matrícula SUAP)
+ * a um projeto ativo. Falha na consulta não bloqueia o restante do acesso.
+ */
+async function fetchIsBolsaOrientador(): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc('bolsa_sou_orientador');
+    if (error) {
+      console.warn('[userAccess] bolsa_sou_orientador indisponível:', error.message);
+      return false;
+    }
+    return data === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Busca o órgão do usuário (1 usuário = 1 órgão). */
 async function fetchUserOrg(userId: string): Promise<UserOrg | null> {
   const { data, error } = await supabase
@@ -160,13 +177,15 @@ export async function fetchUserAccess(user: User, isSuperAdmin: boolean): Promis
   }
 
   // Busca paralela: grupos de acesso + órgão do usuário (1 usuário = 1 órgão)
-  const [membershipsResult, orgResult] = await Promise.all([
+  const [membershipsResult, orgResult, isBolsaOrientador] = await Promise.all([
     supabase
       .from('user_group_memberships')
       .select('group_id,user_groups(id,name,slug)')
       .eq('user_id', user.id),
     fetchUserOrg(user.id),
+    fetchIsBolsaOrientador(),
   ]);
+  const orientadorScreenIds = isBolsaOrientador ? ['bolsas-orientador'] : [];
 
   if (membershipsResult.error) throw membershipsResult.error;
 
@@ -202,7 +221,7 @@ export async function fetchUserAccess(user: User, isSuperAdmin: boolean): Promis
   }
 
   if (groupIds.length === 0) {
-    return { groups, screenIds: expandScreenAccessIds([]), org: orgResult };
+    return { groups, screenIds: expandScreenAccessIds(orientadorScreenIds), org: orgResult };
   }
 
   // Permissões de tela pelo grupo de usuário
@@ -215,7 +234,7 @@ export async function fetchUserAccess(user: User, isSuperAdmin: boolean): Promis
   if (permissionsError) throw permissionsError;
 
   let screenIds = expandScreenAccessIds(Array.from(
-    new Set(((permissions || []) as PermissionRow[]).map((row) => row.screen_id)),
+    new Set([...((permissions || []) as PermissionRow[]).map((row) => row.screen_id), ...orientadorScreenIds]),
   ));
 
 

@@ -173,6 +173,7 @@ Sincronizacao automatica:
 - `contratos_api_campus_scope` registra a relação contrato-campus: UASG direta ou evidência operacional por empenho/fatura para contratos originados na Reitoria (incluindo projeção multi-campus durante a sincronização da UG `158155`)
 - listas, detalhes, empenhos, faturas e liquidações filtram a UASG ativa; campus sem sincronização retorna estado vazio orientado, não dados de Currais Novos
 - quando a API pública falha (desde 10/12/2026 todas as rotas `/api/contrato/*` sem autenticação devolvem 404), a função usa como reserva o Portal de Dados Abertos (`https://dadosabertos.compras.gov.br/modulo-contratos/1_consultarContratos`, exige `codigoOrgao` e janela de no máximo 365 dias em `dataVigenciaInicial`; sem `api_contrato_id`, sem empenhos, faturas ou histórico). Detalhes em `docs/ops/SUPABASE_FUNCTIONS.md`
+- as faturas (instrumentos de cobrança) gravadas em `contratos_api_faturas` também alimentam a extração dos processos de pagamento: o `process-pdf-worker` casa a nota do processo com a fatura lançada pelo fiscal e usa fornecedor, nota, valor e empenho dela antes da IA (`_shared/contratos_invoice_match.ts`). Sem a API, as faturas param de atualizar e esse casamento só acha notas antigas
 
 Base usada:
 
