@@ -2339,32 +2339,84 @@
       .replace(/'/g, '&#039;');
   }
 
+  // Busca por nome e CPF/CNPJ: sem acentos e com ou sem máscara (mesma regra de src/lib/paletteSearch.ts).
+  const SEARCH_COMBINING_MARKS = /[\u0300-\u036f]/g;
+
+  function searchDigits(value) {
+    return String(value ?? '').replace(/\D/g, '');
+  }
+
+  function looksLikeDocumentQuery(query, minDigits = 4) {
+    const raw = String(query || '').trim();
+    return /^[\d.\-/\s*]+$/.test(raw) && searchDigits(raw).length >= minDigits;
+  }
+
+  function scoreNameMatch(name, query) {
+    const text = normalizeSearchText(name).replace(/\s+/g, ' ').trim();
+    const q = normalizeSearchText(query).replace(/\s+/g, ' ').trim();
+    if (!text || !q) return 0;
+    if (text.startsWith(q)) return 5000;
+    const words = q.split(' ').filter(Boolean);
+    if (words.length > 1 && words.every((word) => text.includes(word))) return 4000;
+    if (text.includes(q)) return 3000;
+    return 0;
+  }
+
+  function scoreDocumentMatch(documentValue, query, { minDigits, full, partial }) {
+    const doc = searchDigits(documentValue);
+    const digits = searchDigits(query);
+    if (!doc || digits.length < minDigits) return 0;
+    if ((digits.length === 11 || digits.length === 14) && doc === digits) return full;
+    return doc.includes(digits) ? partial : 0;
+  }
+
+  function findHighlightRange(text, query) {
+    const clean = String(query || '').trim();
+    if (!text || !clean) return null;
+    let normalized = '';
+    const normalizedToOriginal = [];
+    for (let index = 0; index < text.length; index += 1) {
+      const piece = text[index].normalize('NFD').replace(SEARCH_COMBINING_MARKS, '').toLowerCase();
+      for (const char of piece) {
+        normalized += char;
+        normalizedToOriginal.push(index);
+      }
+    }
+    const normalizedQuery = clean.normalize('NFD').replace(SEARCH_COMBINING_MARKS, '').toLowerCase();
+    const textIndex = normalizedQuery ? normalized.indexOf(normalizedQuery) : -1;
+    if (textIndex !== -1) {
+      return [normalizedToOriginal[textIndex], normalizedToOriginal[textIndex + normalizedQuery.length - 1] + 1];
+    }
+    const queryDigits = searchDigits(clean);
+    if (queryDigits.length < 2) return null;
+    let textDigits = '';
+    const digitToOriginal = [];
+    for (let index = 0; index < text.length; index += 1) {
+      if (/\d/.test(text[index])) {
+        textDigits += text[index];
+        digitToOriginal.push(index);
+      }
+    }
+    const digitIndex = textDigits.indexOf(queryDigits);
+    if (digitIndex === -1) return null;
+    const start = digitToOriginal[digitIndex];
+    const end = digitToOriginal[digitIndex + queryDigits.length - 1] + 1;
+    // Só atravessa separadores de máscara, nunca palavras entre números distantes.
+    return /^[\d.\-/\s*]+$/.test(text.slice(start, end)) ? [start, end] : null;
+  }
+
   function highlightMatch(text, query) {
     if (!text) return '';
-    const safeText = escapeHtml(text);
-    if (!query || !query.trim()) return safeText;
+    const value = String(text);
+    const safeText = escapeHtml(value);
+    if (!query || !String(query).trim()) return safeText;
 
-    const clean = query.trim().toLowerCase();
-    const lowerText = String(text).toLowerCase();
-    const index = lowerText.indexOf(clean);
-
-    if (index === -1) {
-      const digitsOnly = clean.replace(/\D/g, '');
-      if (digitsOnly.length >= 2) {
-        const digitIdx = String(text).indexOf(digitsOnly);
-        if (digitIdx !== -1) {
-          const before = escapeHtml(String(text).slice(0, digitIdx));
-          const match = escapeHtml(String(text).slice(digitIdx, digitIdx + digitsOnly.length));
-          const after = escapeHtml(String(text).slice(digitIdx + digitsOnly.length));
-          return `${before}<span class="suape-cp-highlight">${match}</span>${after}`;
-        }
-      }
-      return safeText;
-    }
-
-    const before = escapeHtml(String(text).slice(0, index));
-    const match = escapeHtml(String(text).slice(index, index + clean.length));
-    const after = escapeHtml(String(text).slice(index + clean.length));
+    const range = findHighlightRange(value, query);
+    if (!range) return safeText;
+    const [start, end] = range;
+    const before = escapeHtml(value.slice(0, start));
+    const match = escapeHtml(value.slice(start, end));
+    const after = escapeHtml(value.slice(end));
     return `${before}<span class="suape-cp-highlight">${match}</span>${after}`;
   }
 
@@ -2376,8 +2428,6 @@
     const words = q.split(/\s+/).filter(Boolean);
 
     const num = (emp.numero || '').toLowerCase();
-    const fav = (emp.favorecido_nome || '').toLowerCase();
-    const doc = (emp.favorecido_documento || '').replace(/\D/g, '');
     const proc = (emp.processo || '').toLowerCase();
     const pi = (emp.plano_interno || '').toLowerCase();
     const desc = (emp.descricao || '').toLowerCase();
@@ -2394,7 +2444,9 @@
     else if (num.startsWith(q) || (canonicalQueryNe && num.startsWith(canonicalQueryNe))) score += 15000;
     else if (num.includes(q) || (num && q.includes(num))) score += 10000;
 
-    if (digits.length >= 1) {
+    // CPF/CNPJ com máscara (ex.: 133.884.434-24) não é número de NE: não pontua pelos dígitos da NE.
+    const isMaskedDocument = /[./*-]/.test(q) && looksLikeDocumentQuery(q, 5);
+    if (digits.length >= 1 && !isMaskedDocument) {
       const numDigits = num.replace(/\D/g, '');
       const sequentialPart = num.replace(/^.*?ne0*/i, '');
       const rawSequentialDigits = digits.replace(/^0+/, '') || '0';
@@ -2411,12 +2463,8 @@
       else if (pi.includes(q)) score += 3500;
     }
 
-    // 3. Favorecido
-    if (fav) {
-      if (fav.startsWith(q)) score += 5000;
-      else if (fav.includes(q)) score += 3000;
-      else if (words.length > 1 && words.every((w) => fav.includes(w))) score += 4000;
-    }
+    // 3. Favorecido (sem acentos, palavras em qualquer ordem)
+    score += scoreNameMatch(emp.favorecido_nome, rawQuery);
 
     // 4. Descrição
     if (desc) {
@@ -2427,8 +2475,12 @@
     // 5. Processo
     if (proc && q.length >= 3 && proc.includes(q)) score += 1500;
 
-    // 6. CPF/CNPJ (5+ digits)
-    if (doc && digits.length >= 5 && doc.includes(digits)) score += 1000;
+    // 6. CPF/CNPJ com ou sem máscara (5+ dígitos; documento completo sobe para o topo)
+    score += scoreDocumentMatch(emp.favorecido_documento, rawQuery, {
+      minDigits: 5,
+      full: 9000,
+      partial: looksLikeDocumentQuery(rawQuery, 5) ? 3500 : 1000,
+    });
 
     return score;
   }
@@ -2441,8 +2493,6 @@
     const words = q.split(/\s+/).filter(Boolean);
 
     const num = (cont.numero || '').toLowerCase();
-    const forn = (cont.fornecedorNome || '').toLowerCase();
-    const doc = String(cont.fornecedorDocumento || '').replace(/\D/g, '');
     const obj = (cont.objeto || '').toLowerCase();
     const proc = (cont.processo || '').toLowerCase();
 
@@ -2465,17 +2515,11 @@
       else if (num.replace(/\D/g, '').includes(digits)) score += 6000;
     }
 
-    // 3. Fornecedor
-    if (forn) {
-      if (forn.startsWith(q)) score += 5000;
-      else if (forn.includes(q)) score += 3000;
-      else if (words.length > 1 && words.every((w) => forn.includes(w))) score += 4000;
-    }
+    // 3. Fornecedor (sem acentos, palavras em qualquer ordem)
+    score += scoreNameMatch(cont.fornecedorNome, rawQuery);
 
-    // 3b. CPF/CNPJ do Fornecedor
-    if (doc && digits.length >= 4 && doc.includes(digits)) {
-      score += digits.length >= 11 && doc === digits ? 9000 : 3500;
-    }
+    // 3b. CPF/CNPJ do Fornecedor, com ou sem máscara
+    score += scoreDocumentMatch(cont.fornecedorDocumento, rawQuery, { minDigits: 4, full: 9000, partial: 3500 });
 
     // 4. Objeto
     if (obj) {
@@ -2681,8 +2725,11 @@
     return digits;
   }
 
+  // Depois de `condh`: CPF/CNPJ inteiro ou em parte (com ou sem máscara), número/final da RP/NP ou nome
+  // do favorecido (mesma regra de parseCondhConsulta em src/lib/paletteSearch.ts).
   function parseCondhQuery(query) {
     const raw = String(query || '').trim();
+    if (!raw) return null;
     const digits = raw.replace(/\D/g, '');
     if (/^[\d.\-/\s]+$/.test(raw) && /^(?:\d{11}|\d{14})$/.test(digits)) {
       return { kind: 'favorecido', value: digits, label: formatCondhDocument(digits) };
@@ -2693,7 +2740,17 @@
       return { kind: 'numero', value: number, label: getCondhDisplayNumber(number) };
     }
     if (/^\d+$/.test(raw)) {
-      return { kind: 'numero-parcial', value: raw, label: `número final ${raw}` };
+      return digits.length >= 5
+        ? { kind: 'numero-ou-documento', value: digits, label: `final ou CPF/CNPJ com ${digits}` }
+        : { kind: 'numero-parcial', value: raw, label: `número final ${raw}` };
+    }
+    if (/^[\d.\-/\s*]+$/.test(raw) && digits.length >= 5) {
+      return { kind: 'documento-parcial', value: digits, label: `CPF/CNPJ com ${raw}` };
+    }
+
+    const words = normalizeSearchText(raw).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+    if (words.join('').replace(/[^a-z]/g, '').length >= 3) {
+      return { kind: 'nome', value: words.join(' '), words, label: `"${raw}"` };
     }
     return null;
   }
@@ -2720,13 +2777,23 @@
         select: 'id,valor_original,valor_pago,estado,processo,favorecido_nome,favorecido_documento,data_emissao,fonte_sof,empenho_numero',
         order: 'data_emissao.desc.nullslast,id.desc',
       };
+      // Só RP/NP. Os valores vêm de parseCondhQuery e têm apenas letras e dígitos.
+      const somenteRpNp = 'id.ilike.*NP*,id.ilike.*RP*';
       if (query.kind === 'favorecido') {
         const formatted = formatCondhDocument(query.value);
         filters.favorecido_documento = `in.(${query.value},${formatted})`;
-        filters.or = '(id.ilike.*NP*,id.ilike.*RP*)';
+        filters.or = `(${somenteRpNp})`;
+      } else if (query.kind === 'numero-ou-documento') {
+        filters.and = `(or(${somenteRpNp}),or(id.ilike.*${query.value},favorecido_documento.ilike.*${query.value}*))`;
+      } else if (query.kind === 'documento-parcial') {
+        filters.favorecido_documento = `ilike.*${query.value}*`;
+        filters.or = `(${somenteRpNp})`;
+      } else if (query.kind === 'nome') {
+        filters.and = `(${query.words.map((word) => `favorecido_nome.ilike.*${word}*`).join(',')})`;
+        filters.or = `(${somenteRpNp})`;
       } else {
         filters.id = `ilike.*${query.value}`;
-        filters.or = '(id.ilike.*NP*,id.ilike.*RP*)';
+        filters.or = `(${somenteRpNp})`;
       }
       const start = (page - 1) * 20;
       const response = await fetchAuthenticatedFromSupabase(
@@ -4173,7 +4240,7 @@
     if (!query) {
       renderCondhMessage(
         'Buscar RP/NP',
-        'Digite um CPF/CNPJ (11 ou 14 dígitos) ou o número de uma RP/NP, como 2026NP000085.',
+        'Digite o nome do favorecido, um CPF/CNPJ (com ou sem pontuação, inteiro ou em parte) ou o número de uma RP/NP, como 2026NP000085.',
       );
       return;
     }
@@ -4232,7 +4299,8 @@
               <span class="suape-cp-badge">${escapeHtml(status)}</span>
             </div>
             <p class="suape-cp-item-subtitle">
-              <span class="suape-cp-subtitle-main">${escapeHtml(documento.favorecido_nome || 'Favorecido não informado')}</span>
+              <span class="suape-cp-subtitle-main">${highlightMatch(documento.favorecido_nome || 'Favorecido não informado', String(queryText || '').trim())}</span>
+              ${documento.favorecido_documento ? `<span class="suape-cp-subtitle-extra">(${highlightMatch(formatCondhDocument(searchDigits(documento.favorecido_documento)), String(queryText || '').trim())})</span>` : ''}
               <span class="suape-cp-subtitle-extra">• Emissão: ${formatDate(documento.data_emissao)}</span>
               ${documento.empenho_numero ? `<span class="suape-cp-subtitle-extra">• NE: <span class="suape-cp-code">${escapeHtml(documento.empenho_numero)}</span></span>` : ''}
             </p>
@@ -4903,6 +4971,7 @@
               </div>
               <p class="suape-cp-item-subtitle">
                 <span class="suape-cp-subtitle-main">${highlightMatch(emp.favorecido_nome || 'Favorecido não informado', query)}</span>
+                ${emp.favorecido_documento ? `<span class="suape-cp-subtitle-extra">(${highlightMatch(formatCondhDocument(searchDigits(emp.favorecido_documento)), query)})</span>` : ''}
                 ${emp.plano_interno ? `<span class="suape-cp-subtitle-extra">• PI: <span class="suape-cp-code">${highlightMatch(emp.plano_interno, query)}</span></span>` : ''}
               </p>
             </div>
@@ -4984,7 +5053,7 @@
               </div>
               <p class="suape-cp-item-subtitle">
                 <span class="suape-cp-subtitle-main">${highlightMatch(cont.fornecedorNome || 'Fornecedor não informado', query)}</span>
-                ${cont.fornecedorDocumento ? `<span class="suape-cp-subtitle-extra">(${escapeHtml(cont.fornecedorDocumento)})</span>` : ''}
+                ${cont.fornecedorDocumento ? `<span class="suape-cp-subtitle-extra">(${highlightMatch(cont.fornecedorDocumento, query)})</span>` : ''}
                 ${cont.objeto ? `<span class="suape-cp-subtitle-extra">• ${highlightMatch(cont.objeto, query)}</span>` : ''}
               </p>
               ${hasVigencia || cont.processo ? `
