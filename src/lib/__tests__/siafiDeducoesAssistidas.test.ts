@@ -51,7 +51,7 @@ describe('preenchimento assistido de dedução', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
   it.each([
-    [{ processo: '23035.003206.2026-38' }, /processo não corresponde/i],
+    [{ processo: '23035.003206.2026-38' }, /processo informado não corresponde/i],
     [{ ug: '158155' }, /UG pagadora/i],
     [{ fonte: '' }, /fonte/i],
     [{ valor: '0,00' }, /positivo/i],
@@ -68,7 +68,7 @@ describe('preenchimento assistido de dedução', () => {
   it('não confunde um DOB035 anterior com o item de outra situação', () => {
     document.getElementById(prefix + 'panelItemDeducao')!.firstChild!.textContent = 'Situação: DDF055';
     document.getElementById('divDeducoes')!.insertAdjacentHTML('afterbegin', '<div>Situação: DOB035</div>');
-    expect(() => api().fill(document, input)).toThrow(/apenas o item DOB035/i);
+    expect(() => api().fill(document, input)).toThrow(/Abra um item DOB035 editável/i);
   });
   it('interrompe se atualização substituir o próximo campo', () => {
     field('dataVencimentoDeducao_calendarInputDate').addEventListener('change', () => field('dataPagamentoDeducao_calendarInputDate').remove());
