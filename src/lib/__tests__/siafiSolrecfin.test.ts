@@ -100,6 +100,24 @@ describe('solrecfin da extensão SIAFI', () => {
     expect(api.getEntries()).toHaveLength(1);
     expect(api.getEntries()[0]).toMatchObject({ code: 'EXE001', valueCents: 8000 });
   });
+  it('não registra NP emitida pela UG da Reitoria, que não exige solicitação de recursos', async () => {
+    const api = helper();
+    const fields = [{ label: 'Valor do Documento', value: '80,00' }, { label: 'Empenho', value: '2026NE000001' }];
+    await api.remember(record(fields, { captureId: 'reitoria', document: { ug: '158155', year: '2026', type: 'NP', number: '10' } }));
+    await api.remember(record([...fields, { label: 'UG Emitente', value: '158155 - REITORIA' }], { captureId: 'reitoria-campo', document: { year: '2026', type: 'NP', number: '11' } }));
+    await api.remember(record(fields, { captureId: 'campus', document: { ug: '158366', year: '2026', type: 'NP', number: '12' } }));
+    expect(api.getEntries().map(entry => entry.captureId)).toEqual(['campus']);
+    expect(api.getEntries()[0]).toMatchObject({ ug: '158366', code: 'EXE001', valueCents: 8000 });
+    expect(api.retain([{ captureId: 'antiga', capturedAt: '2026-10-14T12:00:00Z', ug: '158155', code: 'EXE001', source: '1000000000', valueCents: 1 }])).toEqual([]);
+
+    window.dispatchEvent(new CustomEvent('siages-siafi-capture-complete', {
+      detail: { record: record(fields, { captureId: 'reitoria-evento', document: { ug: '158155', year: '2026', type: 'NP', number: '13' } }) },
+    }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(api.getEntries()).toHaveLength(1);
+    expect(document.getElementById('suape-process-sync-notice')?.textContent).toContain('Reitoria');
+  });
   it('consulta global não aceita evento de captura disparado por outro sistema',async()=>{
     Object.defineProperty(window,'location',{configurable:true,value:{protocol:'https:',hostname:'outro-sistema.example',pathname:'/',href:'https://outro-sistema.example/'}});
     const api=helper();
