@@ -522,6 +522,7 @@ Observacoes operacionais:
 
 - faturas vinculadas a cada contrato vindo da API externa
 - `raw_data.contratante` identifica a UG/campus da fatura quando a API informa esse campo; a UI usa essa informacao para exibir ao usuario apenas faturas do campus atual sem apagar faturas de outros campi da base sincronizada
+- lida pelo `process-pdf-worker` (service role) para casar a nota do processo de pagamento com a fatura lançada pelo fiscal (`_shared/contratos_invoice_match.ts`); o resultado vai para `processos.dados_completos.contratos_instrumento_cobranca` e `process_extraction_jobs.pdf_text_meta.contratos_match`
 
 ### `contratos_api_itens`
 

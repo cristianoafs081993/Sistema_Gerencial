@@ -1019,6 +1019,21 @@
     !hiddenSummaryBlocks.has(blockId) &&
     (isSuperAdminUser || !policyHiddenSummaryBlocks.has(blockId))
   );
+  // Nota casada com o instrumento de cobrança do Contratos.gov.br (process-pdf-worker): avisa a origem e onde a
+  // leitura do PDF discorda do que o fiscal lançou.
+  function contratosNotes(block) {
+    if (!block || typeof block !== 'object' || block.fonte !== 'contratos.gov.br') return [];
+    const notes = ['Fornecedor, nota, valor e empenho vieram do Contratos.gov.br.'];
+    const labels = { cpf_cnpj: 'CNPJ', valor: 'valor', notas: 'nota', inss: 'INSS', optante_simples: 'Simples Nacional' };
+    (Array.isArray(block.divergencias) ? block.divergencias : []).forEach((item) => {
+      const label = labels[item?.campo];
+      if (label) notes.push(`Confira o ${label}: no Contratos está ${cleanText(item.contratos) || '-'}, na leitura do PDF ${cleanText(item.ia) || '-'}.`);
+    });
+    (Array.isArray(block.numeros_corrigidos_pela_chave) ? block.numeros_corrigidos_pela_chave : []).forEach((item) => {
+      notes.push(`No Contratos a nota foi lançada como ${cleanText(item?.lancado) || '-'}; vale ${cleanText(item?.chave) || '-'}, da chave de acesso.`);
+    });
+    return notes;
+  }
   function renderSummary(snapshot = state.snapshot) {
     const container = panel('summary'); if (!container) return;
     container.innerHTML = ''; renderSyncStatus(container);
@@ -1076,6 +1091,7 @@
           appendCopyRow(section, `Emissão${suffix}`, invoice.data_emissao);
           appendCopyRow(section, `Valor NF${suffix}`, invoice.valor);
         });
+        contratosNotes(full.contratos_instrumento_cobranca).forEach((text) => section.appendChild(createElement('p', 'suape-beneficiary-note', text)));
       });
       if (isSummaryBlockVisible('dados-bancarios')) appendSection(container, 'Dados bancários', (section) => {
         appendCopyRow(section, 'Banco', bank.banco);

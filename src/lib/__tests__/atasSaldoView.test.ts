@@ -2,11 +2,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  buildItensSaldoExportRows,
   diasParaVencerDe,
   formatTempoDecorrido,
   formatVencimento,
-  getItensSaldoExportFileName,
   getSaldoTone,
   getVigenciaTone,
   papelDaUnidade,
@@ -91,21 +89,6 @@ describe('atasSaldoView', () => {
     expect(papelDaUnidade('GERENCIADORA')).toBe('Gerenciador');
     expect(papelDaUnidade('PARTICIPANTE')).toBe('Participante');
     expect(papelDaUnidade(null)).toBe('-');
-  });
-
-  it('exporta saldo do campus com quantidade e valor', () => {
-    const [exported] = buildItensSaldoExportRows([row], 'campus');
-    expect(exported).toMatchObject({
-      Ata: '00002/2026',
-      Compra: '90003/2026',
-      'Código CATMAT/CATSER': '461517',
-      Papel: 'Gerenciador',
-      'Qtd. registrada': 40,
-      'Saldo (qtd.)': 6,
-      'Saldo (R$)': 748.8,
-    });
-    expect(buildItensSaldoExportRows([row], 'ifrn')[0]).toMatchObject({ 'Máximo para adesão': 80 });
-    expect(getItensSaldoExportFileName('campus', '158366', new Date('2026-12-01T00:00:00Z'))).toBe('atas-saldo-158366-2026-12-01.xlsx');
   });
 });
 

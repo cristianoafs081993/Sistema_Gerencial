@@ -1268,6 +1268,172 @@
 }
 
 
+/* Modo ampliado: lista à esquerda, detalhes do item selecionado à direita */
+.suape-cp-main {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.suape-cp-main > .suape-cp-list {
+  min-width: 0 !important;
+}
+
+.suape-cp-preview {
+  display: none !important;
+}
+
+#suape-cp-overlay.suape-cp-expanded {
+  padding: 3vh 16px 3vh !important;
+}
+
+#suape-cp-overlay.suape-cp-expanded #suape-cp-dialog {
+  max-width: min(1360px, 96vw) !important;
+  height: 92vh !important;
+  max-height: 92vh !important;
+}
+
+#suape-cp-overlay.suape-cp-expanded .suape-cp-main > .suape-cp-list {
+  flex: 0 0 42% !important;
+  max-height: none !important;
+  border-right: 1px solid var(--suape-cp-border-subtle) !important;
+}
+
+#suape-cp-overlay.suape-cp-expanded .suape-cp-preview {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  background: var(--suape-cp-dialog-bg) !important;
+}
+
+.suape-cp-preview-body {
+  flex: 1 !important;
+  overflow-y: auto !important;
+  padding: 22px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+}
+
+.suape-cp-preview-header {
+  padding: 14px 22px !important;
+  border-bottom: 1px solid var(--suape-cp-border-subtle) !important;
+  background: var(--suape-cp-header-bg) !important;
+}
+
+.suape-cp-preview-title {
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  color: var(--suape-cp-text) !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#suape-cp-expand-toggle[aria-pressed="true"] {
+  color: var(--suape-cp-primary) !important;
+  border-color: var(--suape-cp-primary-border) !important;
+  background: var(--suape-cp-primary-soft) !important;
+}
+
+/* Outros itens da mesma ata, clicáveis */
+button.suape-cp-sibling-item {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  font: inherit !important;
+  color: var(--suape-cp-text) !important;
+  margin: 0 !important;
+  transition: border-color 0.15s ease, background 0.15s ease !important;
+}
+
+button.suape-cp-sibling-item:hover,
+button.suape-cp-sibling-item:focus-visible {
+  border-color: var(--suape-cp-primary-border) !important;
+  background: var(--suape-cp-item-hover) !important;
+  outline: none !important;
+}
+
+button.suape-cp-sibling-item .suape-cp-entry-top {
+  gap: 12px !important;
+}
+
+button.suape-cp-sibling-item .suape-cp-entry-title {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+button.suape-cp-sibling-item .suape-cp-entry-value {
+  flex-shrink: 0 !important;
+}
+
+@media (max-width: 900px) {
+  #suape-cp-overlay.suape-cp-expanded .suape-cp-main {
+    flex-direction: column !important;
+  }
+
+  #suape-cp-overlay.suape-cp-expanded .suape-cp-main > .suape-cp-list {
+    flex: 0 0 40% !important;
+    border-right: none !important;
+    border-bottom: 1px solid var(--suape-cp-border-subtle) !important;
+  }
+}
+
+/* Buscas salvas (1.9.138) */
+#suape-cp-save-search:disabled {
+  opacity: 0.4 !important;
+  cursor: default !important;
+  transform: none !important;
+}
+#suape-cp-save-search.suape-cp-save-active {
+  color: var(--suape-cp-primary) !important;
+  border-color: var(--suape-cp-primary-border) !important;
+  background: var(--suape-cp-primary-soft) !important;
+}
+.suape-cp-saved-search .suape-cp-saved-remove {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin-left: 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.suape-cp-saved-search:hover .suape-cp-saved-remove,
+.suape-cp-saved-search.suape-cp-item-selected .suape-cp-saved-remove {
+  opacity: 1;
+}
+.suape-cp-saved-search .suape-cp-saved-remove:hover {
+  background: #ef444415;
+  color: #dc2626;
+}
+.suape-cp-save-notice {
+  color: #0f766e;
+  font-weight: 600;
+}
+.suape-cp-save-notice:empty {
+  display: none;
+}
+
 /* Badges de ID de Processo na Caixa de Processos do SUAP */
 .suape-process-id-badge {
   display: inline-flex !important;

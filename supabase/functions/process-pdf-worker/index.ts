@@ -16,6 +16,7 @@ import {
   callGeminiWithPdfBytes,
   callGeminiWithText,
   INVOICE_TEXT_INTRO,
+  PDF_TEXT_INTRO,
   callOpenRouterWithContext,
   claimJob,
   cleanString,
@@ -50,6 +51,14 @@ import { DAILY_QUOTA_WAIT_MESSAGE, isDailyQuotaMessage } from "../_shared/proces
 import { extractPdfLayoutPages } from "../_shared/pdf_layout_text.ts";
 import { summarizePdfText } from "../_shared/pdf_text_quality.ts";
 import { selectInvoiceText, selectScannedInvoicePages } from "../_shared/invoice_pages.ts";
+import {
+  buildContratosBlock,
+  findContratosMatch,
+  loadFaturasByIds,
+  mergeWithContratos,
+  type ContratosBlock,
+  type ContratosMatch,
+} from "../_shared/contratos_invoice_match.ts";
 
 // Texto primeiro: o texto do PDF e tirado uma vez, guardado no job e usado nas novas tentativas,
 // sem baixar o PDF do Storage de novo. O PDF so vai para a IA quando falta texto em alguma pagina
@@ -77,6 +86,18 @@ Em tabelas, " | " separa as colunas. O credor e quem emitiu a nota.`;
 const WORKER_BUDGET_MS = Number(Deno.env.get("PROCESS_PDF_WORKER_BUDGET_MS") ?? "125000");
 const MIN_GEMINI_WINDOW_MS = 15_000;
 const jobDeadlines = new Map<string, number>();
+
+// Nota do Contratos.gov.br: quando o CNPJ e a nota do processo casam com um instrumento de cobranca lancado pelo
+// fiscal (contratos_api_faturas), fornecedor, nota, valor bruto, contrato e empenho vem de la e aparecem no painel
+// antes da IA. A IA fica com dados bancarios e retencoes, e a conferencia de notas (2o pedido) nao roda.
+// Na duvida (dois candidatos, outro fornecedor) nada do Contratos e usado. PROCESS_PDF_CONTRATOS_MATCH=false desliga.
+const PDF_CONTRATOS_MATCH = (Deno.env.get("PROCESS_PDF_CONTRATOS_MATCH") ?? "true") !== "false";
+const CONTRATOS_FOCUS_INTRO = `A nota fiscal deste processo ja foi conferida no Contratos.gov.br (fornecedor, numero, data, valor bruto e empenho).
+Concentre-se nos dados bancarios do credor e nas retencoes (ISS, INSS, IR, CSLL, COFINS, PIS/PASEP e se e optante do Simples Nacional).
+Mesmo assim, preencha o JSON inteiro com o que estiver no texto.`;
+// Por execucao: a nota casada e o texto inteiro lido do PDF (so para o casamento; o que vai a IA continua o mesmo).
+const jobContratos = new Map<string, ContratosBlock>();
+const jobMatchTexts = new Map<string, string>();
 
 function geminiTimeoutFor(job: ExtractionJobRow) {
   const deadline = jobDeadlines.get(job.id) ?? Date.now() + WORKER_BUDGET_MS;
@@ -287,6 +308,98 @@ async function queueFullPdfSupplement(job: ExtractionJobRow) {
   return { status: 'queued' as const, runId: followUpJob.current_run_id };
 }
 
+function withContratosFocus(job: ExtractionJobRow, intro: string) {
+  return jobContratos.has(job.id) ? `${intro}\n\n${CONTRATOS_FOCUS_INTRO}` : intro;
+}
+
+// Resultado da IA ja junto com a nota do Contratos (quando houve casamento).
+function withContratos(job: ExtractionJobRow, payload: ExtractionPayload): { payload: ExtractionPayload; block: ContratosBlock | null } {
+  const block = jobContratos.get(job.id);
+  return block ? mergeWithContratos(payload, block) : { payload, block: null };
+}
+
+// Para decidir se o resultado basta: com a nota do Contratos, credor, nota e valor ja estao garantidos.
+function checkWithContratos(job: ExtractionJobRow, payload: ExtractionPayload, validation: ExtractionValidation) {
+  const merged = withContratos(job, payload);
+  if (!merged.block) return { payload, validation };
+  return { payload: merged.payload, validation: validatePayload(merged.payload, "gemini") };
+}
+
+function contratosMatchSummary(match: ContratosMatch) {
+  return {
+    status: match.status,
+    rule: match.rule,
+    candidates: match.candidates,
+    fatura_ids: match.faturas.map((fatura) => fatura.id),
+    checked_at: new Date().toISOString(),
+  };
+}
+
+// Mostra no painel, antes da IA, o que veio do Contratos. Banco e retencoes continuam os que ja estavam.
+async function showContratosData(job: ExtractionJobRow, processo: ProcessRecord, block: ContratosBlock) {
+  const existingDados = processo.dados_completos && typeof processo.dados_completos === "object" && !Array.isArray(processo.dados_completos)
+    ? processo.dados_completos as Record<string, unknown>
+    : {};
+  const beneficiario = block.fornecedor ?? cleanString(processo.beneficiario);
+  const cpfCnpj = block.cpf_cnpj ?? cleanString(processo.cpf_cnpj);
+  const contrato = block.contrato_numero ?? cleanString(processo.contrato);
+  const { error } = await supabase
+    .from("processos")
+    .update({
+      beneficiario,
+      cpf_cnpj: cpfCnpj,
+      contrato,
+      dados_completos: {
+        ...existingDados,
+        beneficiario,
+        cpf_cnpj: cpfCnpj,
+        contrato_numero: contrato,
+        val_nf: block.val_nf,
+        notas_fiscais: block.notas_fiscais,
+        empenhos: block.empenhos,
+        contratos_instrumento_cobranca: block,
+      },
+      updated_at: new Date().toISOString(),
+    })
+    .eq("tenant_id", job.tenant_id)
+    .eq("suap_id", job.suap_id);
+  if (error) console.warn("[process-pdf-worker] Could not show the Contratos invoice before the AI:", error.message);
+}
+
+// Casa o processo com a nota lancada no Contratos.gov.br. O resultado fica no job (pdf_text_meta.contratos_match),
+// e a nova tentativa so recarrega as mesmas notas. Qualquer erro aqui so desliga o casamento: a IA segue como antes.
+async function applyContratosMatch(job: ExtractionJobRow, processo: ProcessRecord) {
+  if (!PDF_CONTRATOS_MATCH || jobContratos.has(job.id)) return;
+  const meta = job.pdf_text_meta ?? null;
+  const previous = meta?.contratos_match as { status?: string; rule?: string; fatura_ids?: unknown } | undefined;
+  try {
+    let match: ContratosMatch;
+    if (previous) {
+      const ids = Array.isArray(previous.fatura_ids) ? previous.fatura_ids.map(String) : [];
+      if (previous.status !== "matched" || ids.length === 0) return;
+      const faturas = await loadFaturasByIds(supabase, ids);
+      if (faturas.length !== ids.length) return;
+      match = { status: "matched", rule: String(previous.rule ?? "tentativa_anterior"), faturas, candidates: faturas.length };
+    } else {
+      const text = jobMatchTexts.get(job.id) ?? cleanString(job.pdf_text);
+      if (!text) return;
+      match = await findContratosMatch(supabase, text, cleanString(processo.num_processo));
+      const summary = contratosMatchSummary(match);
+      console.log(`[process-pdf-worker] Contratos match for ${job.id}: ${JSON.stringify(summary)}`);
+      if (meta) {
+        job.pdf_text_meta = { ...meta, contratos_match: summary };
+        await updateJob(job.id, { pdf_text_meta: job.pdf_text_meta });
+      }
+    }
+    if (match.status !== "matched") return;
+    const block = buildContratosBlock(match);
+    jobContratos.set(job.id, block);
+    await showContratosData(job, processo, block);
+  } catch (error) {
+    console.warn("[process-pdf-worker] Contratos match skipped:", error instanceof Error ? error.message : String(error));
+  }
+}
+
 async function persistSuccess(
   job: ExtractionJobRow,
   processo: ProcessRecord,
@@ -295,12 +408,24 @@ async function persistSuccess(
   pdfBytes: Uint8Array | null,
   pdfText: string | null = null,
 ) {
-  const completePayload = await ensureInvoiceCompleteness(job, payload, pdfBytes, cleanString(processo.num_processo), pdfText);
+  const contratos = withContratos(job, payload);
+  // Com a nota do Contratos, a conferencia de notas (2o pedido a IA) nao e necessaria.
+  const completePayload = contratos.block
+    ? contratos.payload
+    : await ensureInvoiceCompleteness(job, payload, pdfBytes, cleanString(processo.num_processo), pdfText);
   const validation = validatePayload(completePayload, provider);
   const processStatus = validation.ok ? "success" : "incomplete_extraction";
   const updatePayload = buildUpdatePayload(processo, completePayload, processStatus);
   updatePayload.dados_completos = {
     ...updatePayload.dados_completos,
+    // Notas e valor ficam exatamente os do Contratos, sem somar com notas lidas pela IA numa rodada anterior.
+    ...(contratos.block
+      ? {
+        notas_fiscais: contratos.block.notas_fiscais,
+        val_nf: contratos.block.val_nf,
+        contratos_instrumento_cobranca: contratos.block,
+      }
+      : {}),
     extraction_job: {
       run_id: job.current_run_id,
       input_strategy: job.input_strategy,
@@ -338,6 +463,9 @@ async function persistSuccess(
       status: processStatus,
       validation: validation.ok ? "ok" : validation.reason,
       extracted: completePayload,
+      contratos_match: contratos.block
+        ? { regra: contratos.block.regra, fatura_ids: contratos.block.fatura_ids, divergencias: contratos.block.divergencias }
+        : null,
       full_pdf_supplement: supplement,
     },
     finished_at: new Date().toISOString(),
@@ -429,7 +557,7 @@ async function runTextFirstPath(job: ExtractionJobRow, processo: ProcessRecord, 
         "text-invoice",
         undefined,
         usageContextFor(job, "extracao_texto_nota_fiscal"),
-        INVOICE_TEXT_INTRO,
+        withContratosFocus(job, INVOICE_TEXT_INTRO),
         geminiTimeoutFor(job),
       )
       : await callGeminiWithText(
@@ -438,7 +566,7 @@ async function runTextFirstPath(job: ExtractionJobRow, processo: ProcessRecord, 
         "text",
         undefined,
         usageContextFor(job, "extracao_texto_pdf"),
-        undefined,
+        withContratosFocus(job, PDF_TEXT_INTRO),
         geminiTimeoutFor(job),
       );
   } catch (error) {
@@ -452,11 +580,12 @@ async function runTextFirstPath(job: ExtractionJobRow, processo: ProcessRecord, 
     await markPdfTextIncomplete(job, error instanceof Error ? error.message : String(error));
     return false;
   }
-  if (result.validation.ok && isTextResultComplete(result.extracted)) {
+  const textCheck = checkWithContratos(job, result.extracted, result.validation);
+  if (textCheck.validation.ok && isTextResultComplete(textCheck.payload)) {
     await persistSuccess(job, processo, result.extracted, "gemini", pdfBytes, pdfText);
     return true;
   }
-  await markPdfTextIncomplete(job, result.validation.ok ? "sem credor, valor ou nota fiscal" : result.validation.details.join(", "));
+  await markPdfTextIncomplete(job, textCheck.validation.ok ? "sem credor, valor ou nota fiscal" : textCheck.validation.details.join(", "));
   return false;
 }
 
@@ -472,6 +601,7 @@ async function preparePdfText(job: ExtractionJobRow, pdfBytes: Uint8Array): Prom
     ? summarizePdfText(pages, PDF_TEXT_MAX_CHARS)
     : { text: "", summary: { usable: false, reason: "leitura_falhou" } };
   let meta: Record<string, unknown> = { ...summary, scope: "processo", run_id: job.current_run_id, extracted_at: new Date().toISOString(), extract_ms: Date.now() - startedAt };
+  if (pages && PDF_CONTRATOS_MATCH) jobMatchTexts.set(job.id, pages.join("\n"));
   job.pdf_text = summary.usable ? text : null;
   if (PDF_INVOICE_ONLY && pages) {
     const selection = selectInvoiceText(pages);
@@ -569,7 +699,7 @@ async function runScannedInvoicePath(job: ExtractionJobRow, processo: ProcessRec
       scannedPdf,
       processoNumeroAtual,
       "scanned-invoice",
-      `${SCANNED_INVOICE_INTRO}\n\n${cleanString(job.pdf_text) ?? ""}`,
+      `${withContratosFocus(job, SCANNED_INVOICE_INTRO)}\n\n${cleanString(job.pdf_text) ?? ""}`,
       undefined,
       usageContextFor(job, "extracao_pdf_nota_escaneada"),
       geminiTimeoutFor(job),
@@ -579,12 +709,13 @@ async function runScannedInvoicePath(job: ExtractionJobRow, processo: ProcessRec
     await dropScannedInvoiceScope(job, error instanceof Error ? error.message : String(error));
     return false;
   }
-  if (result.validation.ok && isTextResultComplete(result.extracted)) {
+  const scannedCheck = checkWithContratos(job, result.extracted, result.validation);
+  if (scannedCheck.validation.ok && isTextResultComplete(scannedCheck.payload)) {
     // Sem PDF nem texto inteiro aqui: a conferencia de notas (2o pedido) fica de fora, como no caminho so da nota.
     await persistSuccess(job, processo, result.extracted, "gemini", null, null);
     return true;
   }
-  await dropScannedInvoiceScope(job, result.validation.ok ? "sem credor, valor ou nota fiscal" : result.validation.details.join(", "));
+  await dropScannedInvoiceScope(job, scannedCheck.validation.ok ? "sem credor, valor ou nota fiscal" : scannedCheck.validation.details.join(", "));
   return false;
 }
 
@@ -939,6 +1070,7 @@ async function processJobWithKey(job: ExtractionJobRow): Promise<"completed" | "
   // Nova tentativa com o texto ja guardado: nao baixa o PDF.
   if (PDF_TEXT_FIRST && hasUsablePdfText(job)) {
     console.log(`[process-pdf-worker] Retrying ${job.id} with the stored PDF text, without downloading the PDF`);
+    await applyContratosMatch(job, processo);
     if (await runTextFirstPath(job, processo, String(job.pdf_text), null)) return "completed";
   }
 
@@ -965,6 +1097,7 @@ async function processJobWithKey(job: ExtractionJobRow): Promise<"completed" | "
   if (PDF_TEXT_FIRST) {
     const pdfText = await preparePdfText(job, input.bytes);
     await extendLease(job.id);
+    await applyContratosMatch(job, processo);
     if (pdfText && await runTextFirstPath(job, processo, pdfText, input.bytes)) return "completed";
     if (isScannedInvoiceScope(job)) {
       await extendLease(job.id);
@@ -1032,6 +1165,8 @@ Deno.serve(async (req: Request) => {
       }, 500);
     } finally {
       jobDeadlines.delete(claimed.id);
+      jobContratos.delete(claimed.id);
+      jobMatchTexts.delete(claimed.id);
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

@@ -72,6 +72,7 @@ import {
 } from '@/utils/contractExecutionSummary';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
 import { normalizeContratoNumero, shouldIgnoreContratoNumero } from '@/utils/contratosSync';
+import { findHighlightRange, looksLikeDocumentQuery, parseCondhConsulta, scoreDocumentMatch, scoreNameMatch } from '@/lib/paletteSearch';
 import { transparenciaService } from '@/services/transparencia';
 import { getRapReferenceYear } from '@/utils/rapMetrics';
 import type { Empenho, Contrato, ContratoEmpenho, Atividade, DocumentoDespesa } from '@/types';
@@ -185,42 +186,20 @@ function HighlightMatch({ text, query }: { text?: string | null; query: string }
   if (!text) return null;
   if (!query.trim()) return <>{text}</>;
 
-  const clean = query.trim();
-  const lowerText = text.toLowerCase();
-  const lowerQuery = clean.toLowerCase();
-  const index = lowerText.indexOf(lowerQuery);
-
-  if (index === -1) {
-    const digitsOnly = clean.replace(/\D/g, '');
-    if (digitsOnly.length >= 2) {
-      const digitIdx = text.indexOf(digitsOnly);
-      if (digitIdx !== -1) {
-        return (
-          <>
-            <span className="sr-only">{text}</span>
-            <span aria-hidden="true">
-              {text.slice(0, digitIdx)}
-              <span className="font-bold underline decoration-primary/60 decoration-2 text-primary">
-                {text.slice(digitIdx, digitIdx + digitsOnly.length)}
-              </span>
-              {text.slice(digitIdx + digitsOnly.length)}
-            </span>
-          </>
-        );
-      }
-    }
-    return <>{text}</>;
-  }
+  // Sem acentos e, para CPF/CNPJ, pelos dígitos mesmo com a máscara no meio.
+  const range = findHighlightRange(text, query);
+  if (!range) return <>{text}</>;
+  const [start, end] = range;
 
   return (
     <>
       <span className="sr-only">{text}</span>
       <span aria-hidden="true">
-        {text.slice(0, index)}
+        {text.slice(0, start)}
         <span className="font-bold underline decoration-primary/60 decoration-2 text-primary">
-          {text.slice(index, index + clean.length)}
+          {text.slice(start, end)}
         </span>
-        {text.slice(index + clean.length)}
+        {text.slice(end)}
       </span>
     </>
   );
@@ -234,8 +213,6 @@ function scoreEmpenho(emp: Empenho, rawQuery: string): number {
   const words = q.split(/\s+/).filter(Boolean);
 
   const num = (emp.numero || '').toLowerCase();
-  const fav = (emp.favorecidoNome || '').toLowerCase();
-  const doc = (emp.favorecidoDocumento || '').replace(/\D/g, '');
   const proc = (emp.processo || '').toLowerCase();
   const pi = (emp.planoInterno || '').toLowerCase();
   const desc = (emp.descricao || '').toLowerCase();
@@ -252,8 +229,11 @@ function scoreEmpenho(emp: Empenho, rawQuery: string): number {
     score += 10000;
   }
 
+  // CPF/CNPJ com máscara (ex.: 133.884.434-24) não é número de NE: não pontua pelos dígitos da NE.
+  const isMaskedDocument = /[./*-]/.test(q) && looksLikeDocumentQuery(q, 5);
+
   // Numeric sequential part match (e.g. "32" matches "2026NE000032")
-  if (digits.length >= 1) {
+  if (digits.length >= 1 && !isMaskedDocument) {
     const numDigits = num.replace(/\D/g, '');
     const sequentialPart = num.replace(/^.*?ne0*/i, '');
 
@@ -275,12 +255,8 @@ function scoreEmpenho(emp: Empenho, rawQuery: string): number {
     else if (pi.includes(q)) score += 3500;
   }
 
-  // 3. Favorecido / Credor
-  if (fav) {
-    if (fav.startsWith(q)) score += 5000;
-    else if (fav.includes(q)) score += 3000;
-    else if (words.length > 1 && words.every((w) => fav.includes(w))) score += 4000;
-  }
+  // 3. Favorecido / Credor (sem acentos, palavras em qualquer ordem)
+  score += scoreNameMatch(emp.favorecidoNome, rawQuery);
 
   // 4. Descrição / Objeto
   if (desc) {
@@ -298,10 +274,12 @@ function scoreEmpenho(emp: Empenho, rawQuery: string): number {
     score += 1200;
   }
 
-  // 7. CPF/CNPJ (Only match if query has at least 5 digits to avoid 1-2 digit noise)
-  if (doc && digits.length >= 5 && doc.includes(digits)) {
-    score += 1000;
-  }
+  // 7. CPF/CNPJ com ou sem máscara (5+ dígitos para evitar ruído; documento completo sobe para o topo)
+  score += scoreDocumentMatch(emp.favorecidoDocumento, rawQuery, {
+    minDigits: 5,
+    full: 9000,
+    partial: looksLikeDocumentQuery(rawQuery, 5) ? 3500 : 1000,
+  });
 
   return score;
 }
@@ -323,8 +301,6 @@ function scoreContrato(
   const words = q.split(/\s+/).filter(Boolean);
 
   const num = (cont.numero || '').toLowerCase();
-  const forn = (cont.fornecedorNome || '').toLowerCase();
-  const doc = (cont.fornecedorDocumento || '').replace(/\D/g, '');
   const obj = (cont.objeto || '').toLowerCase();
   const proc = (cont.processo || '').toLowerCase();
 
@@ -355,17 +331,11 @@ function scoreContrato(
     }
   }
 
-  // 3. Fornecedor
-  if (forn) {
-    if (forn.startsWith(q)) score += 5000;
-    else if (forn.includes(q)) score += 3000;
-    else if (words.length > 1 && words.every((w) => forn.includes(w))) score += 4000;
-  }
+  // 3. Fornecedor (sem acentos, palavras em qualquer ordem)
+  score += scoreNameMatch(cont.fornecedorNome, rawQuery);
 
-  // 4. CPF/CNPJ do Fornecedor
-  if (doc && digits.length >= 4 && doc.includes(digits)) {
-    score += digits.length >= 11 && doc === digits ? 9000 : 3500;
-  }
+  // 4. CPF/CNPJ do Fornecedor, com ou sem máscara
+  score += scoreDocumentMatch(cont.fornecedorDocumento, rawQuery, { minDigits: 4, full: 9000, partial: 3500 });
 
   // 5. Objeto
   if (obj) {
@@ -547,15 +517,22 @@ export function CommandPalette({
 
   const isCondhScope = currentScope === 'documentos-habeis';
   const condhQuery = isCondhScope ? effectiveQuery.trim() : '';
-  const condhDocumentNumber = condhQuery.replace(/\D/g, '');
-  const normalizedCondhNumber = condhQuery.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const isValidCondhDocument = /^[\d.\-/\s]+$/.test(condhQuery) && /^(?:\d{11}|\d{14})$/.test(condhDocumentNumber);
-  const isValidCondhDocumentNumber = /^\d{4,}(?:NP|RP)\d+$/.test(normalizedCondhNumber);
-  const isValidCondhPartialNumber = /^\d+$/.test(condhQuery) && !isValidCondhDocument;
-  const isValidCondhSearch = isValidCondhDocument || isValidCondhDocumentNumber || isValidCondhPartialNumber;
-  const condhSearchLabel = isValidCondhDocument
-    ? formatarDocumento(condhDocumentNumber)
-    : isValidCondhPartialNumber ? `final ${condhQuery}` : normalizedCondhNumber;
+  // CPF/CNPJ (com ou sem máscara, inteiro ou em parte), número da RP/NP ou nome do favorecido.
+  const condhConsulta = useMemo(() => (isCondhScope ? parseCondhConsulta(condhQuery) : null), [isCondhScope, condhQuery]);
+  const isValidCondhSearch = condhConsulta !== null;
+  const condhSearchLabel = !condhConsulta
+    ? condhQuery
+    : condhConsulta.kind === 'favorecido'
+      ? formatarDocumento(condhConsulta.value)
+      : condhConsulta.kind === 'numero-parcial'
+        ? `final ${condhConsulta.value}`
+        : condhConsulta.kind === 'numero-ou-documento'
+          ? `final ou CPF/CNPJ com ${condhConsulta.value}`
+          : condhConsulta.kind === 'documento-parcial'
+            ? `CPF/CNPJ com ${condhQuery}`
+            : condhConsulta.kind === 'nome'
+              ? `"${condhQuery}"`
+              : condhConsulta.value;
   const canSearchCondh = canAccessScreen('liquidacoes-pagamentos');
 
   useEffect(() => {
@@ -563,7 +540,7 @@ export function CommandPalette({
   }, [condhQuery]);
 
   const condhDocumentsQuery = useQuery({
-    queryKey: ['command-palette-condh', normalizedCondhNumber, documentosPage],
+    queryKey: ['command-palette-condh', condhConsulta?.kind, condhConsulta?.value, documentosPage],
     queryFn: () => transparenciaService.getDocumentosPorFavorecido(condhQuery, {
       page: documentosPage,
       perPage: CONDH_PAGE_SIZE,
@@ -1244,6 +1221,11 @@ export function CommandPalette({
                         <span className="text-foreground/90 font-semibold">
                           <HighlightMatch text={empenho.favorecidoNome || 'Favorecido não informado'} query={effectiveQuery} />
                         </span>
+                        {empenho.favorecidoDocumento ? (
+                          <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
+                            (<HighlightMatch text={formatarDocumento(empenho.favorecidoDocumento)} query={effectiveQuery} />)
+                          </span>
+                        ) : null}
                         {empenho.planoInterno ? (
                           <span className="ml-1.5 text-muted-foreground">
                             • PI: <span className="font-mono text-foreground/80"><HighlightMatch text={empenho.planoInterno} query={effectiveQuery} /></span>
@@ -1337,7 +1319,7 @@ export function CommandPalette({
                           </span>
                           {contrato.fornecedorDocumento ? (
                             <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
-                              ({formatarDocumento(contrato.fornecedorDocumento)})
+                              (<HighlightMatch text={formatarDocumento(contrato.fornecedorDocumento)} query={effectiveQuery} />)
                             </span>
                           ) : null}
                           {contrato.objeto ? (
@@ -1411,11 +1393,11 @@ export function CommandPalette({
                 >
                   {!effectiveQuery ? (
                     <div className="px-3 py-4 text-sm text-muted-foreground">
-                      Digite `condh` seguido de um CPF/CNPJ ou número de RP/NP.
+                      Digite `condh` seguido do nome do favorecido, de um CPF/CNPJ (com ou sem pontuação) ou do número da RP/NP.
                     </div>
                   ) : !isValidCondhSearch ? (
                     <div className="px-3 py-4 text-sm text-muted-foreground">
-                      Informe um CPF/CNPJ com 11 ou 14 dígitos, o número de uma RP/NP (ex.: 2026NP000085) ou apenas seu sufixo numérico (ex.: 82).
+                      Informe o nome do favorecido (3 letras ou mais), um CPF/CNPJ inteiro ou em parte, o número de uma RP/NP (ex.: 2026NP000085) ou apenas seu final (ex.: 82).
                     </div>
                   ) : condhDocumentsQuery.isLoading ? (
                     <div role="status" className="px-3 py-4 text-sm text-muted-foreground">
@@ -1458,7 +1440,12 @@ export function CommandPalette({
                                 </Badge>
                               </div>
                               <p className="text-xs text-muted-foreground font-medium truncate mt-1">
-                                {documento.favorecido_nome || 'Favorecido não informado'}
+                                <HighlightMatch text={documento.favorecido_nome || 'Favorecido não informado'} query={condhQuery} />
+                                {documento.favorecido_documento ? (
+                                  <span className="ml-1.5 font-mono text-[11px]">
+                                    (<HighlightMatch text={formatarDocumento(documento.favorecido_documento)} query={condhQuery} />)
+                                  </span>
+                                ) : null}
                                 {documento.data_emissao ? ` • ${documento.data_emissao.slice(0, 10)}` : ''}
                               </p>
                             </div>

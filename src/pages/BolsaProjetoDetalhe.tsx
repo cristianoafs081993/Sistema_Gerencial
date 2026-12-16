@@ -16,6 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
+  agruparParcelasDoProjeto,
   BOLSA_COMPETENCIA_SITUACAO_LABEL,
   BOLSA_PARCELA_SITUACAO_LABEL,
   BOLSA_TIPO_LABEL,
@@ -79,6 +80,7 @@ export default function BolsaProjetoDetalhePage() {
   const resumo = useMemo(() => resumirOrcamento(projeto?.orcamento_total ?? 0, parcelas), [projeto, parcelas]);
   const alertas = useMemo(() => (projeto ? alertasDoProjeto(projeto, parcelas, competencias) : []), [projeto, parcelas, competencias]);
   const proximaParcela = useMemo(() => competencias.reduce((maior, competencia) => Math.max(maior, competencia.numero), 0) + 1, [competencias]);
+  const gruposDeParcela = useMemo(() => agruparParcelasDoProjeto(parcelas, competencias), [parcelas, competencias]);
   const nomeBolsista = useMemo(() => new Map(bolsistas.map((bolsista) => [bolsista.id, bolsista.nome])), [bolsistas]);
 
   const acao = async (fn: () => Promise<unknown>, sucesso: string) => {
@@ -148,9 +150,8 @@ export default function BolsaProjetoDetalhePage() {
       <Tabs defaultValue="bolsistas">
         <TabsList className="flex-wrap">
           <TabsTrigger value="bolsistas">Bolsistas ({bolsistas.length})</TabsTrigger>
-          <TabsTrigger value="parcelas-projeto">Parcelas ({competencias.length})</TabsTrigger>
+          <TabsTrigger value="parcelas">Parcelas e pagamentos ({gruposDeParcela.length})</TabsTrigger>
           <TabsTrigger value="documentos">Documentos por parcela ({modelos.length})</TabsTrigger>
-          <TabsTrigger value="parcelas">Pagamentos</TabsTrigger>
         </TabsList>
 
         <TabsContent value="bolsistas">
@@ -213,8 +214,11 @@ export default function BolsaProjetoDetalhePage() {
           </SectionPanel>
         </TabsContent>
 
-        <TabsContent value="parcelas-projeto">
-          <SectionPanel title="Parcelas" description="Em cada parcela o orientador envia os documentos e a coordenação avalia. Aprovar a parcela libera o pagamento dela.">
+        <TabsContent value="parcelas">
+          <SectionPanel
+            title="Parcelas e pagamentos"
+            description="Cada parcela mostra os documentos pedidos ao orientador e o pagamento de cada bolsista. Aprovar os documentos libera o pagamento; cancelar uma parcela prevista ou liberada devolve o valor ao saldo."
+          >
             {podeGerir ? (
               <div className="mb-4 flex flex-wrap items-end gap-3">
                 <div className="space-y-1.5">
@@ -234,29 +238,67 @@ export default function BolsaProjetoDetalhePage() {
                 </div>
                 <Button onClick={() => void abrirParcela()} disabled={abrindoParcela}>
                   {abrindoParcela ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarPlus className="mr-2 h-4 w-4" />}
-                  Abrir parcela
+                  Pedir documentos
                 </Button>
               </div>
             ) : null}
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Parcela</TableHead>
-                  <TableHead>Prazo</TableHead>
-                  <TableHead>Situação</TableHead>
+                  <TableHead>Bolsista</TableHead>
+                  <TableHead className="text-right">Valor</TableHead>
+                  <TableHead>Pagamento</TableHead>
+                  <TableHead>OB</TableHead>
+                  <TableHead />
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {competencias.length === 0 ? (
-                  <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Nenhuma parcela aberta.</TableCell></TableRow>
+                {gruposDeParcela.length === 0 ? (
+                  <TableRow><TableCell colSpan={5} className="py-6 text-center text-muted-foreground">Nenhuma parcela.</TableCell></TableRow>
                 ) : (
-                  competencias.map((competencia) => (
-                    <TableRow key={competencia.id} className="cursor-pointer" onClick={() => navigate(`/bolsas/competencia/${competencia.id}`)}>
-                      <TableCell className="font-medium">{parcelaLabel(competencia.numero)}</TableCell>
-                      <TableCell>{competencia.prazo ? new Date(`${competencia.prazo}T12:00:00`).toLocaleDateString('pt-BR') : '-'}</TableCell>
-                      <TableCell><Badge variant="secondary">{BOLSA_COMPETENCIA_SITUACAO_LABEL[competencia.situacao]}</Badge></TableCell>
-                    </TableRow>
-                  ))
+                  gruposDeParcela.flatMap((grupo) => [
+                    <TableRow key={`grupo-${grupo.numero}`} className="bg-muted/40 hover:bg-muted/40">
+                      <TableCell colSpan={5}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium">{parcelaLabel(grupo.numero)}</span>
+                            <span className="text-sm text-muted-foreground">{formatarMoeda(grupo.total)}</span>
+                          </div>
+                          {grupo.competencia ? (
+                            <Link
+                              to={`/bolsas/competencia/${grupo.competencia.id}`}
+                              className="flex items-center gap-2 text-sm text-primary hover:underline"
+                            >
+                              Documentos:
+                              <Badge variant="secondary">{BOLSA_COMPETENCIA_SITUACAO_LABEL[grupo.competencia.situacao]}</Badge>
+                              {grupo.competencia.prazo ? (
+                                <span className="text-xs text-muted-foreground">até {new Date(`${grupo.competencia.prazo}T12:00:00`).toLocaleDateString('pt-BR')}</span>
+                              ) : null}
+                            </Link>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">Documentos ainda não pedidos</span>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>,
+                    ...grupo.parcelas.map((parcela) => (
+                      <TableRow key={parcela.id} className={parcela.situacao === 'cancelada' ? 'opacity-60' : ''}>
+                        <TableCell className="pl-6">{nomeBolsista.get(parcela.bolsista_id) ?? '-'}</TableCell>
+                        <TableCell className="text-right">{formatarMoeda(parcela.valor)}</TableCell>
+                        <TableCell><Badge variant={parcela.situacao === 'paga' ? 'default' : 'secondary'}>{BOLSA_PARCELA_SITUACAO_LABEL[parcela.situacao]}</Badge></TableCell>
+                        <TableCell>{parcela.ob_numero || '-'}</TableCell>
+                        <TableCell className="text-right">
+                          {podeGerir && ['prevista', 'liberada'].includes(parcela.situacao) ? (
+                            <Button size="icon" variant="ghost" aria-label="Cancelar parcela" onClick={() => {
+                              if (window.confirm('Cancelar esta parcela? O valor volta ao saldo do projeto.')) void acao(() => bolsasService.cancelarParcela(parcela.id), 'Parcela cancelada.');
+                            }}>
+                              <XCircle className="h-4 w-4" />
+                            </Button>
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
+                    )),
+                  ])
                 )}
               </TableBody>
             </Table>
@@ -329,46 +371,6 @@ export default function BolsaProjetoDetalhePage() {
           </SectionPanel>
         </TabsContent>
 
-        <TabsContent value="parcelas">
-          <SectionPanel title="Pagamentos" description="Cancelar uma parcela prevista ou liberada devolve o valor ao saldo.">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Parcela</TableHead>
-                  <TableHead>Bolsista</TableHead>
-                  <TableHead className="text-right">Valor</TableHead>
-                  <TableHead>Situação</TableHead>
-                  <TableHead>OB</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {parcelas.length === 0 ? (
-                  <TableRow><TableCell colSpan={6} className="py-6 text-center text-muted-foreground">Nenhuma parcela.</TableCell></TableRow>
-                ) : (
-                  parcelas.map((parcela) => (
-                    <TableRow key={parcela.id} className={parcela.situacao === 'cancelada' ? 'opacity-60' : ''}>
-                      <TableCell>{parcelaLabel(parcela.numero)}</TableCell>
-                      <TableCell>{nomeBolsista.get(parcela.bolsista_id) ?? '-'}</TableCell>
-                      <TableCell className="text-right">{formatarMoeda(parcela.valor)}</TableCell>
-                      <TableCell><Badge variant={parcela.situacao === 'paga' ? 'default' : 'secondary'}>{BOLSA_PARCELA_SITUACAO_LABEL[parcela.situacao]}</Badge></TableCell>
-                      <TableCell>{parcela.ob_numero || '-'}</TableCell>
-                      <TableCell className="text-right">
-                        {podeGerir && ['prevista', 'liberada'].includes(parcela.situacao) ? (
-                          <Button size="icon" variant="ghost" aria-label="Cancelar parcela" onClick={() => {
-                            if (window.confirm('Cancelar esta parcela? O valor volta ao saldo do projeto.')) void acao(() => bolsasService.cancelarParcela(parcela.id), 'Parcela cancelada.');
-                          }}>
-                            <XCircle className="h-4 w-4" />
-                          </Button>
-                        ) : null}
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </SectionPanel>
-        </TabsContent>
       </Tabs>
 
       <p className="text-xs text-muted-foreground">

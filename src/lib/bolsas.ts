@@ -312,6 +312,34 @@ export function excessoDoOrcamento(
   return Math.max(0, arredondarCentavos(total - arredondarCentavos(orcamentoTotal)));
 }
 
+export type GrupoDeParcela = {
+  numero: number;
+  /** Pedido de documentos desta parcela (null se a coordenação ainda não abriu). */
+  competencia: BolsaCompetencia | null;
+  parcelas: BolsaParcela[];
+  /** Soma das parcelas não canceladas. */
+  total: number;
+};
+
+/** Junta, por número, os documentos da parcela e os pagamentos dos bolsistas (uma linha por parcela do projeto). */
+export function agruparParcelasDoProjeto(parcelas: BolsaParcela[], competencias: BolsaCompetencia[]): GrupoDeParcela[] {
+  const grupos = new Map<number, GrupoDeParcela>();
+  const grupo = (numero: number) => {
+    const existente = grupos.get(numero);
+    if (existente) return existente;
+    const novo: GrupoDeParcela = { numero, competencia: null, parcelas: [], total: 0 };
+    grupos.set(numero, novo);
+    return novo;
+  };
+  for (const competencia of competencias) grupo(competencia.numero).competencia = competencia;
+  for (const parcela of parcelas) {
+    const alvo = grupo(parcela.numero);
+    alvo.parcelas.push(parcela);
+    if (parcela.situacao !== 'cancelada') alvo.total = arredondarCentavos(alvo.total + Number(parcela.valor));
+  }
+  return Array.from(grupos.values()).sort((a, b) => a.numero - b.numero);
+}
+
 export type BolsaAlerta = {
   tipo: 'documentos_atrasados' | 'lote_sem_ob';
   mensagem: string;
