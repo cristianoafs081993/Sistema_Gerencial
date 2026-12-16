@@ -12,6 +12,8 @@ Se já há lista do processo, ela é mantida. `siages:suap-lc-rebuild` remonta. 
 
 Extensão 1.9.91: `Ctrl+K → Preencher dedução DOB035` abre uma entrada local para valores conferidos. A ação identifica o processo e a situação no formulário SIAFI, e preenche apenas os campos comuns do item DOB035 aberto, sem confirmar ou registrar; opção local lê valor explicitamente rotulado em trecho colado pelo usuário. Detalhes e limites: [SIAFI_DEDUCOES_MAPEAMENTO](../integrations/SIAFI_DEDUCOES_MAPEAMENTO.md).
 
+Extensão 1.9.131: no painel do processo, o bloco "Documento e pagamento" avisa quando fornecedor, nota, valor e empenho vieram do Contratos.gov.br (`dados_completos.contratos_instrumento_cobranca`), com as divergências em relação à leitura do PDF e o número de nota corrigido pela chave de acesso.
+
 Extensão 1.9.130: menu da conta do popup ganha "Chave do Gemini (IA)" para cadastrar, trocar e apagar a chave própria do Gemini, com as mesmas RPCs do site. Detalhes em [Chave do Gemini (IA)](#chave-do-gemini-ia).
 
 Extensão 1.9.129: `solrecfin` guarda as capturas em `chrome.storage.local` por 13 meses e ganha o botão **Relatório mensal**, uma tela no mesmo diálogo com as liquidações do mês (uma linha por NP/RP, processo, credor, empenho, código/fonte e valor), totais por código e fonte e download CSV. **Limpar acumulado de hoje** só esconde do resumo diário (`cleared: true`). Sem backend. Detalhes em [SUAP_COMMAND_PALETTE](../integrations/SUAP_COMMAND_PALETTE.md#relatório-mensal-de-liquidações-solrecfin).
