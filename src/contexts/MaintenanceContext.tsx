@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -48,14 +49,23 @@ export function MaintenanceProvider({ children }: { children: ReactNode }) {
     return sessionStorage.getItem('siages_maintenance_bypass') === 'true';
   });
 
+  // Evita atualizar estado depois que o provider saiu da tela (a leitura pode terminar depois).
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const loadSettings = useCallback(async () => {
     try {
       const data = await systemSettingsService.getMaintenanceSettings();
-      setSettings(data);
+      if (mountedRef.current) setSettings(data);
     } catch (error) {
       console.warn('Erro ao obter configuracao de manutencao:', error);
     } finally {
-      setIsLoading(false);
+      if (mountedRef.current) setIsLoading(false);
     }
   }, []);
 

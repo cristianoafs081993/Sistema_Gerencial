@@ -339,11 +339,9 @@ describe('Contratos', () => {
 
     expect(await screen.findByText('Contrato 00062/2018')).toBeInTheDocument();
 
-    // Na página, os itens ficam na aba Resumo, recolhidos para não alongar a tela no celular.
-    const itensTrigger = screen.getByRole('button', { name: /Itens/i });
-    expect(itensTrigger).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(itensTrigger);
-    expect(screen.getAllByText('PRESTAÇÃO DE SERVIÇOS DE APOIO ADMINISTRATIVO').length).toBeGreaterThan(0);
+    // Na aba Resumo, os itens ficam num card sempre visível (PR #78).
+    const itens = screen.getByRole('region', { name: 'Itens do contrato' });
+    expect(within(itens).getAllByText('PRESTAÇÃO DE SERVIÇOS DE APOIO ADMINISTRATIVO').length).toBeGreaterThan(0);
   });
 
   it('ordena inicialmente por inicio de vigencia mais recente (decrescente)', async () => {

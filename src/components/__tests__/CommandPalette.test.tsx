@@ -833,7 +833,8 @@ describe('CommandPalette — Entity Search & Navigation', () => {
     // Seleciona o contrato para abrir o dossiê completo com 5 abas
     fireEvent.click(screen.getByText('Contrato 00045/2025'));
 
-    expect(await screen.findByRole('tab', { name: /Empenhos/i })).toBeInTheDocument();
+    // O dossiê (ContratoApiDetailsSheet) é carregado sob demanda; no CI o primeiro import passa de 1s.
+    expect(await screen.findByRole('tab', { name: /Empenhos/i }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Faturas/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Termos/i })).toBeInTheDocument();
 

@@ -7,7 +7,7 @@ import { buttonVariants } from '@/components/ui/button';
 const root = resolve(__dirname, '..', '..');
 const read = (relativePath: string) => readFileSync(resolve(root, relativePath), 'utf8');
 
-describe('design system Céu (base Paretto)', () => {
+describe('design system institucional IFRN', () => {
   const css = read('src/index.css');
   const tailwindConfig = read('tailwind.config.ts');
   const html = read('index.html');
@@ -20,12 +20,13 @@ describe('design system Céu (base Paretto)', () => {
     expect(read('src/components/Layout.tsx')).not.toMatch(/SuapTheme/);
   });
 
-  it('declara a paleta clara azul-céu e as cores semânticas no :root', () => {
+  it('declara a paleta institucional IFRN e as cores semânticas no :root', () => {
     for (const token of [
       '--background: 214 64% 98%',
-      '--primary: 210 79% 46%',
-      '--brand-sky: 208 79% 51%',
-      '--brand-cyan: 190 100% 43%',
+      '--primary: 152 98% 19%',
+      '--brand-sky: 130 54% 40%',
+      '--brand-cyan: 212 80% 42%',
+      '--brand-red: 358 78% 45%',
       '--success:',
       '--warning:',
       '--info:',
@@ -47,7 +48,7 @@ describe('design system Céu (base Paretto)', () => {
     expect(html).not.toContain('Figtree');
   });
 
-  it('mantém botões com cantos de 8px e ação principal em azul-céu', () => {
+  it('mantém botões com cantos de 8px e ação principal na cor primária', () => {
     const primary = buttonVariants();
     expect(primary).toContain('rounded-lg');
     expect(primary).toContain('bg-primary');
@@ -56,10 +57,9 @@ describe('design system Céu (base Paretto)', () => {
     expect(buttonVariants({ variant: 'suap' })).toContain('bg-primary');
   });
 
-  it('restringe o navy ao painel escuro do login', () => {
-    const layout = read('src/components/Layout.tsx');
-    expect(layout).not.toContain('brand-navy');
-    expect(read('src/pages/Auth.tsx')).toContain('bg-brand-navy');
+  it('não usa superfícies escuras no layout nem no login, que tem fundo claro', () => {
+    expect(read('src/components/Layout.tsx')).not.toContain('brand-navy');
+    expect(read('src/pages/Auth.tsx')).not.toContain('bg-brand-navy');
   });
 
   it('não usa o mascote do Paretto', () => {
