@@ -277,20 +277,24 @@ Local:
 
 Chamador:
 
-- clientes MCP (Claude Code, Claude Desktop) configurados com um token pessoal; detalhes em [MCP_SERVER.md](../integrations/MCP_SERVER.md)
+- clientes MCP: conectores do Claude e do ChatGPT pelo login OAuth do Supabase Auth, ou clientes configurados com token pessoal; detalhes em [MCP_SERVER.md](../integrations/MCP_SERVER.md)
 
 Uso:
 
 - servidor MCP somente leitura, transporte streamable HTTP sem estado (`POST` JSON-RPC, resposta JSON; `GET`/`DELETE` 405)
-- recebe `Authorization: Bearer siages_mcp_...`, valida o SHA-256 em `mcp_access_tokens`, abre sessão do dono por magic link gerado no servidor (cache em `mcp_session_cache`) e executa as tools com o JWT do usuário, então a RLS do site vale igual
+- `GET .../mcp/.well-known/oauth-protected-resource`: metadados de recurso protegido (RFC 9728) apontando o Supabase Auth (`/auth/v1`) como servidor de autorização; todo `401` traz `WWW-Authenticate` com `resource_metadata`
+- Bearer JWT OAuth (com `client_id`): conferido em `_shared/mcp_oauth.ts` e por `auth.getUser`, e as tools leem com o próprio token
+- Bearer `siages_mcp_...`: valida o SHA-256 em `mcp_access_tokens`, abre sessão do dono por magic link gerado no servidor (cache em `mcp_session_cache`) e executa as tools com o JWT do usuário, então a RLS do site vale igual
 - tools: `whoami`, `listar_campi`, `listar_licitacoes`, `detalhar_licitacao`, `buscar_atas`, `detalhar_ata`, `resumo_orcamento`
 - grava cada chamada em `mcp_audit_log`; erros internos não chegam ao cliente
-- `verify_jwt = false`: o token pessoal não é JWT do Supabase
+- `verify_jwt = false`: o token pessoal não é JWT do Supabase e a descoberta OAuth é pública
 
 Dependencias:
 
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY` (padrão das Edge Functions)
 - migration `20261205200000_mcp_access_tokens.sql`
+- servidor OAuth 2.1 do Supabase Auth ativo, com registro dinâmico e caminho de autorização `/oauth/consentimento`
+- opcional: `MCP_OAUTH_SOMENTE_SUPERADMIN=true` restringe o login OAuth ao superadmin
 
 Deploy: `supabase functions deploy mcp`.
 

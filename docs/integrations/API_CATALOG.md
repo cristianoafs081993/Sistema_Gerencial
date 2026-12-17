@@ -823,7 +823,7 @@ Camada determinística de domínio e ferramentas agênticas baseadas no Model Co
 
 ## 15. Servidor MCP do SIAGES (Edge Function `mcp`)
 
-Servidor MCP remoto e somente leitura para assistentes de IA, com token pessoal (`siages_mcp_...`) e leitura pela RLS do próprio usuário. Tools de licitações (PNCP), atas de registro de preços e resumo orçamentário do campus ativo. Contrato, autenticação e como conectar: [MCP_SERVER.md](MCP_SERVER.md). Não confundir com o catálogo `src/sdk/mcp/tools.ts` (item 14), usado pelo frontend e ainda não exposto pelo servidor.
+Servidor MCP remoto e somente leitura para assistentes de IA, com login OAuth do Supabase Auth (conectores do Claude e do ChatGPT, consentimento em `/oauth/consentimento`) ou token pessoal (`siages_mcp_...`) e leitura pela RLS do próprio usuário. Tools de licitações (PNCP), atas de registro de preços e resumo orçamentário do campus ativo. Contrato, autenticação e como conectar: [MCP_SERVER.md](MCP_SERVER.md). Não confundir com o catálogo `src/sdk/mcp/tools.ts` (item 14), usado pelo frontend e ainda não exposto pelo servidor.
 
 ## sync-suap-rds
 

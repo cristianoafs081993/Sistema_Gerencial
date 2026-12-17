@@ -6,15 +6,26 @@ import {
   dispatchMcpMessage,
   isCachedSessionFresh,
   isMcpTokenUsable,
-  readMcpBearerToken,
   type McpTokenRow,
 } from '../_shared/mcp_protocol.ts';
+import {
+  buildProtectedResourceMetadata,
+  buildWwwAuthenticate,
+  checkOAuthAccessClaims,
+  decodeJwtPayload,
+  isProtectedResourceMetadataPath,
+  isSuperAdminLike,
+  readBearer,
+} from '../_shared/mcp_oauth.ts';
 import { MCP_TOOLS, type McpContext } from './tools.ts';
 
 // Servidor MCP do SIAGES (fase 1, somente leitura).
 // Transporte streamable HTTP sem estado: cada POST traz uma mensagem JSON-RPC e recebe um JSON.
-// Autenticação: token pessoal `siages_mcp_...` (RPC create_mcp_token) no cabeçalho Authorization.
-// O token é trocado por uma sessão Supabase do próprio dono (magic link gerado no servidor, como em
+// Autenticação, duas formas no cabeçalho Authorization:
+// 1. Login OAuth (conector do Claude, ChatGPT etc.): o Supabase Auth é o servidor de autorização
+//    (OAuth 2.1 + PKCE + registro dinâmico, consentimento em /oauth/consentimento no SIAGES). Esta
+//    função publica os metadados de recurso protegido e lê com o próprio access token do usuário.
+// 2. Token pessoal `siages_mcp_...` (RPC create_mcp_token). O token é trocado por uma sessão Supabase do próprio dono (magic link gerado no servidor, como em
 // extension-session-handoff), e as tools leem com esse JWT: a RLS do site vale igual aqui.
 
 const corsHeaders = {
@@ -31,11 +42,13 @@ function json(body: unknown, status = 200, extraHeaders: Record<string, string> 
   });
 }
 
-function unauthorized(message: string) {
+function unauthorized(message: string, error?: 'invalid_token' | 'insufficient_scope') {
+  // O 401 com resource_metadata é o que faz o Claude e o ChatGPT abrirem o login OAuth.
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
   return json(
     { jsonrpc: '2.0', id: null, error: { code: -32001, message } },
     401,
-    { 'WWW-Authenticate': 'Bearer realm="siages-mcp", error="invalid_token"' },
+    { 'WWW-Authenticate': buildWwwAuthenticate(supabaseUrl, error, error ? message : undefined) },
   );
 }
 
@@ -45,7 +58,7 @@ async function sha256Hex(value: string) {
 }
 
 type AuthResult =
-  | { ok: true; ctx: McpContext; tokenId: string }
+  | { ok: true; ctx: McpContext; tokenId: string | null }
   | { ok: false; response: Response };
 
 async function mintUserSession(admin: SupabaseClient, supabaseUrl: string, anonKey: string, email: string) {
@@ -64,9 +77,50 @@ async function mintUserSession(admin: SupabaseClient, supabaseUrl: string, anonK
   return { accessToken: session.access_token, expiresAt };
 }
 
+function buildUserDb(supabaseUrl: string, anonKey: string, accessToken: string) {
+  return createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+  });
+}
+
+function isBanned(user: { banned_until?: string | null }) {
+  return Boolean(user.banned_until && new Date(user.banned_until).getTime() > Date.now());
+}
+
+async function authenticateOAuth(admin: SupabaseClient, supabaseUrl: string, anonKey: string, accessToken: string): Promise<AuthResult> {
+  const claims = checkOAuthAccessClaims(decodeJwtPayload(accessToken), supabaseUrl);
+  if (!claims.ok) return { ok: false, response: unauthorized(claims.reason, 'invalid_token') };
+
+  // getUser confere a assinatura e se a sessão ainda existe (acesso revogado cai aqui).
+  const { data: userData, error: userError } = await admin.auth.getUser(accessToken);
+  const user = userData?.user;
+  if (userError || !user || user.id !== claims.userId) {
+    return { ok: false, response: unauthorized('Login expirado ou revogado. Conecte de novo.', 'invalid_token') };
+  }
+  if (isBanned(user as { banned_until?: string | null })) return { ok: false, response: unauthorized('Conta bloqueada.', 'invalid_token') };
+
+  const appMetadata = (user.app_metadata || {}) as Record<string, unknown>;
+  if (Deno.env.get('MCP_OAUTH_SOMENTE_SUPERADMIN') === 'true' && !isSuperAdminLike(user.email, appMetadata)) {
+    return { ok: false, response: json({ error: 'O acesso por IA está restrito ao superadministrador.' }, 403) };
+  }
+
+  return {
+    ok: true,
+    tokenId: null,
+    ctx: {
+      userDb: buildUserDb(supabaseUrl, anonKey, accessToken),
+      adminDb: admin,
+      userId: user.id,
+      email: user.email ?? null,
+      appMetadata,
+    },
+  };
+}
+
 async function authenticate(req: Request): Promise<AuthResult> {
-  const token = readMcpBearerToken(req.headers.get('Authorization'));
-  if (!token) return { ok: false, response: unauthorized('Envie o token pessoal do SIAGES (siages_mcp_...) como Bearer.') };
+  const bearer = readBearer(req.headers.get('Authorization'));
+  if (!bearer) return { ok: false, response: unauthorized('Entre com o login do SIAGES ou envie o token pessoal (siages_mcp_...) como Bearer.') };
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -76,6 +130,8 @@ async function authenticate(req: Request): Promise<AuthResult> {
   }
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (bearer.kind === 'oauth') return authenticateOAuth(admin, supabaseUrl, anonKey, bearer.token);
+  const token = bearer.token;
 
   const { data: tokenRow, error: tokenError } = await admin
     .from('mcp_access_tokens')
@@ -86,14 +142,13 @@ async function authenticate(req: Request): Promise<AuthResult> {
     console.error('Falha ao validar token MCP:', tokenError);
     return { ok: false, response: json({ error: 'Erro ao validar o token.' }, 500) };
   }
-  if (!isMcpTokenUsable(tokenRow as McpTokenRow | null)) return { ok: false, response: unauthorized('Token inválido, expirado ou revogado.') };
+  if (!isMcpTokenUsable(tokenRow as McpTokenRow | null)) return { ok: false, response: unauthorized('Token inválido, expirado ou revogado.', 'invalid_token') };
   const row = tokenRow as McpTokenRow;
 
   const { data: userData, error: userError } = await admin.auth.admin.getUserById(row.user_id);
   const user = userData?.user;
   if (userError || !user) return { ok: false, response: unauthorized('Usuário do token não existe mais.') };
-  const bannedUntil = (user as { banned_until?: string | null }).banned_until;
-  if (bannedUntil && new Date(bannedUntil).getTime() > Date.now()) return { ok: false, response: unauthorized('Conta bloqueada.') };
+  if (isBanned(user as { banned_until?: string | null })) return { ok: false, response: unauthorized('Conta bloqueada.') };
   if (!user.email) return { ok: false, response: json({ error: 'A conta não tem e-mail para abrir sessão.' }, 400) };
 
   const { data: cached } = await admin.from('mcp_session_cache').select('access_token,expires_at').eq('token_id', row.id).maybeSingle();
@@ -120,16 +175,11 @@ async function authenticate(req: Request): Promise<AuthResult> {
     if (error) console.error('Falha ao atualizar last_used_at:', error);
   });
 
-  const userDb = createClient(supabaseUrl, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${accessToken}` } },
-  });
-
   return {
     ok: true,
     tokenId: row.id,
     ctx: {
-      userDb,
+      userDb: buildUserDb(supabaseUrl, anonKey, accessToken),
       adminDb: admin,
       userId: user.id,
       email: user.email,
@@ -140,11 +190,19 @@ async function authenticate(req: Request): Promise<AuthResult> {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  // Metadados de recurso protegido (RFC 9728): dizem ao cliente que o login é no Supabase Auth.
+  if (req.method === 'GET' && isProtectedResourceMetadataPath(new URL(req.url).pathname)) {
+    return json(buildProtectedResourceMetadata(Deno.env.get('SUPABASE_URL') || ''), 200, { 'Cache-Control': 'public, max-age=300' });
+  }
   // Sem stream SSE iniciado pelo servidor nem sessão para encerrar.
   if (req.method === 'GET' || req.method === 'DELETE') {
     return new Response(null, { status: 405, headers: { ...corsHeaders, Allow: 'POST, OPTIONS' } });
   }
   if (req.method !== 'POST') return json({ error: 'Método não suportado' }, 405);
+
+  const auth = await authenticate(req);
+  if (!auth.ok) return auth.response;
+  const { ctx, tokenId } = auth;
 
   let message: unknown;
   try {
@@ -155,10 +213,6 @@ Deno.serve(async (req) => {
   if (Array.isArray(message)) {
     return json({ jsonrpc: '2.0', id: null, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Lotes JSON-RPC não são suportados.' } }, 400);
   }
-
-  const auth = await authenticate(req);
-  if (!auth.ok) return auth.response;
-  const { ctx, tokenId } = auth;
 
   const response = await dispatchMcpMessage(message, {
     tools: MCP_TOOLS,
