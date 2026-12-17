@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CalendarPlus, Loader2, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { BolsaProjetoForm } from '@/components/bolsas/BolsaProjetoForm';
 import { BolsistaDialog } from '@/components/bolsas/BolsistaDialog';
 import { PageBreadcrumb } from '@/components/design-system/PageBreadcrumb';
 import { PageHeader } from '@/components/design-system/PageHeader';
@@ -149,10 +150,25 @@ export default function BolsaProjetoDetalhePage() {
 
       <Tabs defaultValue="bolsistas">
         <TabsList className="flex-wrap">
+          <TabsTrigger value="dados">Dados básicos</TabsTrigger>
           <TabsTrigger value="bolsistas">Bolsistas ({bolsistas.length})</TabsTrigger>
           <TabsTrigger value="parcelas">Parcelas e pagamentos ({gruposDeParcela.length})</TabsTrigger>
           <TabsTrigger value="documentos">Documentos por parcela ({modelos.length})</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="dados">
+          <SectionPanel
+            title="Dados básicos"
+            description={podeGerir ? 'Título, tipo, edital, empenho, orçamento, vigência e orientador do projeto.' : 'Só a coordenação do projeto altera estes dados.'}
+          >
+            <BolsaProjetoForm
+              projeto={projeto}
+              previsto={resumo.previsto}
+              somenteLeitura={!podeGerir}
+              onSaved={() => void carregar()}
+            />
+          </SectionPanel>
+        </TabsContent>
 
         <TabsContent value="bolsistas">
           <SectionPanel

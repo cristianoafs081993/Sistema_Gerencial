@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Pencil, Plus, Search } from 'lucide-react';
+import { AlertTriangle, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { BolsaProjetoDialog } from '@/components/bolsas/BolsaProjetoDialog';
@@ -42,8 +42,6 @@ export default function BolsasPage() {
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState<'todos' | BolsaTipo>('todos');
   const [novoAberto, setNovoAberto] = useState(false);
-  const [editando, setEditando] = useState<BolsaProjeto | null>(null);
-  const [gerenciaveis, setGerenciaveis] = useState<Set<string>>(new Set());
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -54,10 +52,6 @@ export default function BolsasPage() {
         bolsasService.listarCompetenciasParaAvaliar(),
       ]);
       setProjetos(listaProjetos);
-      const permissoes = await Promise.all(
-        listaProjetos.map(async (projeto) => [projeto.id, await bolsasService.podeGerirProjeto(projeto.id)] as const),
-      );
-      setGerenciaveis(new Set(permissoes.filter(([, pode]) => pode).map(([id]) => id)));
       setParcelas(listaParcelas);
       setCompetencias(listaCompetencias);
     } catch (error) {
@@ -146,13 +140,12 @@ export default function BolsasPage() {
               <TableHead className="text-right">Pago</TableHead>
               <TableHead className="text-right">A pagar</TableHead>
               <TableHead className="text-right">Saldo livre</TableHead>
-              <TableHead className="w-12"><span className="sr-only">Ações</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {linhas.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                   {carregando ? 'Carregando...' : 'Nenhum projeto cadastrado.'}
                 </TableCell>
               </TableRow>
@@ -175,22 +168,6 @@ export default function BolsasPage() {
                     {formatarMoeda(resumo.saldoLivre)}
                     {alertasProjeto.length ? <AlertTriangle className="ml-1 inline h-3.5 w-3.5 text-amber-500" /> : null}
                   </TableCell>
-                  <TableCell className="text-right">
-                    {gerenciaveis.has(projeto.id) ? (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`Editar projeto ${projeto.titulo}`}
-                        title="Editar projeto"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setEditando(projeto);
-                        }}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                    ) : null}
-                  </TableCell>
                 </TableRow>
               ))
             )}
@@ -198,18 +175,6 @@ export default function BolsasPage() {
         </Table>
       </DataTablePanel>
 
-      <BolsaProjetoDialog
-        open={editando !== null}
-        onOpenChange={(aberto) => {
-          if (!aberto) setEditando(null);
-        }}
-        projeto={editando}
-        previsto={editando ? linhas.find((linha) => linha.projeto.id === editando.id)?.resumo.previsto ?? 0 : 0}
-        onSaved={() => {
-          setEditando(null);
-          void carregar();
-        }}
-      />
       <BolsaProjetoDialog open={novoAberto} onOpenChange={setNovoAberto} onSaved={(projeto) => navigate(`/bolsas/projeto/${projeto.id}`)} />
     </div>
   );
