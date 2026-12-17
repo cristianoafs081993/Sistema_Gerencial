@@ -157,7 +157,7 @@ export default function BolsaProjetoDetalhePage() {
               onSaved={() => void carregar()}
             />
           </SectionPanel>
-          <SectionPanel title={`Documentos pedidos em cada parcela (${modelos.length})`} description="A lista é copiada para cada parcela aberta. PDF de até 10 MB.">
+          <SectionPanel title={`Documentos pedidos em cada parcela (${modelos.length})`}>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -224,8 +224,6 @@ export default function BolsaProjetoDetalhePage() {
 
         <TabsContent value="bolsistas">
           <SectionPanel
-            title="Bolsistas"
-            description="Ao salvar, o sistema refaz as parcelas previstas do bolsista."
             actions={podeGerir ? <Button size="sm" onClick={() => setBolsistaAberto({ aberto: true, bolsista: null })}><Plus className="mr-2 h-4 w-4" /> Incluir</Button> : null}
           >
             <Table>
