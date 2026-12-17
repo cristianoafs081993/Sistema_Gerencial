@@ -149,10 +149,7 @@ export default function BolsaProjetoDetalhePage() {
         </TabsList>
 
         <TabsContent value="dados" className="space-y-4">
-          <SectionPanel
-            title="Dados básicos"
-            description={podeGerir ? 'Título, tipo, edital, empenho, orçamento, vigência e orientador do projeto.' : 'Só a coordenação do projeto altera estes dados.'}
-          >
+          <SectionPanel>
             <BolsaProjetoForm
               projeto={projeto}
               previsto={resumo.previsto}
@@ -300,15 +297,17 @@ export default function BolsaProjetoDetalhePage() {
               </div>
             ))}
           </div>
-          <SectionPanel title="Parcelas e pagamentos">
-            {podeGerir ? (
-              <div className="mb-4 flex justify-start">
+          <SectionPanel
+            title="Parcelas e pagamentos"
+            actions={
+              podeGerir ? (
                 <Button onClick={() => void pedirDocumentos()} disabled={abrindoParcela || parcelasSelecionadas.length === 0}>
                   {abrindoParcela ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarPlus className="mr-2 h-4 w-4" />}
                   Pedir documentos{parcelasSelecionadas.length ? ` (${parcelasSelecionadas.length})` : ''}
                 </Button>
-              </div>
-            ) : null}
+              ) : null
+            }
+          >
             <Table>
               <TableHeader>
                 <TableRow>
