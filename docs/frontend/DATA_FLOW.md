@@ -79,6 +79,10 @@ O grupo inicial `Diretores` recebe acesso as telas de producao e nao recebe aces
 
 Usuarios autenticados podem trocar a propria senha pelo botao de chave no cabecalho global. Ao trocar a senha, o metadado `uses_default_password` e limpo no Supabase Auth para encerrar o aviso de senha padrao em contas antigas.
 
+### Consentimento OAuth para assistentes de IA
+
+A rota publica `/oauth/consentimento` (`src/pages/OAuthConsentimento.tsx`, fora do `ProtectedRoute`) atende o servidor OAuth 2.1 do Supabase Auth quando alguem conecta o SIAGES ao Claude, ao ChatGPT ou a outro cliente MCP. Sem sessao, redireciona para `/auth?next=...` e volta. Com `authorization_id`, chama `supabase.auth.oauth.getAuthorizationDetails`, mostra o aplicativo, os escopos e o host de retorno (aviso para `localhost`) e decide com `approveAuthorization`/`denyAuthorization` (`skipBrowserRedirect`), seguindo so para URLs http(s) (`src/lib/oauthConsent.ts`). Sem `authorization_id`, lista as conexoes com `listGrants` e revoga com `revokeGrant`. Servidor MCP: [MCP_SERVER](../integrations/MCP_SERVER.md).
+
 ### Controle de orgaos e identificacao no layout
 
 A tela `/controle-orgaos` usa a mesma Edge Function `admin-users` para cadastrar orgaos, habilitar modulos por orgao e vincular usuarios em `org_users`.
