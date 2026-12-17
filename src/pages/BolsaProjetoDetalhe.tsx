@@ -149,10 +149,7 @@ export default function BolsaProjetoDetalhePage() {
         </TabsList>
 
         <TabsContent value="dados" className="space-y-4">
-          <SectionPanel
-            title="Dados básicos"
-            description={podeGerir ? 'Título, tipo, edital, empenho, orçamento, vigência e orientador do projeto.' : 'Só a coordenação do projeto altera estes dados.'}
-          >
+          <SectionPanel>
             <BolsaProjetoForm
               projeto={projeto}
               previsto={resumo.previsto}
@@ -160,7 +157,7 @@ export default function BolsaProjetoDetalhePage() {
               onSaved={() => void carregar()}
             />
           </SectionPanel>
-          <SectionPanel title={`Documentos pedidos em cada parcela (${modelos.length})`} description="A lista é copiada para cada parcela aberta. PDF de até 10 MB.">
+          <SectionPanel title={`Documentos pedidos em cada parcela (${modelos.length})`}>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -227,8 +224,6 @@ export default function BolsaProjetoDetalhePage() {
 
         <TabsContent value="bolsistas">
           <SectionPanel
-            title="Bolsistas"
-            description="Ao salvar, o sistema refaz as parcelas previstas do bolsista."
             actions={podeGerir ? <Button size="sm" onClick={() => setBolsistaAberto({ aberto: true, bolsista: null })}><Plus className="mr-2 h-4 w-4" /> Incluir</Button> : null}
           >
             <Table>
@@ -300,15 +295,17 @@ export default function BolsaProjetoDetalhePage() {
               </div>
             ))}
           </div>
-          <SectionPanel title="Parcelas e pagamentos">
-            {podeGerir ? (
-              <div className="mb-4 flex justify-start">
+          <SectionPanel
+            title="Parcelas e pagamentos"
+            actions={
+              podeGerir ? (
                 <Button onClick={() => void pedirDocumentos()} disabled={abrindoParcela || parcelasSelecionadas.length === 0}>
                   {abrindoParcela ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarPlus className="mr-2 h-4 w-4" />}
                   Pedir documentos{parcelasSelecionadas.length ? ` (${parcelasSelecionadas.length})` : ''}
                 </Button>
-              </div>
-            ) : null}
+              ) : null
+            }
+          >
             <Table>
               <TableHeader>
                 <TableRow>
