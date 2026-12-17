@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CalendarPlus, Loader2, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
+import { CalendarPlus, FileText, FolderOpen, Loader2, Paperclip, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { BolsaDespachosDialog } from '@/components/bolsas/BolsaDespachosDialog';
+import { BolsaDocumentosParcelaDialog } from '@/components/bolsas/BolsaDocumentosParcelaDialog';
 import { BolsaProjetoForm } from '@/components/bolsas/BolsaProjetoForm';
 import { BolsistaDialog } from '@/components/bolsas/BolsistaDialog';
 import { PageBreadcrumb } from '@/components/design-system/PageBreadcrumb';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkeleton';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
+import { useAuth } from '@/contexts/AuthContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -33,10 +36,12 @@ import {
   type BolsaParcela,
   type BolsaProjeto,
 } from '@/lib/bolsas';
+import { gerarDespachoOrientadorDirecao, type DespachoGerado } from '@/lib/bolsaDespachos';
 import { bolsasService } from '@/services/bolsasService';
 
 export default function BolsaProjetoDetalhePage() {
   const { projetoId = '' } = useParams();
+  const { userCampus } = useAuth();
   const [projeto, setProjeto] = useState<BolsaProjeto | null>(null);
   const [bolsistas, setBolsistas] = useState<BolsaBolsista[]>([]);
   const [parcelas, setParcelas] = useState<BolsaParcela[]>([]);
@@ -48,6 +53,9 @@ export default function BolsaProjetoDetalhePage() {
   const [novoDocumento, setNovoDocumento] = useState({ titulo: '', instrucoes: '', obrigatorio: true });
   const [parcelasSelecionadas, setParcelasSelecionadas] = useState<number[]>([]);
   const [abrindoParcela, setAbrindoParcela] = useState(false);
+  const [anexando, setAnexando] = useState(false);
+  const [despachos, setDespachos] = useState<DespachoGerado[]>([]);
+  const [documentosDe, setDocumentosDe] = useState<BolsaCompetencia | null>(null);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -96,6 +104,45 @@ export default function BolsaProjetoDetalhePage() {
   const alternarParcela = (numero: number, marcada: boolean) =>
     setParcelasSelecionadas((atual) => (marcada ? [...atual, numero] : atual.filter((n) => n !== numero)));
 
+  const gruposSelecionados = gruposDeParcela.filter((grupo) => parcelasSelecionadas.includes(grupo.numero));
+  const semPedido = gruposSelecionados.filter((grupo) => !grupo.competencia).map((grupo) => grupo.numero);
+  const competenciasSelecionadas = gruposSelecionados.flatMap((grupo) => (grupo.competencia ? [grupo.competencia] : []));
+
+  const gerarDespacho = () => {
+    if (!projeto) return;
+    const ativas = gruposSelecionados.flatMap((grupo) => grupo.parcelas).filter((parcela) => parcela.situacao !== 'cancelada');
+    if (!ativas.length) {
+      toast.error('As parcelas marcadas não têm bolsas ativas.');
+      return;
+    }
+    const matricula = new Map(bolsistas.map((bolsista) => [bolsista.id, bolsista.matricula]));
+    setDespachos([
+      gerarDespachoOrientadorDirecao({
+        projeto,
+        parcelas: gruposSelecionados.map((grupo) => grupo.numero),
+        bolsistas: ativas.map((parcela) => ({
+          nome: nomeBolsista.get(parcela.bolsista_id) ?? '',
+          matricula: matricula.get(parcela.bolsista_id) ?? '',
+          valor: parcela.valor,
+        })),
+        campus: userCampus?.nome ?? '',
+      }),
+    ]);
+  };
+
+  const anexarNoProcesso = async () => {
+    if (!projeto) return;
+    setAnexando(true);
+    try {
+      const total = await bolsasService.iniciarAnexacaoSuap(projeto, competenciasSelecionadas.map((competencia) => competencia.id));
+      toast.success(`${total} documento(s) na fila. A extensão abre o processo no SUAP com cada PDF já anexado.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível anexar no processo.');
+    } finally {
+      setAnexando(false);
+    }
+  };
+
   const pedirDocumentos = async () => {
     if (!modelos.length) {
       toast.error('Cadastre antes, em Dados básicos, os documentos que o orientador envia em cada parcela.');
@@ -103,7 +150,7 @@ export default function BolsaProjetoDetalhePage() {
     }
     setAbrindoParcela(true);
     try {
-      const numeros = [...parcelasSelecionadas].sort((a, b) => a - b);
+      const numeros = semPedido;
       for (const numero of numeros) {
         await bolsasService.abrirCompetencia(projetoId, numero, null);
       }
@@ -299,10 +346,25 @@ export default function BolsaProjetoDetalhePage() {
             title="Parcelas e pagamentos"
             actions={
               podeGerir ? (
-                <Button onClick={() => void pedirDocumentos()} disabled={abrindoParcela || parcelasSelecionadas.length === 0}>
-                  {abrindoParcela ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarPlus className="mr-2 h-4 w-4" />}
-                  Pedir documentos{parcelasSelecionadas.length ? ` (${parcelasSelecionadas.length})` : ''}
-                </Button>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" onClick={gerarDespacho} disabled={gruposSelecionados.length === 0}>
+                    <FileText className="mr-2 h-4 w-4" />
+                    Gerar despacho{gruposSelecionados.length ? ` (${gruposSelecionados.length})` : ''}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => void anexarNoProcesso()}
+                    disabled={anexando || competenciasSelecionadas.length === 0}
+                    title={projeto.processo_suap ? undefined : 'Informe o processo do SUAP em Dados básicos.'}
+                  >
+                    {anexando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Paperclip className="mr-2 h-4 w-4" />}
+                    Anexar no processo{competenciasSelecionadas.length ? ` (${competenciasSelecionadas.length})` : ''}
+                  </Button>
+                  <Button onClick={() => void pedirDocumentos()} disabled={abrindoParcela || semPedido.length === 0}>
+                    {abrindoParcela ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarPlus className="mr-2 h-4 w-4" />}
+                    Pedir documentos{semPedido.length ? ` (${semPedido.length})` : ''}
+                  </Button>
+                </div>
               ) : null
             }
           >
@@ -325,7 +387,7 @@ export default function BolsaProjetoDetalhePage() {
                       <TableCell colSpan={5}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            {podeGerir && !grupo.competencia ? (
+                            {podeGerir ? (
                               <Checkbox
                                 aria-label={`Selecionar ${parcelaLabel(grupo.numero)}`}
                                 checked={parcelasSelecionadas.includes(grupo.numero)}
@@ -336,16 +398,21 @@ export default function BolsaProjetoDetalhePage() {
                             <span className="text-sm text-muted-foreground">{formatarMoeda(grupo.total)}</span>
                           </div>
                           {grupo.competencia ? (
-                            <Link
-                              to={`/bolsas/competencia/${grupo.competencia.id}`}
-                              className="flex items-center gap-2 text-sm text-primary hover:underline"
-                            >
-                              Documentos:
-                              <Badge variant="secondary">{BOLSA_COMPETENCIA_SITUACAO_LABEL[grupo.competencia.situacao]}</Badge>
-                              {grupo.competencia.prazo ? (
-                                <span className="text-xs text-muted-foreground">até {new Date(`${grupo.competencia.prazo}T12:00:00`).toLocaleDateString('pt-BR')}</span>
-                              ) : null}
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                to={`/bolsas/competencia/${grupo.competencia.id}`}
+                                className="flex items-center gap-2 text-sm text-primary hover:underline"
+                              >
+                                Documentos:
+                                <Badge variant="secondary">{BOLSA_COMPETENCIA_SITUACAO_LABEL[grupo.competencia.situacao]}</Badge>
+                                {grupo.competencia.prazo ? (
+                                  <span className="text-xs text-muted-foreground">até {new Date(`${grupo.competencia.prazo}T12:00:00`).toLocaleDateString('pt-BR')}</span>
+                                ) : null}
+                              </Link>
+                              <Button size="sm" variant="ghost" onClick={() => setDocumentosDe(grupo.competencia)}>
+                                <FolderOpen className="mr-2 h-4 w-4" /> Ver anexos
+                              </Button>
+                            </div>
                           ) : (
                             <span className="text-sm text-muted-foreground">Documentos ainda não pedidos</span>
                           )}
@@ -381,6 +448,14 @@ export default function BolsaProjetoDetalhePage() {
       <p className="text-xs text-muted-foreground">
         <Link to="/bolsas" className="underline-offset-2 hover:underline">Voltar para os projetos</Link>
       </p>
+
+      <BolsaDocumentosParcelaDialog competencia={documentosDe} onOpenChange={(aberto) => !aberto && setDocumentosDe(null)} />
+      <BolsaDespachosDialog
+        open={despachos.length > 0}
+        onOpenChange={(aberto) => !aberto && setDespachos([])}
+        titulo="Despacho à Direção de Administração"
+        despachos={despachos}
+      />
 
       <BolsistaDialog
         open={bolsistaAberto.aberto}

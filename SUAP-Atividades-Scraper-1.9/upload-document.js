@@ -3,6 +3,9 @@
   const STORAGE_KEY = 'siagesUploadPendingV1';
   const IMR_ACTIVE_KEY = 'siagesImrActiveUploadV1';
   const IMR_BAR_ID = 'siages-imr-queue-bar';
+  // Fila em curso: 'imr' (padrão) ou 'bolsa'. As mensagens imr-* levam o tipo para o background escolher a ponte.
+  let activeQueueKind = 'imr';
+  const queueName = () => (activeQueueKind === 'bolsa' ? 'das bolsas' : 'IMR');
   const TTL_MS = 30 * 60 * 1000;
   const NOTICE_ID = 'siages-suap-upload-notice';
   const SIAFI_UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,6 +40,7 @@
       ...(payload.processNumber ? { processNumber: String(payload.processNumber) } : {}),
       ...(SIAFI_UPLOAD_ID.test(payload.siafiUploadId || '') ? { siafiUploadId: payload.siafiUploadId } : {}),
       ...(hasImr ? {
+        queueKind: payload.queueKind === 'bolsa' ? 'bolsa' : 'imr',
         imrBatchId: payload.imrBatchId,
         imrDocumentId: payload.imrDocumentId,
         imrIndex,
@@ -122,6 +126,7 @@
         assunto: cleanText(state.assunto || 'Documentação IMR'),
         autoAdvanceStep1: state.autoAdvanceStep1 !== false,
         stage: String(state.stage || 'step1_ready'),
+        queueKind: state.queueKind === 'bolsa' ? 'bolsa' : activeQueueKind,
         ts: Date.now(),
       };
       sessionStorage.setItem(IMR_ACTIVE_KEY, JSON.stringify(record));
@@ -144,6 +149,7 @@
         clearActiveImrUpload();
         return null;
       }
+      if (record.queueKind === 'bolsa') activeQueueKind = 'bolsa';
       return record;
     } catch (_) {
       return null;
@@ -274,7 +280,8 @@
   function sendExtensionMessage(message) {
     return new Promise((resolve) => {
       try {
-        globalThis.chrome.runtime.sendMessage({ source: 'siages-upload', ...message }, (response) => {
+        const queued = String(message?.type || '').startsWith('imr-') ? { queueKind: activeQueueKind } : {};
+        globalThis.chrome.runtime.sendMessage({ source: 'siages-upload', ...queued, ...message }, (response) => {
           const runtimeError = globalThis.chrome.runtime.lastError;
           resolve(runtimeError ? { ok: false, error: runtimeError.message } : (response || { ok: false }));
         });
@@ -372,7 +379,7 @@
     const bar = document.createElement('div');
     bar.id = IMR_BAR_ID;
     bar.setAttribute('role', 'region');
-    bar.setAttribute('aria-label', 'Fila de anexação IMR SIAGES');
+    bar.setAttribute('aria-label', `Fila de anexação ${queueName()} SIAGES`);
     Object.assign(bar.style, {
       position: 'fixed',
       zIndex: '2147483646',
@@ -400,7 +407,7 @@
     });
 
     const title = document.createElement('strong');
-    title.textContent = `Fila IMR — Documento ${state.index || 1} de ${state.total || 1}`;
+    title.textContent = `Fila ${queueName()} — Documento ${state.index || 1} de ${state.total || 1}`;
     title.style.fontSize = '13px';
     header.appendChild(title);
 
@@ -479,7 +486,7 @@
         removeImrQueueBar();
         showNotice(
           res?.ok
-            ? 'SIAGES: item pulado e fila IMR pausada (sem mais documentos pendentes).'
+            ? `SIAGES: item pulado e fila ${queueName()} pausada (sem mais documentos pendentes).`
             : `SIAGES: ${res?.error || 'não foi possível pular este documento.'}`,
           res?.ok ? 'success' : 'error',
         );
@@ -497,7 +504,7 @@
         status: 'paused',
       });
       removeImrQueueBar();
-      showNotice('SIAGES: fila IMR pausada. Você pode retomar a partir do SIAGES.');
+      showNotice(`SIAGES: fila ${queueName()} pausada. Você pode retomar a partir do SIAGES.`);
     });
 
     const cancelBtn = makeBtn('Cancelar', 'danger');
@@ -511,7 +518,7 @@
         status: 'cancelled',
       });
       removeImrQueueBar();
-      showNotice('SIAGES: fila IMR cancelada.', 'error');
+      showNotice(`SIAGES: fila ${queueName()} cancelada.`, 'error');
     });
 
     actions.appendChild(skipBtn);
@@ -536,7 +543,7 @@
       docId: payload.imrDocumentId,
     });
     if (!downloaded?.ok || !downloaded.file?.fileBase64) {
-      return { attached: false, error: downloaded?.error || 'não foi possível baixar o arquivo do IMR.' };
+      return { attached: false, error: downloaded?.error || `não foi possível baixar o arquivo ${activeQueueKind === 'bolsa' ? 'da bolsa' : 'do IMR'}.` };
     }
     if (fileInput.files?.length) return { attached: true, file: downloaded.file };
 
@@ -546,7 +553,7 @@
       { type: downloaded.file.mimeType || 'application/pdf' },
     );
     if (!setInputFile(fileInput, file)) {
-      return { attached: false, error: 'o navegador não permitiu anexar o arquivo do IMR.' };
+      return { attached: false, error: `o navegador não permitiu anexar o arquivo ${activeQueueKind === 'bolsa' ? 'da bolsa' : 'do IMR'}.` };
     }
     return { attached: true, file: downloaded.file };
   }
@@ -869,6 +876,7 @@
       const fileInput = findArquivoField(document);
 
       if (payload.imrBatchId && payload.imrDocumentId) {
+        activeQueueKind = payload.queueKind === 'bolsa' ? 'bolsa' : 'imr';
         const activeRecord = saveActiveImrUpload({
           batchId: payload.imrBatchId,
           docId: payload.imrDocumentId,
@@ -891,7 +899,7 @@
 
         renderImrQueueBar(activeRecord, {
           tone: 'info',
-          message: 'Baixando e anexando o arquivo aprovado do IMR...',
+          message: `Baixando e anexando o arquivo aprovado ${activeQueueKind === 'bolsa' ? 'da bolsa' : 'do IMR'}...`,
         });
 
         const imr = await attachImrDocument(payload, fileInput);
