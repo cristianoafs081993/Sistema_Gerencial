@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.142');
+    expect(manifest.version).toBe('1.9.143');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -296,6 +296,8 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(fs.existsSync(extensionFixturePath('siafi-upload-bridge.js'))).toBe(true);
     expect(backgroundScript).toContain("importScripts('imr-upload-bridge.js')");
     expect(fs.existsSync(extensionFixturePath('imr-upload-bridge.js'))).toBe(true);
+    expect(backgroundScript).toContain("importScripts('bolsa-upload-bridge.js')");
+    expect(fs.existsSync(extensionFixturePath('bolsa-upload-bridge.js'))).toBe(true);
     expect(scheduledSyncScript).toContain('atribuido_para=304806');
     expect(scheduledSyncScript).toContain('setor=857');
     expect(scheduledSyncScript).toContain('getNextRunAt');

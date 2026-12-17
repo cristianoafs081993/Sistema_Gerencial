@@ -852,6 +852,7 @@ O coletor aceita transições de pendentes durante o detalhe e reconfere mudanç
 ### Storage `imr-fornecedor-docs` e Fila SUAP (extensão `1.9.117`)
 
 - Bucket privado `imr-fornecedor-docs` (40 MB; PDF, XLSX, XLS, CSV, ODS), sem policies `anon`; arquivos originais e PDFs convertidos de planilhas ficam retidos para auditoria.
+- Bolsas (1.9.143): a aba Financeiro de `/bolsas/projeto/:projetoId` cria a fila em `bolsa_suap_upload_batches` e dispara `siages:bolsa-start-suap-upload`. `bolsa-upload-bridge.js` reaproveita o fluxo IMR (mesmas mensagens `imr-*` da tela de upload, com `queueKind: 'bolsa'`), baixa de `/storage/v1/object/authenticated/bolsas-docs/...` e grava `bolsa_competencia_documentos.anexado_suap_em`.
 - A página `/imr-documentacao/:competenciaId` cria o lote em `imr_suap_upload_batches` e dispara `siages:imr-start-suap-upload` (ouvido por `siages-portal-sync.js`). A extensão (`imr-upload-bridge.js`, `background.js`, `upload-document.js`, `command-palette.js`) faz claim condicional (`opened_at IS NULL`), baixa os arquivos via `/storage/v1/object/authenticated/imr-fornecedor-docs/...`, preenche `Tipo de Conferência`, `Tipo`, `Assunto` e `Arquivo` (via `DataTransfer`) em `documento_upload/<suapId>/`, oferece barra de fila (`#siages-imr-queue-bar`) com Pular/Pausar/Cancelar e, na Etapa 2 (`Assinar Documento`), foca a senha sem jamais lê-la ou preenchê-la.
 
 ## BrasilAPI — CNPJ (Receita Federal)

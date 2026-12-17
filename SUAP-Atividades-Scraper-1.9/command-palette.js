@@ -1922,17 +1922,18 @@
         clearActiveImrUpload();
         const res = await sendImrUploadMessage({
           type: 'imr-complete-doc',
+          queueKind: activeImr.queueKind === 'bolsa' ? 'bolsa' : 'imr',
           batchId: activeImr.batchId,
           docId: activeImr.docId,
           suapId: procMatch[1],
         });
         if (res?.ok && res.nextUrl) {
-          showProcessSyncNotice(`SIAGES: documento ${activeImr.index || 1}/${activeImr.total || 1} do IMR anexado! Abrindo próximo documento...`);
+          showProcessSyncNotice(`SIAGES: documento ${activeImr.index || 1}/${activeImr.total || 1} ${activeImr.queueKind === 'bolsa' ? 'das bolsas' : 'do IMR'} anexado! Abrindo próximo documento...`);
           window.location.assign(res.nextUrl);
         } else if (res?.ok && res.completed) {
-          showProcessSyncNotice(`SIAGES: todos os ${res.total || activeImr.total || 1} documento(s) do IMR foram anexados ao processo!`);
+          showProcessSyncNotice(`SIAGES: todos os ${res.total || activeImr.total || 1} documento(s) ${activeImr.queueKind === 'bolsa' ? 'das bolsas' : 'do IMR'} foram anexados ao processo!`);
         } else if (res?.error) {
-          showProcessSyncNotice(`SIAGES: não foi possível avançar a fila IMR (${res.error}).`);
+          showProcessSyncNotice(`SIAGES: não foi possível avançar a fila ${activeImr.queueKind === 'bolsa' ? 'das bolsas' : 'IMR'} (${res.error}).`);
         }
         return;
       }

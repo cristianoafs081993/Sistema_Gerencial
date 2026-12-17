@@ -41,6 +41,20 @@
     }
   });
 
+  // Escuta disparo da fila de anexacao das Bolsas a partir da aba Financeiro do projeto no SIAGES
+  window.addEventListener('siages:bolsa-start-suap-upload', (event) => {
+    try {
+      const batchId = event?.detail?.batchId;
+      if (!batchId || !globalThis.chrome?.runtime?.sendMessage) return;
+      globalThis.chrome.runtime.sendMessage(
+        { source: 'siages-imr-portal', type: 'start-bolsa-batch', batchId },
+        () => {
+          void globalThis.chrome?.runtime?.lastError;
+        },
+      );
+    } catch (_) {}
+  });
+
   // Escuta disparo da fila de anexacao IMR a partir da tela do fiscal no SIAGES
   window.addEventListener('siages:imr-start-suap-upload', (event) => {
     try {

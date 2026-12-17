@@ -298,6 +298,44 @@ export const bolsasService = {
     return data.signedUrl;
   },
 
+  /**
+   * Põe na fila da extensão os PDFs aprovados das parcelas e pede que ela abra o upload do processo
+   * no SUAP com cada arquivo já anexado (mesmo caminho do IMR). Devolve quantos documentos entraram.
+   */
+  async iniciarAnexacaoSuap(projeto: Pick<BolsaProjeto, 'id' | 'processo_suap'>, competenciaIds: string[]): Promise<number> {
+    const processo = projeto.processo_suap.trim();
+    const chave = processo.replace(/\D/g, '');
+    if (chave.length !== 17) throw new Error('Informe o processo do SUAP do projeto em Dados básicos.');
+    if (!competenciaIds.length) throw new Error('Marque parcelas que já tenham documentos.');
+    const { data, error } = await supabase
+      .from('bolsa_competencia_documentos')
+      .select('id,competencia_id,ordem,anexar_no_suap,storage_path,avaliacao,anexado_suap_em,apagado_em')
+      .in('competencia_id', competenciaIds)
+      .order('ordem');
+    if (error) throw error;
+    const ordemDaParcela = new Map(competenciaIds.map((id, indice) => [id, indice]));
+    const documentos = (data ?? [])
+      .filter((doc) => doc.anexar_no_suap && doc.storage_path && !doc.apagado_em && !doc.anexado_suap_em && doc.avaliacao === 'aprovado')
+      .sort((a, b) => (ordemDaParcela.get(a.competencia_id) ?? 0) - (ordemDaParcela.get(b.competencia_id) ?? 0) || a.ordem - b.ordem);
+    if (!documentos.length) throw new Error('Nenhum PDF aprovado e ainda não anexado nas parcelas marcadas.');
+    const { data: lote, error: erroLote } = await supabase
+      .from('bolsa_suap_upload_batches')
+      .insert({
+        projeto_id: projeto.id,
+        competencia_ids: competenciaIds,
+        document_ids: documentos.map((doc) => doc.id),
+        suap_processo_numero: processo,
+        suap_processo_key: chave,
+      })
+      .select('id')
+      .single();
+    if (erroLote || !lote) throw erroLote || new Error('Não foi possível criar a fila de anexação.');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('siages:bolsa-start-suap-upload', { detail: { batchId: lote.id } }));
+    }
+    return documentos.length;
+  },
+
   // ---------------- lotes
   async listarLotes(campusUasg?: string): Promise<BolsaLote[]> {
     let query = supabase

@@ -16,6 +16,8 @@ Módulo para acompanhar e pagar bolsas de ensino, pesquisa e extensão, no molde
 3. Orientador envia os PDFs, pode gerar o despacho à coordenação e envia a parcela.
 4. Coordenação aprova ou devolve cada PDF, marca o que já anexou no SUAP, escolhe quem recebe e aprova a parcela: a parcela N desses bolsistas fica liberada.
 5. Em Lotes, as liberadas são agrupadas por empenho (parcelas de números diferentes podem ir no mesmo lote; o lote é identificado pela data em que foi criado). Ao criar o lote, saem o despacho à Direção de Administração e a lista Pix em Excel/CSV. O despacho pode ser único (a coordenação escolhe quais projetos do lote entram, todos marcados de início, e sai um texto só para eles, com uma tabela por projeto e o total geral, assinado pela coordenação) ou um por projeto (assinado pelo orientador).
+5a. Na aba Financeiro do projeto, cada parcela tem "Ver anexos" (lista os PDFs enviados, com Abrir) e uma caixa de marcar. No canto superior ficam "Gerar despacho" (despacho à Direção de Administração com as parcelas marcadas e seus bolsistas), "Anexar no processo" (fila da extensão, abaixo) e "Pedir documentos" (só as marcadas que ainda não tiveram pedido).
+5b. "Anexar no processo" grava em `bolsa_suap_upload_batches` os PDFs aprovados e ainda não anexados das parcelas marcadas e chama a extensão (1.9.143+). A extensão abre o upload do processo do projeto (`processo_suap`) no SUAP com cada PDF já anexado, um após o outro, como no IMR, e grava `anexado_suap_em` em cada documento ao concluir.
 6. Coordenação informa o processo SUAP e marca como enviado à COFIN; a COFIN registra a OB e as bolsas ficam pagas.
 
 ## Decisões tomadas por padrão (fáceis de mudar)
@@ -30,6 +32,5 @@ Módulo para acompanhar e pagar bolsas de ensino, pesquisa e extensão, no molde
 
 ## Fora desta versão
 
-- Anexação automática no SUAP pela extensão (a coordenação marca "anexado no SUAP" à mão).
 - Importar bolsistas de PDF ou planilha.
 - Gerar a LC do SIAFI.

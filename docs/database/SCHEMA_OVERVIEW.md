@@ -270,7 +270,7 @@ A migration `20261204120000_create_imr_documentacao.sql` cria o módulo de entre
 
 As migrations `20261215120000_create_bolsas_pagamento.sql` e `20261215121000_schedule_bolsas_pdfs_cleanup.sql` criam o módulo de pagamento de bolsas de ensino, pesquisa e extensão, no molde da Documentação Mensal IMR:
 
-- Tabelas: `bolsa_projetos`, `bolsa_projeto_documentos_modelo`, `bolsa_bolsistas`, `bolsa_parcelas`, `bolsa_competencias`, `bolsa_competencia_documentos`, `bolsa_lotes_pagamento` e `bolsa_eventos` (append-only). Detalhes em `TABLE_CATALOG.md`.
+- Tabelas: `bolsa_projetos`, `bolsa_projeto_documentos_modelo`, `bolsa_bolsistas`, `bolsa_parcelas`, `bolsa_competencias`, `bolsa_competencia_documentos`, `bolsa_lotes_pagamento`, `bolsa_eventos` (append-only) e `bolsa_suap_upload_batches` (fila da extensão para anexar os PDFs no processo do SUAP, `20261217170000_bolsas_fila_anexacao_suap.sql`). Detalhes em `TABLE_CATALOG.md`.
 - Storage privado `bolsas-docs` (PDF, 10 MB), sem acesso `anon`.
 - Grupos novos em `user_groups`: `coordenacao-bolsas`, `coordenacao-bolsas-ensino`, `coordenacao-bolsas-pesquisa`, `coordenacao-bolsas-extensao`. A COFIN usa o grupo `cofinc` que já existe.
 - Telas `bolsas`, `bolsas-lotes` e `bolsas-orientador` em `app_screens`, liberadas em `org_module_permissions` para todos os órgãos; os grupos de coordenação recebem `bolsas` e `bolsas-lotes`, e `cofinc` recebe `bolsas-lotes`. A tela do orientador não depende de grupo: `fetchUserAccess` libera quando `bolsa_sou_orientador()` é verdadeiro.
