@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { CalendarPlus, Loader2, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -11,6 +11,7 @@ import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkele
 import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -36,7 +37,6 @@ import { bolsasService } from '@/services/bolsasService';
 
 export default function BolsaProjetoDetalhePage() {
   const { projetoId = '' } = useParams();
-  const navigate = useNavigate();
   const [projeto, setProjeto] = useState<BolsaProjeto | null>(null);
   const [bolsistas, setBolsistas] = useState<BolsaBolsista[]>([]);
   const [parcelas, setParcelas] = useState<BolsaParcela[]>([]);
@@ -46,7 +46,7 @@ export default function BolsaProjetoDetalhePage() {
   const [carregando, setCarregando] = useState(true);
   const [bolsistaAberto, setBolsistaAberto] = useState<{ aberto: boolean; bolsista: BolsaBolsista | null }>({ aberto: false, bolsista: null });
   const [novoDocumento, setNovoDocumento] = useState({ titulo: '', instrucoes: '', obrigatorio: true });
-  const [novaParcela, setNovaParcela] = useState<{ numero: number | null; prazo: string }>({ numero: null, prazo: '' });
+  const [parcelasSelecionadas, setParcelasSelecionadas] = useState<number[]>([]);
   const [abrindoParcela, setAbrindoParcela] = useState(false);
 
   const carregar = useCallback(async () => {
@@ -80,7 +80,6 @@ export default function BolsaProjetoDetalhePage() {
 
   const resumo = useMemo(() => resumirOrcamento(projeto?.orcamento_total ?? 0, parcelas), [projeto, parcelas]);
   const alertas = useMemo(() => (projeto ? alertasDoProjeto(projeto, parcelas, competencias) : []), [projeto, parcelas, competencias]);
-  const proximaParcela = useMemo(() => competencias.reduce((maior, competencia) => Math.max(maior, competencia.numero), 0) + 1, [competencias]);
   const gruposDeParcela = useMemo(() => agruparParcelasDoProjeto(parcelas, competencias), [parcelas, competencias]);
   const nomeBolsista = useMemo(() => new Map(bolsistas.map((bolsista) => [bolsista.id, bolsista.nome])), [bolsistas]);
 
@@ -94,19 +93,27 @@ export default function BolsaProjetoDetalhePage() {
     }
   };
 
-  const abrirParcela = async () => {
+  const alternarParcela = (numero: number, marcada: boolean) =>
+    setParcelasSelecionadas((atual) => (marcada ? [...atual, numero] : atual.filter((n) => n !== numero)));
+
+  const pedirDocumentos = async () => {
+    if (!modelos.length) {
+      toast.error('Cadastre antes, em Dados básicos, os documentos que o orientador envia em cada parcela.');
+      return;
+    }
     setAbrindoParcela(true);
     try {
-      if (!modelos.length) {
-        toast.error('Cadastre antes os documentos que o orientador envia em cada parcela.');
-        return;
+      const numeros = [...parcelasSelecionadas].sort((a, b) => a - b);
+      for (const numero of numeros) {
+        await bolsasService.abrirCompetencia(projetoId, numero, null);
       }
-      const id = await bolsasService.abrirCompetencia(projetoId, novaParcela.numero ?? proximaParcela, novaParcela.prazo || null);
-      navigate(`/bolsas/competencia/${id}`);
+      toast.success(numeros.length === 1 ? 'Documentos pedidos para 1 parcela.' : `Documentos pedidos para ${numeros.length} parcelas.`);
+      setParcelasSelecionadas([]);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Não foi possível abrir a parcela.');
+      toast.error(error instanceof Error ? error.message : 'Não foi possível pedir os documentos.');
     } finally {
       setAbrindoParcela(false);
+      await carregar();
     }
   };
 
@@ -128,20 +135,6 @@ export default function BolsaProjetoDetalhePage() {
         description={`${BOLSA_TIPO_LABEL[projeto.tipo]} · Orientador: ${projeto.orientador_nome || projeto.orientador_matricula || 'não informado'}${projeto.edital ? ` · Edital ${projeto.edital}` : ''}`}
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        {[
-          ['Orçamento', resumo.orcamento],
-          ['Previsto', resumo.previsto],
-          ['Pago', resumo.pago],
-          ['A pagar', resumo.aPagar],
-          ['Saldo livre', resumo.saldoLivre],
-        ].map(([label, valor]) => (
-          <div key={label as string} className="rounded-lg border bg-card p-3">
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className={`text-lg font-semibold ${label === 'Saldo livre' && (valor as number) < 0 ? 'text-destructive' : ''}`}>{formatarMoeda(valor as number)}</p>
-          </div>
-        ))}
-      </div>
       {alertas.length ? (
         <ul className="space-y-1 text-sm text-amber-700 dark:text-amber-400">
           {alertas.map((alerta) => <li key={`${alerta.tipo}-${alerta.referenciaId}`}>{alerta.mensagem}</li>)}
@@ -152,11 +145,10 @@ export default function BolsaProjetoDetalhePage() {
         <TabsList className="flex-wrap">
           <TabsTrigger value="dados">Dados básicos</TabsTrigger>
           <TabsTrigger value="bolsistas">Bolsistas ({bolsistas.length})</TabsTrigger>
-          <TabsTrigger value="parcelas">Parcelas e pagamentos ({gruposDeParcela.length})</TabsTrigger>
-          <TabsTrigger value="documentos">Documentos por parcela ({modelos.length})</TabsTrigger>
+          <TabsTrigger value="parcelas">Financeiro</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="dados">
+        <TabsContent value="dados" className="space-y-4">
           <SectionPanel
             title="Dados básicos"
             description={podeGerir ? 'Título, tipo, edital, empenho, orçamento, vigência e orientador do projeto.' : 'Só a coordenação do projeto altera estes dados.'}
@@ -167,6 +159,69 @@ export default function BolsaProjetoDetalhePage() {
               somenteLeitura={!podeGerir}
               onSaved={() => void carregar()}
             />
+          </SectionPanel>
+          <SectionPanel title={`Documentos pedidos em cada parcela (${modelos.length})`} description="A lista é copiada para cada parcela aberta. PDF de até 10 MB.">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Documento</TableHead>
+                  <TableHead>Obrigatório</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {modelos.map((modelo) => (
+                  <TableRow key={modelo.id}>
+                    <TableCell>
+                      <div className="font-medium">{modelo.titulo}</div>
+                      {modelo.instrucoes ? <div className="text-xs text-muted-foreground">{modelo.instrucoes}</div> : null}
+                    </TableCell>
+                    <TableCell>{modelo.obrigatorio ? 'Sim' : 'Não'}</TableCell>
+                    <TableCell className="text-right">
+                      {podeGerir ? (
+                        <Button size="icon" variant="ghost" aria-label="Excluir" onClick={() => void acao(() => bolsasService.excluirDocumentoModelo(modelo.id), 'Documento removido da lista.')}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {podeGerir ? (
+              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+                <div className="space-y-1.5">
+                  <Label htmlFor="doc-titulo">Documento</Label>
+                  <Input id="doc-titulo" placeholder="Frequência" value={novoDocumento.titulo} onChange={(e) => setNovoDocumento((doc) => ({ ...doc, titulo: e.target.value }))} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="doc-instrucoes">Orientação ao orientador</Label>
+                  <Input id="doc-instrucoes" value={novoDocumento.instrucoes} onChange={(e) => setNovoDocumento((doc) => ({ ...doc, instrucoes: e.target.value }))} />
+                </div>
+                <div className="flex items-center gap-2 pb-2">
+                  <Switch id="doc-obrigatorio" checked={novoDocumento.obrigatorio} onCheckedChange={(valor) => setNovoDocumento((doc) => ({ ...doc, obrigatorio: valor }))} />
+                  <Label htmlFor="doc-obrigatorio">Obrigatório</Label>
+                </div>
+                <Button
+                  disabled={!novoDocumento.titulo.trim()}
+                  onClick={() =>
+                    void acao(async () => {
+                      await bolsasService.salvarDocumentoModelo(projetoId, {
+                        titulo: novoDocumento.titulo.trim(),
+                        instrucoes: novoDocumento.instrucoes.trim(),
+                        obrigatorio: novoDocumento.obrigatorio,
+                        anexar_no_suap: true,
+                        suap_tipo_documento: '',
+                        ordem: modelos.length + 1,
+                      });
+                      setNovoDocumento({ titulo: '', instrucoes: '', obrigatorio: true });
+                    }, 'Documento incluído na lista.')
+                  }
+                >
+                  <Plus className="mr-2 h-4 w-4" /> Incluir
+                </Button>
+              </div>
+            ) : null}
           </SectionPanel>
         </TabsContent>
 
@@ -230,31 +285,27 @@ export default function BolsaProjetoDetalhePage() {
           </SectionPanel>
         </TabsContent>
 
-        <TabsContent value="parcelas">
-          <SectionPanel
-            title="Parcelas e pagamentos"
-            description="Cada parcela mostra os documentos pedidos ao orientador e o pagamento de cada bolsista. Aprovar os documentos libera o pagamento; cancelar uma parcela prevista ou liberada devolve o valor ao saldo."
-          >
+        <TabsContent value="parcelas" className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            {[
+              ['Orçamento', resumo.orcamento],
+              ['Previsto', resumo.previsto],
+              ['Pago', resumo.pago],
+              ['A pagar', resumo.aPagar],
+              ['Saldo livre', resumo.saldoLivre],
+            ].map(([label, valor]) => (
+              <div key={label as string} className="rounded-lg border bg-card p-3">
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className={`text-lg font-semibold ${label === 'Saldo livre' && (valor as number) < 0 ? 'text-destructive' : ''}`}>{formatarMoeda(valor as number)}</p>
+              </div>
+            ))}
+          </div>
+          <SectionPanel title="Parcelas e pagamentos">
             {podeGerir ? (
-              <div className="mb-4 flex flex-wrap items-end gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="parcela-nova">Parcela</Label>
-                  <Input
-                    id="parcela-nova"
-                    type="number"
-                    min={1}
-                    className="w-28"
-                    value={novaParcela.numero ?? proximaParcela}
-                    onChange={(e) => setNovaParcela((atual) => ({ ...atual, numero: Math.max(1, Number(e.target.value) || 1) }))}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="prazo-novo">Prazo do orientador</Label>
-                  <Input id="prazo-novo" type="date" className="w-44" value={novaParcela.prazo} onChange={(e) => setNovaParcela((atual) => ({ ...atual, prazo: e.target.value }))} />
-                </div>
-                <Button onClick={() => void abrirParcela()} disabled={abrindoParcela}>
+              <div className="mb-4 flex justify-start">
+                <Button onClick={() => void pedirDocumentos()} disabled={abrindoParcela || parcelasSelecionadas.length === 0}>
                   {abrindoParcela ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarPlus className="mr-2 h-4 w-4" />}
-                  Pedir documentos
+                  Pedir documentos{parcelasSelecionadas.length ? ` (${parcelasSelecionadas.length})` : ''}
                 </Button>
               </div>
             ) : null}
@@ -277,6 +328,13 @@ export default function BolsaProjetoDetalhePage() {
                       <TableCell colSpan={5}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
+                            {podeGerir && !grupo.competencia ? (
+                              <Checkbox
+                                aria-label={`Selecionar ${parcelaLabel(grupo.numero)}`}
+                                checked={parcelasSelecionadas.includes(grupo.numero)}
+                                onCheckedChange={(valor) => alternarParcela(grupo.numero, valor === true)}
+                              />
+                            ) : null}
                             <span className="font-medium">{parcelaLabel(grupo.numero)}</span>
                             <span className="text-sm text-muted-foreground">{formatarMoeda(grupo.total)}</span>
                           </div>
@@ -318,72 +376,6 @@ export default function BolsaProjetoDetalhePage() {
                 )}
               </TableBody>
             </Table>
-          </SectionPanel>
-        </TabsContent>
-
-        <TabsContent value="documentos">
-          <SectionPanel title="Documentos pedidos em cada parcela" description="A lista é copiada para cada parcela aberta. PDF de até 10 MB.">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Documento</TableHead>
-                  <TableHead>Obrigatório</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {modelos.map((modelo) => (
-                  <TableRow key={modelo.id}>
-                    <TableCell>
-                      <div className="font-medium">{modelo.titulo}</div>
-                      {modelo.instrucoes ? <div className="text-xs text-muted-foreground">{modelo.instrucoes}</div> : null}
-                    </TableCell>
-                    <TableCell>{modelo.obrigatorio ? 'Sim' : 'Não'}</TableCell>
-                    <TableCell className="text-right">
-                      {podeGerir ? (
-                        <Button size="icon" variant="ghost" aria-label="Excluir" onClick={() => void acao(() => bolsasService.excluirDocumentoModelo(modelo.id), 'Documento removido da lista.')}>
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            {podeGerir ? (
-              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
-                <div className="space-y-1.5">
-                  <Label htmlFor="doc-titulo">Documento</Label>
-                  <Input id="doc-titulo" placeholder="Frequência" value={novoDocumento.titulo} onChange={(e) => setNovoDocumento((doc) => ({ ...doc, titulo: e.target.value }))} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="doc-instrucoes">Orientação ao orientador</Label>
-                  <Input id="doc-instrucoes" value={novoDocumento.instrucoes} onChange={(e) => setNovoDocumento((doc) => ({ ...doc, instrucoes: e.target.value }))} />
-                </div>
-                <div className="flex items-center gap-2 pb-2">
-                  <Switch id="doc-obrigatorio" checked={novoDocumento.obrigatorio} onCheckedChange={(valor) => setNovoDocumento((doc) => ({ ...doc, obrigatorio: valor }))} />
-                  <Label htmlFor="doc-obrigatorio">Obrigatório</Label>
-                </div>
-                <Button
-                  disabled={!novoDocumento.titulo.trim()}
-                  onClick={() =>
-                    void acao(async () => {
-                      await bolsasService.salvarDocumentoModelo(projetoId, {
-                        titulo: novoDocumento.titulo.trim(),
-                        instrucoes: novoDocumento.instrucoes.trim(),
-                        obrigatorio: novoDocumento.obrigatorio,
-                        anexar_no_suap: true,
-                        suap_tipo_documento: '',
-                        ordem: modelos.length + 1,
-                      });
-                      setNovoDocumento({ titulo: '', instrucoes: '', obrigatorio: true });
-                    }, 'Documento incluído na lista.')
-                  }
-                >
-                  <Plus className="mr-2 h-4 w-4" /> Incluir
-                </Button>
-              </div>
-            ) : null}
           </SectionPanel>
         </TabsContent>
 

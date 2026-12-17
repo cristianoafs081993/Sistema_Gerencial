@@ -11,7 +11,7 @@ Módulo para acompanhar e pagar bolsas de ensino, pesquisa e extensão, no molde
 
 ## Fluxo
 
-1. Coordenação cria o projeto (orçamento, empenho, orientador) e os bolsistas (recebe bolsa, valor, quantidade de parcelas, parcela em que começa, Pix ou conta). Não há mês: tudo é contado em parcelas do projeto (1ª, 2ª...). As parcelas são geradas sozinhas e não podem passar do orçamento do projeto (o diálogo do bolsista e o banco barram). A edição do projeto fica na aba "Dados básicos", dentro do projeto.
+1. Coordenação cria o projeto (orçamento, empenho, orientador) e os bolsistas (recebe bolsa, valor, quantidade de parcelas, parcela em que começa, Pix ou conta). Não há mês: tudo é contado em parcelas do projeto (1ª, 2ª...). As parcelas são geradas sozinhas e não podem passar do orçamento do projeto (o diálogo do bolsista e o banco barram). A edição do projeto fica na aba "Dados básicos", dentro do projeto, junto com o card dos documentos pedidos em cada parcela.
 2. Coordenação abre a parcela N do projeto (por padrão a próxima): os documentos pedidos são copiados para ela, com prazo.
 3. Orientador envia os PDFs, pode gerar o despacho à coordenação e envia a parcela.
 4. Coordenação aprova ou devolve cada PDF, marca o que já anexou no SUAP, escolhe quem recebe e aprova a parcela: a parcela N desses bolsistas fica liberada.
