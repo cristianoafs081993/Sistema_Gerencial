@@ -109,6 +109,17 @@ vi.mock('@/lib/siafi-parser', () => ({
   syncSiafiDataToDb: vi.fn(),
 }));
 
+// O card do plano 8 sincroniza sozinho ao abrir. Sem este mock ele chamava a rede de verdade e
+// terminava depois do fim do teste ("window is not defined" no CI).
+vi.mock('@/services/suapPlanSyncService', () => ({
+  suapPlanSyncService: {
+    status: vi.fn().mockResolvedValue({ run: null, batch: null }),
+    sync: vi.fn().mockResolvedValue({ status: 'noop' }),
+    syncAll: vi.fn().mockResolvedValue({ status: 'noop' }),
+    connect: vi.fn(),
+  },
+}));
+
 vi.mock('sonner', () => ({
   toast: {
     success: vi.fn(),
