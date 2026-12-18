@@ -117,3 +117,6 @@ verify_jwt = false
 # Servidor MCP: valida o token pessoal siages_mcp_ (não é JWT do Supabase) e abre sessão do dono.
 [functions.mcp]
 verify_jwt = false
+
+[functions.sync-portal-documentos-empenho]
+verify_jwt = false

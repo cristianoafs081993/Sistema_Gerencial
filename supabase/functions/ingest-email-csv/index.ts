@@ -179,9 +179,12 @@ async function deleteByColumnValues(
   table: string,
   column: string,
   values: string[],
+  keep?: { column: string; value: string },
 ) {
   for (const chunk of chunkArray(values)) {
-    const { error } = await supabase.from(table).delete().in(column, chunk);
+    let query = supabase.from(table).delete().in(column, chunk);
+    if (keep) query = query.neq(keep.column, keep.value);
+    const { error } = await query;
     if (error) throw error;
   }
 }
@@ -550,7 +553,11 @@ async function applyDocumentosHabeisImport(
   const documentoIds = documentos.map((row) => row.id);
   if (documentoIds.length > 0) {
     await deleteByColumnValues(supabase, 'documentos_habeis_situacoes', 'documento_habil_id', documentoIds);
-    await deleteByColumnValues(supabase, 'documentos_habeis_itens', 'documento_habil_id', documentoIds);
+    // NS/OB ligadas pelo Portal da Transparência (sync-portal-documentos-empenho) não vêm no CSV do SIAFI.
+    await deleteByColumnValues(supabase, 'documentos_habeis_itens', 'documento_habil_id', documentoIds, {
+      column: 'origem',
+      value: 'portal_transparencia',
+    });
   }
 
   if (parsed.situacoes.length > 0) {

@@ -132,6 +132,7 @@ Endpoints observados:
 - `/api-de-dados/despesas/itens-de-empenho`
 - `/api-de-dados/despesas/itens-de-empenho/historico`
 - `/api-de-dados/despesas/empenhos-impactados`
+- `/api-de-dados/despesas/documentos-relacionados` (por empenho, `fase=1`; sem paginação) e `/api-de-dados/despesas/documentos/{codigo}` (observação e processo), usados pela Edge Function `sync-portal-documentos-empenho` para ligar NS/OB às NPs/RPs. O detalhe da NS traz `valor: "-"`; o valor vem de `empenhos-impactados`. Estornos aparecem como `"- 227,15"`
 
 Credenciais:
 

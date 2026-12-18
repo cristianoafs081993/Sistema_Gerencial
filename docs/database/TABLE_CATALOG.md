@@ -343,7 +343,8 @@ Campos-chave:
 - `valor_original`
 - `valor_pago`
 - `fonte_sof`
-- `empenho_numero`
+- `empenho_numero`: o CSV de documentos hábeis do SIAFI não traz o empenho. Quando vazio, é preenchido por `vincular_documentos_portal_aos_dhs()` com o(s) empenho(s) das NS ligadas pelo Portal (`"2026NE000009, 2026NE000058"` quando o DH liquidou mais de um), e `empenho_origem = 'portal_transparencia'`
+- `empenho_origem`: `null` (CSV) ou `portal_transparencia`
 
 Consumido por:
 
@@ -364,6 +365,28 @@ Campos-chave:
 - `data_emissao`
 - `valor`
 - `observacao`
+- `origem`: `siafi` (CSV) ou `portal_transparencia` (NS/OB/DARF ligadas pela `sync-portal-documentos-empenho`, com a observação do Portal). A importação de documentos hábeis apaga e regrava só os itens `siafi`
+- `empenho_numero`: empenho(s) que o documento movimentou (itens do Portal)
+
+### `portal_documentos_empenho` e `portal_documentos_empenho_status`
+
+Finalidade:
+
+- cache dos "documentos relacionados" de cada empenho no Portal da Transparência (NS de liquidação, OB e DARF/GRU de pagamento), com observação, processo e favorecido, e a NP/RP (`documento_habil_id`) a que cada um foi ligado. Uma linha por empenho e documento (`uq_portal_documentos_empenho`)
+- `_status`: última sincronização de cada empenho (`ug`, `empenho_numero`)
+
+Vínculo (`vincular_documentos_portal_aos_dhs()`, `vinculo_metodo`):
+
+- `processo_favorecido`: processo da observação/`numeroProcesso` + favorecido (nome ou dígitos visíveis do CPF). Uma NS positiva não vai para um DH que já tem outra NS positiva (observação copiada do mês anterior)
+- `favorecido_valor_data`: NS sem processo útil, mesmo valor, até 90 dias após o DH, DH único e sem NS
+- `ns_anterior`: OB paga a NS mais antiga sem OB do mesmo empenho e favorecido, mesmo valor, até 60 dias antes (`ns_pareada`)
+- `processo_unico`: retenções e listas (favorecido sem DH, ex.: Banco do Brasil) quando o processo tem um único DH
+
+Escrita: `sync-portal-documentos-empenho` (service_role). Leitura: `authenticated`. Migration `20261218130000`.
+
+Consumido por:
+
+- [EmpenhoDocumentosPortal.tsx](../../src/components/empenhos/EmpenhoDocumentosPortal.tsx) (aba Movimentos do empenho)
 
 ### `documentos_habeis_situacoes`
 
