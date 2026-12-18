@@ -20,6 +20,8 @@ Telas que so carregavam com refresh apos deploy (07/12/2026):
 
 Servidor MCP somente leitura (Edge Function `mcp`, fase 1):
 - `mcpProtocol.test.ts`: `initialize` com negociação de versão, notificações sem resposta, `tools/list` somente leitura, `tools/call` com auditoria, erro de uso como `isError`, erro interno sem vazar detalhes, auditoria que falha sem derrubar a resposta, formato do token `siages_mcp_`, token revogado/expirado, renovação da sessão em cache e validação/escape de argumentos.
+- `mcpOAuth.test.ts`: metadados de recurso protegido e caminho, `WWW-Authenticate` com `resource_metadata` (só ASCII), separação Bearer pessoal/JWT, claims OAuth (emissor, audiência, papel, validade, `client_id` obrigatório).
+- `oauthConsent.test.ts`: tela de consentimento (escopos, host de retorno com aviso de `localhost`, redirecionamento só para http/https).
 - `mcpSiages.test.ts`: resumo orçamentário (exercício sem cancelados, RAP separado, liquidado oficial, agrupamento), link PNCP, itens e vigência de atas.
 - `mcpTokens.test.ts` e `McpTokensPanel.test.tsx`: URL do servidor, comando do Claude Code, status do token, exibição única do token e revogação.
 - PGlite: `SIAFI_SQL_RUNTIME=<pasta com @electric-sql/pglite> node scripts/test-mcp-tokens-db.mjs` valida a migration `20261205200000_mcp_access_tokens.sql` (criação só por superadmin, hash igual ao da função, hash invisível ao navegador, revogação e cache protegido).

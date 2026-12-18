@@ -18,6 +18,7 @@ import { lazyWithReload as lazy } from '@/lib/chunkReload';
 import { MaintenanceProvider, useMaintenance } from '@/contexts/MaintenanceContext';
 
 const AuthPage = lazy(() => import('./pages/Auth'));
+const OAuthConsentimento = lazy(() => import('./pages/OAuthConsentimento'));
 const Maintenance = lazy(() => import('./pages/Maintenance'));
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -176,6 +177,7 @@ const App = () => {
                 <Route path="/manutencao-sistema" element={<Maintenance />} />
                 <Route path="/sistema-em-manutencao" element={<Maintenance />} />
                 <Route path="/auth" element={<AuthPage />} />
+                <Route path="/oauth/consentimento" element={<OAuthConsentimento />} />
               <Route path="/feedback-ambiente/:codigo" element={<PublicFeedback />} />
               <Route path="/portal-fornecedor" element={<PortalFornecedorSuap />} />
               <Route path="/portal-fornecedor/imr/competencia/:competenciaId" element={<PortalFornecedorImr />} />
