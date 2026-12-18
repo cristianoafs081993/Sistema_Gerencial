@@ -144,7 +144,11 @@ describe('SuapDocumentGeneratorDialog', () => {
     await waitFor(() => expect(copySuapDocumentToClipboard).toHaveBeenCalledWith('<p>Despacho revisado</p>'));
 
     fireEvent.click(screen.getByRole('button', { name: /Clonar no SUAP/i }));
-    expect(buildSuapCloneUrl).toHaveBeenCalledWith({ documentType: 'despacho', html: '<p>Despacho revisado</p>', mode: 'review' });
+    expect(buildSuapCloneUrl).toHaveBeenCalledWith({
+      documentType: 'despacho', html: '<p>Despacho revisado</p>', mode: 'review',
+      // Origem do fluxo automático da extensão: finalidade do despacho e processo do SUAP.
+      flow: { from: expect.stringMatching(/^despacho:/), processId: '1' },
+    });
     expect(openSpy).toHaveBeenCalledWith('https://suap.local/clone', '_blank', 'noopener,noreferrer');
 
     openSpy.mockRestore();
@@ -166,7 +170,10 @@ describe('SuapDocumentGeneratorDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
     await waitFor(() => expect(copySuapDocumentToClipboard).toHaveBeenCalledWith('<p>Despacho avulso revisado</p>'));
     fireEvent.click(screen.getByRole('button', { name: /Clonar no SUAP/i }));
-    expect(buildSuapCloneUrl).toHaveBeenCalledWith({ documentType: 'despacho', html: '<p>Despacho avulso revisado</p>', mode: 'review' });
+    expect(buildSuapCloneUrl).toHaveBeenCalledWith({
+      documentType: 'despacho', html: '<p>Despacho avulso revisado</p>', mode: 'review',
+      flow: { from: expect.stringMatching(/^despacho:/), processId: undefined },
+    });
     openSpy.mockRestore();
     confirmSpy.mockRestore();
   });
