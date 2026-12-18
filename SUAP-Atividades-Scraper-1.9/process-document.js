@@ -1073,7 +1073,6 @@
         }
         appendCopyRow(section, 'Nome', process.beneficiario);
         appendCopyRow(section, 'CPF/CNPJ', process.cpfCnpj, true, true);
-        if (lc) section.appendChild(createElement('p', 'suape-beneficiary-note', 'Processo de bolsa: o beneficiário é o aluno. Confira na Lista de credores.'));
         // O assunto já aparece nos "Dados gerais" do SUAP, que ganham o botão de copiar (installPageCopyButtons).
       });
       // As RPs/NPs são buscadas pelo CPF/CNPJ do extrator geral: em bolsa só valem se forem do próprio aluno.
