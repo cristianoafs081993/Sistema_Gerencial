@@ -13,12 +13,22 @@ import {
 } from '../_shared/mcp_protocol.ts';
 import {
   LICITACAO_LIST_COLUMNS,
+  MOVIMENTACOES_MAX_DIAS,
   RESUMO_GROUP_FIELDS,
   diasAteVencer,
+  diasEntre,
   extractLicitacaoItens,
   isAtaVigente,
+  isInPeriodo,
   mapLicitacaoResumo,
+  motivosNoPeriodo,
+  operacoesNoPeriodo,
+  periodoInicioUtc,
+  resolvePeriodo,
+  roundMoney,
   summarizeOrcamento,
+  toNumber,
+  toSaoPauloDate,
   type ResumoGroupField,
 } from '../_shared/mcp_siages.ts';
 
@@ -504,6 +514,145 @@ const resumoOrcamento: McpToolDefinition<McpContext> = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Movimentações por período
+// ---------------------------------------------------------------------------
+
+type Row = Record<string, unknown>;
+
+function somar(rows: Row[], key: string) {
+  return roundMoney(rows.reduce((acc, row) => acc + toNumber(row[key]), 0));
+}
+
+const movimentacoes: McpToolDefinition<McpContext> = {
+  name: 'movimentacoes',
+  title: 'Movimentações orçamentárias e financeiras do período',
+  description: [
+    'O que aconteceu num período (padrão: de ontem até hoje, horário de Brasília):',
+    'empenhos do campus ativo emitidos/importados ou com operação (reforço, anulação, liquidação) no período;',
+    'notas de crédito (descentralizações) do campus emitidas ou importadas no período;',
+    'documentos hábeis (NP, RP, OB etc.) emitidos ou importados no período.',
+    'Documentos hábeis não têm campus no SIAGES: vêm todos os da organização do usuário.',
+    `Período máximo de ${MOVIMENTACOES_MAX_DIAS} dias.`,
+  ].join(' '),
+  inputSchema: {
+    type: 'object',
+    properties: {
+      desde: { type: 'string', format: 'date', description: 'Data inicial AAAA-MM-DD (padrão: ontem).' },
+      ate: { type: 'string', format: 'date', description: 'Data final AAAA-MM-DD, inclusiva (padrão: hoje).' },
+      limite: { type: 'integer', minimum: 1, maximum: 200, description: 'Máximo de itens por tipo de movimentação (padrão 50).' },
+    },
+    additionalProperties: false,
+  },
+  handler: async (args, ctx) => {
+    const { desde, ate } = resolvePeriodo(readOptionalDate(args, 'desde'), readOptionalDate(args, 'ate'));
+    if (ate < desde) throw new McpToolError('`ate` deve ser igual ou posterior a `desde`.');
+    if (diasEntre(desde, ate) > MOVIMENTACOES_MAX_DIAS) {
+      throw new McpToolError(`O período pode ter no máximo ${MOVIMENTACOES_MAX_DIAS} dias.`);
+    }
+    const limite = readOptionalInteger(args, 'limite', { min: 1, max: 200 }) ?? 50;
+    const campus = await currentCampusUasg(ctx);
+    const inicioUtc = periodoInicioUtc(desde);
+
+    const [empenhos, ncs, dhs] = await Promise.all([
+      // O histórico de operações nem sempre muda updated_at: lê todos os empenhos do campus e filtra aqui.
+      fetchAllPages((from, to) => ctx.userDb
+        .from('empenhos')
+        .select('numero,descricao,valor,status,tipo,favorecido_nome,natureza_despesa,plano_interno,processo,valor_liquidado_oficial,valor_pago_oficial,created_at,data_empenho,historico_operacoes')
+        .eq('campus_uasg', campus)
+        .order('id')
+        .range(from, to), 'os empenhos'),
+      fetchAllPages((from, to) => ctx.userDb
+        .from('descentralizacoes')
+        .select('nota_credito,operacao_tipo,valor,descricao,plano_interno,natureza_despesa,origem_recurso,dimensao,data_emissao,created_at')
+        .eq('campus_uasg', campus)
+        .or(`data_emissao.gte.${desde},created_at.gte."${inicioUtc}"`)
+        .order('id')
+        .range(from, to), 'as descentralizações'),
+      fetchAllPages((from, to) => ctx.userDb
+        .from('documentos_habeis')
+        .select('id,doc_tipo,estado,data_emissao,favorecido_nome,favorecido_documento,valor_original,valor_liquidado,valor_pago,empenho_numero,processo,observacao,created_at')
+        .or(`data_emissao.gte.${desde},created_at.gte."${inicioUtc}"`)
+        .order('id')
+        .range(from, to), 'os documentos hábeis'),
+    ]);
+
+    const empenhosNoPeriodo = (empenhos.rows as Row[]).flatMap((row) => {
+      const operacoes = operacoesNoPeriodo(row.historico_operacoes, desde, ate);
+      const motivos = motivosNoPeriodo({ createdAt: row.created_at as string, operacoes: operacoes.length, desde, ate });
+      if (!motivos.length) return [];
+      return [{
+        numero: row.numero,
+        motivos,
+        favorecido: row.favorecido_nome,
+        descricao: row.descricao,
+        valor: toNumber(row.valor),
+        liquidado_oficial: row.valor_liquidado_oficial === null ? null : toNumber(row.valor_liquidado_oficial),
+        pago_oficial: row.valor_pago_oficial === null ? null : toNumber(row.valor_pago_oficial),
+        status: row.status,
+        tipo: row.tipo,
+        natureza_despesa: row.natureza_despesa,
+        plano_interno: row.plano_interno,
+        processo: row.processo,
+        importado_em: toSaoPauloDate(row.created_at as string),
+        operacoes_no_periodo: operacoes,
+      }];
+    });
+
+    const ncsNoPeriodo = (ncs.rows as Row[]).flatMap((row) => {
+      const motivos = motivosNoPeriodo({ createdAt: row.created_at as string, emissao: row.data_emissao as string, desde, ate });
+      if (!motivos.length) return [];
+      return [{ ...row, valor: toNumber(row.valor), motivos, created_at: undefined, importado_em: toSaoPauloDate(row.created_at as string) }];
+    });
+
+    const dhsNoPeriodo = (dhs.rows as Row[]).flatMap((row) => {
+      const motivos = motivosNoPeriodo({ createdAt: row.created_at as string, emissao: row.data_emissao as string, desde, ate });
+      if (!motivos.length) return [];
+      return [{
+        ...row,
+        valor_original: toNumber(row.valor_original),
+        valor_liquidado: toNumber(row.valor_liquidado),
+        valor_pago: toNumber(row.valor_pago),
+        motivos,
+        created_at: undefined,
+        importado_em: toSaoPauloDate(row.created_at as string),
+      }];
+    });
+
+    const porTipo = new Map<string, { quantidade: number; valor_original: number }>();
+    for (const dh of dhsNoPeriodo) {
+      const raw = dh as Row;
+      const tipo = String(raw.doc_tipo || (typeof raw.id === 'string' ? raw.id.slice(4, 6) : '') || 'outros');
+      const acc = porTipo.get(tipo) ?? { quantidade: 0, valor_original: 0 };
+      acc.quantidade += 1;
+      acc.valor_original = roundMoney(acc.valor_original + dh.valor_original);
+      porTipo.set(tipo, acc);
+    }
+
+    const emitidosNoPeriodo = empenhosNoPeriodo.filter((row) => isInPeriodo(row.importado_em, desde, ate));
+    const truncado = empenhos.truncated || ncs.truncated || dhs.truncated
+      || empenhosNoPeriodo.length > limite || ncsNoPeriodo.length > limite || dhsNoPeriodo.length > limite;
+
+    return {
+      campus_uasg: campus,
+      periodo: { desde, ate, fuso: 'America/Sao_Paulo' },
+      resumo: {
+        empenhos: { quantidade: empenhosNoPeriodo.length, novos: emitidosNoPeriodo.length, valor_novos: somar(emitidosNoPeriodo as Row[], 'valor') },
+        notas_credito: { quantidade: ncsNoPeriodo.length, valor: somar(ncsNoPeriodo as Row[], 'valor') },
+        documentos_habeis: { quantidade: dhsNoPeriodo.length, por_tipo: Object.fromEntries(porTipo) },
+      },
+      empenhos: empenhosNoPeriodo.slice(0, limite),
+      notas_credito: ncsNoPeriodo.slice(0, limite),
+      documentos_habeis: dhsNoPeriodo.slice(0, limite),
+      observacoes: [
+        '"importado no período" quer dizer que o registro chegou ao SIAGES no período; a emissão no SIAFI pode ser anterior.',
+        'Documentos hábeis não têm campus no SIAGES; a lista traz os da organização do usuário.',
+        ...(truncado ? [`Lista limitada a ${limite} itens por tipo; use \`limite\` ou um período menor para ver mais.`] : []),
+      ],
+    };
+  },
+};
+
 export const MCP_TOOLS: McpToolDefinition<McpContext>[] = [
   whoami,
   listarCampi,
@@ -512,4 +661,5 @@ export const MCP_TOOLS: McpToolDefinition<McpContext>[] = [
   buscarAtas,
   detalharAta,
   resumoOrcamento,
+  movimentacoes,
 ];
