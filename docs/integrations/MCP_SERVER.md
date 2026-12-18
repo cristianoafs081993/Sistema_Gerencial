@@ -58,6 +58,7 @@ Configuração no painel do Supabase (Authentication > OAuth Server), necessári
 | `buscar_atas` | Atas de `atas_registro_precos_resumo` por texto, UASG e papel (gerenciadora/participante), vigentes e vencendo em N dias. |
 | `detalhar_ata` | Itens da ata com fornecedor e valores, saldo oficial da UASG por item (`atas_registro_precos_itens_saldo`) e notas de empenho ligadas (`ata_registro_precos_empenhos`). |
 | `resumo_orcamento` | Planejado (`atividades`), empenhado, liquidado e pago do exercício e restos a pagar do campus ativo, com agrupamento opcional. Resumo simplificado: o Dashboard separa despesas de pessoal e aplica outros filtros. |
+| `movimentacoes` | O que aconteceu num período (padrão: de ontem até hoje, horário de Brasília, máximo de 31 dias): empenhos do campus ativo importados ou com operação do histórico do SIAFI no período, notas de crédito (`descentralizacoes`) do campus emitidas ou importadas e documentos hábeis emitidos ou importados. Cada item traz `motivos` ("emitido", "importado" ou "operação no período"). `documentos_habeis` não tem campus: vêm os da organização do usuário. `data_empenho` não é usada porque não é confiável. |
 
 ## Como conectar
 

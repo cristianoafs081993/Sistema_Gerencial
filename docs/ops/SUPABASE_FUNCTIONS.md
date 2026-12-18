@@ -285,7 +285,7 @@ Uso:
 - `GET .../mcp/.well-known/oauth-protected-resource`: metadados de recurso protegido (RFC 9728) apontando o Supabase Auth (`/auth/v1`) como servidor de autorização; todo `401` traz `WWW-Authenticate` com `resource_metadata`
 - Bearer JWT OAuth (com `client_id`): conferido em `_shared/mcp_oauth.ts` e por `auth.getUser`, e as tools leem com o próprio token
 - Bearer `siages_mcp_...`: valida o SHA-256 em `mcp_access_tokens`, abre sessão do dono por magic link gerado no servidor (cache em `mcp_session_cache`) e executa as tools com o JWT do usuário, então a RLS do site vale igual
-- tools: `whoami`, `listar_campi`, `listar_licitacoes`, `detalhar_licitacao`, `buscar_atas`, `detalhar_ata`, `resumo_orcamento`
+- tools: `whoami`, `listar_campi`, `listar_licitacoes`, `detalhar_licitacao`, `buscar_atas`, `detalhar_ata`, `resumo_orcamento`, `movimentacoes` (empenhos, notas de crédito e documentos hábeis de um período; helpers puros em `_shared/mcp_siages.ts`, testes em `src/lib/__tests__/mcpMovimentacoes.test.ts`)
 - grava cada chamada em `mcp_audit_log`; erros internos não chegam ao cliente
 - `verify_jwt = false`: o token pessoal não é JWT do Supabase e a descoberta OAuth é pública
 

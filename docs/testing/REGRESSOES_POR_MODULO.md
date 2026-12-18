@@ -23,6 +23,7 @@ Servidor MCP somente leitura (Edge Function `mcp`, fase 1):
 - `mcpOAuth.test.ts`: metadados de recurso protegido e caminho, `WWW-Authenticate` com `resource_metadata` (só ASCII), separação Bearer pessoal/JWT, claims OAuth (emissor, audiência, papel, validade, `client_id` obrigatório).
 - `oauthConsent.test.ts`: tela de consentimento (escopos, host de retorno com aviso de `localhost`, redirecionamento só para http/https).
 - `mcpSiages.test.ts`: resumo orçamentário (exercício sem cancelados, RAP separado, liquidado oficial, agrupamento), link PNCP, itens e vigência de atas.
+- `mcpMovimentacoes.test.ts`: ferramenta `movimentacoes`: data de Brasília a partir de instantes UTC (virada da meia-noite), datas `dd/mm/aaaa` do histórico do SIAFI, período padrão de ontem até hoje, início do período em UTC, filtro das operações do histórico e motivos (emitido, importado, operação) de cada registro.
 - `mcpTokens.test.ts` e `McpTokensPanel.test.tsx`: URL do servidor, comando do Claude Code, status do token, exibição única do token e revogação.
 - PGlite: `SIAFI_SQL_RUNTIME=<pasta com @electric-sql/pglite> node scripts/test-mcp-tokens-db.mjs` valida a migration `20261205200000_mcp_access_tokens.sql` (criação só por superadmin, hash igual ao da função, hash invisível ao navegador, revogação e cache protegido).
 

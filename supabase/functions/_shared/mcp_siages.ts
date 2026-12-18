@@ -228,3 +228,93 @@ export function diasAteVencer(dataVigenciaFinal: string | null | undefined, nowM
   if (Number.isNaN(end)) return null;
   return Math.ceil((end - nowMs) / (24 * 60 * 60 * 1000));
 }
+
+// ---------------------------------------------------------------------------
+// Movimentações por período
+// ---------------------------------------------------------------------------
+
+export const MOVIMENTACOES_TIMEZONE = 'America/Sao_Paulo';
+export const MOVIMENTACOES_MAX_DIAS = 31;
+
+/** Data (AAAA-MM-DD) no fuso de Brasília para um instante. */
+export function toSaoPauloDate(value: string | number | Date | null | undefined): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: MOVIMENTACOES_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+/** Converte "dd/mm/aaaa" (formato do histórico do SIAFI) em "aaaa-mm-dd". */
+export function parseBrDate(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
+  if (!match) return null;
+  const iso = `${match[3]}-${match[2]}-${match[1]}`;
+  return Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) ? null : iso;
+}
+
+function addDays(isoDate: string, days: number) {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function diasEntre(desde: string, ate: string) {
+  return Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000);
+}
+
+/** Período padrão: de ontem até hoje, no fuso de Brasília. */
+export function resolvePeriodo(desde: string | null, ate: string | null, nowMs = Date.now()) {
+  const hoje = toSaoPauloDate(nowMs) as string;
+  const fim = ate ?? (desde && desde > hoje ? desde : hoje);
+  const inicio = desde ?? addDays(fim, -1);
+  return { desde: inicio, ate: fim };
+}
+
+/** Início do dia `desde` em Brasília (UTC-3, sem horário de verão desde 2019), em ISO UTC. */
+export function periodoInicioUtc(desde: string) {
+  return `${desde}T03:00:00.000Z`;
+}
+
+export function isInPeriodo(isoDate: string | null | undefined, desde: string, ate: string) {
+  return Boolean(isoDate) && (isoDate as string) >= desde && (isoDate as string) <= ate;
+}
+
+export type OperacaoHistorico = {
+  data: string;
+  operacao: string | null;
+  valor: number;
+};
+
+/** Operações do histórico do empenho (data dd/mm/aaaa) que caem no período. */
+export function operacoesNoPeriodo(historico: unknown, desde: string, ate: string): OperacaoHistorico[] {
+  if (!Array.isArray(historico)) return [];
+  const result: OperacaoHistorico[] = [];
+  for (const entry of historico) {
+    if (!entry || typeof entry !== 'object') continue;
+    const row = entry as Record<string, unknown>;
+    const data = parseBrDate(row.data);
+    if (!data || !isInPeriodo(data, desde, ate)) continue;
+    result.push({
+      data,
+      operacao: typeof row.operacao === 'string' ? row.operacao : null,
+      valor: roundMoney(toNumber(row.valorTotal ?? row.valor_total ?? row.valor)),
+    });
+  }
+  return result.sort((a, b) => a.data.localeCompare(b.data));
+}
+
+/** Diz por que um registro entrou no período: emitido, importado no SIAGES ou com operação no período. */
+export function motivosNoPeriodo(params: {
+  createdAt?: string | null;
+  emissao?: string | null;
+  operacoes?: number;
+  desde: string;
+  ate: string;
+}) {
+  const motivos: string[] = [];
+  if (isInPeriodo(params.emissao ?? null, params.desde, params.ate)) motivos.push('emitido no período');
+  if (isInPeriodo(toSaoPauloDate(params.createdAt), params.desde, params.ate)) motivos.push('importado no período');
+  if ((params.operacoes ?? 0) > 0) motivos.push('operação no período');
+  return motivos;
+}
