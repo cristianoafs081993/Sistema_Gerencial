@@ -693,6 +693,39 @@ it('edita o texto completo de um modelo de despacho com variáveis e volta ao pa
   await waitFor(() => expect(pafeMeta()?.startsWith('Padrão do SIAGES')).toBe(true));
 });
 
+it('habilita o fluxo automático no despacho de liquidação e mantém a escolha ao reabrir', async () => {
+  const { stored } = openPopup();
+  await waitFor(() => expect(rowShortcuts('despacho-list')).toHaveLength(7));
+  clickLabel('Editar despacho Serviço');
+  expect(element('despacho-chain-fieldset').hidden).toBe(false);
+  expect(element('despacho-chain-target-field').hidden).toBe(true);
+  input('despacho-chain-enabled').click();
+  expect(element('despacho-chain-target-field').hidden).toBe(false);
+
+  // Sem escolher a próxima, não salva.
+  fireEvent.submit(element('despacho-form'));
+  await waitFor(() => expect(element('despacho-form-message').textContent).toContain('Escolha a próxima automação encadeada'));
+
+  const options = Array.from(select('despacho-chain-target').options).map((opt) => opt.value);
+  expect(options).toContain('forward:encdg');
+  expect(options).toContain('command:enc');
+  expect(options).not.toContain('command:deducao');
+  select('despacho-chain-target').value = 'forward:encdg';
+  fireEvent.submit(element('despacho-form'));
+  await waitFor(() => expect((stored() as unknown as { despachoNextActions: Record<string, string> }).despachoNextActions).toEqual({ servico: 'forward:encdg' }));
+  // Salvar só o fluxo não personaliza o texto.
+  expect(stored().despachoModelos).toEqual({});
+  const servicoMeta = () => document.querySelector('#despacho-list .shortcut-row[data-shortcut="servico"] .shortcut-meta')?.textContent;
+  await waitFor(() => expect(servicoMeta()).toContain('Próxima: encdg'));
+
+  clickLabel('Editar despacho Serviço');
+  expect(input('despacho-chain-enabled').checked).toBe(true);
+  expect(select('despacho-chain-target').value).toBe('forward:encdg');
+  input('despacho-chain-enabled').click();
+  fireEvent.submit(element('despacho-form'));
+  await waitFor(() => expect((stored() as unknown as { despachoNextActions: Record<string, string> }).despachoNextActions).toEqual({}));
+});
+
 it('mostra no editor os textos comuns salvos no formato anterior', async () => {
   openPopup({ stored: { despacho: { destinatario: 'À COFIN do Campus {campus}', fecho: 'Respeitosamente,' } } });
   await waitFor(() => expect(rowShortcuts('despacho-list')).toHaveLength(7));

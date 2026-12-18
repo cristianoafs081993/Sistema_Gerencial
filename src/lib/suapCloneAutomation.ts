@@ -14,13 +14,34 @@ export interface SuapCloneAutomationPayload {
   plainText?: string;
 }
 
+/**
+ * Origem do fluxo automático da extensão: depois de salvo no SUAP, o documento dispara a próxima ação que o
+ * servidor escolheu no popup ("Modelos de documentos" → despacho → "Fluxo automático"). O SIAGES não conhece
+ * essa escolha; manda só a origem (`despacho:<finalidade>`) e o processo, e a extensão resolve o resto.
+ */
+export interface SuapCloneFlowSource {
+  from: string;
+  processId?: string;
+}
+
 interface BuildSuapCloneUrlOptions {
   documentType: Exclude<SuapCloneDocumentType, 'contrato'>;
   html?: string;
   mode?: SuapCloneAutomationMode;
+  flow?: SuapCloneFlowSource;
 }
 
 export const SUAP_CLONE_FRAGMENT_PARAM = 'siagesClone';
+export const SUAP_FLOW_FRAGMENT_PARAM = 'siagesFlow';
+
+/** Parâmetro do fragmento lido por command-palette.js (parseFlowToken); o editor de texto vem depois do clone. */
+export function encodeSuapCloneFlow({ from, processId }: SuapCloneFlowSource): string {
+  const token: Record<string, unknown> = { v: 1, from, steps: 1, expectEditor: true, ts: Date.now() };
+  if (processId && /^\d+$/.test(processId)) token.processId = processId;
+  const params = new URLSearchParams();
+  params.set(SUAP_FLOW_FRAGMENT_PARAM, JSON.stringify(token));
+  return params.toString();
+}
 
 const SUAP_CLONE_TEMPLATE_IDS: Record<Exclude<SuapCloneDocumentType, 'contrato'>, string> = {
   despacho: '1026154',
@@ -129,14 +150,18 @@ export function buildSuapCloneUrl({
   documentType,
   html = '',
   mode = 'review',
+  flow,
 }: BuildSuapCloneUrlOptions): string {
   const baseUrl = getSuapCloneBaseUrl(documentType);
   const subject = documentType === 'despacho' ? extractSuapSubjectFromHtml(html) : null;
+  const fragments: string[] = [];
 
-  if (!subject) return baseUrl;
+  if (subject) {
+    fragments.push(encodeSuapClonePayload(createSuapCloneAutomationPayload(documentType, subject, mode, html)));
+  }
+  if (flow?.from) fragments.push(encodeSuapCloneFlow(flow));
 
-  const payload = createSuapCloneAutomationPayload(documentType, subject, mode, html);
-  return `${baseUrl}#${encodeSuapClonePayload(payload)}`;
+  return fragments.length ? `${baseUrl}#${fragments.join('&')}` : baseUrl;
 }
 
 function normalizeText(text: string): string {

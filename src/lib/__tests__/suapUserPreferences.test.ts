@@ -346,6 +346,28 @@ describe('preferências do servidor na extensão', () => {
     expect(preferences.forwardShortcuts[0].shortcut).toBe('encdg');
   });
 
+  it('guarda a próxima ação do despacho de liquidação por finalidade, só como origem do fluxo', () => {
+    const chainApi = api as unknown as {
+      validateNextAction: (sourceRef: unknown, targetRef: unknown, prefs: unknown) => string;
+      getNextAction: (prefs: unknown, ref: unknown) => string;
+      listChainTargetGroups: (sourceRef: unknown, prefs: unknown) => Array<{ id: string; items: Array<{ ref: string }> }>;
+      remapNextActionRefs: (prefs: unknown, oldRef: unknown, newRef: unknown) => { despachoNextActions: Record<string, string> };
+    };
+    const prefs = api.normalize({
+      despachoNextActions: { servico: 'forward:encdg', pafe: 'command:deducao', inexistente: 'forward:encdg', projeto: 'forward:naoexiste' },
+    }) as Preferences & { despachoNextActions: Record<string, string> };
+    // Alvo do SIAFI, finalidade desconhecida e atalho inexistente saem na normalização.
+    expect(prefs.despachoNextActions).toEqual({ servico: 'forward:encdg' });
+    expect(chainApi.getNextAction(prefs, 'despacho:servico')).toBe('forward:encdg');
+    expect(chainApi.getNextAction(prefs, 'despacho:aquisicao')).toBe('');
+    // O despacho não pode ser destino de outra automação.
+    expect(chainApi.validateNextAction('forward:encdg', 'despacho:servico', prefs)).not.toBe('');
+    expect(chainApi.listChainTargetGroups('forward:encdg', prefs).flatMap((group) => group.items.map((item) => item.ref))).not.toContain('despacho:servico');
+    expect(chainApi.listChainTargetGroups('despacho:servico', prefs).map((group) => group.id)).toEqual(['forward', 'upload', 'command']);
+    // Renomear o atalho de destino acompanha o despacho.
+    expect(chainApi.remapNextActionRefs(prefs, 'forward:encdg', 'forward:encdir').despachoNextActions).toEqual({ servico: 'forward:encdir' });
+  });
+
   it('valida, normaliza, lista, remapeia e quebra ciclos do encadeamento automático', () => {
     const chainApi = api as unknown as {
       COMMAND_CHAIN_RULES: Record<string, { fromScope: string; toScope: string }>;

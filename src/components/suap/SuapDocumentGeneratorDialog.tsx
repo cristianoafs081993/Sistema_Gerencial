@@ -132,7 +132,14 @@ export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, que
 
   const cloneCurrent = () => {
     if (!queue || !currentItem?.html) return;
-    const url = buildSuapCloneUrl({ documentType: 'despacho', html: currentItem.html, mode: 'review' });
+    const finalidade = currentItem.manualFields?.finalidade || manualFields?.finalidade;
+    const url = buildSuapCloneUrl({
+      documentType: 'despacho',
+      html: currentItem.html,
+      mode: 'review',
+      // A extensão aplica o "Fluxo automático" configurado para o modelo desta finalidade, se houver.
+      flow: finalidade ? { from: `despacho:${finalidade}`, processId: processo?.suapId ? String(processo.suapId) : undefined } : undefined,
+    });
     window.open(url, '_blank', 'noopener,noreferrer');
     onQueueChange(updateCurrentItem(queue, { status: 'cloned' }));
     toast.success('Clone aberto para revisão no SUAP.');

@@ -1879,6 +1879,44 @@ describe('paleta global da extensao Suape', () => {
     expect(scriptingExecuteScript.mock.invocationCallOrder[1]).toBeGreaterThan(lastToggleOrder);
   });
 
+  it('arma no clone do SUAP o fluxo automático configurado para o despacho de liquidação gerado pelo SIAGES', async () => {
+    window.sessionStorage.clear();
+    const flow = encodeURIComponent(JSON.stringify({ v: 1, from: 'despacho:servico', processId: '498930', steps: 1, expectEditor: true }));
+    const mockLocation = {
+      protocol: 'https:',
+      hostname: 'suap.ifrn.edu.br',
+      origin: 'https://suap.ifrn.edu.br',
+      pathname: '/documento_eletronico/clonar_documento/1026154/',
+      search: '',
+      hash: `#siagesClone=%7B%7D&siagesFlow=${flow}`,
+      get href() { return `${this.origin}${this.pathname}${this.search}${this.hash}`; },
+      set href(_value: string) {},
+    };
+    Object.defineProperty(window, 'location', { configurable: true, value: mockLocation });
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => [], headers: { get: () => null } })));
+    vi.stubGlobal('chrome', {
+      runtime: { sendMessage: vi.fn(), lastError: undefined },
+      storage: {
+        sync: { get: vi.fn(async () => ({ 'siages-user-preferences': { despachoNextActions: { servico: 'forward:encdg' } } })) },
+        local: { get: vi.fn(async () => ({})), set: vi.fn() },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+    document.body.innerHTML = '<form method="post"><button type="submit">Salvar</button></form>';
+
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+
+    await waitFor(() => expect(document.getElementById('siages-flow-chain-banner')).toHaveTextContent('encdg'));
+    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!)).toMatchObject({
+      next: 'forward:encdg', processId: '498930', expectEditor: true, stage: 'armed',
+    });
+    (window as unknown as { __suapeSolrecfin?: { destroy: () => void } }).__suapeSolrecfin?.destroy();
+    delete (window as unknown as Record<string, unknown>).__suapeCommandPaletteLoaded;
+    document.getElementById('siages-flow-chain-banner')?.remove();
+    window.sessionStorage.clear();
+  });
+
   it('encadeia ações no SUAP com banner Cancelar próxima, proteção contra erro/reload e ponte do printup', async () => {
     window.sessionStorage.clear();
     let assignedUrl = '';

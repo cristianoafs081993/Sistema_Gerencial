@@ -77,6 +77,17 @@ describe('suapCloneAutomation', () => {
     expect(payload?.plainText).toContain('Autorizacao para Liquidacao da Despesa');
   });
 
+  it('leva no fragmento a origem do fluxo automático do despacho e o processo', () => {
+    const url = buildSuapCloneUrl({
+      documentType: 'despacho',
+      html: '<p><strong>Assunto:</strong> Autorização para a Liquidação da Despesa</p><p>Texto</p>',
+      flow: { from: 'despacho:servico', processId: '123456' },
+    });
+    const params = new URLSearchParams(url.split('#')[1]);
+    expect(parseSuapClonePayloadFromFragment(url.split('#')[1])?.subject).toBe('Autorização para a Liquidação da Despesa');
+    expect(JSON.parse(params.get('siagesFlow') || '{}')).toMatchObject({ v: 1, from: 'despacho:servico', processId: '123456', steps: 1, expectEditor: true });
+  });
+
   it('extrai o assunto de um bloco do documento gerado', () => {
     expect(extractSuapSubjectFromHtml(generatedDespachoHtml)).toBe('Autorizacao para Liquidacao da Despesa');
   });

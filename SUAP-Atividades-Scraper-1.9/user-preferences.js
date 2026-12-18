@@ -73,7 +73,8 @@
   const PALETTE_COMMAND_DEFAULTS = PALETTE_COMMANDS.map((command) => command.shortcut);
   const isReservedShortcut = (shortcut) => RESERVED_SHORTCUTS.includes(shortcut) || PALETTE_COMMAND_DEFAULTS.includes(shortcut);
 
-  const CHAIN_KINDS = Object.freeze(['forward', 'upload', 'document', 'command']);
+  // 'despacho' é o despacho de liquidação do SIAGES (id = finalidade): só origem, nunca destino do encadeamento.
+  const CHAIN_KINDS = Object.freeze(['forward', 'upload', 'document', 'command', 'despacho']);
   // Apenas comandos operacionais com ponto claro de conclusão participam do encadeamento automático.
   // Pesquisas (ne, condh, proc, alu, doc, con, tela, dedcod, comprar, credito, desc, atividade) ficam de fora.
   const COMMAND_CHAIN_RULES = Object.freeze({
@@ -284,6 +285,10 @@
       if (!/^[a-z0-9]{2,20}$/.test(id)) return null;
       return { kind: rawKind, id };
     }
+    if (rawKind === 'despacho') {
+      const id = String(rawId ?? '').trim().toLowerCase();
+      return DESPACHO_MODELO_IDS.includes(id) ? { kind: rawKind, id } : null;
+    }
     const id = normalizeShortcut(rawId);
     if (!SHORTCUT_PATTERN.test(id)) return null;
     return { kind: rawKind, id };
@@ -312,6 +317,7 @@
         : String(ref?.id || '').trim().toLowerCase();
       return COMMAND_CHAIN_RULES[rawId] || { fromScope: '', toScope: '' };
     }
+    if (rawKind === 'despacho') return { fromScope: 'suap', toScope: '' };
     return { fromScope: '', toScope: '' };
   }
 
@@ -450,6 +456,7 @@
     if (parsed.kind === 'forward') return (prefs.forwardShortcuts || []).some((item) => item.shortcut === parsed.id);
     if (parsed.kind === 'upload') return (prefs.uploadShortcuts || []).some((item) => item.shortcut === parsed.id);
     if (parsed.kind === 'document') return (prefs.documentShortcuts || []).some((item) => item.shortcut === parsed.id);
+    if (parsed.kind === 'despacho') return DESPACHO_MODELO_IDS.includes(parsed.id);
     return false;
   }
 
@@ -457,6 +464,7 @@
     const parsed = parseActionRef(ref);
     if (!parsed || !preferences) return '';
     if (parsed.kind === 'command') return normalizeNextAction(preferences.commandNextActions?.[parsed.id]);
+    if (parsed.kind === 'despacho') return normalizeNextAction(preferences.despachoNextActions?.[parsed.id]);
     const listKey = parsed.kind === 'forward' ? 'forwardShortcuts'
       : (parsed.kind === 'upload' ? 'uploadShortcuts' : 'documentShortcuts');
     const item = (preferences[listKey] || []).find((entry) => entry.shortcut === parsed.id);
@@ -490,6 +498,11 @@
       if (!item) return null;
       shortcut = item.shortcut;
       title = documentTitle(item);
+    } else if (parsed.kind === 'despacho') {
+      const modelo = DESPACHO_MODELOS.find((item) => item.id === parsed.id);
+      if (!modelo) return null;
+      shortcut = modelo.code;
+      title = `Despacho de liquidação — ${modelo.label}`;
     }
     return {
       ref: key,
@@ -589,8 +602,16 @@
         else delete nextCommandActions[cmdId];
       }
     }
+    const nextDespachoActions = { ...(preferences.despachoNextActions || {}) };
+    for (const [finalidade, target] of Object.entries(nextDespachoActions)) {
+      if (normalizeNextAction(target) === oldKey) {
+        if (newKey) nextDespachoActions[finalidade] = newKey;
+        else delete nextDespachoActions[finalidade];
+      }
+    }
     return {
       ...preferences,
+      despachoNextActions: nextDespachoActions,
       forwardShortcuts: (preferences.forwardShortcuts || []).map(rewriteItem),
       uploadShortcuts: (preferences.uploadShortcuts || []).map(rewriteItem),
       documentShortcuts: (preferences.documentShortcuts || []).map(rewriteItem),
@@ -743,6 +764,15 @@
       }
     }
 
+    // Próxima ação depois de salvar no SUAP o despacho de liquidação gerado pelo SIAGES, por finalidade.
+    const despachoNextActions = {};
+    if (source.despachoNextActions && typeof source.despachoNextActions === 'object') {
+      for (const id of DESPACHO_MODELO_IDS) {
+        const nextAction = normalizeNextAction(source.despachoNextActions[id]);
+        if (nextAction) despachoNextActions[id] = nextAction;
+      }
+    }
+
     const draft = {
       version: VERSION,
       forwardShortcuts,
@@ -753,6 +783,7 @@
       upload,
       despacho,
       despachoModelos,
+      despachoNextActions,
       hiddenSummaryBlocks,
     };
 
@@ -767,6 +798,11 @@
     for (const command of PALETTE_COMMANDS) {
       if (draft.commandNextActions[command.id] && validateNextAction({ kind: 'command', id: command.id }, draft.commandNextActions[command.id], draft)) {
         delete draft.commandNextActions[command.id];
+      }
+    }
+    for (const id of DESPACHO_MODELO_IDS) {
+      if (draft.despachoNextActions[id] && validateNextAction({ kind: 'despacho', id }, draft.despachoNextActions[id], draft)) {
+        delete draft.despachoNextActions[id];
       }
     }
 
