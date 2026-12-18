@@ -1327,7 +1327,12 @@
     try {
       const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
       if (!parsed || parsed.v !== 1) return null;
-      const next = userPreferencesApi?.normalizeNextAction?.(parsed.next)
+      // O SIAGES não conhece as preferências: no despacho de liquidação manda só a origem
+      // ("from": "despacho:<finalidade>") e a próxima ação sai do que o servidor configurou no popup.
+      const nextFromSource = !parsed.next && parsed.from
+        ? userPreferencesApi?.getNextAction?.(userPreferences, parsed.from)
+        : '';
+      const next = userPreferencesApi?.normalizeNextAction?.(parsed.next || nextFromSource)
         || (typeof parsed.next === 'string' && parsed.next.includes(':') ? parsed.next : '');
       if (!next) return null;
       const stage = parsed.stage === 'submitted'

@@ -664,6 +664,20 @@
         <label>Texto<textarea id="despacho-corpo" maxlength="2000"></textarea></label>
         <label>Encaminhamento final<textarea id="despacho-encaminhamento" maxlength="1500"></textarea></label>
         <label>Fecho<input id="despacho-fecho" maxlength="300"></label>
+        <fieldset id="despacho-chain-fieldset" class="destination chain-fieldset">
+          <legend>Fluxo automático</legend>
+          <label class="sync-option chain-option">
+            <input id="despacho-chain-enabled" type="checkbox">
+            Habilitar executar automaticamente a próxima ação do fluxo
+          </label>
+          <label id="despacho-chain-target-field" class="chain-target-field" hidden>
+            Próxima automação encadeada
+            <select id="despacho-chain-target" aria-label="Próxima automação encadeada">
+              <option value="">Escolha a próxima automação</option>
+            </select>
+          </label>
+          <p id="despacho-chain-hint" class="helper chain-hint">Quando o despacho gerado no SIAGES for salvo no SUAP, abre e preenche a próxima ação (sem salvar nem confirmar por você).</p>
+        </fieldset>
         <div class="actions actions-end">
           <button id="btn-despacho-reset" type="button" class="secondary">Restaurar padrão</button>
           <button id="btn-despacho-cancel" type="button" class="secondary">Cancelar</button>

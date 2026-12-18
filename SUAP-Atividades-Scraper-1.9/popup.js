@@ -3467,6 +3467,11 @@ function despachoModeloInfo(id) {
   return preferencesApi.DESPACHO_MODELOS.find((modelo) => modelo.id === id);
 }
 
+const despachoChainControl = createChainFieldController({
+  prefix: 'despacho',
+  getSourceRef: () => ({ kind: 'despacho', id: despachoEditing }),
+});
+
 function renderDespachoModels() {
   if (!despachoListEl || !userPreferences) return;
   const editorOpen = despachoEditor && !despachoEditor.hidden;
@@ -3476,7 +3481,7 @@ function renderDespachoModels() {
     return createShortcutRow({
       shortcut: modelo.code,
       name: modelo.label,
-      meta: `${customized ? 'Personalizado' : 'Padrão do SIAGES'} · ${corpo}`,
+      meta: appendNextActionMeta(`${customized ? 'Personalizado' : 'Padrão do SIAGES'} · ${corpo}`, userPreferences.despachoNextActions?.[modelo.id]),
       editing: editorOpen && despachoEditing === modelo.id,
       onEdit: () => openDespachoEditor(modelo.id),
       secondaryAction: {
@@ -3527,6 +3532,7 @@ function openDespachoEditor(id) {
   despachoEditing = id;
   renderDespachoVariables();
   fillDespachoEditor(preferencesApi.despachoTemplate(userPreferences, id));
+  despachoChainControl.fill(userPreferences.despachoNextActions?.[id] || '', { sourceRef: { kind: 'despacho', id } });
   despachoEditorTitle.textContent = `Despacho de liquidação — ${modelo.label}`;
   setFormMessage(despachoFormMessage, '');
   despachoEditor.hidden = false;
@@ -3539,6 +3545,7 @@ function openDespachoEditor(id) {
 function closeDespachoEditor() {
   despachoEditing = '';
   despachoLastField = null;
+  despachoChainControl.reset();
   setFormMessage(despachoFormMessage, '');
   if (despachoEditor) despachoEditor.hidden = true;
   renderDespachoModels();
@@ -3549,8 +3556,24 @@ async function saveDespachoModel(event) {
   const modelo = despachoModeloInfo(despachoEditing);
   if (!modelo) return;
   const despachoModelos = { ...userPreferences.despachoModelos, [modelo.id]: readFields(despachoFields) };
+  const nextAction = despachoChainControl.read();
+  if (despachoChainControl.isEnabled() && !nextAction) {
+    setFormMessage(despachoFormMessage, 'Escolha a próxima automação encadeada ou desmarque o fluxo automático.', true);
+    return;
+  }
+  const despachoNextActions = { ...(userPreferences.despachoNextActions || {}) };
+  if (nextAction) despachoNextActions[modelo.id] = nextAction;
+  else delete despachoNextActions[modelo.id];
+  const candidatePrefs = { ...userPreferences, despachoModelos, despachoNextActions };
+  if (nextAction) {
+    const chainError = preferencesApi.validateNextAction({ kind: 'despacho', id: modelo.id }, nextAction, candidatePrefs);
+    if (chainError) {
+      setFormMessage(despachoFormMessage, chainError, true);
+      return;
+    }
+  }
   try {
-    await persistPreferences({ ...userPreferences, despachoModelos });
+    await persistPreferences(candidatePrefs);
     closeDespachoEditor();
     setFormMessage(despachoMessage, `Modelo ${modelo.label} salvo. Vale nos próximos despachos gerados no SIAGES.`);
   } catch (error) {
