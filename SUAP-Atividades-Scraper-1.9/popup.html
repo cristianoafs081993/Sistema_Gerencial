@@ -328,6 +328,7 @@
     .snippet-actions button { width: 28px; min-height: 28px; padding: 0; }
     #snippet-list > .helper { margin: 10px 0 0; }
   </style>
+  <link rel="stylesheet" href="flow-editor.css">
 </head>
 <body>
   <div class="shell">
@@ -378,6 +379,10 @@
           <button type="button" class="nav-item nav-subitem" id="nav-templates-commands" data-section="templates-commands">
             <span class="nav-dot" aria-hidden="true"></span>
             <span class="nav-text">Comandos da paleta</span>
+          </button>
+          <button type="button" class="nav-item nav-subitem" id="nav-templates-flows" data-section="templates-flows">
+            <span class="nav-dot" aria-hidden="true"></span>
+            <span class="nav-text">Fluxos</span>
           </button>
         </div>
       </div>
@@ -837,6 +842,11 @@
     </div>
   </section>
 
+  <section class="view" id="templates-flows-panel" data-section="templates-flows" aria-labelledby="flows-title">
+    <h2 id="flows-title" class="sr-only">Fluxos</h2>
+    <div id="flows-root"></div>
+  </section>
+
   <section class="view" id="process-panel-view" data-section="process-panel" aria-labelledby="process-panel-title">
     <h2 id="process-panel-title" class="sr-only">Painel do processo</h2>
     <div class="panel">
@@ -940,5 +950,6 @@
   <script src="minuta-modelos.js"></script>
   <script src="gemini-key.js"></script>
   <script src="popup.js"></script>
+  <script src="flow-editor.js"></script>
 </body>
 </html>

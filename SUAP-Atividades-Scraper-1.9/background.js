@@ -7,6 +7,7 @@ if (typeof importScripts === 'function') importScripts('siafi-upload-bridge.js')
 if (typeof importScripts === 'function') importScripts('imr-upload-bridge.js');
 if (typeof importScripts === 'function') importScripts('bolsa-upload-bridge.js');
 if (typeof importScripts === 'function') importScripts('snippets-sync.js');
+if (typeof importScripts === 'function') importScripts('flows-sync.js');
 if (typeof importScripts === 'function') importScripts('usage-telemetry.js');
 if (typeof importScripts === 'function') importScripts('palette-data-cache.js');
 
@@ -362,6 +363,7 @@ async function handleSuapCallback(tabId, callback) {
       const session = await persistNewSession(await verifyHashedToken(data.hashed_token), generation);
       if (!session) throw new Error('O login foi cancelado.');
       void snippetsSync?.reconcile();
+      void flowsSync?.reconcile();
       void publishOpenProcessTabs().catch(() => undefined);
       const doneMessage = data.access_pending
         ? 'Login feito pelo SUAP. Seu acesso ainda aguarda liberação pelo administrador.'
@@ -416,6 +418,7 @@ async function adoptSiteSession(accessToken) {
     const session = await persistNewSession(await verifyHashedToken(data.hashed_token), generation);
     if (!session) return { adopted: false };
     void snippetsSync?.reconcile();
+    void flowsSync?.reconcile();
     void publishOpenProcessTabs().catch(() => undefined);
     await setSuapLoginStatus({ phase: 'done', message: 'A extensão aproveitou o login do site do SIAGES.' });
     return { adopted: true };
@@ -547,6 +550,7 @@ async function handleAuthMessage(message, sender) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Use o e-mail cadastrado no SIAGES. A matrícula do SUAP não autentica neste campo.');
     const session = toPublicSession(await signIn(email, password));
     void snippetsSync?.reconcile();
+    void flowsSync?.reconcile();
     void publishOpenProcessTabs().catch(() => undefined);
     return { session };
   }
@@ -673,6 +677,14 @@ const snippetsSync = SNIPPETS_SYNC?.createSnippetsSync({
   getAccessToken: async () => (await refreshSessionIfNeeded())?.accessToken || null,
   fetchRest: (path, accessToken, options) => fetchSupabaseRest(path, accessToken, options),
   defaults: DEFAULT_SNIPPETS,
+});
+
+// Fluxos (editor visual da extensão) também ficam na conta do SIAGES, como os atalhos de texto.
+const flowsSync = globalThis.SiagesFlowsSync?.createFlowsSync({
+  syncStorage: chrome.storage.sync,
+  localStorage: chrome.storage.local,
+  getAccessToken: async () => (await refreshSessionIfNeeded())?.accessToken || null,
+  fetchRest: (path, accessToken, options) => fetchSupabaseRest(path, accessToken, options),
 });
 
 // Observabilidade de uso: paleta, comandos, atalhos de texto e teclas (só contadores; ver usage-telemetry.js).
@@ -2398,6 +2410,7 @@ function scheduleSessionRefresh() {
   void ensureSessionRefreshAlarm();
   void refreshSessionIfNeeded().catch(() => undefined);
   void snippetsSync?.reconcile();
+  void flowsSync?.reconcile();
   void publishOpenProcessTabs().catch(() => undefined);
   void syncActionPopupForAllTabs().catch(() => undefined);
 }
@@ -2405,6 +2418,7 @@ function scheduleSessionRefresh() {
 // Edição de atalhos neste perfil (painel do SUAP) sobe para o SIAGES; o que acabou de chegar de lá não retorna.
 chrome.storage.onChanged?.addListener((changes, area) => {
   if (area === 'sync' && changes?.[SNIPPETS_SYNC?.SNIPPETS_KEY]) void snippetsSync?.reconcile();
+  if (area === 'sync' && changes?.[globalThis.SiagesFlowsSync?.FLOWS_KEY]) void flowsSync?.reconcile();
 });
 
 // Retorno do login SUAP iniciado pela extensão: lê o código da aba antes do site e fecha a aba.
@@ -2427,6 +2441,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === SESSION_REFRESH_ALARM) {
     void refreshSessionIfNeeded().catch(() => undefined);
     void snippetsSync?.reconcileIfStale();
+    void flowsSync?.reconcileIfStale();
     void usageTelemetry?.flush().catch(() => undefined);
     void publishOpenProcessTabs().catch(() => undefined);
   }

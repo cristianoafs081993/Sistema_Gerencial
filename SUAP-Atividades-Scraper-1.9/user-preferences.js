@@ -910,3 +910,578 @@
     save,
   });
 })(globalThis);
+
+/**
+ * Fluxos da extensão (1.9.144): cada fluxo é uma sequência própria de ações, guardada à parte das
+ * preferências (chave "siages-flows" do chrome.storage.sync e tabela extension_flows na conta do
+ * SIAGES). Um mesmo atalho pode estar em vários fluxos. Os encadeamentos antigos ("próxima automação"
+ * de cada atalho) são convertidos em fluxos na primeira leitura, sem apagar nada.
+ *
+ * Cada ação declara do que precisa para rodar e o que entrega para a próxima; o editor e a paleta só
+ * aceitam uma etapa depois da outra quando a anterior entrega o que a seguinte precisa.
+ */
+(function (scope) {
+  'use strict';
+
+  const prefsApi = scope.SiagesUserPreferences;
+  const STORAGE_KEY = 'siages-flows';
+  const VERSION = 1;
+  const MAX_STEPS = 5;
+  const MAX_FLOWS = 30;
+  const MAX_OPTIONS = 3;
+  const DECISION_REF = 'command:decisao';
+  const MAX_STORED_BYTES = 8000;
+  const PRINTUP_FLOW_ID = 'printup';
+  const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+  // O que cada ação precisa e entrega. "suap" = processo aberto no SUAP; "siafi" = documento hábil
+  // aberto no SIAFI; "captura" = PDF da liquidação capturado na etapa anterior. entrega null = encerra.
+  const CONTEXT_LABELS = Object.freeze({
+    suap: 'um processo aberto no SUAP',
+    siafi: 'um documento hábil aberto no SIAFI',
+    captura: 'a captura da liquidação no SIAFI',
+  });
+  const SUAP_STEP = Object.freeze({ onde: 'suap', precisa: Object.freeze(['suap']), entrega: 'suap' });
+  const SUAP_END = Object.freeze({ onde: 'suap', precisa: Object.freeze(['suap']), entrega: null });
+  const COMMAND_FLOW_RULES = Object.freeze({
+    enc: SUAP_END,
+    vis: SUAP_END,
+    cie: SUAP_STEP,
+    upload: SUAP_STEP,
+    deducao: Object.freeze({ onde: 'siafi', precisa: Object.freeze(['siafi']), entrega: 'siafi' }),
+    ddf055: Object.freeze({ onde: 'siafi', precisa: Object.freeze(['siafi']), entrega: 'siafi' }),
+    print: Object.freeze({ onde: 'siafi', precisa: Object.freeze(['siafi']), entrega: 'captura' }),
+    anexarcaptura: Object.freeze({ onde: 'suap', precisa: Object.freeze(['captura']), entrega: 'suap' }),
+    solrecfin: Object.freeze({ onde: 'siafi', precisa: Object.freeze(['siafi', 'captura']), entrega: null }),
+  });
+
+  // Etapas que só existem dentro de fluxos (não são comandos da paleta).
+  const FLOW_ONLY_ACTIONS = Object.freeze({
+    anexarcaptura: Object.freeze({ label: 'Anexar a captura no SUAP', description: 'Abre o upload do processo com o PDF da etapa anterior' }),
+    decisao: Object.freeze({ label: 'a escolha do caminho', description: 'A faixa pergunta e você escolhe por onde o fluxo segue' }),
+  });
+
+  const parseRef = (ref) => prefsApi?.parseActionRef?.(ref) || null;
+  const refKey = (ref) => {
+    const parsed = parseRef(ref);
+    return parsed ? `${parsed.kind}:${parsed.id}` : '';
+  };
+
+  function stepRule(ref) {
+    const parsed = parseRef(ref);
+    if (!parsed) return null;
+    if (parsed.kind === 'forward') return SUAP_END;
+    if (parsed.kind === 'upload' || parsed.kind === 'document') return SUAP_STEP;
+    if (parsed.kind === 'command') return COMMAND_FLOW_RULES[parsed.id] || null;
+    return null;
+  }
+
+  function stepExists(ref, preferences) {
+    const parsed = parseRef(ref);
+    if (!parsed) return false;
+    if (parsed.kind === 'command') return Boolean(COMMAND_FLOW_RULES[parsed.id]);
+    const prefs = preferences || {};
+    const listKey = parsed.kind === 'forward' ? 'forwardShortcuts' : (parsed.kind === 'upload' ? 'uploadShortcuts' : 'documentShortcuts');
+    return (prefs[listKey] || []).some((item) => item.shortcut === parsed.id);
+  }
+
+  function describeStep(ref, preferences) {
+    const parsed = parseRef(ref);
+    if (!parsed) return null;
+    const key = `${parsed.kind}:${parsed.id}`;
+    if (parsed.kind === 'command' && FLOW_ONLY_ACTIONS[parsed.id]) {
+      const info = FLOW_ONLY_ACTIONS[parsed.id];
+      return { ref: key, kind: parsed.kind, id: parsed.id, shortcut: '', title: info.label, description: info.description, label: info.label, shortLabel: info.label };
+    }
+    const info = prefsApi?.describeActionRef?.(key, preferences);
+    if (!info) return null;
+    const command = parsed.kind === 'command' ? (prefsApi.PALETTE_COMMANDS || []).find((item) => item.id === parsed.id) : null;
+    return { ...info, description: command?.description || '' };
+  }
+
+  /** Tipo visual da etapa: doc, fwd, fwdd (sem despacho), upload, suap (comando) ou siafi (comando). */
+  function stepVisualKind(ref, preferences) {
+    const parsed = parseRef(ref);
+    if (!parsed) return 'suap';
+    if (parsed.kind === 'document') return 'doc';
+    if (parsed.kind === 'upload') return 'upload';
+    if (parsed.kind === 'forward') {
+      const item = (preferences?.forwardShortcuts || []).find((entry) => entry.shortcut === parsed.id);
+      return item?.semDespacho ? 'fwdd' : 'fwd';
+    }
+    if (parsed.id === 'anexarcaptura' || parsed.id === 'upload') return 'upload';
+    if (parsed.id === 'enc') return 'fwd';
+    return stepRule(ref)?.onde === 'siafi' ? 'siafi' : 'suap';
+  }
+
+  /** Motivo em português para a etapa da posição index não poder ficar onde está; '' quando pode. */
+  function stepProblem(steps, index, preferences) {
+    const ref = steps[index];
+    const rule = stepRule(ref);
+    if (!rule) return 'Esta ação não pode fazer parte de um fluxo.';
+    if (!stepExists(ref, preferences)) return 'O atalho desta etapa não existe mais.';
+    const prev = index > 0 ? stepRule(steps[index - 1]) : null;
+    if (index === 0) {
+      if (!rule.precisa.includes('suap') && !rule.precisa.includes('siafi')) {
+        return `Não pode começar o fluxo: precisa de ${CONTEXT_LABELS[rule.precisa[0]]}.`;
+      }
+      return '';
+    }
+    if (!prev) return '';
+    if (!prev.entrega) {
+      const prevInfo = describeStep(steps[index - 1], preferences);
+      return `Depois de "${prevInfo?.title || steps[index - 1]}" o fluxo termina.`;
+    }
+    if (!rule.precisa.includes(prev.entrega)) {
+      return `Precisa de ${CONTEXT_LABELS[rule.precisa[0]]}; aqui o fluxo tem ${CONTEXT_LABELS[prev.entrega]}.`;
+    }
+    return '';
+  }
+
+  /** Lista de problemas do fluxo: [{ index, message }]. Vazia quando o fluxo pode rodar. */
+  function validateSteps(steps, preferences) {
+    const list = Array.isArray(steps) ? steps : [];
+    const problems = [];
+    if (!list.length) problems.push({ index: -1, message: 'O fluxo não tem etapas.' });
+    if (list.length > MAX_STEPS) problems.push({ index: MAX_STEPS, message: `Um fluxo tem no máximo ${MAX_STEPS} etapas.` });
+    list.forEach((_, index) => {
+      const message = stepProblem(list, index, preferences);
+      if (message) problems.push({ index, message });
+    });
+    return problems;
+  }
+
+  /**
+   * Problemas do fluxo inteiro, com a decisão: [{ index, ramo?, message }]. No ramo, index conta a
+   * partir da primeira etapa do ramo. Vazia quando o fluxo pode rodar.
+   */
+  function validateFlow(flow, preferences) {
+    const trunk = Array.isArray(flow?.etapas) ? flow.etapas : [];
+    const problems = validateSteps(trunk, preferences);
+    const decisao = flow?.decisao;
+    if (!decisao) return problems;
+    const last = trunk.length ? stepRule(trunk[trunk.length - 1]) : null;
+    if (trunk.length && last && !last.entrega) {
+      problems.push({ index: trunk.length - 1, message: 'A decisão precisa vir depois de uma etapa que não encerra o fluxo.' });
+    }
+    decisao.opcoes.forEach((option, ramo) => {
+      const path = trunk.concat(option.etapas);
+      if (path.length > MAX_STEPS) {
+        problems.push({ ramo, index: MAX_STEPS - trunk.length, message: `Tronco e caminho somam no máximo ${MAX_STEPS} etapas.` });
+      }
+      option.etapas.forEach((_, offset) => {
+        const message = stepProblem(path, trunk.length + offset, preferences);
+        if (message) problems.push({ ramo, index: offset, message });
+      });
+    });
+    return problems;
+  }
+
+  /** Motivo para não inserir ref na posição pos do ramo (as etapas do tronco vêm antes); '' quando pode. */
+  function branchPlacementProblem(flow, ramo, pos, ref, preferences, { from = null } = {}) {
+    const trunk = Array.isArray(flow?.etapas) ? flow.etapas : [];
+    const option = flow?.decisao?.opcoes?.[ramo];
+    if (!option) return 'Caminho inválido.';
+    if (from === null && trunk.length + option.etapas.length >= MAX_STEPS) {
+      return `Tronco e caminho já somam ${MAX_STEPS} etapas.`;
+    }
+    const fromIndex = from === null || from === undefined ? null : trunk.length + from;
+    return placementProblem(trunk.concat(option.etapas), trunk.length + pos, ref, preferences, { from: fromIndex, maxSteps: MAX_STEPS });
+  }
+
+  /** Motivo para não inserir ref na posição pos (ou mover a etapa from para pos); '' quando pode. */
+  function placementProblem(steps, pos, ref, preferences, { from = null, maxSteps = MAX_STEPS } = {}) {
+    const base = Array.isArray(steps) ? steps.slice() : [];
+    let target = pos;
+    if (from !== null && from !== undefined) {
+      base.splice(from, 1);
+      if (pos > from) target -= 1;
+    } else if (base.length >= maxSteps) {
+      return `O fluxo já tem ${MAX_STEPS} etapas.`;
+    }
+    const key = refKey(ref);
+    if (!key) return 'Ação inválida.';
+    base.splice(target, 0, key);
+    const here = stepProblem(base, target, preferences);
+    if (here) return here;
+    if (target + 1 < base.length) {
+      const after = stepProblem(base, target + 1, preferences);
+      if (after) {
+        const rule = stepRule(key);
+        return rule && !rule.entrega ? 'Esta ação encerra o fluxo; só pode ser a última.' : `A etapa seguinte não combina: ${after}`;
+      }
+    }
+    return '';
+  }
+
+  /** Ações que podem entrar em fluxos, agrupadas para a biblioteca do editor. */
+  function listLibrary(preferences) {
+    const prefs = preferences || {};
+    const toItems = (refs) => refs.map((ref) => {
+      const info = describeStep(ref, prefs);
+      return info ? { ref: refKey(ref), kind: stepVisualKind(ref, prefs), shortcut: info.shortcut, title: info.title, description: info.description || '' } : null;
+    }).filter(Boolean);
+    const commands = (prefsApi?.PALETTE_COMMANDS || []).filter((cmd) => COMMAND_FLOW_RULES[cmd.id]).map((cmd) => `command:${cmd.id}`);
+    return [
+      { id: 'fwd', label: 'Encaminhar', items: toItems((prefs.forwardShortcuts || []).map((item) => `forward:${item.shortcut}`)) },
+      { id: 'doc', label: 'Documentos', items: toItems((prefs.documentShortcuts || []).map((item) => `document:${item.shortcut}`)) },
+      { id: 'upload', label: 'Uploads', items: toItems([...(prefs.uploadShortcuts || []).map((item) => `upload:${item.shortcut}`), 'command:anexarcaptura']) },
+      { id: 'cmd', label: 'Comandos', items: toItems(commands) },
+    ];
+  }
+
+  const singleLine = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+  function slugify(text) {
+    const base = String(text || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+      .slice(0, 32)
+      .replace(/-+$/g, '');
+    return base || 'fluxo';
+  }
+
+  function uniqueId(base, taken) {
+    let id = slugify(base);
+    if (!ID_PATTERN.test(id)) id = 'fluxo';
+    let candidate = id;
+    let n = 2;
+    while (taken.has(candidate)) {
+      candidate = `${id.slice(0, 34)}-${n}`;
+      n += 1;
+    }
+    taken.add(candidate);
+    return candidate;
+  }
+
+  /**
+   * Decisão: depois das etapas do tronco, a faixa pergunta e o usuário escolhe um caminho.
+   * { pergunta, opcoes: [{ rotulo, etapas }] }, de 2 a 3 opções. Opção sem etapas = encerrar ali.
+   */
+  function normalizeDecision(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const opcoes = (Array.isArray(raw.opcoes) ? raw.opcoes : [])
+      .filter((item) => item && typeof item === 'object')
+      .slice(0, MAX_OPTIONS)
+      .map((item, index) => ({
+        rotulo: singleLine(item.rotulo, 30) || `Caminho ${index + 1}`,
+        etapas: (Array.isArray(item.etapas) ? item.etapas : []).map(refKey).filter(Boolean).slice(0, MAX_STEPS),
+      }));
+    if (opcoes.length < 2) return null;
+    return { pergunta: singleLine(raw.pergunta, 80) || 'Qual caminho seguir?', opcoes };
+  }
+
+  /** Etapas percorridas no caminho: tronco, mais as do ramo escolhido (quando há). */
+  function pathOf(flow, ramo = null) {
+    const trunk = Array.isArray(flow?.etapas) ? flow.etapas : [];
+    if (ramo === null || ramo === undefined || !flow?.decisao) return trunk;
+    const option = flow.decisao.opcoes[Number(ramo)];
+    return option ? trunk.concat(option.etapas) : trunk;
+  }
+
+  function normalizeFlow(raw, taken) {
+    if (!raw || typeof raw !== 'object') return null;
+    const etapas = (Array.isArray(raw.etapas) ? raw.etapas : []).map(refKey).filter(Boolean).slice(0, MAX_STEPS);
+    const nome = singleLine(raw.nome, 80) || 'Fluxo sem nome';
+    let id = String(raw.id || '').trim().toLowerCase();
+    if (!ID_PATTERN.test(id) || taken.has(id)) id = uniqueId(nome, taken);
+    else taken.add(id);
+    const gatilho = prefsApi?.normalizeShortcut ? prefsApi.normalizeShortcut(raw.gatilho || '') : '';
+    const decisao = normalizeDecision(raw.decisao);
+    return {
+      id,
+      nome,
+      ...(gatilho && /^[a-z]{2,15}$/.test(gatilho) ? { gatilho } : {}),
+      etapas,
+      ...(decisao ? { decisao } : {}),
+      ativo: raw.ativo !== false,
+      ...(raw.revisar ? { revisar: true } : {}),
+      ...(raw.origem === 'migracao' || raw.origem === 'padrao' ? { origem: raw.origem } : {}),
+    };
+  }
+
+  function normalizeState(raw) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const taken = new Set();
+    const flows = (Array.isArray(source.flows) ? source.flows : [])
+      .map((item) => normalizeFlow(item, taken))
+      .filter(Boolean)
+      .slice(0, MAX_FLOWS);
+    return {
+      version: VERSION,
+      flows,
+      migratedAt: typeof source.migratedAt === 'string' ? source.migratedAt : '',
+    };
+  }
+
+  function flowName(steps, preferences) {
+    const titles = steps.map((ref) => describeStep(ref, preferences)?.title || ref.split(':')[1] || ref);
+    const name = titles.length > 2 ? `${titles[0]} → … → ${titles[titles.length - 1]}` : titles.join(' → ');
+    return singleLine(name, 80) || 'Fluxo';
+  }
+
+  // Um "printup" numa cadeia antiga vira as duas etapas que ele faz: captura e anexo no SUAP.
+  const expandLegacyStep = (ref) => (ref === 'command:printup' ? ['command:print', 'command:anexarcaptura'] : [ref]);
+
+  /**
+   * Converte os encadeamentos antigos em fluxos. Cada cadeia começa no atalho que tem próxima
+   * automação e que nenhum outro aponta. Cadeias que quebrem as regras novas ficam desativadas e
+   * marcadas para revisão, nunca descartadas. Inclui o fluxo pronto do printup.
+   */
+  function migrateChains(preferences) {
+    const prefs = preferences || {};
+    const edges = new Map();
+    for (const [kind, listKey] of [['forward', 'forwardShortcuts'], ['upload', 'uploadShortcuts'], ['document', 'documentShortcuts']]) {
+      for (const item of prefs[listKey] || []) {
+        const next = refKey(item?.nextAction);
+        if (next) edges.set(`${kind}:${item.shortcut}`, next);
+      }
+    }
+    for (const [cmdId, next] of Object.entries(prefs.commandNextActions || {})) {
+      const key = refKey(next);
+      if (key) edges.set(`command:${cmdId}`, key);
+    }
+    const targets = new Set(edges.values());
+    const starts = [...edges.keys()].filter((key) => !targets.has(key));
+    const taken = new Set();
+    const flows = [];
+    for (const start of starts) {
+      const chain = [];
+      const seen = new Set();
+      let current = start;
+      while (current && !seen.has(current) && chain.length < MAX_STEPS + 2) {
+        seen.add(current);
+        chain.push(current);
+        current = edges.get(current) || '';
+      }
+      const etapas = chain.flatMap(expandLegacyStep).slice(0, MAX_STEPS);
+      const isPrintup = start === 'command:printup';
+      const problems = validateSteps(etapas, prefs);
+      const flow = normalizeFlow({
+        id: isPrintup && !taken.has(PRINTUP_FLOW_ID) ? PRINTUP_FLOW_ID : slugify(flowName(etapas, prefs)),
+        nome: isPrintup ? 'Capturar e anexar no SUAP' : flowName(etapas, prefs),
+        ...(isPrintup ? { gatilho: 'printup' } : {}),
+        etapas,
+        ativo: problems.length === 0,
+        revisar: problems.length > 0,
+        origem: 'migracao',
+      }, taken);
+      if (flow) flows.push(flow);
+    }
+    if (!flows.some((flow) => flow.id === PRINTUP_FLOW_ID)) {
+      flows.push(normalizeFlow({
+        id: PRINTUP_FLOW_ID,
+        nome: 'Capturar e anexar no SUAP',
+        gatilho: 'printup',
+        etapas: ['command:print', 'command:anexarcaptura'],
+        ativo: true,
+        origem: 'padrao',
+      }, taken));
+    }
+    return flows;
+  }
+
+  /** Estado normalizado e, se a migração ainda não rodou, já com as cadeias antigas convertidas. */
+  function ensureMigrated(rawState, preferences, now = () => new Date().toISOString()) {
+    const state = normalizeState(rawState);
+    if (state.migratedAt) return { state, migrated: false };
+    const migrated = migrateChains(preferences);
+    const existingIds = new Set(state.flows.map((flow) => flow.id));
+    const flows = [...state.flows, ...migrated.filter((flow) => !existingIds.has(flow.id))].slice(0, MAX_FLOWS);
+    return { state: { ...state, flows, migratedAt: now() }, migrated: true, count: migrated.filter((flow) => flow.origem === 'migracao').length };
+  }
+
+  function isRunnable(flow, preferences) {
+    return Boolean(flow?.ativo) && validateFlow(flow, preferences).length === 0;
+  }
+
+  /** Fluxos ativos que começam por esta ação sem atalho próprio (disparados pelo atalho da 1ª etapa). */
+  function flowsStartingWith(state, ref, preferences) {
+    const key = refKey(ref);
+    return (state?.flows || []).filter((flow) => !flow.gatilho && flow.etapas[0] === key && isRunnable(flow, preferences));
+  }
+
+  function findFlow(state, id) {
+    return (state?.flows || []).find((flow) => flow.id === id) || null;
+  }
+
+  function findByTrigger(state, shortcut, preferences) {
+    const key = String(shortcut || '').trim().toLowerCase();
+    return (state?.flows || []).find((flow) => flow.gatilho === key && isRunnable(flow, preferences)) || null;
+  }
+
+  /**
+   * Próxima etapa depois de sourceRef. Com cursor { id, pos }, segue o fluxo indicado; sem cursor,
+   * só continua quando um único fluxo ativo começa por esta ação. Devolve { next, cursor } ou null.
+   */
+  function resolveNext(state, preferences, sourceRef, cursor = null) {
+    let flow = null;
+    let pos = -1;
+    const hasBranch = cursor?.ramo !== undefined && cursor?.ramo !== null;
+    const ramo = hasBranch ? Number(cursor.ramo) : null;
+    if (cursor?.id) {
+      flow = findFlow(state, cursor.id);
+      pos = Number(cursor.pos);
+      if (!flow || !isRunnable(flow, preferences) || pathOf(flow, ramo)[pos] !== refKey(sourceRef)) return null;
+    } else {
+      const candidates = flowsStartingWith(state, sourceRef, preferences);
+      if (candidates.length !== 1) return null;
+      flow = candidates[0];
+      pos = 0;
+    }
+    const path = pathOf(flow, ramo);
+    const next = path[pos + 1];
+    if (next) return { next, cursor: { id: flow.id, pos: pos + 1, ...(hasBranch ? { ramo } : {}) }, flow };
+    if (!hasBranch && flow.decisao && pos === flow.etapas.length - 1) {
+      return { next: DECISION_REF, cursor: { id: flow.id, pos: pos + 1 }, flow, decisao: flow.decisao };
+    }
+    return null;
+  }
+
+  /** Decisão pendente no cursor (quando a próxima etapa é escolher um caminho). */
+  function decisionAt(state, preferences, cursor) {
+    const flow = cursor?.id ? findFlow(state, cursor.id) : null;
+    if (!flow?.decisao || !isRunnable(flow, preferences) || Number(cursor.pos) !== flow.etapas.length) return null;
+    return { flow, decisao: flow.decisao };
+  }
+
+  /**
+   * Caminho escolhido na decisão: { next, cursor, flow } com a 1ª etapa do ramo, ou { next: '' }
+   * quando o caminho é "encerrar aqui". null se a decisão não vale mais.
+   */
+  function chooseBranch(state, preferences, cursor, ramo) {
+    const found = decisionAt(state, preferences, cursor);
+    const option = found?.decisao.opcoes[Number(ramo)];
+    if (!option) return null;
+    const pos = found.flow.etapas.length;
+    return { next: option.etapas[0] || '', cursor: { id: found.flow.id, pos, ramo: Number(ramo) }, flow: found.flow, option };
+  }
+
+  /** Fluxo do printup (captura e anexo), com o cursor na etapa de anexar. */
+  function printupCursor(state, preferences) {
+    const flow = findFlow(state, PRINTUP_FLOW_ID) || findByTrigger(state, 'printup', preferences);
+    if (!flow || !isRunnable(flow, preferences)) return null;
+    const pos = flow.etapas.indexOf('command:anexarcaptura');
+    return pos > 0 && flow.etapas[pos - 1] === 'command:print' ? { id: flow.id, pos } : null;
+  }
+
+  /** Em quantos e quais fluxos a ação aparece (para avisar ao editar ou excluir o atalho). */
+  function flowsUsing(state, ref) {
+    const key = refKey(ref);
+    return (state?.flows || []).filter((flow) => allSteps(flow).includes(key));
+  }
+
+  const allSteps = (flow) => [...(flow?.etapas || []), ...((flow?.decisao?.opcoes || []).flatMap((option) => option.etapas))];
+
+  /** Ao renomear ou excluir um atalho: troca a etapa nos fluxos ou marca o fluxo para revisão. */
+  function remapRef(state, oldRef, newRef) {
+    const oldKey = refKey(oldRef);
+    const newKey = refKey(newRef);
+    if (!oldKey || oldKey === newKey) return normalizeState(state);
+    const next = normalizeState(state);
+    const swap = (list) => list.map((ref) => (ref === oldKey ? newKey : ref));
+    next.flows = next.flows.map((flow) => {
+      if (!allSteps(flow).includes(oldKey)) return flow;
+      if (!newKey) return { ...flow, ativo: false, revisar: true };
+      return {
+        ...flow,
+        etapas: swap(flow.etapas),
+        ...(flow.decisao ? { decisao: { ...flow.decisao, opcoes: flow.decisao.opcoes.map((option) => ({ ...option, etapas: swap(option.etapas) })) } } : {}),
+      };
+    });
+    return next;
+  }
+
+  function storedBytes(value) {
+    const json = JSON.stringify(value);
+    return STORAGE_KEY.length + (typeof TextEncoder === 'function' ? new TextEncoder().encode(json).length : json.length * 2);
+  }
+
+  async function load(syncStorage, preferences) {
+    let raw = null;
+    try {
+      raw = (await syncStorage?.get?.(STORAGE_KEY))?.[STORAGE_KEY] || null;
+    } catch (_) {
+      raw = null;
+    }
+    const { state, migrated } = ensureMigrated(raw, preferences);
+    if (migrated && syncStorage?.set) {
+      try { await syncStorage.set({ [STORAGE_KEY]: state }); } catch (_) {}
+    }
+    return state;
+  }
+
+  async function save(state, syncStorage) {
+    if (!syncStorage?.set) throw new Error('O armazenamento da extensão não está disponível.');
+    const next = normalizeState(state);
+    if (!next.migratedAt) next.migratedAt = new Date().toISOString();
+    if (storedBytes(next) > MAX_STORED_BYTES) {
+      throw new Error('Os fluxos passaram do limite de 8 KB do Chrome. Remova fluxos que não usa.');
+    }
+    await syncStorage.set({ [STORAGE_KEY]: next });
+    return next;
+  }
+
+  /** Atalho próprio do fluxo: mesmas regras dos atalhos e único entre atalhos e outros fluxos. */
+  function validateTrigger(gatilho, flowId, state, preferences) {
+    const value = String(gatilho || '').trim().toLowerCase();
+    if (!value) return '';
+    if (!/^[a-z]{2,15}$/.test(value)) return 'O atalho deve ter de 2 a 15 letras, sem números, acentos ou espaços.';
+    const isPrintup = flowId === PRINTUP_FLOW_ID && value === 'printup';
+    if (!isPrintup && (prefsApi?.RESERVED_SHORTCUTS || []).includes(value)) return `"${value}" já é um comando da paleta. Escolha outro atalho.`;
+    const used = (prefsApi?.allShortcuts?.(preferences) || []).some((entry) => entry.shortcut === value);
+    if (used) return `O atalho "${value}" já está em uso.`;
+    const otherFlow = (state?.flows || []).find((flow) => flow.id !== flowId && flow.gatilho === value);
+    if (otherFlow) return `O atalho "${value}" já abre o fluxo "${otherFlow.nome}".`;
+    return '';
+  }
+
+  /** Assinatura estável para comparar cópias (local x conta do SIAGES). */
+  function signature(state) {
+    const normalized = normalizeState(state);
+    return JSON.stringify(normalized.flows);
+  }
+
+  scope.SiagesFlows = Object.freeze({
+    STORAGE_KEY,
+    MAX_STEPS,
+    MAX_FLOWS,
+    MAX_OPTIONS,
+    DECISION_REF,
+    PRINTUP_FLOW_ID,
+    CONTEXT_LABELS,
+    COMMAND_FLOW_RULES,
+    FLOW_ONLY_ACTIONS,
+    stepRule,
+    stepExists,
+    describeStep,
+    stepVisualKind,
+    stepProblem,
+    validateSteps,
+    validateFlow,
+    placementProblem,
+    branchPlacementProblem,
+    normalizeDecision,
+    pathOf,
+    decisionAt,
+    chooseBranch,
+    listLibrary,
+    normalizeFlow: (raw) => normalizeFlow(raw, new Set()),
+    normalizeState,
+    flowName,
+    migrateChains,
+    ensureMigrated,
+    isRunnable,
+    flowsStartingWith,
+    findFlow,
+    findByTrigger,
+    resolveNext,
+    printupCursor,
+    flowsUsing,
+    remapRef,
+    validateTrigger,
+    load,
+    save,
+    signature,
+  });
+})(globalThis);

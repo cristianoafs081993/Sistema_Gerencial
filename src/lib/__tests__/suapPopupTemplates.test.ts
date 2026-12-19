@@ -6,6 +6,7 @@ import { extensionFixturePath } from '@/test/extensionFixtures';
 const html = readFileSync(extensionFixturePath('popup.html'), 'utf8');
 const script = readFileSync(extensionFixturePath('popup.js'), 'utf8');
 const preferencesScript = readFileSync(extensionFixturePath('user-preferences.js'), 'utf8');
+const flowEditorScript = readFileSync(extensionFixturePath('flow-editor.js'), 'utf8');
 const KEY = 'siages-user-preferences';
 const FORWARD_URL = 'https://suap.ifrn.edu.br/processo_eletronico/processo/encaminhar/498930/';
 
@@ -254,6 +255,7 @@ it('separa encaminhamentos, modelos de documentos e uploads em submenus e mostra
     'Modelos de documentos',
     'Uploads',
     'Comandos da paleta',
+    'Fluxos',
   ]);
 
   (document.querySelector('.nav-item[data-section="templates-forwards"]') as HTMLButtonElement).click();
@@ -860,80 +862,35 @@ it('não oferece a seção quando o módulo de preferências não está disponí
   expect(element('templates-uploads-panel').classList.contains('is-active')).toBe(false);
 });
 
-it('configura fluxo automático nas 4 categorias, impede ciclos, remapeia renomeações e restaura ao desfazer', async () => {
-  const { stored } = openPopup({
+it('mostra em quais fluxos o atalho aparece, preserva o encadeamento antigo e troca o atalho renomeado nos fluxos', async () => {
+  const { sync, stored } = openPopup({
     stored: {
-      documentShortcuts: [{ shortcut: 'despliq', title: 'Despacho liquidação', templateId: '1026154', assunto: 'Liquidação', texto: 'Texto' }],
+      uploadShortcuts: [{ shortcut: 'up', title: 'Upload', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação', nextAction: 'forward:encdg' }],
     },
   });
-  await waitFor(() => expect(shortcuts()).toEqual(['encdg', 'encs']));
+  new Function(flowEditorScript)();
+  type FlowsState = { flows: Array<{ nome: string; etapas: string[] }> };
+  const flows = () => (sync['siages-flows'] as FlowsState | undefined)?.flows || [];
+  // A cadeia antiga upload -> encaminhar à DG vira fluxo na primeira leitura.
+  await waitFor(() => expect(flows().map((flow) => flow.etapas.join(' > '))).toContain('upload:up > forward:encdg'));
 
-  // 1. Editar encdg -> exigir seleção quando marcado -> salvar encadeado para upload:up.
-  clickLabel('Editar encdg');
-  expect(element('forward-chain-target-field').hidden).toBe(true);
-  input('forward-chain-enabled').click();
-  expect(element('forward-chain-target-field').hidden).toBe(false);
-  fireEvent.submit(element('forward-form'));
-  await waitFor(() => expect(element('forward-form-message').textContent).toContain('Escolha a próxima automação encadeada'));
-
-  const targetOptions = Array.from(select('forward-chain-target').options).map((opt) => opt.value);
-  expect(targetOptions).toContain('upload:up');
-  expect(targetOptions).toContain('document:despliq');
-  expect(targetOptions).toContain('command:cie');
-  expect(targetOptions).not.toContain('forward:encdg');
-  expect(targetOptions).not.toContain('command:deducao');
-
-  select('forward-chain-target').value = 'upload:up';
-  fireEvent.submit(element('forward-form'));
-  await waitFor(() => expect(rowMeta('forward-list')[0]).toContain('Próxima: up'));
-  expect((stored().forwardShortcuts[0] as { nextAction?: string }).nextAction).toBe('upload:up');
-
-  // 2. Ciclo impedido ao editar upload:up: forward:encdg não aparece como alvo.
   (document.querySelector('.nav-item[data-section="templates-uploads"]') as HTMLButtonElement).click();
-  await waitFor(() => expect(rowShortcuts('upload-list')).toEqual(['up']));
+  await waitFor(() => expect(rowMeta('upload-list')[0]).toContain('No fluxo'));
   clickLabel('Editar up');
-  input('upload-chain-enabled').click();
-  expect(Array.from(select('upload-chain-target').options).map((opt) => opt.value)).not.toContain('forward:encdg');
+  expect(element('upload-chain-fieldset').hidden).toBe(false);
+  expect(element('upload-chain-fieldset').textContent).toContain('Aparece em 1 fluxo');
+  expect(element('upload-chain-target-field').hidden).toBe(true);
+  expect(input('upload-chain-enabled').disabled).toBe(true);
 
-  // Renomear up -> upnf atualiza encdg.nextAction para upload:upnf; encadear para despliq também funciona.
   input('upload-shortcut').value = 'upnf';
-  select('upload-chain-target').value = 'document:despliq';
   fireEvent.submit(element('upload-form'));
   await waitFor(() => expect(rowShortcuts('upload-list')).toEqual(['upnf']));
-  expect((stored().forwardShortcuts[0] as { nextAction?: string }).nextAction).toBe('upload:upnf');
-  expect((stored().uploadShortcuts[0] as { nextAction?: string }).nextAction).toBe('document:despliq');
+  expect((stored().uploadShortcuts[0] as { nextAction?: string }).nextAction).toBe('forward:encdg');
+  await waitFor(() => expect(flows().map((flow) => flow.etapas.join(' > '))).toContain('upload:upnf > forward:encdg'));
 
-  // 3. Excluir upnf remove referência dependente e exibe aviso; Desfazer restaura ambos.
-  clickLabel('Excluir upnf');
-  await waitFor(() => expect(element('upload-message').textContent).toContain('Fluxo automático removido de encdg'));
-  expect((stored().forwardShortcuts[0] as { nextAction?: string }).nextAction).toBeUndefined();
-  element('btn-upload-undo').click();
-  await waitFor(() => expect(rowShortcuts('upload-list')).toEqual(['upnf']));
-  expect((stored().forwardShortcuts[0] as { nextAction?: string }).nextAction).toBe('upload:upnf');
-
-  // 4. Modelo de documento também permite habilitar próxima ação.
-  (document.querySelector('.nav-item[data-section="templates-documents"]') as HTMLButtonElement).click();
-  await waitFor(() => expect(rowShortcuts('document-list')).toEqual(['despliq']));
-  clickLabel('Editar despliq');
-  input('document-chain-enabled').click();
-  select('document-chain-target').value = 'command:enc';
-  fireEvent.submit(element('document-form'));
-  await waitFor(() => expect(rowMeta('document-list')[0]).toContain('Próxima: enc'));
-  expect((stored().documentShortcuts[0] as { nextAction?: string }).nextAction).toBe('command:enc');
-
-  // 5. Comando fixo elegível (printup) habilita encadeamento para SUAP e Restaurar limpa o fluxo.
-  (document.querySelector('.nav-item[data-section="templates-commands"]') as HTMLButtonElement).click();
-  clickLabel('Editar comando Capturar e anexar no SUAP');
-  expect(element('command-chain-fieldset').hidden).toBe(false);
-  input('command-chain-enabled').click();
-  expect(Array.from(select('command-chain-target').options).map((opt) => opt.value)).toContain('forward:encdg');
-  select('command-chain-target').value = 'forward:encdg';
-  fireEvent.submit(element('command-form'));
-  await waitFor(() => expect(document.querySelector('#command-list .shortcut-row[data-shortcut="printup"] .shortcut-meta')?.textContent).toContain('Próxima: encdg'));
-  expect((stored() as unknown as { commandNextActions: Record<string, string> }).commandNextActions).toEqual({ printup: 'forward:encdg' });
-
-  const restorePrintup = document.querySelector('[aria-label="Restaurar o atalho padrão de Capturar e anexar no SUAP"]') as HTMLButtonElement;
-  expect(restorePrintup.disabled).toBe(false);
-  restorePrintup.click();
-  await waitFor(() => expect((stored() as unknown as { commandNextActions: Record<string, string> }).commandNextActions).toEqual({}));
+  // A tela Fluxos lista o fluxo migrado e o fluxo pronto do printup.
+  (document.querySelector('.nav-item[data-section="templates-flows"]') as HTMLButtonElement).click();
+  await waitFor(() => expect(document.querySelectorAll('#flows-root .fe-card')).toHaveLength(2));
+  expect(element('flows-root').textContent).toContain('Capturar e anexar no SUAP');
+  expect(element('flows-root').textContent).toContain('Atalho próprio printup');
 });
