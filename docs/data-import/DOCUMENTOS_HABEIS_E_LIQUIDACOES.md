@@ -30,6 +30,8 @@ Campos esperados na UI:
 - `DH - Estado`
 - `DH - Credor`
 
+Itens de `documentos_habeis_itens`: a importação (tela `importDocumentosHabeis` e e-mail `ingest-email-csv`, pipeline `documentos_habeis`) apaga e regrava só os itens com `origem = 'siafi'`. As NS/OB ligadas pelo Portal da Transparência (`origem = 'portal_transparencia'`, Edge Function `sync-portal-documentos-empenho`) são preservadas, pois o CSV não traz empenho nem NS/OB. O `empenho_numero` do DH também não vem neste CSV; quando vazio, é preenchido pelo vínculo do Portal.
+
 CSV recomendado no download SIAFI: `8 - Documentos Hábeis.csv` (tabulado). O importador reconhece os cabeçalhos oficiais `Documento Hábil`, `DH - Processo`, `DH - Estado` e `DH - Valor Doc.Origem`; valores da coluna sem título após `Métrica` são usados como valor da situação/item quando presentes.
 
 ### 2. Fonte SOF / Liquidacoes

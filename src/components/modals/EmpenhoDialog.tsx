@@ -1,5 +1,6 @@
 import { RecordDetailsPage } from '@/components/records/RecordDetailsPage';
 import { SuapRdMovements } from '@/components/suap/SuapRdMovements';
+import { EmpenhoDocumentosPortal } from '@/components/empenhos/EmpenhoDocumentosPortal';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
 import { useState, useEffect, useMemo } from 'react';
@@ -275,6 +276,7 @@ export function EmpenhoDialog({ open, onOpenChange, empenho, atividades, onSave,
             </TabsContent>
             <TabsContent value="movimentos" forceMount hidden={pageMode && detailTab !== 'movimentos'} className="space-y-6">
             <SuapRdMovements empenho={empenho} enabled={open} />
+            <EmpenhoDocumentosPortal numero={empenho.numero} ug={campusUasg} enabled={open} />
             {/* Formulário de Edição */}
             {showLegacyLiquidacoesApiSection && (
             <div className="bg-card rounded-xl shadow-sm border border-border overflow-hidden">
