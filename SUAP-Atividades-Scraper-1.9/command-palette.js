@@ -1310,7 +1310,6 @@
   // Fluxos (user-preferences.js, SiagesFlows): sequências de ações guardadas à parte. A primeira leitura
   // converte os encadeamentos antigos dos atalhos em fluxos.
   const flowsApi = globalThis.SiagesFlows || null;
-  // Até a primeira leitura terminar, vale o encadeamento antigo (resolveFlowNext usa o legado sem estado).
   let flowsState = null;
   async function loadFlows() {
     const syncStorage = globalThis.chrome?.storage?.sync;
@@ -1591,16 +1590,13 @@
     return '';
   }
 
-  // Próxima etapa: com cursor (fluxo e posição), segue aquele fluxo; sem cursor, só continua quando um
-  // único fluxo ativo começa por esta ação. Sem o módulo de fluxos, usa o encadeamento antigo do atalho.
+  // Próxima etapa: só dentro de um fluxo (cursor com fluxo e posição), iniciado pelo atalho próprio dele.
+  // O atalho de uma ação roda só a ação. Sem o módulo de fluxos, usa o encadeamento antigo do atalho.
   function resolveFlowNext(sourceRef, flow = null) {
-    if (flowsApi && flowsState) {
+    if (flowsApi) {
       const cursor = flowCursorOf(flow);
-      let resolved = flowsApi.resolveNext(flowsState, userPreferences, sourceRef, cursor);
-      if (!resolved && !cursor && sourceRef === 'command:upload') {
-        const defaultUploadShortcut = userPreferences?.uploadShortcuts?.[0]?.shortcut;
-        if (defaultUploadShortcut) resolved = flowsApi.resolveNext(flowsState, userPreferences, `upload:${defaultUploadShortcut}`, null);
-      }
+      if (!cursor || !flowsState) return null;
+      const resolved = flowsApi.resolveNext(flowsState, userPreferences, sourceRef, cursor);
       return resolved ? { next: resolved.next, flow: resolved.cursor, flowName: resolved.flow?.nome || '', total: resolved.flow?.etapas?.length || 0 } : null;
     }
     let nextRef = userPreferencesApi.getNextAction(userPreferences, sourceRef);
@@ -2371,19 +2367,15 @@
     } catch (_) {}
   }
 
-  // Fluxos na paleta: aparecem como opção quando têm atalho próprio ou quando mais de um fluxo começa
-  // pelo mesmo atalho (aí o atalho sozinho roda só a ação, e cada fluxo vira uma opção).
+  // Fluxos na paleta: cada fluxo ligado aparece pelo atalho próprio (o printup segue pelo comando dele).
   function listPaletteFlows() {
     if (!flowsApi || !flowsState) return [];
-    return flowsState.flows.filter((flow) => {
-      if (flow.id === flowsApi.PRINTUP_FLOW_ID || !flowsApi.isRunnable(flow, userPreferences)) return false;
-      if (flow.gatilho) return true;
-      return flowsState.flows.filter((other) => !other.gatilho && other.etapas[0] === flow.etapas[0] && flowsApi.isRunnable(other, userPreferences)).length > 1;
-    }).map((flow) => {
-      const first = describeStepRef(flow.etapas[0]);
+    return flowsState.flows.filter((flow) => (
+      flow.id !== flowsApi.PRINTUP_FLOW_ID && flow.gatilho && flowsApi.isRunnable(flow, userPreferences)
+    )).map((flow) => {
       const rule = flowsApi.stepRule(flow.etapas[0]);
       const parsed = userPreferencesApi.parseActionRef(flow.etapas[0]);
-      const trigger = flow.gatilho || first?.shortcut || '';
+      const trigger = flow.gatilho;
       return {
         flow,
         trigger,
@@ -4182,6 +4174,8 @@
       ...getForwardShortcuts().map((item) => item.shortcut),
       'vis', 'docs', 'arvore', 'timeline',
       'cie', 'ciencia', 'notificar',
+      // Atalhos de fluxos que rodam num processo ("upf 498930").
+      ...listPaletteFlows().filter((item) => item.needsProcess).map((item) => String(item.trigger).toLowerCase()),
     ]);
 
     if (matchCmdFirst) {

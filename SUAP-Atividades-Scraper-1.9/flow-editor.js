@@ -212,11 +212,8 @@
   }
 
   function triggerText(flow) {
-    if (flow.gatilho) return el('span', {}, ['Atalho próprio ', el('code', { text: flow.gatilho })]);
-    const first = flow.etapas[0] ? describe(flow.etapas[0]) : null;
-    if (!first) return el('span', { text: 'Sem etapas' });
-    if (!first.shortcut) return el('span', { text: `Começa por ${first.title}` });
-    return el('span', {}, ['Começa pelo atalho ', el('code', { text: first.shortcut })]);
+    if (flow.gatilho) return el('span', {}, ['Atalho ', el('code', { text: flow.gatilho })]);
+    return el('span', { class: 'fe-card-hint', text: 'Sem atalho: abra e defina um' });
   }
 
   // ---------- tela: lista ----------
@@ -257,11 +254,7 @@
         el('p', { class: 'helper', text: 'Exemplo: anexar a nota fiscal e, em seguida, encaminhar à DG.' }),
       ]));
     } else {
-      const startCount = new Map();
-      for (const flow of flows) {
-        if (!flow.gatilho && flow.ativo && flow.etapas[0]) startCount.set(flow.etapas[0], (startCount.get(flow.etapas[0]) || 0) + 1);
-      }
-      nodes.push(el('div', { class: 'fe-list', role: 'list' }, flows.map((flow) => renderCard(flow, startCount))));
+      nodes.push(el('div', { class: 'fe-list', role: 'list' }, flows.map((flow) => renderCard(flow))));
     }
 
     nodes.push(el('p', { class: 'fe-import-row' }, [importLink]));
@@ -288,14 +281,13 @@
     return el('div', { class: 'fe-mini-trail' }, items);
   }
 
-  function renderCard(flow, startCount) {
+  function renderCard(flow) {
     const problems = problemsOf(flow);
     const badges = [];
     if (flow.revisar || problems.length) badges.push(el('span', { class: 'fe-badge fe-badge-warn', title: problems[0]?.message || '', text: 'Precisa revisar' }));
     else if (!flow.ativo) badges.push(el('span', { class: 'fe-badge', text: 'Desligado' }));
     if (flow.origem === 'padrao') badges.push(el('span', { class: 'fe-badge fe-badge-info', text: 'Pronto' }));
 
-    const shared = !flow.gatilho && flow.ativo && (startCount.get(flow.etapas[0]) || 0) > 1;
     const toggle = el('label', { class: 'fe-switch', title: flow.ativo ? 'Desligar fluxo' : 'Ligar fluxo' }, [
       el('input', {
         type: 'checkbox',
@@ -312,7 +304,6 @@
         el('span', { class: 'fe-card-title' }, [el('strong', { text: flow.nome }), ...badges]),
         el('span', { class: 'fe-card-sub' }, [
           triggerText(flow),
-          shared ? el('span', { class: 'fe-card-hint', text: ' · mais de um fluxo começa por este atalho; na paleta, escolha pelo nome' }) : null,
         ]),
         renderMiniTrail(flow),
       ]),
@@ -382,6 +373,8 @@
     delete copy.origem;
     copy.id = '';
     copy.nome = `${flow.nome} (cópia)`.slice(0, 80);
+    const gatilho = flowsApi.suggestTrigger(copy, state, prefs);
+    if (gatilho) copy.gatilho = gatilho;
     const next = clone(state);
     next.flows.push(copy);
     try {
@@ -427,7 +420,7 @@
   function openEditor(id) {
     const existing = id ? flowsApi.findFlow(state, id) : null;
     const flow = existing ? clone(existing) : { id: '', nome: '', etapas: [], ativo: true };
-    draft = { originalId: existing?.id || '', flow, dirty: false, nameTouched: Boolean(existing) };
+    draft = { originalId: existing?.id || '', flow, dirty: false, nameTouched: Boolean(existing), triggerTouched: Boolean(existing?.gatilho) };
     activeLane = 'trunk';
     editorMessage = { text: '', error: false };
     screen = 'editor';
@@ -446,6 +439,11 @@
     if (!draft) return;
     draft.dirty = true;
     if (!draft.nameTouched) draft.flow.nome = draft.flow.etapas.length ? flowsApi.flowName(draft.flow.etapas, prefs) : '';
+    // Atalho sugerido pela 1ª etapa (upf, encdgf...) até o usuário digitar o dele.
+    if (!draft.triggerTouched) {
+      const suggestion = draft.flow.etapas.length ? flowsApi.suggestTrigger({ ...draft.flow, id: draft.originalId }, state, prefs) : '';
+      if (suggestion) draft.flow.gatilho = suggestion; else delete draft.flow.gatilho;
+    }
   }
 
   function insertStep(payload, lane, pos) {
@@ -484,13 +482,31 @@
       oninput: (event) => { flow.nome = event.target.value; draft.nameTouched = Boolean(event.target.value.trim()); draft.dirty = true; },
     });
 
+    const triggerInput = el('input', {
+      class: 'fe-trigger',
+      'aria-label': 'Atalho do fluxo na paleta',
+      title: 'Atalho que roda o fluxo na paleta (Ctrl+K). O atalho de cada ação continua rodando só a ação.',
+      placeholder: 'atalho',
+      maxlength: '15',
+      spellcheck: 'false',
+      autocomplete: 'off',
+      value: flow.gatilho || '',
+      oninput: (event) => {
+        const value = prefsApi.normalizeShortcut ? prefsApi.normalizeShortcut(event.target.value) : event.target.value.trim().toLowerCase();
+        if (value) flow.gatilho = value; else delete flow.gatilho;
+        draft.triggerTouched = true;
+        draft.dirty = true;
+      },
+    });
+
     const head = el('div', { class: 'fe-editor-head' }, [
       el('button', { type: 'button', class: 'secondary fe-back', onclick: () => tryLeave() }, [icon('back', 15), 'Fluxos']),
       nameInput,
+      el('label', { class: 'fe-trigger-field' }, ['Atalho', triggerInput]),
     ]);
 
     const canvas = el('div', { class: 'fe-canvas', 'aria-label': 'Etapas do fluxo' }, [
-      el('div', { class: 'fe-start' }, [el('span', { class: 'fe-dot' }), flow.gatilho ? el('span', {}, ['Começa ao digitar ', el('code', { text: flow.gatilho })]) : el('span', { text: 'Começa pela primeira etapa' })]),
+      el('div', { class: 'fe-start' }, [el('span', { class: 'fe-dot' }), flow.gatilho ? el('span', {}, ['Começa ao digitar ', el('code', { text: flow.gatilho }), ' na paleta']) : el('span', { text: 'Defina o atalho do fluxo, lá em cima' })]),
       renderLane(flow, 'trunk'),
       renderDecisionArea(flow),
     ]);
@@ -779,28 +795,13 @@
   }
 
   function renderMoreOptions(flow) {
-    const triggerInput = el('input', {
-      'aria-label': 'Atalho próprio do fluxo',
-      placeholder: 'ex.: fliq',
-      maxlength: '15',
-      spellcheck: 'false',
-      autocomplete: 'off',
-      value: flow.gatilho || '',
-      oninput: (event) => {
-        const value = prefsApi.normalizeShortcut ? prefsApi.normalizeShortcut(event.target.value) : event.target.value.trim().toLowerCase();
-        if (value) flow.gatilho = value; else delete flow.gatilho;
-        draft.dirty = true;
-      },
-    });
     const active = el('input', {
       type: 'checkbox',
       ...(flow.ativo ? { checked: true } : {}),
       onchange: (event) => { flow.ativo = event.target.checked; draft.dirty = true; },
     });
-    return el('details', { class: 'fe-more', ...(flow.gatilho ? { open: true } : {}) }, [
+    return el('details', { class: 'fe-more' }, [
       el('summary', { text: 'Mais opções' }),
-      el('label', {}, ['Atalho próprio na paleta (opcional)', triggerInput]),
-      el('p', { class: 'helper', text: 'Sem atalho próprio, o fluxo começa quando você usa o atalho da primeira etapa. Use um atalho próprio quando vários fluxos começam pela mesma ação.' }),
       el('label', { class: 'sync-option' }, [active, 'Fluxo ligado']),
     ]);
   }
@@ -813,7 +814,9 @@
       flow.decisao.pergunta = String(flow.decisao.pergunta || '').trim() || 'Qual caminho seguir?';
       flow.decisao.opcoes = flow.decisao.opcoes.map((option, index) => ({ ...option, rotulo: String(option.rotulo || '').trim() || `Caminho ${index + 1}` }));
     }
-    const triggerError = flowsApi.validateTrigger(flow.gatilho, draft.originalId, state, prefs);
+    const triggerError = flow.gatilho
+      ? flowsApi.validateTrigger(flow.gatilho, draft.originalId, state, prefs)
+      : 'Defina o atalho do fluxo: é ele que roda o fluxo na paleta.';
     if (triggerError) {
       editorMessage = { text: triggerError, error: true };
       render();

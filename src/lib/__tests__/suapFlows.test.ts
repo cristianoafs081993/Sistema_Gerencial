@@ -113,13 +113,25 @@ describe('fluxos da extensao: o que combina com o que', () => {
     expect(flows.placementProblem(['command:deducao', 'command:print'], 2, 'command:anexarcaptura', prefs)).toBe('');
   });
 
-  it('segue o fluxo pelo cursor e, sem cursor, so quando um unico fluxo comeca pela acao', () => {
+  it('so segue dentro do fluxo iniciado pelo atalho dele: o atalho da acao roda so a acao', () => {
     const prefs = defaults();
-    const state = { flows: [flows.normalizeFlow({ id: 'a', nome: 'A', etapas: ['upload:up', 'forward:encdg'] })] };
-    expect(flows.resolveNext(state, prefs, 'upload:up')).toMatchObject({ next: 'forward:encdg', cursor: { id: 'a', pos: 1 } });
-    const two = { flows: [...state.flows, flows.normalizeFlow({ id: 'b', nome: 'B', etapas: ['upload:up', 'forward:encs'] })] };
-    expect(flows.resolveNext(two, prefs, 'upload:up')).toBeNull();
-    expect(flows.resolveNext(two, prefs, 'upload:up', { id: 'b', pos: 0 })).toMatchObject({ next: 'forward:encs' });
+    const state = { flows: [
+      flows.normalizeFlow({ id: 'a', nome: 'A', gatilho: 'upf', etapas: ['upload:up', 'forward:encdg'] }),
+      flows.normalizeFlow({ id: 'b', nome: 'B', gatilho: 'upfs', etapas: ['upload:up', 'forward:encs'] }),
+    ] };
+    expect(flows.resolveNext(state, prefs, 'upload:up')).toBeNull();
+    expect(flows.resolveNext(state, prefs, 'upload:up', { id: 'a', pos: 0 })).toMatchObject({ next: 'forward:encdg', cursor: { id: 'a', pos: 1 } });
+    expect(flows.resolveNext(state, prefs, 'upload:up', { id: 'b', pos: 0 })).toMatchObject({ next: 'forward:encs' });
+  });
+
+  it('fluxo sem atalho precisa de revisao e ganha atalho sugerido pela primeira etapa', () => {
+    const prefs = defaults();
+    const semAtalho = flows.normalizeFlow({ id: 'a', nome: 'A', etapas: ['upload:up', 'forward:encdg'] });
+    expect(flows.validateFlow(semAtalho, prefs)[0].message).toMatch(/atalho do fluxo/);
+    const migrated = flows.ensureMigrated({ flows: [semAtalho], migratedAt: '2026-12-19' }, prefs).state;
+    expect(migrated.flows.find((flow) => flow.id === 'a')?.gatilho).toBe('upf');
+    const chain = flows.ensureMigrated(null, withChain()).state.flows.find((flow) => flow.origem === 'migracao');
+    expect(chain?.gatilho).toBe('upf');
   });
 
   it('o printup continua no anexo da captura', () => {
@@ -132,6 +144,7 @@ describe('fluxos da extensao: decisoes', () => {
   const decisionFlow = () => flows.normalizeFlow({
     id: 'dec',
     nome: 'Com decisão',
+    gatilho: 'decf',
     etapas: ['upload:up'],
     decisao: { pergunta: 'Precisa da DG?', opcoes: [{ rotulo: 'Sim', etapas: ['forward:encdg'] }, { rotulo: 'Não', etapas: [] }] },
   });
@@ -140,7 +153,7 @@ describe('fluxos da extensao: decisoes', () => {
     const prefs = defaults();
     const state = { flows: [decisionFlow()] };
     expect(flows.validateFlow(state.flows[0], prefs)).toEqual([]);
-    const atDecision = flows.resolveNext(state, prefs, 'upload:up');
+    const atDecision = flows.resolveNext(state, prefs, 'upload:up', { id: 'dec', pos: 0 });
     expect(atDecision).toMatchObject({ next: flows.DECISION_REF, cursor: { id: 'dec', pos: 1 } });
     const yes = flows.chooseBranch(state, prefs, atDecision!.cursor, 0);
     expect(yes).toMatchObject({ next: 'forward:encdg', cursor: { id: 'dec', pos: 1, ramo: 0 } });
@@ -150,10 +163,10 @@ describe('fluxos da extensao: decisoes', () => {
 
   it('recusa decisao depois de etapa que encerra e caminho que nao combina', () => {
     const prefs = defaults();
-    const afterEnd = flows.normalizeFlow({ etapas: ['forward:encdg'], decisao: { opcoes: [{ etapas: [] }, { etapas: [] }] } });
+    const afterEnd = flows.normalizeFlow({ gatilho: 'encf', etapas: ['forward:encdg'], decisao: { opcoes: [{ etapas: [] }, { etapas: [] }] } });
     expect(flows.validateFlow(afterEnd, prefs)[0].message).toMatch(/decisão/);
     expect(flows.branchPlacementProblem(decisionFlow(), 1, 0, 'command:print', prefs)).toMatch(/SIAFI/);
-    const wrongBranch = flows.normalizeFlow({ etapas: ['upload:up'], decisao: { opcoes: [{ etapas: ['command:print'] }, { etapas: [] }] } });
+    const wrongBranch = flows.normalizeFlow({ gatilho: 'upf', etapas: ['upload:up'], decisao: { opcoes: [{ etapas: ['command:print'] }, { etapas: [] }] } });
     expect(flows.validateFlow(wrongBranch, prefs)).toEqual([expect.objectContaining({ ramo: 0, index: 0 })]);
   });
 

@@ -1059,6 +1059,7 @@
   function validateFlow(flow, preferences) {
     const trunk = Array.isArray(flow?.etapas) ? flow.etapas : [];
     const problems = validateSteps(trunk, preferences);
+    if (!flow?.gatilho) problems.push({ index: -1, message: 'Defina o atalho do fluxo: é ele que roda o fluxo na paleta.' });
     const decisao = flow?.decisao;
     if (!decisao) return problems;
     const last = trunk.length ? stepRule(trunk[trunk.length - 1]) : null;
@@ -1285,6 +1286,32 @@
     return flows;
   }
 
+  /** Atalho sugerido para o fluxo: atalho da 1ª etapa + "f" (upf, encdgf...), sem repetir nenhum outro. */
+  function suggestTrigger(flow, state, preferences) {
+    const first = parseRef(flow?.etapas?.[0]);
+    const info = first ? describeStep(`${first.kind}:${first.id}`, preferences) : null;
+    const source = info?.shortcut || first?.id || slugify(flow?.nome || '');
+    const base = `${String(source).toLowerCase().replace(/[^a-z]/g, '').slice(0, 12) || 'fluxo'}f`;
+    const letters = 'abcdefghijklmnopqrstuvwxyz';
+    for (const suffix of ['', ...letters]) {
+      const candidate = `${base}${suffix}`.slice(0, 15);
+      if (!validateTrigger(candidate, flow?.id || '', state, preferences)) return candidate;
+    }
+    return '';
+  }
+
+  // Fluxos sem atalho (criados antes desta regra) ganham um atalho sugerido.
+  function assignMissingTriggers(state, preferences) {
+    let changed = false;
+    const next = { ...state, flows: state.flows.map((flow) => ({ ...flow })) };
+    for (const flow of next.flows) {
+      if (flow.gatilho || !flow.etapas.length) continue;
+      const gatilho = suggestTrigger(flow, next, preferences);
+      if (gatilho) { flow.gatilho = gatilho; changed = true; }
+    }
+    return { state: next, changed };
+  }
+
   const importKey = (flow) => (flow.origem === 'padrao' ? `padrao:${flow.id}` : flow.etapas.join('>'));
 
   /**
@@ -1322,10 +1349,12 @@
   function ensureMigrated(rawState, preferences, now = () => new Date().toISOString()) {
     const base = normalizeState(rawState);
     const firstRun = !base.migratedAt;
-    const { state, changed, added } = importChains(base, preferences);
+    const imported = importChains(base, preferences);
+    const { state, changed: triggersChanged } = assignMissingTriggers(imported.state, preferences);
+    const { changed, added } = imported;
     return {
       state: firstRun ? { ...state, migratedAt: now() } : state,
-      migrated: firstRun || changed,
+      migrated: firstRun || changed || triggersChanged,
       count: added,
     };
   }
@@ -1349,25 +1378,17 @@
     return (state?.flows || []).find((flow) => flow.gatilho === key && isRunnable(flow, preferences)) || null;
   }
 
-  /**
-   * Próxima etapa depois de sourceRef. Com cursor { id, pos }, segue o fluxo indicado; sem cursor,
-   * só continua quando um único fluxo ativo começa por esta ação. Devolve { next, cursor } ou null.
-   */
+  /** Próxima etapa depois de sourceRef no fluxo do cursor { id, pos, ramo? }. Devolve { next, cursor } ou null. */
   function resolveNext(state, preferences, sourceRef, cursor = null) {
     let flow = null;
     let pos = -1;
     const hasBranch = cursor?.ramo !== undefined && cursor?.ramo !== null;
     const ramo = hasBranch ? Number(cursor.ramo) : null;
-    if (cursor?.id) {
-      flow = findFlow(state, cursor.id);
-      pos = Number(cursor.pos);
-      if (!flow || !isRunnable(flow, preferences) || pathOf(flow, ramo)[pos] !== refKey(sourceRef)) return null;
-    } else {
-      const candidates = flowsStartingWith(state, sourceRef, preferences);
-      if (candidates.length !== 1) return null;
-      flow = candidates[0];
-      pos = 0;
-    }
+    // Fluxo só roda pelo atalho próprio: sem cursor, o atalho de uma ação roda só a ação.
+    if (!cursor?.id) return null;
+    flow = findFlow(state, cursor.id);
+    pos = Number(cursor.pos);
+    if (!flow || !isRunnable(flow, preferences) || pathOf(flow, ramo)[pos] !== refKey(sourceRef)) return null;
     const path = pathOf(flow, ramo);
     const next = path[pos + 1];
     if (next) return { next, cursor: { id: flow.id, pos: pos + 1, ...(hasBranch ? { ramo } : {}) }, flow };
@@ -1510,7 +1531,12 @@
     flowName,
     migrateChains,
     ensureMigrated,
-    importChains: (state, preferences, options) => importChains(normalizeState(state), preferences, options),
+    importChains: (state, preferences, options) => {
+      const result = importChains(normalizeState(state), preferences, options);
+      const withTriggers = assignMissingTriggers(result.state, preferences);
+      return { ...result, state: withTriggers.state, changed: result.changed || withTriggers.changed };
+    },
+    suggestTrigger,
     isRunnable,
     flowsStartingWith,
     findFlow,

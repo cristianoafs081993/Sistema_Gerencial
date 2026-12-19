@@ -1926,14 +1926,25 @@ describe('paleta global da extensao Suape', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    // 1. Paleta anexa siagesFlow na URL de upload ao executar "up".
-    const input = openPalette();
+    // Os fluxos (convertidos do encadeamento up -> encdg, atalho "upf") carregam em segundo plano.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    // 1a. O atalho da ação ("up") roda só a ação: sem siagesFlow.
+    let input = openPalette();
     fireEvent.input(input, { target: { value: 'up' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(assignedUrl).toContain('#siagesUpload=');
-    expect(assignedUrl).toContain('&siagesFlow=');
+    expect(assignedUrl).not.toContain('siagesFlow=');
+
+    // 1b. O atalho do fluxo ("upf") anexa siagesFlow na URL de upload.
+    assignedUrl = '';
+    input = openPalette();
+    fireEvent.input(input, { target: { value: 'upf' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(assignedUrl).toContain('&siagesFlow='));
+    expect(assignedUrl).toContain('#siagesUpload=');
     const flowRaw = new URLSearchParams(assignedUrl.split('#')[1]).get('siagesFlow')!;
-    expect(JSON.parse(flowRaw)).toMatchObject({ v: 1, next: 'forward:encdg', processId: '498930', steps: 1 });
+    expect(JSON.parse(flowRaw)).toMatchObject({ v: 1, next: 'forward:encdg', processId: '498930', steps: 1, flow: { pos: 1 } });
 
     // 2. Na página do formulário de upload (com Trusted Types bloqueando innerHTML), arma formulário e exibe banner.
     document.body.innerHTML = '<form id="up-form" method="post"><button type="submit">Salvar</button></form>';
@@ -2091,9 +2102,12 @@ describe('paleta global da extensao Suape', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    // 1. print -> solrecfin abre resumo financeiro após captura concluir, sem clicar nada no SIAFI.
+    // Os fluxos (print -> solrecfin = "printf"; deducao -> ddf055 = "deducaof") carregam em segundo plano.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    // 1. Fluxo print -> solrecfin abre resumo financeiro após captura concluir, sem clicar nada no SIAFI.
     const input = openPalette();
-    fireEvent.input(input, { target: { value: 'print' } });
+    fireEvent.input(input, { target: { value: 'printf' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(evidenceStart).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(document.querySelector('.suape-cp-detail-title')).toHaveTextContent('Solicitação financeira (solrecfin)'));
@@ -2101,10 +2115,10 @@ describe('paleta global da extensao Suape', () => {
     // 2. deducao -> ddf055 aguarda preenchimento e clique do usuário em Confirmar + sucesso no SIAFI.
     document.body.insertAdjacentHTML('beforeend', '<button id="siafi-confirmar" type="button">Confirmar</button><div id="siafi-msg"></div>');
     const input2 = openPalette();
-    fireEvent.input(input2, { target: { value: 'deducao' } });
+    fireEvent.input(input2, { target: { value: 'deducaof' } });
     fireEvent.keyDown(input2, { key: 'Enter' });
-    expect(deducaoOpen).toHaveBeenCalledWith();
-    expect(document.getElementById('siages-flow-chain-banner')).toHaveTextContent('DDF055');
+    await waitFor(() => expect(deducaoOpen).toHaveBeenCalledWith());
+    await waitFor(() => expect(document.getElementById('siages-flow-chain-banner')).toHaveTextContent('DDF055'));
 
     // Antes de confirmar no SIAFI, DDF055 não abre automaticamente.
     window.dispatchEvent(new CustomEvent('siages-siafi-deduction-filled', { detail: { situacao: 'DOB035', commandId: 'deducao' } }));
@@ -2139,6 +2153,9 @@ describe('paleta global da extensao Suape', () => {
               uploadShortcuts: [
                 { shortcut: 'up', title: 'Upload de liquidação', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação', nextAction: 'forward:encdg' },
               ],
+              forwardShortcuts: [
+                { shortcut: 'encdg', title: 'Encaminhar à DG', despacho: 'À DG.', campus: { id: '7', text: 'CN' }, setor: { id: '10', text: 'DG/CN' } },
+              ],
             },
           })),
         },
@@ -2158,32 +2175,40 @@ describe('paleta global da extensao Suape', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    // 1. "upload 498930" (command:upload) e Alt+Clique no badge herdam nextAction do primeiro atalho ("up") e gravam stage="launching".
-    const input = openPalette();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    // 1. "upload 498930" (command:upload) roda só o upload: fluxo só pelo atalho dele.
+    let input = openPalette();
     fireEvent.input(input, { target: { value: 'upload 498930' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(assignedUrl).toContain('#siagesUpload=');
-    expect(assignedUrl).toContain('&siagesFlow=');
+    expect(assignedUrl).not.toContain('siagesFlow=');
+
+    // O atalho do fluxo ("upf 498930") anexa siagesFlow e grava stage="launching".
+    assignedUrl = '';
+    input = openPalette();
+    fireEvent.input(input, { target: { value: 'upf 498930' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(assignedUrl).toContain('&siagesFlow='));
     expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!)).toMatchObject({
       stage: 'launching',
       next: 'forward:encdg',
       processId: '498930',
       targetPath: '/processo_eletronico/documento_upload/498930',
     });
+    const launchingState = window.sessionStorage.getItem('siagesFlowChainV1')!;
 
-    // Alt+Clique em badge de processo também anexa siagesFlow e grava stage="launching".
+    // Alt+Clique no badge abre só o upload padrão, sem fluxo.
     assignedUrl = '';
     window.sessionStorage.clear();
     document.body.innerHTML = '<div id="box"><a href="/processo_eletronico/processo/498930/">Processo</a></div>';
     (window as unknown as { __suapeInitProcessBoxIdBadges: () => void }).__suapeInitProcessBoxIdBadges();
     const badge = document.querySelector('.suape-process-id-badge')!;
     fireEvent.click(badge, { altKey: true });
-    expect(assignedUrl).toContain('&siagesFlow=');
-    expect(JSON.parse(window.sessionStorage.getItem('siagesFlowChainV1')!)).toMatchObject({
-      stage: 'launching',
-      next: 'forward:encdg',
-      processId: '498930',
-    });
+    expect(assignedUrl).toContain('#siagesUpload=');
+    expect(assignedUrl).not.toContain('siagesFlow=');
+    expect(window.sessionStorage.getItem('siagesFlowChainV1')).toBeNull();
+    window.sessionStorage.setItem('siagesFlowChainV1', launchingState);
 
     // 2. Na página documento_upload sem hash (recuperada via stage="launching"), ignora <form> de logout antes do conteúdo e aceita <form> de upload;
     // submit programático sem evento "submit" (clicando input[type="submit"] + pagehide) promove para submitted.
