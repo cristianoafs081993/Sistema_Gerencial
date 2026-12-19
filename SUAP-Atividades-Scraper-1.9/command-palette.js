@@ -1307,6 +1307,39 @@
   }
   const userPreferencesReady = loadUserPreferences();
 
+  // Fluxos (user-preferences.js, SiagesFlows): sequências de ações guardadas à parte. A primeira leitura
+  // converte os encadeamentos antigos dos atalhos em fluxos.
+  const flowsApi = globalThis.SiagesFlows || null;
+  // Até a primeira leitura terminar, vale o encadeamento antigo (resolveFlowNext usa o legado sem estado).
+  let flowsState = null;
+  async function loadFlows() {
+    const syncStorage = globalThis.chrome?.storage?.sync;
+    if (!flowsApi || !syncStorage?.get) return false;
+    try {
+      // Sem as preferências lidas, a migração apagaria encadeamentos: não carrega.
+      if (!(await userPreferencesReady)) return false;
+      flowsState = await flowsApi.load(syncStorage, userPreferences);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  const flowsReady = loadFlows();
+  const PRINTUP_FLOW_STORAGE_KEY = 'siagesPrintupFlowV1';
+
+  function describeStepRef(ref) {
+    return flowsApi?.describeStep?.(ref, userPreferences) || userPreferencesApi?.describeActionRef?.(ref, userPreferences) || null;
+  }
+
+  function flowCursorOf(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = String(raw.id || '');
+    const pos = Number(raw.pos);
+    if (!id || !Number.isInteger(pos) || pos < 0) return null;
+    const ramo = Number(raw.ramo);
+    return raw.ramo !== undefined && raw.ramo !== null && Number.isInteger(ramo) && ramo >= 0 ? { id, pos, ramo } : { id, pos };
+  }
+
   const FLOW_HASH_PARAM = 'siagesFlow';
   const FLOW_STORAGE_KEY = 'siagesFlowChainV1';
   const FLOW_BANNER_ID = 'siages-flow-chain-banner';
@@ -1337,6 +1370,7 @@
         v: 1,
         next,
         ...(parsed.processId ? { processId: String(parsed.processId) } : {}),
+        ...(flowCursorOf(parsed.flow) ? { flow: flowCursorOf(parsed.flow) } : {}),
         steps: Math.max(0, Number(parsed.steps || 0)),
         ...(parsed.expectEditor ? { expectEditor: true } : {}),
         stage,
@@ -1410,8 +1444,15 @@
     document.getElementById(FLOW_BANNER_ID)?.remove();
   }
 
+  function describeFlowName(flow) {
+    const cursor = flowCursorOf(flow);
+    const item = cursor && flowsApi ? flowsApi.findFlow(flowsState, cursor.id) : null;
+    const total = item ? (flowsApi.pathOf ? flowsApi.pathOf(item, cursor.ramo ?? null).length : item.etapas.length) : 0;
+    return item ? `Fluxo "${item.nome}" (etapa ${Math.min(cursor.pos + 1, total)} de ${total})` : 'Fluxo automático';
+  }
+
   function describeFlowTarget(ref) {
-    const info = userPreferencesApi?.describeActionRef?.(ref, userPreferences);
+    const info = describeStepRef(ref);
     return info?.label || info?.shortLabel || String(ref || '');
   }
 
@@ -1480,6 +1521,56 @@
     return banner;
   }
 
+  // Etapa de decisão: a faixa mostra a pergunta e um botão por caminho; o escolhido segue o fluxo.
+  function showFlowDecision(flow, { processId = '', steps = 0 } = {}) {
+    const cursor = flowCursorOf(flow);
+    const found = cursor && flowsApi?.decisionAt ? flowsApi.decisionAt(flowsState, userPreferences, cursor) : null;
+    if (!found) {
+      showProcessSyncNotice('SIAGES: a decisão deste fluxo mudou; fluxo encerrado.');
+      return false;
+    }
+    const banner = showFlowBanner(`Fluxo "${found.flow.nome}": ${found.decisao.pergunta}`);
+    if (!banner) return false;
+    banner.setAttribute('role', 'dialog');
+    banner.style.flexWrap = 'wrap';
+    const cancelBtn = banner.querySelector('[data-flow-cancel]');
+    if (cancelBtn) cancelBtn.textContent = 'Parar o fluxo';
+    found.decisao.opcoes.forEach((option, ramo) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.flowOption = String(ramo);
+      btn.textContent = option.rotulo;
+      btn.title = option.etapas.length
+        ? option.etapas.map((ref) => describeFlowTarget(ref)).join(' → ')
+        : 'Encerra o fluxo aqui';
+      Object.assign(btn.style, {
+        padding: '4px 10px',
+        border: '1px solid #1d4ed8',
+        borderRadius: '7px',
+        background: '#1d4ed8',
+        color: '#ffffff',
+        font: '700 12px/1.3 system-ui, sans-serif',
+        cursor: 'pointer',
+        flexShrink: '0',
+      });
+      btn.addEventListener('click', () => {
+        hideFlowBanner();
+        const chosen = flowsApi.chooseBranch(flowsState, userPreferences, cursor, ramo);
+        if (!chosen) {
+          showProcessSyncNotice('SIAGES: a decisão deste fluxo mudou; fluxo encerrado.');
+          return;
+        }
+        if (!chosen.next) {
+          showProcessSyncNotice(`SIAGES: fluxo "${found.flow.nome}" encerrado no caminho "${option.rotulo}".`);
+          return;
+        }
+        void executeChainedAction(chosen.next, { processId, steps, flow: chosen.cursor });
+      });
+      banner.insertBefore(btn, cancelBtn || null);
+    });
+    return true;
+  }
+
   function resolveSourceRefForResult(result) {
     if (!result) return '';
     if (result.type === 'process_action') {
@@ -1500,8 +1591,18 @@
     return '';
   }
 
-  function buildFlowToken(sourceRef, { processId = '', steps = 0 } = {}) {
-    if (!userPreferencesApi || !sourceRef) return null;
+  // Próxima etapa: com cursor (fluxo e posição), segue aquele fluxo; sem cursor, só continua quando um
+  // único fluxo ativo começa por esta ação. Sem o módulo de fluxos, usa o encadeamento antigo do atalho.
+  function resolveFlowNext(sourceRef, flow = null) {
+    if (flowsApi && flowsState) {
+      const cursor = flowCursorOf(flow);
+      let resolved = flowsApi.resolveNext(flowsState, userPreferences, sourceRef, cursor);
+      if (!resolved && !cursor && sourceRef === 'command:upload') {
+        const defaultUploadShortcut = userPreferences?.uploadShortcuts?.[0]?.shortcut;
+        if (defaultUploadShortcut) resolved = flowsApi.resolveNext(flowsState, userPreferences, `upload:${defaultUploadShortcut}`, null);
+      }
+      return resolved ? { next: resolved.next, flow: resolved.cursor, flowName: resolved.flow?.nome || '', total: resolved.flow?.etapas?.length || 0 } : null;
+    }
     let nextRef = userPreferencesApi.getNextAction(userPreferences, sourceRef);
     if (!nextRef && sourceRef === 'command:upload') {
       const defaultUploadShortcut = userPreferences?.uploadShortcuts?.[0]?.shortcut;
@@ -1510,9 +1611,16 @@
         if (candidate && candidate !== 'command:upload') nextRef = candidate;
       }
     }
+    return nextRef ? { next: nextRef, flow: null } : null;
+  }
+
+  function buildFlowToken(sourceRef, { processId = '', steps = 0, flow = null } = {}) {
+    if (!userPreferencesApi || !sourceRef) return null;
+    const resolved = resolveFlowNext(sourceRef, flow);
+    const nextRef = resolved?.next || '';
     if (!nextRef) return null;
     if (steps >= MAX_FLOW_CHAIN_STEPS) return null;
-    const info = userPreferencesApi.describeActionRef(nextRef, userPreferences);
+    const info = describeStepRef(nextRef);
     if (!info) return null;
     const parsedSource = userPreferencesApi.parseActionRef(sourceRef);
     let expectEditor = false;
@@ -1524,6 +1632,7 @@
       v: 1,
       next: nextRef,
       ...(processId ? { processId: String(processId) } : {}),
+      ...(resolved.flow ? { flow: resolved.flow } : {}),
       steps: Number(steps || 0) + 1,
       ...(expectEditor ? { expectEditor: true } : {}),
       ts: Date.now(),
@@ -1644,7 +1753,7 @@
     };
     activeSuapFlow = state;
     writeFlowState(state);
-    showFlowBanner(`Fluxo automático: após concluir esta etapa, abrirá ${describeFlowTarget(state.next)}.`);
+    showFlowBanner(`${describeFlowName(state.flow)}: após concluir esta etapa, abrirá ${describeFlowTarget(state.next)}.`);
 
     let pendingSubmitAt = 0;
     const markSubmitted = () => {
@@ -1734,19 +1843,24 @@
     return refMatch?.[1] || '';
   }
 
-  async function executeChainedAction(nextRef, { processId = '', steps = 0 } = {}) {
+  async function executeChainedAction(nextRef, { processId = '', steps = 0, flow = null } = {}) {
     await userPreferencesReady;
     await loadUserPreferences();
+    await loadFlows();
     if (!userPreferencesApi || !nextRef) return false;
     if (steps >= MAX_FLOW_CHAIN_STEPS) {
       showProcessSyncNotice(`SIAGES: limite de ${MAX_FLOW_CHAIN_STEPS} ações encadeadas atingido; fluxo encerrado com segurança.`);
       return false;
     }
     const parsed = userPreferencesApi.parseActionRef(nextRef);
-    const info = userPreferencesApi.describeActionRef(nextRef, userPreferences);
+    const info = describeStepRef(nextRef);
     if (!parsed || !info) {
       showProcessSyncNotice('SIAGES: próxima ação encadeada não encontrada.');
       return false;
+    }
+
+    if (parsed.kind === 'command' && parsed.id === 'decisao') {
+      return showFlowDecision(flow, { processId, steps });
     }
 
     if (IS_SIAFI_PAGE) {
@@ -1764,13 +1878,13 @@
         showProcessSyncNotice('SIAGES: próxima ação no SIAFI não encontrada.');
         return false;
       }
-      await openResultDetail({ type: 'action', data: actionData }, null, { flowSteps: steps });
+      await openResultDetail({ type: 'action', data: actionData }, null, { flowSteps: steps, flow });
       return true;
     }
 
     if (parsed.kind === 'command' && parsed.id === 'sincronizar') {
       const syncAction = systemActions.find((item) => item.id === 'action-suap-sync-now');
-      if (syncAction) await openResultDetail({ type: 'action', data: syncAction }, null, { flowSteps: steps });
+      if (syncAction) await openResultDetail({ type: 'action', data: syncAction }, null, { flowSteps: steps, flow });
       return Boolean(syncAction);
     }
 
@@ -1782,13 +1896,18 @@
         return false;
       }
       let url = buildDocumentCloneUrl(docItem);
-      const nextToken = buildFlowToken(info.ref, { processId: pid, steps });
+      const nextToken = buildFlowToken(info.ref, { processId: pid, steps, flow });
       if (nextToken) {
         url = appendFlowToUrl(url, nextToken);
         stageSuapFlowLaunch(url, nextToken, false);
       }
       navigateFlowUrl(url, false);
       return true;
+    }
+
+    if (parsed.kind === 'command' && parsed.id === 'anexarcaptura') {
+      showProcessSyncNotice('SIAGES: "Anexar a captura no SUAP" roda logo depois da captura no SIAFI.');
+      return false;
     }
 
     if (!pid) {
@@ -1821,7 +1940,7 @@
     }
     if (!url) return false;
     if (url.startsWith('/')) url = `${SUAP_APP_URL}${url}`;
-    const nextToken = buildFlowToken(info.ref, { processId: pid, steps });
+    const nextToken = buildFlowToken(info.ref, { processId: pid, steps, flow });
     if (nextToken) {
       url = appendFlowToUrl(url, nextToken);
       stageSuapFlowLaunch(url, nextToken, false);
@@ -1849,13 +1968,47 @@
     return '';
   }
 
-  function armPrintupUploadFlow(suapId = '') {
+  // Upload aberto pela captura do SIAFI ("Anexar a captura no SUAP"): segue o fluxo que disparou a
+  // captura (gravado no chrome.storage.local) ou, sem ele, o fluxo pronto do printup.
+  async function readPrintupFlowCursor() {
+    const area = globalThis.chrome?.storage?.local;
+    if (!area?.get) return null;
+    try {
+      const stored = (await area.get(PRINTUP_FLOW_STORAGE_KEY))?.[PRINTUP_FLOW_STORAGE_KEY];
+      await area.remove(PRINTUP_FLOW_STORAGE_KEY);
+      if (!stored || Date.now() - Number(stored.ts || 0) > FLOW_TTL_MS) return null;
+      const cursor = flowCursorOf(stored.cursor);
+      return cursor ? { cursor, steps: Math.max(0, Number(stored.steps || 0)) } : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function rememberPrintupFlowCursor(cursor, steps = 0) {
+    const area = globalThis.chrome?.storage?.local;
+    if (!area?.set) return;
+    try {
+      if (cursor) void area.set({ [PRINTUP_FLOW_STORAGE_KEY]: { cursor, steps, ts: Date.now() } });
+      else void area.remove(PRINTUP_FLOW_STORAGE_KEY);
+    } catch (_) {}
+  }
+
+  async function armPrintupUploadFlow(suapId = '') {
     if (!IS_SUAP_PAGE || !userPreferencesApi) return false;
     if (activeSuapFlow || readFlowState()) return false;
-    const nextRef = userPreferencesApi.getNextAction(userPreferences, 'command:printup');
-    if (!nextRef) return false;
     const pid = String(suapId || getCurrentProcessId() || '');
-    const token = buildFlowToken('command:printup', { processId: pid, steps: 0 });
+    if (!flowsApi) {
+      const nextRef = userPreferencesApi.getNextAction(userPreferences, 'command:printup');
+      if (!nextRef) return false;
+      const token = buildFlowToken('command:printup', { processId: pid, steps: 0 });
+      return token ? armCurrentSuapForm(token) : false;
+    }
+    await flowsReady;
+    const stored = await readPrintupFlowCursor();
+    const cursor = stored?.cursor || flowsApi.printupCursor(flowsState, userPreferences);
+    if (!cursor) return false;
+    const token = buildFlowToken('command:anexarcaptura', { processId: pid, steps: stored?.steps || 1, flow: cursor });
+    if (activeSuapFlow || readFlowState()) return false;
     return token ? armCurrentSuapForm(token) : false;
   }
 
@@ -1947,7 +2100,7 @@
 
     const printupSuapId = detectPrintupSuapIdFromPage();
     if (printupSuapId) {
-      armPrintupUploadFlow(printupSuapId);
+      void armPrintupUploadFlow(printupSuapId);
       return;
     }
 
@@ -2011,6 +2164,7 @@
     await executeChainedAction(stored.next, {
       processId: stored.processId || getChainProcessId() || '',
       steps: stored.steps,
+      flow: stored.flow || null,
     });
   }
 
@@ -2053,7 +2207,7 @@
         clearInterval(siafiConfirmPollTimer);
         siafiConfirmPollTimer = null;
         hideFlowBanner();
-        void executeChainedAction(next.nextRef, { steps: next.steps });
+        void executeChainedAction(next.nextRef, { steps: next.steps, flow: next.flow || null });
         return;
       }
       if (ticks >= 75) {
@@ -2217,10 +2371,74 @@
     } catch (_) {}
   }
 
+  // Fluxos na paleta: aparecem como opção quando têm atalho próprio ou quando mais de um fluxo começa
+  // pelo mesmo atalho (aí o atalho sozinho roda só a ação, e cada fluxo vira uma opção).
+  function listPaletteFlows() {
+    if (!flowsApi || !flowsState) return [];
+    return flowsState.flows.filter((flow) => {
+      if (flow.id === flowsApi.PRINTUP_FLOW_ID || !flowsApi.isRunnable(flow, userPreferences)) return false;
+      if (flow.gatilho) return true;
+      return flowsState.flows.filter((other) => !other.gatilho && other.etapas[0] === flow.etapas[0] && flowsApi.isRunnable(other, userPreferences)).length > 1;
+    }).map((flow) => {
+      const first = describeStepRef(flow.etapas[0]);
+      const rule = flowsApi.stepRule(flow.etapas[0]);
+      const parsed = userPreferencesApi.parseActionRef(flow.etapas[0]);
+      const trigger = flow.gatilho || first?.shortcut || '';
+      return {
+        flow,
+        trigger,
+        needsProcess: rule?.onde === 'suap' && parsed?.kind !== 'document',
+        subtitle: flow.etapas.map((ref) => describeStepRef(ref)?.shortLabel || ref).join(' → '),
+      };
+    });
+  }
+
+  function getFlowProcessActions(processId) {
+    return listPaletteFlows().filter((item) => item.needsProcess).map((item) => ({
+      id: `proc-fluxo-${item.flow.id}`,
+      processId: String(processId),
+      title: `Fluxo: ${item.flow.nome}`,
+      subtitle: `${item.subtitle} · processo #${processId}`,
+      shortcuts: [item.trigger, 'fluxo'].filter(Boolean),
+      url: '',
+      icon: 'gitFork',
+      color: '#1976d2',
+      badge: item.trigger,
+      flowStart: { id: item.flow.id, first: item.flow.etapas[0] },
+    }));
+  }
+
+  function getFlowActions() {
+    return listPaletteFlows().filter((item) => !item.needsProcess).map((item) => ({
+      id: `action-fluxo-${item.flow.id}`,
+      title: `Fluxo: ${item.flow.nome}`,
+      subtitle: item.subtitle,
+      keywords: `${item.trigger} fluxo ${item.flow.nome}`,
+      shortcut: item.trigger,
+      icon: 'gitFork',
+      color: '#1976d2',
+      flowStart: { id: item.flow.id, first: item.flow.etapas[0] },
+    }));
+  }
+
+  async function startFlowFromPalette(result) {
+    const start = result.data.flowStart;
+    closePalette();
+    await flowsReady;
+    const flow = flowsApi?.findFlow(flowsState, start.id);
+    if (!flow || !flowsApi.isRunnable(flow, userPreferences)) {
+      showProcessSyncNotice('SIAGES: este fluxo não está ativo. Revise-o em Fluxos, no painel da extensão.');
+      return;
+    }
+    const pid = String(result.processId || result.data?.processId || getCurrentProcessId() || '');
+    await executeChainedAction(flow.etapas[0], { processId: pid, steps: 0, flow: { id: flow.id, pos: 0 } });
+  }
+
   function getProcessActions(processId) {
     if (!processId) return [];
     const uploadData = buildUploadAutomationData(processId);
     return [
+      ...getFlowProcessActions(processId),
       ...getUploadShortcuts().map((item) => {
         const data = buildUploadAutomationData(processId, item);
         return {
@@ -4295,7 +4513,7 @@
       });
       matchingActions.sort((left, right) => Number(Boolean(right.exact)) - Number(Boolean(left.exact)));
       // Atalhos de documento entram na frente quando o texto é o próprio atalho.
-      const documentActions = getDocumentActions().filter((act) => !qLower
+      const documentActions = [...getFlowActions(), ...getDocumentActions()].filter((act) => !qLower
         || act.title.toLowerCase().includes(qLower) || act.keywords.toLowerCase().includes(qLower));
       const exactDocument = documentActions.filter((act) => act.shortcut === qLower);
       matchingActions = [...exactDocument, ...documentActions.filter((act) => act.shortcut !== qLower), ...matchingActions];
@@ -5374,6 +5592,10 @@
     }
     const flowSteps = Number(flowOptions?.flowSteps || 0);
     reportPaletteUsage('palette_command', result);
+    if (result?.data?.flowStart) {
+      await startFlowFromPalette(result);
+      return;
+    }
     if (isInlinePreviewActive() && PREVIEW_RESULT_TYPES.has(result?.type)) {
       const index = currentResults.indexOf(result);
       if (index >= 0 && index !== selectedIndex) {
@@ -5391,10 +5613,10 @@
     if (result.type === 'action' && result.data.id === 'action-siafi-ddf055') {
       if (!globalThis.SiagesDeducoesAssistidas) return;
       const sourceRef = resolveSourceRefForResult(result);
-      const flowToken = buildFlowToken(sourceRef, { steps: flowSteps });
+      const flowToken = buildFlowToken(sourceRef, { steps: flowSteps, flow: flowOptions?.flow || null });
       if (flowToken) {
-        pendingSiafiChain = { sourceRef, mode: 'awaiting-deduction-fill', nextRef: flowToken.next, steps: flowToken.steps };
-        showFlowBanner(`Fluxo automático: após preencher e confirmar no SIAFI, abrirá ${describeFlowTarget(flowToken.next)}.`);
+        pendingSiafiChain = { sourceRef, mode: 'awaiting-deduction-fill', nextRef: flowToken.next, steps: flowToken.steps, flow: flowToken.flow || null };
+        showFlowBanner(`${describeFlowName(flowToken.flow)}: após preencher e confirmar no SIAFI, abrirá ${describeFlowTarget(flowToken.next)}.`);
       }
       closePalette();
       globalThis.SiagesDeducoesAssistidas.open('DDF055');
@@ -5433,10 +5655,10 @@
     if (result.type === 'action' && result.data.id === 'action-siafi-deducao') {
       if (!globalThis.SiagesDeducoesAssistidas) return;
       const sourceRef = resolveSourceRefForResult(result);
-      const flowToken = buildFlowToken(sourceRef, { steps: flowSteps });
+      const flowToken = buildFlowToken(sourceRef, { steps: flowSteps, flow: flowOptions?.flow || null });
       if (flowToken) {
-        pendingSiafiChain = { sourceRef, mode: 'awaiting-deduction-fill', nextRef: flowToken.next, steps: flowToken.steps };
-        showFlowBanner(`Fluxo automático: após preencher e confirmar no SIAFI, abrirá ${describeFlowTarget(flowToken.next)}.`);
+        pendingSiafiChain = { sourceRef, mode: 'awaiting-deduction-fill', nextRef: flowToken.next, steps: flowToken.steps, flow: flowToken.flow || null };
+        showFlowBanner(`${describeFlowName(flowToken.flow)}: após preencher e confirmar no SIAFI, abrirá ${describeFlowTarget(flowToken.next)}.`);
       }
       closePalette();
       globalThis.SiagesDeducoesAssistidas.open();
@@ -5445,12 +5667,20 @@
     if (result.type === 'action' && ['action-siafi-print', 'action-siafi-printup'].includes(result.data.id)) {
       const collector = globalThis.SiagesSiafiEvidence;
       if (!collector?.available()) { renderResults(); return; }
-      const isPrintUp = result.data.id === 'action-siafi-printup';
-      if (!isPrintUp) {
-        const flowToken = buildFlowToken('command:print', { steps: flowSteps });
-        if (flowToken) {
-          pendingSiafiChain = { sourceRef: 'command:print', mode: 'after-capture', nextRef: flowToken.next, steps: flowToken.steps };
-          showFlowBanner(`Fluxo automático: após concluir a captura, executará ${describeFlowTarget(flowToken.next)}.`);
+      let isPrintUp = result.data.id === 'action-siafi-printup';
+      if (isPrintUp) {
+        // "printup" é o fluxo pronto Captura + Anexar a captura no SUAP; o SUAP segue dali.
+        await flowsReady;
+        rememberPrintupFlowCursor(flowsApi ? flowsApi.printupCursor(flowsState, userPreferences) : null, 1);
+      } else {
+        const flowToken = buildFlowToken('command:print', { steps: flowSteps, flow: flowOptions?.flow || null });
+        if (flowToken?.next === 'command:anexarcaptura') {
+          // Captura seguida de "Anexar a captura no SUAP": a própria captura abre o upload com o PDF.
+          isPrintUp = true;
+          rememberPrintupFlowCursor(flowToken.flow || null, flowToken.steps);
+        } else if (flowToken) {
+          pendingSiafiChain = { sourceRef: 'command:print', mode: 'after-capture', nextRef: flowToken.next, steps: flowToken.steps, flow: flowToken.flow || null };
+          showFlowBanner(`${describeFlowName(flowToken.flow)}: após concluir a captura, executará ${describeFlowTarget(flowToken.next)}.`);
         }
       }
       closePalette();
@@ -5523,7 +5753,7 @@
       const openNewTab = Boolean(e && (e.ctrlKey || e.metaKey));
       if (result.type === 'process_action') {
         const pid = String(result.processId || result.data?.processId || result.data?.url?.match(/\/(\d+)\/?(?:#|$)/)?.[1] || getCurrentProcessId() || '');
-        const token = buildFlowToken(resolveSourceRefForResult(result), { processId: pid, steps: flowSteps });
+        const token = buildFlowToken(resolveSourceRefForResult(result), { processId: pid, steps: flowSteps, flow: flowOptions?.flow || null });
         if (token) {
           url = appendFlowToUrl(url, token);
           stageSuapFlowLaunch(url, token, openNewTab);
@@ -5559,7 +5789,7 @@
     } else if (result.type === 'action' && result.data.externalUrl) {
       // Atalho de documento: no SUAP abre na mesma aba; fora dele, em nova aba.
       const openNewTab = Boolean(!IS_SUAP_PAGE || (e && (e.ctrlKey || e.metaKey)));
-      const token = buildFlowToken(resolveSourceRefForResult(result), { processId: getCurrentProcessId() || '', steps: flowSteps });
+      const token = buildFlowToken(resolveSourceRefForResult(result), { processId: getCurrentProcessId() || '', steps: flowSteps, flow: flowOptions?.flow || null });
       const targetUrl = token ? appendFlowToUrl(result.data.externalUrl, token) : result.data.externalUrl;
       if (token) stageSuapFlowLaunch(targetUrl, token, openNewTab);
       closePalette();
@@ -7028,6 +7258,8 @@
     if (commandPaletteDisposed || areaName !== 'sync' || !userPreferencesApi) return;
     const change = changes?.[userPreferencesApi.STORAGE_KEY];
     if (change) userPreferences = userPreferencesApi.normalize(change.newValue);
+    const flowsChange = flowsApi ? changes?.[flowsApi.STORAGE_KEY] : null;
+    if (flowsChange?.newValue) flowsState = flowsApi.normalizeState(flowsChange.newValue);
   };
   try {
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged?.addListener) {
@@ -7054,7 +7286,7 @@
       hideFlowBanner();
       void savePromise.then(() => {
         if (!commandPaletteDisposed) {
-          void executeChainedAction(next.nextRef, { steps: next.steps });
+          void executeChainedAction(next.nextRef, { steps: next.steps, flow: next.flow || null });
         }
       });
     }

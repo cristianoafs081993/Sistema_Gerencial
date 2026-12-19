@@ -9,6 +9,8 @@ Cadastro dos campi: `campi_cadastro` guarda CNPJ da filial e endereço de cada U
 Extensão SIAGES: `extension_minuta_modelos` guarda os modelos de minuta de contrato de cada usuário (nome e texto com variáveis), criados nas configurações da extensão e lidos pela tela de Pregões do SIAGES para gerar a minuta. RLS por usuário, com DELETE. Ver [TABLE_CATALOG](TABLE_CATALOG.md).
 Extensão SIAGES: `extension_snippets` guarda uma linha por usuário com os atalhos de texto (`/cn`, `/ifrn`...), para que perfis do Chrome sem sincronização do Google compartilhem os mesmos atalhos. RLS por usuário (sem DELETE); `updated_at` carimbado pelo servidor. Ver [TABLE_CATALOG](TABLE_CATALOG.md).
 
+Extensão SIAGES: `extension_flows` guarda uma linha por usuário com os fluxos do editor visual (etapas encadeadas e decisões), no mesmo molde de `extension_snippets`. Ver [TABLE_CATALOG](TABLE_CATALOG.md).
+
 Conferência SIAFI: `siafi_liquidacao_analises` (jobs e snapshots) e `siafi_liquidacao_revisoes` (revisão humana separada do parecer), com FK ao processo e RLS por usuário. PDFs de entrada são preservados no bucket privado existente. Ver [contrato e implantação](../integrations/SIAFI_CHECKLIST.md).
 
 ## Aviso importante

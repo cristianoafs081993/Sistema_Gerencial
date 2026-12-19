@@ -340,7 +340,7 @@ it('inicia todas as seções diretamente nos cards, sem view-header nem badge an
     );
     expect(firstVisibleChild).toBeDefined();
     expect(
-      firstVisibleChild!.classList.contains('panel') || firstVisibleChild!.id === 'command-list',
+      firstVisibleChild!.classList.contains('panel') || ['command-list', 'flows-root'].includes(firstVisibleChild!.id),
     ).toBe(true);
   }
 });
