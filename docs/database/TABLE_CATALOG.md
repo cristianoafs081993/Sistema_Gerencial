@@ -382,7 +382,7 @@ Vínculo (`vincular_documentos_portal_aos_dhs()`, `vinculo_metodo`):
 - `ns_anterior`: OB paga a NS mais antiga sem OB do mesmo empenho e favorecido, mesmo valor, até 60 dias antes (`ns_pareada`)
 - `processo_unico`: retenções e listas (favorecido sem DH, ex.: Banco do Brasil) quando o processo tem um único DH
 
-Escrita: `sync-portal-documentos-empenho` (service_role). Leitura: `authenticated`. Migration `20261218130000`.
+Escrita: `sync-portal-documentos-empenho` (service_role). Leitura: `authenticated`. Migration `20261219162233`.
 
 Consumido por:
 
