@@ -22,7 +22,8 @@ type FlowsApi = {
   STORAGE_KEY: string;
   DECISION_REF: string;
   migrateChains: (prefs: unknown) => Flow[];
-  ensureMigrated: (raw: unknown, prefs: unknown) => { state: FlowState; migrated: boolean };
+  ensureMigrated: (raw: unknown, prefs: unknown) => { state: FlowState; migrated: boolean; count: number };
+  importChains: (state: unknown, prefs: unknown, opts?: { force?: boolean }) => { state: FlowState; changed: boolean; added: number };
   normalizeFlow: (raw: unknown) => Flow;
   normalizeState: (raw: unknown) => FlowState;
   validateFlow: (flow: Flow, prefs: unknown) => Problem[];
@@ -79,6 +80,27 @@ describe('fluxos da extensao: migracao dos encadeamentos antigos', () => {
     expect(storage.set).toHaveBeenCalledTimes(1);
     await flows.load(storage, withChain());
     expect(storage.set).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('fluxos da extensao: encadeamentos que chegam depois', () => {
+  it('traz o encadeamento salvo nos atalhos mesmo quando os fluxos ja tinham sido criados sem ele', () => {
+    // Perfil onde os fluxos nasceram sem o encadeamento (ex.: outro computador) e depois recebe up -> encdg.
+    const empty = flows.ensureMigrated(null, defaults()).state;
+    expect(empty.flows.map((flow) => flow.id)).toEqual(['printup']);
+    const result = flows.ensureMigrated(empty, withChain());
+    expect(result).toMatchObject({ migrated: true, count: 1 });
+    expect(result.state.flows.map((flow) => flow.etapas.join(' > '))).toContain('upload:up > forward:encdg');
+    expect(flows.ensureMigrated(result.state, withChain()).migrated).toBe(false);
+  });
+
+  it('nao recria fluxo importado que o usuario apagou, mas o botao Buscar nos atalhos traz de volta', () => {
+    const migrated = flows.ensureMigrated(null, withChain()).state;
+    const deleted = { ...migrated, flows: migrated.flows.filter((flow) => flow.origem !== 'migracao') };
+    expect(flows.ensureMigrated(deleted, withChain()).migrated).toBe(false);
+    const forced = flows.importChains(deleted, withChain(), { force: true });
+    expect(forced.added).toBe(1);
+    expect(forced.state.flows.filter((flow) => flow.id === 'printup')).toHaveLength(1);
   });
 });
 

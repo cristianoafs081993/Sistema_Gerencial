@@ -141,3 +141,4 @@ html[data-mode="popup"] .fe-lib-hint { display: none; }
 @container (max-width: 460px) {
   .fe-branches { grid-template-columns: minmax(0, 1fr); }
 }
+.fe-import-row { margin: 8px 0 0; text-align: right; }

@@ -929,6 +929,7 @@
   const MAX_STEPS = 5;
   const MAX_FLOWS = 30;
   const MAX_OPTIONS = 3;
+  const MAX_IMPORTED = 60;
   const DECISION_REF = 'command:decisao';
   const MAX_STORED_BYTES = 8000;
   const PRINTUP_FLOW_ID = 'printup';
@@ -1211,6 +1212,9 @@
       version: VERSION,
       flows,
       migratedAt: typeof source.migratedAt === 'string' ? source.migratedAt : '',
+      importadas: (Array.isArray(source.importadas) ? source.importadas : [])
+        .filter((key) => typeof key === 'string' && key && key.length <= 200)
+        .slice(-MAX_IMPORTED),
     };
   }
 
@@ -1281,14 +1285,49 @@
     return flows;
   }
 
-  /** Estado normalizado e, se a migração ainda não rodou, já com as cadeias antigas convertidas. */
+  const importKey = (flow) => (flow.origem === 'padrao' ? `padrao:${flow.id}` : flow.etapas.join('>'));
+
+  /**
+   * Traz para os fluxos os encadeamentos dos atalhos que ainda não vieram. Cada encadeamento entra uma
+   * vez só (fica anotado em importadas): um fluxo que o usuário apagou não volta. Roda a cada leitura,
+   * porque as preferências podem chegar depois (sincronização do Chrome, outro perfil, edição antiga).
+   * Com force, ignora as anotações e traz o que não existir como fluxo (botão "Buscar nos atalhos").
+   */
+  function importChains(state, preferences, { force = false } = {}) {
+    const done = new Set(state.importadas || []);
+    const flows = [...state.flows];
+    const taken = new Set(flows.map((flow) => flow.id));
+    const existing = new Set(flows.map((flow) => flow.etapas.join('>')));
+    let added = 0;
+    let changed = false;
+    for (const flow of migrateChains(preferences)) {
+      const key = importKey(flow);
+      if (!done.has(key)) { done.add(key); changed = true; }
+      else if (!force) continue;
+      if (existing.has(flow.etapas.join('>'))) continue;
+      if (flow.id === PRINTUP_FLOW_ID && taken.has(PRINTUP_FLOW_ID)) continue;
+      if (flow.origem === 'padrao' && force) continue;
+      if (flows.length >= MAX_FLOWS) continue;
+      const fresh = normalizeFlow({ ...flow, id: taken.has(flow.id) ? '' : flow.id }, taken);
+      if (!fresh) continue;
+      flows.push(fresh);
+      existing.add(fresh.etapas.join('>'));
+      if (fresh.origem === 'migracao') added += 1;
+      changed = true;
+    }
+    return { state: { ...state, flows, importadas: [...done].slice(-MAX_IMPORTED) }, changed, added };
+  }
+
+  /** Estado normalizado, já com os encadeamentos antigos dos atalhos convertidos em fluxos. */
   function ensureMigrated(rawState, preferences, now = () => new Date().toISOString()) {
-    const state = normalizeState(rawState);
-    if (state.migratedAt) return { state, migrated: false };
-    const migrated = migrateChains(preferences);
-    const existingIds = new Set(state.flows.map((flow) => flow.id));
-    const flows = [...state.flows, ...migrated.filter((flow) => !existingIds.has(flow.id))].slice(0, MAX_FLOWS);
-    return { state: { ...state, flows, migratedAt: now() }, migrated: true, count: migrated.filter((flow) => flow.origem === 'migracao').length };
+    const base = normalizeState(rawState);
+    const firstRun = !base.migratedAt;
+    const { state, changed, added } = importChains(base, preferences);
+    return {
+      state: firstRun ? { ...state, migratedAt: now() } : state,
+      migrated: firstRun || changed,
+      count: added,
+    };
   }
 
   function isRunnable(flow, preferences) {
@@ -1471,6 +1510,7 @@
     flowName,
     migrateChains,
     ensureMigrated,
+    importChains: (state, preferences, options) => importChains(normalizeState(state), preferences, options),
     isRunnable,
     flowsStartingWith,
     findFlow,

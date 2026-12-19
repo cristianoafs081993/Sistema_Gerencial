@@ -16,12 +16,13 @@
     const flows = Array.isArray(value.flows)
       ? value.flows.filter((flow) => flow && typeof flow === 'object' && typeof flow.id === 'string' && flow.id)
       : [];
-    return { version: 1, flows, migratedAt: typeof value.migratedAt === 'string' ? value.migratedAt : '' };
+    const importadas = Array.isArray(value.importadas) ? value.importadas.filter((key) => typeof key === 'string') : [];
+    return { version: 1, flows, migratedAt: typeof value.migratedAt === 'string' ? value.migratedAt : '', importadas };
   }
 
   function signature(state) {
     const clean = cleanState(state);
-    return clean ? JSON.stringify(clean.flows) : '';
+    return clean ? JSON.stringify([clean.flows, [...clean.importadas].sort()]) : '';
   }
 
   // Primeira passada: fluxos dos dois lados, sem repetir id (vale a versão do SIAGES).
@@ -31,6 +32,7 @@
       version: 1,
       flows: [...remote.flows, ...local.flows.filter((flow) => !ids.has(flow.id))].slice(0, 30),
       migratedAt: remote.migratedAt || local.migratedAt || new Date().toISOString(),
+      importadas: [...new Set([...remote.importadas, ...local.importadas])].slice(-60),
     };
   }
 

@@ -235,6 +235,12 @@
         onclick: () => openEditor(null),
       }, [icon('plus', 15), 'Novo fluxo']),
     ]);
+    const importLink = el('button', {
+      type: 'button',
+      class: 'link-button fe-import',
+      title: 'Procura encadeamentos ("próxima ação") salvos nos atalhos deste navegador e cria os fluxos que faltam',
+      onclick: () => { void importFromShortcuts(); },
+    }, ['Buscar encadeamentos nos atalhos']);
 
     const nodes = [head];
     const migratedCount = flows.filter((flow) => flow.origem === 'migracao').length;
@@ -258,6 +264,7 @@
       nodes.push(el('div', { class: 'fe-list', role: 'list' }, flows.map((flow) => renderCard(flow, startCount))));
     }
 
+    nodes.push(el('p', { class: 'fe-import-row' }, [importLink]));
     const undo = el('button', { type: 'button', class: 'link-button', hidden: !lastRemoved, onclick: () => { void undoRemove(); } }, ['Desfazer']);
     nodes.push(el('div', { class: 'undo-row' }, [
       el('p', { class: 'helper form-message', role: 'status', 'aria-live': 'polite', 'data-error': String(listMessage.error), text: listMessage.text }),
@@ -328,6 +335,21 @@
 
   function setListMessage(text, error = false) {
     listMessage = { text, error };
+  }
+
+  async function importFromShortcuts() {
+    try {
+      const stored = await storage.get(prefsApi.STORAGE_KEY);
+      prefs = prefsApi.normalize(stored?.[prefsApi.STORAGE_KEY]);
+      const result = flowsApi.importChains(state, prefs, { force: true });
+      if (result.changed) await persist(result.state);
+      setListMessage(result.added
+        ? `${result.added === 1 ? '1 fluxo criado' : `${result.added} fluxos criados`} a partir dos encadeamentos dos atalhos.`
+        : 'Nenhum encadeamento novo nos atalhos deste navegador. Monte o fluxo em "Novo fluxo".');
+    } catch (error) {
+      setListMessage(error?.message || 'Não foi possível ler os atalhos.', true);
+    }
+    render();
   }
 
   async function toggleFlow(id, on) {
@@ -854,6 +876,11 @@
     if (changes[prefsApi.STORAGE_KEY]) {
       prefs = prefsApi.normalize(changes[prefsApi.STORAGE_KEY].newValue);
       changed = true;
+      // Encadeamento novo nos atalhos (ou preferências que chegaram depois): vira fluxo.
+      if (ready) {
+        const result = flowsApi.ensureMigrated(state, prefs);
+        if (result.migrated) void persist(result.state).then(() => render()).catch(() => undefined);
+      }
     }
     if (changes[flowsApi.STORAGE_KEY]) {
       const incoming = changes[flowsApi.STORAGE_KEY].newValue;
