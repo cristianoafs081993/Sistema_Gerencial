@@ -30,7 +30,7 @@ const PORTAL_ITENS_CACHE_ROWS_SELECT = [
     'fetched_at',
 ].join(',');
 const DOCUMENTOS_HABEIS_SELECT = 'id,valor_original,valor_pago,estado,processo,favorecido_nome,favorecido_documento,data_emissao,fonte_sof,empenho_numero';
-const DOCUMENTOS_HABEIS_ITENS_SELECT = 'id,documento_habil_id,doc_tipo,data_emissao,valor,observacao';
+const DOCUMENTOS_HABEIS_ITENS_SELECT = 'id,documento_habil_id,doc_tipo,data_emissao,valor,observacao,empenho_numero,origem';
 const DOCUMENTOS_HABEIS_SITUACOES_SELECT = 'id,documento_habil_id,situacao_codigo,valor,is_retencao,created_at';
 
 export type LiquidacaoPorEmpenho = {
@@ -362,7 +362,68 @@ type DocumentoImportState = {
     }>;
 };
 
+export type PortalDocumentoEmpenho = {
+    documento: string;
+    docTipo: string;
+    dataEmissao: string | null;
+    favorecidoNome: string | null;
+    valor: number | null;
+    valorDocumento: number | null;
+    observacao: string | null;
+    processo: string | null;
+    documentoHabilId: string | null;
+    vinculoMetodo: string | null;
+};
+
+export type PortalDocumentosEmpenhoResultado = {
+    documentos: PortalDocumentoEmpenho[];
+    sincronizadoEm: string | null;
+};
+
+const toNumberOrNull = (value: unknown) => (value === null || value === undefined || value === '' ? null : Number(value));
+
 export const transparenciaService = {
+    /**
+     * NS e OB do empenho no Portal da Transparência, com observação e a NP/RP do
+     * SIAFI a que foram ligadas (cache gravado por sync-portal-documentos-empenho).
+     */
+    async getDocumentosPortalPorEmpenho(numeroEmpenho: string, ug?: string): Promise<PortalDocumentosEmpenhoResultado> {
+        const numero = normalizeEmpenhoNumero(numeroEmpenho) || numeroEmpenho.trim().toUpperCase();
+        let query = supabase
+            .from('portal_documentos_empenho')
+            .select('documento,doc_tipo,data_emissao,favorecido_nome,valor,valor_documento,observacao,processo,documento_habil_id,vinculo_metodo')
+            .eq('empenho_numero', numero)
+            .order('data_emissao', { ascending: false })
+            .order('documento', { ascending: false });
+        let statusQuery = supabase
+            .from('portal_documentos_empenho_status')
+            .select('sincronizado_em')
+            .eq('empenho_numero', numero)
+            .order('sincronizado_em', { ascending: false })
+            .limit(1);
+        if (ug) {
+            query = query.eq('ug', ug);
+            statusQuery = statusQuery.eq('ug', ug);
+        }
+        const [{ data, error }, { data: status }] = await Promise.all([query, statusQuery]);
+        if (error) throw error;
+        return {
+            sincronizadoEm: (status?.[0]?.sincronizado_em as string | null | undefined) ?? null,
+            documentos: ((data || []) as Array<Record<string, unknown>>).map((row) => ({
+                documento: String(row.documento || ''),
+                docTipo: String(row.doc_tipo || ''),
+                dataEmissao: row.data_emissao ? String(row.data_emissao) : null,
+                favorecidoNome: row.favorecido_nome ? String(row.favorecido_nome) : null,
+                valor: toNumberOrNull(row.valor),
+                valorDocumento: toNumberOrNull(row.valor_documento),
+                observacao: row.observacao ? String(row.observacao) : null,
+                processo: row.processo ? String(row.processo) : null,
+                documentoHabilId: row.documento_habil_id ? String(row.documento_habil_id) : null,
+                vinculoMetodo: row.vinculo_metodo ? String(row.vinculo_metodo) : null,
+            })),
+        };
+    },
+
     async getItensEmpenhoPortal(
         numeroEmpenho: string,
         options: { includeHistorico?: boolean } = {},
@@ -654,7 +715,9 @@ export const transparenciaService = {
                 doc_tipo: String(item.doc_tipo || ''),
                 data_emissao: item.data_emissao ? String(item.data_emissao) : undefined,
                 valor: Number(item.valor || 0),
-                observacao: item.observacao ? String(item.observacao) : undefined
+                observacao: item.observacao ? String(item.observacao) : undefined,
+                empenho_numero: item.empenho_numero ? String(item.empenho_numero) : undefined,
+                origem: item.origem ? String(item.origem) : undefined,
             })),
             situacoes: (situacoes as Array<Record<string, unknown>>).map((sit) => ({
                 id: sit.id ? String(sit.id) : undefined,
@@ -671,7 +734,8 @@ export const transparenciaService = {
         const { data, error } = await supabase
             .from('documentos_habeis')
             .select(DOCUMENTOS_HABEIS_SELECT)
-            .eq('empenho_numero', numeroEmpenho)
+            // Um DH pode liquidar mais de um empenho ("2026NE000009, 2026NE000058").
+            .ilike('empenho_numero', `%${normalizeEmpenhoNumero(numeroEmpenho) || numeroEmpenho}%`)
             .order('data_emissao', { ascending: false });
 
         if (error) throw error;
@@ -798,7 +862,8 @@ export const transparenciaService = {
             if (sitError) throw sitError;
         }
 
-        await supabase.from('documentos_habeis_itens').delete().in('documento_habil_id', docIds);
+        // Mantém as NS/OB ligadas pelo Portal da Transparência (não vêm no CSV do SIAFI).
+        await supabase.from('documentos_habeis_itens').delete().in('documento_habil_id', docIds).neq('origem', 'portal_transparencia');
         const allItens = Array.from(docsMap.values()).flatMap(d => Array.from(d.itens.values()));
         if (allItens.length > 0) {
             const { error: itemError } = await supabase.from('documentos_habeis_itens').insert(allItens);

@@ -14,7 +14,8 @@ describe('transparenciaService.importDocumentosHabeis', () => {
     const situationsInsert = vi.fn().mockResolvedValue({ error: null });
     const itemsInsert = vi.fn().mockResolvedValue({ error: null });
     const situationDelete = vi.fn(() => ({ in: vi.fn().mockResolvedValue({ error: null }) }));
-    const itemDelete = vi.fn(() => ({ in: vi.fn().mockResolvedValue({ error: null }) }));
+    const itemDeleteNeq = vi.fn().mockResolvedValue({ error: null });
+    const itemDelete = vi.fn(() => ({ in: vi.fn(() => ({ neq: itemDeleteNeq })) }));
     supabaseMock.from.mockImplementation((table: string) => {
       if (table === 'documentos_habeis') return { upsert: documentUpsert };
       if (table === 'documentos_habeis_situacoes') return { delete: situationDelete, insert: situationsInsert };
@@ -52,5 +53,7 @@ describe('transparenciaService.importDocumentosHabeis', () => {
         is_retencao: true,
       }),
     ]);
+    // NS/OB ligadas pelo Portal da Transparência não vêm no CSV e não podem ser apagadas.
+    expect(itemDeleteNeq).toHaveBeenCalledWith('origem', 'portal_transparencia');
   });
 });

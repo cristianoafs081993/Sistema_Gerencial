@@ -275,6 +275,10 @@ export interface DocumentoItem {
   data_emissao?: string;
   valor: number;
   observacao?: string;
+  /** Empenho(s) que o documento movimentou, pelo Portal da Transparência. */
+  empenho_numero?: string;
+  /** 'siafi' (CSV do SIAFI) ou 'portal_transparencia' (sync-portal-documentos-empenho). */
+  origem?: string;
 }
 
 export interface DocumentoSituacao {

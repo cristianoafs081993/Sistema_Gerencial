@@ -149,6 +149,13 @@ export function DocumentoDetalhesDialog({
                                         <span className="text-xs font-black text-blue-600 dark:text-blue-400">{displayDoc.fonte_sof || '-'}</span>
                                     </div>
                                 </div>
+                                <div className="h-[1px] bg-border/60 w-full" />
+                                <div className="flex flex-col">
+                                    <span className="text-[9px] font-bold text-muted-foreground uppercase mb-0.5">Empenho</span>
+                                    <span className="text-xs font-bold font-mono text-foreground break-words" data-testid="documento-empenho">
+                                        {displayDoc.empenho_numero || 'Não identificado'}
+                                    </span>
+                                </div>
                             </div>
 
                             <div className="bg-card p-4 rounded-xl shadow-sm border border-border flex flex-col justify-center gap-2">
@@ -232,7 +239,7 @@ export function DocumentoDetalhesDialog({
                                     </TableHeader>
                                     <TableBody>
                                         {displayDoc.itens.map((item) => (
-                                            <TableRow key={item.id} className="h-10 hover:bg-muted/30">
+                                            <TableRow key={item.id} className="min-h-10 align-top hover:bg-muted/30">
                                                 <TableCell className="px-5 text-center font-mono text-[9px] text-muted-foreground">
                                                     {(() => {
                                                         if (!item.data_emissao) return '-';
@@ -245,9 +252,17 @@ export function DocumentoDetalhesDialog({
                                                     })()}
                                                 </TableCell>
                                                 <TableCell>
-                                                    <div className="flex flex-col">
+                                                    <div className="flex flex-col gap-0.5 py-1">
                                                         <span className="font-mono text-[10px] font-bold text-primary">{formatDocumentoId(item.id)}</span>
-                                                        <Badge variant="outline" className="w-fit text-[8px] h-3 px-1 font-black border-border text-muted-foreground uppercase">{item.doc_tipo}</Badge>
+                                                        <div className="flex flex-wrap items-center gap-1">
+                                                            <Badge variant="outline" className="w-fit text-[8px] h-3 px-1 font-black border-border text-muted-foreground uppercase">{item.doc_tipo}</Badge>
+                                                            {item.empenho_numero && (
+                                                                <span className="font-mono text-[9px] text-muted-foreground">{item.empenho_numero}</span>
+                                                            )}
+                                                        </div>
+                                                        {item.observacao && (
+                                                            <p className="text-[10px] leading-snug text-muted-foreground whitespace-normal break-words">{item.observacao}</p>
+                                                        )}
                                                     </div>
                                                 </TableCell>
                                                 <TableCell className="text-right px-5 font-black text-xs text-foreground">
