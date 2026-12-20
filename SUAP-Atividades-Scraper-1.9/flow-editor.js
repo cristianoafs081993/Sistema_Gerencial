@@ -220,18 +220,21 @@
   function renderList() {
     const flows = state.flows;
     const head = el('div', { class: 'fe-head' }, [
-      el('div', {}, [
-        el('h3', { text: 'Fluxos' }),
-        el('p', { class: 'helper', text: 'Ações que a extensão abre uma depois da outra. Você confere e confirma cada etapa; o fluxo só segue depois disso.' }),
-      ]),
-      el('button', {
-        type: 'button',
-        class: 'fe-primary',
-        disabled: flows.length >= flowsApi.MAX_FLOWS,
-        title: flows.length >= flowsApi.MAX_FLOWS ? `Limite de ${flowsApi.MAX_FLOWS} fluxos` : '',
-        onclick: () => openEditor(null),
-      }, [icon('plus', 15), 'Novo fluxo']),
+      el('h3', { text: 'Fluxos' }),
     ]);
+    const atLimit = flows.length >= flowsApi.MAX_FLOWS;
+    // "Novo fluxo" é a última linha da própria lista, no mesmo molde das linhas de fluxo.
+    const newRow = el('button', {
+      type: 'button',
+      class: 'fe-card fe-card-new',
+      disabled: atLimit,
+      title: atLimit ? `Limite de ${flowsApi.MAX_FLOWS} fluxos` : 'Criar um fluxo novo',
+      onclick: () => openEditor(null),
+    }, [
+      el('span', { class: 'fe-card-new-icon', 'aria-hidden': 'true' }, [icon('plus', 16)]),
+      el('strong', { text: 'Novo fluxo' }),
+      flows.length ? null : el('span', { class: 'fe-card-sub', text: 'Exemplo: anexar a nota fiscal e, em seguida, encaminhar à DG' }),
+    ].filter(Boolean));
     const importLink = el('button', {
       type: 'button',
       class: 'link-button fe-import',
@@ -248,14 +251,10 @@
       ]));
     }
 
-    if (!flows.length) {
-      nodes.push(el('div', { class: 'fe-empty' }, [
-        el('p', { text: 'Nenhum fluxo ainda.' }),
-        el('p', { class: 'helper', text: 'Exemplo: anexar a nota fiscal e, em seguida, encaminhar à DG.' }),
-      ]));
-    } else {
-      nodes.push(el('div', { class: 'fe-list', role: 'list' }, flows.map((flow) => renderCard(flow))));
-    }
+    nodes.push(el('div', { class: 'fe-list', role: 'list' }, [
+      ...flows.map((flow) => renderCard(flow)),
+      el('div', { role: 'listitem', class: 'fe-card-new-item' }, [newRow]),
+    ]));
 
     nodes.push(el('p', { class: 'fe-import-row' }, [importLink]));
     const undo = el('button', { type: 'button', class: 'link-button', hidden: !lastRemoved, onclick: () => { void undoRemove(); } }, ['Desfazer']);
@@ -301,11 +300,11 @@
 
     return el('div', { class: `fe-card${flow.ativo ? '' : ' is-off'}`, role: 'listitem', dataset: { flowId: flow.id } }, [
       el('button', { type: 'button', class: 'fe-card-main', onclick: () => openEditor(flow.id), title: 'Abrir no editor' }, [
-        el('span', { class: 'fe-card-title' }, [el('strong', { text: flow.nome }), ...badges]),
+        renderMiniTrail(flow),
+        el('span', { class: 'fe-card-title' }, [el('strong', { text: flow.nome, title: flow.nome }), ...badges]),
         el('span', { class: 'fe-card-sub' }, [
           triggerText(flow),
         ]),
-        renderMiniTrail(flow),
       ]),
       el('div', { class: 'fe-card-actions' }, [
         toggle,
