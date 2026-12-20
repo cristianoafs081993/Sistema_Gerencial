@@ -76,6 +76,7 @@ const SECTION_TITLES = {
   'templates-documents': 'Modelos de documentos',
   'templates-uploads': 'Uploads',
   'templates-commands': 'Comandos da paleta',
+  'templates-flows': 'Fluxos',
   'process-panel': 'Painel do processo',
   'process-box': 'Caixas de processos',
   plan: 'Atividades — Plano 8',
@@ -1933,7 +1934,7 @@ void initializeSnippets();
 // Modelos e preenchimentos: atalhos de encaminhamento, de upload e de documento da paleta, e
 // partes fixas do despacho de liquidação. Regras e padrões ficam em user-preferences.js.
 const preferencesApi = globalThis.SiagesUserPreferences || null;
-const templatesViews = ['templates-forwards-panel', 'templates-documents-panel', 'templates-uploads-panel', 'templates-commands-panel']
+const templatesViews = ['templates-forwards-panel', 'templates-documents-panel', 'templates-uploads-panel', 'templates-commands-panel', 'templates-flows-panel']
   .map((id) => document.getElementById(id))
   .filter(Boolean);
 const navTemplatesGroup = document.getElementById('nav-templates-group');
@@ -2727,7 +2728,22 @@ function createShortcutRow({ shortcut, name, meta, editing, onEdit, onRemove, se
 
 // Lista de atalhos de um submenu: criar, editar (atalho e nome inclusive), excluir e desfazer.
 // O atalho é único entre as três listas (user-preferences.js valida contra todas).
-function appendNextActionMeta(metaText, nextAction) {
+// Com o editor de fluxos, a linha do atalho mostra em quantos fluxos ele aparece (a próxima ação
+// agora mora no fluxo). Sem o editor, mostra o encadeamento antigo.
+const flowEditorApi = () => globalThis.SiagesFlowEditor || null;
+const FLOWS_MODE = Boolean(globalThis.SiagesFlows);
+
+function describeFlowUsage(sourceRef) {
+  const flows = flowEditorApi()?.flowsUsing?.(sourceRef) || [];
+  if (!flows.length) return '';
+  return flows.length === 1 ? `No fluxo "${flows[0].nome}"` : `Em ${flows.length} fluxos`;
+}
+
+function appendNextActionMeta(metaText, nextAction, sourceRef = null) {
+  if (FLOWS_MODE) {
+    const usage = sourceRef ? describeFlowUsage(sourceRef) : '';
+    return usage ? (metaText ? `${metaText} · ${usage}` : usage) : metaText;
+  }
   const nextRef = preferencesApi?.normalizeNextAction?.(nextAction);
   if (!nextRef) return metaText;
   const info = preferencesApi.describeActionRef(nextRef, userPreferences);
@@ -2740,6 +2756,34 @@ function createChainFieldController({ prefix, getSourceRef }) {
   const enabledEl = document.getElementById(`${prefix}-chain-enabled`);
   const targetFieldEl = document.getElementById(`${prefix}-chain-target-field`);
   const targetEl = document.getElementById(`${prefix}-chain-target`);
+  // Com fluxos, o campo vira um resumo: em quais fluxos o atalho aparece e um atalho para a tela
+  // Fluxos. O encadeamento antigo gravado no atalho é preservado como está (read devolve o valor).
+  let storedValue = '';
+  let flowsInfoEl = null;
+  if (FLOWS_MODE && fieldsetEl) {
+    fieldsetEl.querySelector('legend').textContent = 'Fluxos';
+    [enabledEl?.closest('label'), targetFieldEl, document.getElementById(`${prefix}-chain-hint`)].forEach((node) => { if (node) node.hidden = true; });
+    if (enabledEl) enabledEl.disabled = true;
+    if (targetEl) targetEl.disabled = true;
+    flowsInfoEl = document.createElement('div');
+    flowsInfoEl.className = 'chain-flows-info';
+    fieldsetEl.appendChild(flowsInfoEl);
+  }
+
+  function renderFlowsInfo(sourceRef) {
+    if (!flowsInfoEl) return;
+    const flows = sourceRef?.id ? (flowEditorApi()?.flowsUsing?.(sourceRef) || []) : [];
+    const text = document.createElement('span');
+    text.textContent = flows.length
+      ? `Aparece em ${flows.length === 1 ? '1 fluxo' : `${flows.length} fluxos`}: ${flows.map((flow) => flow.nome).join(', ')}.`
+      : 'Este atalho ainda não faz parte de nenhum fluxo.';
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'link-button';
+    open.textContent = 'Abrir Fluxos';
+    open.addEventListener('click', () => flowEditorApi()?.open?.(flows.length === 1 ? flows[0].id : null));
+    flowsInfoEl.replaceChildren(text, open);
+  }
 
   function populate(sourceRef, selectedValue = '') {
     if (!targetEl || !preferencesApi?.listChainTargetGroups) return;
@@ -2777,6 +2821,12 @@ function createChainFieldController({ prefix, getSourceRef }) {
   }
 
   function fill(nextAction = '', { available = true, sourceRef = null } = {}) {
+    storedValue = preferencesApi?.normalizeNextAction?.(nextAction) || '';
+    if (FLOWS_MODE) {
+      if (fieldsetEl) fieldsetEl.hidden = !available || !(sourceRef || getSourceRef?.())?.id;
+      renderFlowsInfo(sourceRef || getSourceRef?.());
+      return;
+    }
     if (fieldsetEl) fieldsetEl.hidden = !available;
     if (!available) {
       if (enabledEl) enabledEl.checked = false;
@@ -2792,15 +2842,18 @@ function createChainFieldController({ prefix, getSourceRef }) {
   }
 
   function read() {
+    if (FLOWS_MODE) return storedValue;
     if (!isEnabled()) return '';
     return preferencesApi?.normalizeNextAction?.(targetEl?.value) || '';
   }
 
   function isEnabled() {
+    if (FLOWS_MODE) return false;
     return Boolean(enabledEl && !fieldsetEl?.hidden && !enabledEl.disabled && enabledEl.checked);
   }
 
   function reset() {
+    storedValue = '';
     if (enabledEl) enabledEl.checked = false;
     if (targetEl) targetEl.value = '';
     syncVisibility();
@@ -2831,7 +2884,7 @@ function createShortcutListController(config) {
     const rows = items().map((item, index) => createShortcutRow({
       shortcut: item.shortcut,
       name: config.title(item),
-      meta: appendNextActionMeta(config.meta(item, index), item.nextAction),
+      meta: appendNextActionMeta(config.meta(item, index), item.nextAction, { kind: config.kind, id: item.shortcut }),
       editing: editorOpen && index === state.editingIndex,
       onEdit: () => open(index),
       onRemove: () => { void remove(index); },
@@ -2907,7 +2960,13 @@ function createShortcutListController(config) {
         { kind: config.kind, id: item.shortcut },
       );
     }
-    if (item.nextAction) {
+    if (item.nextAction && FLOWS_MODE && preferencesApi.validateNextAction({ kind: config.kind, id: item.shortcut }, item.nextAction, candidatePrefs)) {
+      // Encadeamento antigo que não vale mais: a regra agora mora no fluxo; o campo é descartado.
+      delete item.nextAction;
+      list[state.editingIndex >= 0 ? state.editingIndex : list.length - 1] = item;
+      candidatePrefs = { ...candidatePrefs, [config.key]: list };
+    }
+    if (item.nextAction && !FLOWS_MODE) {
       const chainError = preferencesApi.validateNextAction(
         { kind: config.kind, id: item.shortcut },
         item.nextAction,
@@ -2921,6 +2980,9 @@ function createShortcutListController(config) {
     try {
       await persistPreferences(candidatePrefs);
       close();
+      if (editing && editing.shortcut !== item.shortcut) {
+        void flowEditorApi()?.remapRef?.({ kind: config.kind, id: editing.shortcut }, { kind: config.kind, id: item.shortcut });
+      }
       state.lastRemoved = null;
       if (config.undoButton) config.undoButton.hidden = true;
       setFormMessage(config.messageEl, config.savedMessage(item));
@@ -2933,13 +2995,15 @@ function createShortcutListController(config) {
     const removed = items()[index];
     if (!removed) return;
     const targetRef = preferencesApi.formatActionRef(config.kind, removed.shortcut);
-    const dependents = targetRef ? preferencesApi.findDependentNextActions(userPreferences, targetRef) : [];
+    const dependents = targetRef && !FLOWS_MODE ? preferencesApi.findDependentNextActions(userPreferences, targetRef) : [];
+    const flowsWithStep = targetRef ? (flowEditorApi()?.flowsUsing?.(targetRef) || []) : [];
     let nextPrefs = { ...userPreferences, [config.key]: items().filter((_, position) => position !== index) };
     if (targetRef) {
       nextPrefs = preferencesApi.remapNextActionRefs(nextPrefs, targetRef, '');
     }
     try {
       await persistPreferences(nextPrefs);
+      if (flowsWithStep.length) void flowEditorApi()?.remapRef?.(targetRef, '');
       if (state.editingIndex === index) close();
       else if (state.editingIndex > index) {
         state.editingIndex -= 1;
@@ -2947,7 +3011,10 @@ function createShortcutListController(config) {
       }
       state.lastRemoved = { item: removed, index, targetRef, dependentRefs: dependents.map((entry) => entry.ref) };
       if (config.undoButton) config.undoButton.hidden = false;
-      if (dependents.length) {
+      if (flowsWithStep.length) {
+        const names = flowsWithStep.map((flow) => `"${flow.nome}"`).join(', ');
+        setFormMessage(config.messageEl, `Atalho ${removed.shortcut} excluído. ${flowsWithStep.length === 1 ? 'O fluxo' : 'Os fluxos'} ${names} ${flowsWithStep.length === 1 ? 'foi desligado' : 'foram desligados'} para revisão.`);
+      } else if (dependents.length) {
         const names = dependents.map((entry) => entry.shortLabel).join(', ');
         setFormMessage(config.messageEl, `Atalho ${removed.shortcut} excluído. Fluxo automático removido de ${names}.`);
       } else {
@@ -3173,6 +3240,134 @@ const uploadShortcutList = createShortcutListController({
   savedMessage: (item) => `Atalho ${item.shortcut} salvo. Na paleta, use “${item.shortcut} <ID do processo>”.`,
 });
 
+// Campos do formulário de clonagem do SUAP no modelo de documento: as opções vêm do próprio SUAP
+// (GET da página de clonagem do documento modelo); o modelo guarda só o escolhido.
+const documentCamposControl = (() => {
+  const listEl = document.getElementById('document-fields-list');
+  const loadButton = document.getElementById('btn-document-fields-load');
+  const messageEl = document.getElementById('document-fields-message');
+  let saved = [];
+  let live = null;
+  let loadedFor = '';
+  let request = 0;
+
+  const savedByName = () => new Map(saved.map((field) => [field.name, field]));
+
+  function render() {
+    if (!listEl) return;
+    const chosen = savedByName();
+    if (!live) {
+      listEl.replaceChildren(...saved.map((field) => {
+        const row = document.createElement('p');
+        row.className = 'helper document-field-saved';
+        row.textContent = `${field.label}: ${field.text || field.value || '(vazio)'}`;
+        return row;
+      }));
+      return;
+    }
+    const rows = live.map((field) => {
+      const label = document.createElement('label');
+      label.className = 'document-field';
+      label.append(document.createTextNode(field.label + (field.required ? ' *' : '')));
+      const current = chosen.get(field.name);
+      if (field.type === 'text') {
+        const input = document.createElement('input');
+        input.dataset.fieldName = field.name;
+        input.maxLength = 200;
+        input.value = current?.value || '';
+        input.placeholder = field.value ? `SUAP sugere: ${field.value}` : 'Deixar como o SUAP vier';
+        label.append(input);
+        return label;
+      }
+      const select = document.createElement('select');
+      select.dataset.fieldName = field.name;
+      const keep = document.createElement('option');
+      keep.value = '';
+      keep.textContent = field.text ? `Deixar como o SUAP vier (${field.text})` : 'Deixar como o SUAP vier';
+      select.append(keep);
+      for (const option of field.options) {
+        const item = document.createElement('option');
+        item.value = option.value;
+        item.textContent = option.text || option.value;
+        select.append(item);
+      }
+      if (current && field.options.some((option) => option.value === current.value)) select.value = current.value;
+      if (field.remote) {
+        select.disabled = true;
+        keep.textContent = 'Escolha no SUAP (lista por busca)';
+      }
+      label.append(select);
+      return label;
+    });
+    const gone = saved.filter((field) => !live.some((item) => item.name === field.name));
+    if (gone.length) {
+      const note = document.createElement('p');
+      note.className = 'helper';
+      note.textContent = `Não existem mais no SUAP e serão retirados ao salvar: ${gone.map((field) => field.label).join(', ')}.`;
+      rows.push(note);
+    }
+    listEl.replaceChildren(...rows);
+  }
+
+  async function load() {
+    const templateId = String(documentFields.templateId?.value || '').trim();
+    if (!/^\d+$/.test(templateId)) {
+      setFormMessage(messageEl, 'Informe primeiro o ID do documento modelo no SUAP.', true);
+      return;
+    }
+    const ticket = ++request;
+    if (loadButton) loadButton.disabled = true;
+    setFormMessage(messageEl, 'Carregando os campos do SUAP…');
+    try {
+      const html = await fetchSuapHtmlPage(`/documento_eletronico/clonar_documento/${templateId}/`);
+      if (ticket !== request) return;
+      const fields = html ? preferencesApi.parseSuapCloneForm(html) : [];
+      if (!fields.length) {
+        setFormMessage(messageEl, 'Não encontrei o formulário de clonagem desse documento no SUAP. Confira o ID e se você pode cloná-lo.', true);
+        return;
+      }
+      live = fields;
+      loadedFor = templateId;
+      render();
+      setFormMessage(messageEl, `${fields.length} campo(s) carregado(s) do SUAP.`);
+    } catch (error) {
+      if (ticket === request) setFormMessage(messageEl, error?.code === 'SUAP_LOGIN_REQUIRED' ? 'Entre no SUAP neste navegador e clique em “Carregar campos do SUAP”.' : (error?.message || 'Não consegui carregar os campos do SUAP.'), true);
+    } finally {
+      if (ticket === request && loadButton) loadButton.disabled = false;
+    }
+  }
+
+  function fill(campos) {
+    request += 1;
+    saved = Array.isArray(campos) ? campos.map((field) => ({ ...field })) : [];
+    live = null;
+    loadedFor = '';
+    if (loadButton) loadButton.disabled = false;
+    setFormMessage(messageEl, '');
+    render();
+    if (/^\d+$/.test(String(documentFields.templateId?.value || '').trim())) void load();
+  }
+
+  function read() {
+    if (!live || loadedFor !== String(documentFields.templateId?.value || '').trim()) return saved;
+    const out = [];
+    for (const control of listEl?.querySelectorAll('[data-field-name]') || []) {
+      const field = live.find((item) => item.name === control.dataset.fieldName);
+      const value = String(control.value || '').trim();
+      if (!field || !value || control.disabled) continue;
+      const text = field.type === 'text' ? value : (field.options.find((option) => option.value === value)?.text || value);
+      out.push({ name: field.name, label: field.label, value, text });
+    }
+    return out;
+  }
+
+  loadButton?.addEventListener('click', () => { void load(); });
+  documentFields.templateId?.addEventListener('change', () => {
+    if (/^\d+$/.test(String(documentFields.templateId.value || '').trim())) void load();
+  });
+  return { fill, read, load };
+})();
+
 const documentShortcutList = createShortcutListController({
   kind: 'document',
   key: 'documentShortcuts',
@@ -3191,15 +3386,19 @@ const documentShortcutList = createShortcutListController({
   newTitle: 'Novo atalho de documento',
   emptyText: 'Nenhum atalho de documento. Use o botão + e informe o documento do SUAP que serve de modelo.',
   title: (item) => preferencesApi.documentTitle(item),
-  meta: (item) => `Modelo #${item.templateId} · ${item.assunto}`,
+  meta: (item) => [`Modelo #${item.templateId}`, item.assunto, ...(item.campos || []).map((field) => field.text)].filter(Boolean).join(' · '),
   blank: () => ({ shortcut: '', title: '', templateId: '', assunto: '', texto: '' }),
   fill: (item) => {
     for (const [key, input] of Object.entries(documentFields)) if (input) input.value = item[key] || '';
+    documentCamposControl.fill(item.campos);
   },
-  read: () => preferencesApi.normalizeDocumentShortcut({ ...readFields(documentFields), nextAction: documentChainControl.read() }),
+  read: () => preferencesApi.normalizeDocumentShortcut({ ...readFields(documentFields), campos: documentCamposControl.read(), nextAction: documentChainControl.read() }),
   validate: (item, others) => preferencesApi.validateDocumentShortcut(item, others),
   savedMessage: (item) => `Atalho ${item.shortcut} salvo. Na paleta, digite “${item.shortcut}” para criar o documento.`,
 });
+
+// O editor de fluxos avisa quando os fluxos mudam: as linhas dos atalhos mostram o uso em fluxos.
+window.addEventListener('siages-flows-changed', () => { if (userPreferences) renderShortcutLists(); });
 
 function renderShortcutLists() {
   forwardShortcutList.render();
@@ -3229,12 +3428,12 @@ function renderPaletteCommands() {
     const shortcut = preferencesApi.commandShortcut(userPreferences, command.id);
     const nextAction = preferencesApi.getNextAction(userPreferences, { kind: 'command', id: command.id });
     const customizedShortcut = shortcut !== command.shortcut;
-    const customized = customizedShortcut || Boolean(nextAction);
+    const customized = customizedShortcut || (!FLOWS_MODE && Boolean(nextAction));
     const baseMeta = customizedShortcut ? `Padrão: ${command.shortcut} · ${command.description}` : command.description;
     return createShortcutRow({
       shortcut,
       name: command.label,
-      meta: appendNextActionMeta(baseMeta, nextAction),
+      meta: appendNextActionMeta(baseMeta, nextAction, { kind: 'command', id: command.id }),
       editing: editorOpen && commandEditing === command.id,
       onEdit: () => openCommandEditor(command.id),
       secondaryAction: {
@@ -3311,7 +3510,8 @@ function openCommandEditor(id) {
   commandEditorTitle.textContent = `Atalho de ${command.label}`;
   const canChain = preferencesApi.canCommandChainFrom(id);
   const currentNext = canChain ? preferencesApi.getNextAction(userPreferences, { kind: 'command', id }) : '';
-  commandChainControl.fill(currentNext, { available: canChain, sourceRef: { kind: 'command', id } });
+  const showFlows = FLOWS_MODE ? Boolean(globalThis.SiagesFlows.COMMAND_FLOW_RULES[id]) : canChain;
+  commandChainControl.fill(currentNext, { available: showFlows, sourceRef: { kind: 'command', id } });
   setFormMessage(commandFormMessage, '');
   commandEditor.hidden = false;
   renderPaletteCommands();
@@ -3340,7 +3540,7 @@ async function saveCommandShortcut(id, value, options = {}) {
     setFormMessage(messageEl, error, true);
     return false;
   }
-  const nextAction = options.reset
+  let nextAction = options.reset
     ? ''
     : (options.nextAction !== undefined
       ? preferencesApi.normalizeNextAction(options.nextAction)
@@ -3352,6 +3552,7 @@ async function saveCommandShortcut(id, value, options = {}) {
   const commandShortcuts = { ...userPreferences.commandShortcuts };
   if (shortcut === command.shortcut) delete commandShortcuts[id];
   else commandShortcuts[id] = shortcut;
+  if (FLOWS_MODE && nextAction && preferencesApi.validateNextAction({ kind: 'command', id }, nextAction, userPreferences)) nextAction = '';
   const commandNextActions = { ...(userPreferences.commandNextActions || {}) };
   if (nextAction) commandNextActions[id] = nextAction;
   else delete commandNextActions[id];
@@ -3368,6 +3569,8 @@ async function saveCommandShortcut(id, value, options = {}) {
     if (commandEditing === id) closeCommandEditor();
     if (options.reset || (shortcut === command.shortcut && !nextAction)) {
       setFormMessage(commandMessage, `${command.label} voltou ao atalho padrão ${command.shortcut}.`);
+    } else if (shortcut === command.shortcut && FLOWS_MODE) {
+      setFormMessage(commandMessage, `${command.label}: atalho salvo.`);
     } else if (shortcut === command.shortcut) {
       const nextInfo = preferencesApi.describeActionRef(nextAction, userPreferences);
       setFormMessage(commandMessage, `${command.label}: próxima ação definida como ${nextInfo?.shortLabel || nextAction}.`);
@@ -3457,6 +3660,7 @@ async function captureDocumentTemplate() {
     }
     documentFields.templateId.value = match[1];
     setFormMessage(documentFormMessage, `Documento #${match[1]} copiado da aba aberta.`);
+    void documentCamposControl.load();
   } catch (error) {
     setFormMessage(documentFormMessage, formatExtensionAuthError(error), true);
   }

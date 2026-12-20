@@ -236,6 +236,10 @@
     .status-success { color: var(--success); }
     .status-info { color: var(--primary); }
 
+    /* Campos do SUAP no modelo de documento */
+    .document-fields-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; margin: 8px 0; }
+    .document-fields-list .helper { grid-column: 1 / -1; margin: 0; }
+    .document-field select:disabled { opacity: .7; }
     /* Modelos e preenchimentos */
     code { padding: 0 5px; border-radius: 5px; background: var(--muted); font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 11.5px; }
     .form-message { margin: 10px 0 0; }
@@ -328,6 +332,7 @@
     .snippet-actions button { width: 28px; min-height: 28px; padding: 0; }
     #snippet-list > .helper { margin: 10px 0 0; }
   </style>
+  <link rel="stylesheet" href="flow-editor.css">
 </head>
 <body>
   <div class="shell">
@@ -359,7 +364,7 @@
       <div id="nav-templates-group" class="nav-submenu-group">
         <button type="button" class="nav-item nav-parent" id="nav-templates" aria-expanded="false" aria-controls="nav-templates-submenu">
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg></span>
-          <span class="nav-text">Modelos e preenchimentos</span>
+          <span class="nav-text">Automações</span>
           <span class="nav-chevron" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
         </button>
         <div id="nav-templates-submenu" class="nav-submenu" hidden>
@@ -378,6 +383,10 @@
           <button type="button" class="nav-item nav-subitem" id="nav-templates-commands" data-section="templates-commands">
             <span class="nav-dot" aria-hidden="true"></span>
             <span class="nav-text">Comandos da paleta</span>
+          </button>
+          <button type="button" class="nav-item nav-subitem" id="nav-templates-flows" data-section="templates-flows">
+            <span class="nav-dot" aria-hidden="true"></span>
+            <span class="nav-text">Fluxos</span>
           </button>
         </div>
       </div>
@@ -731,6 +740,15 @@
         </div>
         <label>Assunto<input id="document-assunto" placeholder="Autorização para a Liquidação da Despesa" maxlength="200"></label>
         <label>Texto<textarea id="document-texto" placeholder="Texto colocado no editor do SUAP. Deixe uma linha em branco entre os parágrafos." maxlength="3000"></textarea></label>
+        <fieldset id="document-suap-fields" class="destination">
+          <legend>Campos do SUAP</legend>
+          <p class="helper">Os campos e as opções vêm do formulário de clonagem do próprio SUAP, para o documento modelo acima. Deixe em branco o que o SUAP já preenche sozinho.</p>
+          <div id="document-fields-list" class="document-fields-list"></div>
+          <div class="actions">
+            <button id="btn-document-fields-load" type="button" class="secondary">Carregar campos do SUAP</button>
+          </div>
+          <p id="document-fields-message" class="helper form-message" role="status" aria-live="polite"></p>
+        </fieldset>
         <fieldset id="document-chain-fieldset" class="destination chain-fieldset">
           <legend>Fluxo automático</legend>
           <label class="sync-option chain-option">
@@ -837,6 +855,11 @@
     </div>
   </section>
 
+  <section class="view" id="templates-flows-panel" data-section="templates-flows" aria-labelledby="flows-title">
+    <h2 id="flows-title" class="sr-only">Fluxos</h2>
+    <div id="flows-root"></div>
+  </section>
+
   <section class="view" id="process-panel-view" data-section="process-panel" aria-labelledby="process-panel-title">
     <h2 id="process-panel-title" class="sr-only">Painel do processo</h2>
     <div class="panel">
@@ -940,5 +963,6 @@
   <script src="minuta-modelos.js"></script>
   <script src="gemini-key.js"></script>
   <script src="popup.js"></script>
+  <script src="flow-editor.js"></script>
 </body>
 </html>

@@ -68,6 +68,12 @@ O arquivo fica no bucket privado `siafi-capturas` (somente `application/pdf`, 40
 - RLS: SELECT/INSERT/UPDATE apenas do próprio `tenant_id`; `anon` sem acesso e sem DELETE. Migration `20261026120000_extension_snippets.sql`.
 - Escrita exclusiva do `background.js` via `snippets-sync.js` com a sessão SIAGES da extensão.
 
+### `extension_flows`
+
+- Fluxos da extensão SIAGES por usuário (editor visual em Automações > Fluxos): `tenant_id` (PK, `auth.uid()`), `flows jsonb` (objeto `{version, flows: [{id, nome, gatilho?, etapas: ["kind:id"], decisao?: {pergunta, opcoes: [{rotulo, etapas}]}, ativo, revisar?, origem?}], migratedAt}`, máx. 64 KiB) e `updated_at` (trigger `stamp_extension_flows`).
+- RLS: SELECT/INSERT/UPDATE apenas do próprio `tenant_id`; `anon` sem acesso e sem DELETE. Migration `20261219165712_extension_flows.sql`. Cópia local: chave `siages-flows` do `chrome.storage.sync`, reconciliada por `flows-sync.js`.
+- Escrita exclusiva do `background.js` via `flows-sync.js` com a sessão SIAGES da extensão.
+
 ## Conferência da liquidação SIAFI
 
 `siafi_liquidacao_analises` guarda jobs, entrada/hash imutáveis e resultado imutável após conclusão, com FK para `processos` e isolamento `tenant_id=auth.uid()`. Escrita/claim exclusivos de service role. `siafi_liquidacao_revisoes` guarda eventos append-only por item existente; usuário só lê/insere revisões de sua análise concluída. Migration `20261013140000`. Contrato: [SIAFI_CHECKLIST](../integrations/SIAFI_CHECKLIST.md).

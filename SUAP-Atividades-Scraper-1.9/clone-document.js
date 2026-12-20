@@ -29,6 +29,12 @@
         return null;
       }
 
+      const fields = Array.isArray(payload.fields)
+        ? payload.fields
+          .filter((field) => field && /^[A-Za-z_][A-Za-z0-9_-]{0,59}$/.test(String(field.name || '')) && typeof field.value === 'string')
+          .slice(0, 12)
+          .map((field) => ({ name: String(field.name), value: field.value.slice(0, 200), label: cleanText(String(field.label || field.name)).slice(0, 80) }))
+        : [];
       return {
         source: 'siages',
         version: 1,
@@ -37,6 +43,7 @@
         mode: payload.mode,
         contentHtml: payload.contentHtml || '',
         plainText: payload.plainText || '',
+        ...(fields.length ? { fields } : {}),
       };
     } catch (error) {
       return null;
@@ -224,12 +231,59 @@
     }
 
     fillSubject(subjectField, payload.subject);
+    const missing = applyCloneFields(subjectField.closest('form') || document, payload.fields || []);
     storePendingAutomation(payload, 'awaiting-document-view');
     armCloneSaveContinuation(subjectField);
 
-    showNotice('SIAGES: assunto preenchido. Revise os campos e clique em Salvar para continuar o preenchimento do texto.', 'success');
+    if (missing.length) {
+      showNotice(`SIAGES: assunto preenchido, mas não consegui preencher: ${missing.join(', ')}. Confira esses campos e clique em Salvar.`, 'error');
+    } else {
+      showNotice(`SIAGES: ${(payload.fields || []).length ? 'assunto e campos do modelo preenchidos' : 'assunto preenchido'}. Revise os campos e clique em Salvar para continuar o preenchimento do texto.`, 'success');
+    }
     return true;
   }
+
+  function fireFieldEvents(element) {
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // Preenche os campos escolhidos no modelo (selects, rádios, caixas e textos). Devolve os rótulos que
+  // não deu para preencher (campo sumiu ou a opção não existe mais no SUAP).
+  function applyCloneFields(root, fields) {
+    const missing = [];
+    for (const field of fields || []) {
+      const elements = Array.from(root.querySelectorAll(`[name="${CSS.escape(field.name)}"]`));
+      const first = elements[0];
+      if (!first) { missing.push(field.label || field.name); continue; }
+      const tag = first.tagName.toLowerCase();
+      const type = String(first.getAttribute('type') || '').toLowerCase();
+      if (tag === 'select') {
+        const option = Array.from(first.options).find((opt) => String(opt.value) === field.value);
+        if (!option) { missing.push(field.label || field.name); continue; }
+        first.value = field.value;
+        option.selected = true;
+        fireFieldEvents(first);
+      } else if (type === 'radio') {
+        const radio = elements.find((item) => String(item.value) === field.value);
+        if (!radio) { missing.push(field.label || field.name); continue; }
+        radio.checked = true;
+        fireFieldEvents(radio);
+        radio.dispatchEvent(new Event('click', { bubbles: true }));
+      } else if (type === 'checkbox') {
+        const want = field.value === 'on' || field.value === 'true';
+        if (first.checked !== want) {
+          first.checked = want;
+          fireFieldEvents(first);
+        }
+      } else {
+        first.value = field.value;
+        fireFieldEvents(first);
+      }
+    }
+    return missing;
+  }
+
 
   function findCreatedDraftEditorPath(root, subject) {
     const normalizedSubject = cleanText(subject);
@@ -631,6 +685,7 @@
     fillSubject,
     findSaveButton,
     runCloneAutomation,
+    applyCloneFields,
     openTextEditorFromView,
     openTextEditorFromDocumentList,
     findCreatedDraftEditorPath,
