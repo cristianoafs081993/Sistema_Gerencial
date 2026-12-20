@@ -1,5 +1,5 @@
 /**
- * Editor visual de fluxos do popup (seção "Fluxos" em Modelos e preenchimentos).
+ * Editor visual de fluxos do popup (seção "Fluxos" em Automações).
  *
  * Duas telas: a lista de fluxos e o editor de um fluxo. No editor, as ações vêm de uma biblioteca
  * (arrastar ou clicar) e só entram onde combinam com a etapa anterior (regras em user-preferences.js,
@@ -782,7 +782,7 @@
           ]),
         ]);
       })
-      : [el('p', { class: 'helper', text: query ? 'Nenhuma ação encontrada.' : 'Nenhuma ação nesta aba. Crie atalhos em Modelos e preenchimentos.' })];
+      : [el('p', { class: 'helper', text: query ? 'Nenhuma ação encontrada.' : 'Nenhuma ação nesta aba. Crie atalhos em Automações.' })];
 
     return el('aside', { class: 'fe-library', 'aria-label': 'Biblioteca de ações' }, [
       el('p', { class: 'fe-library-title', text: 'Biblioteca' }),
