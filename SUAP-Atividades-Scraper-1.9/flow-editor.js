@@ -222,7 +222,6 @@
     const head = el('div', { class: 'fe-head' }, [
       el('div', {}, [
         el('h3', { text: 'Fluxos' }),
-        el('p', { class: 'helper', text: 'Ações que a extensão abre uma depois da outra. Você confere e confirma cada etapa; o fluxo só segue depois disso.' }),
       ]),
       el('button', {
         type: 'button',
