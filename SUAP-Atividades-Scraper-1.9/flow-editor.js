@@ -782,7 +782,7 @@
           ]),
         ]);
       })
-      : [el('p', { class: 'helper', text: query ? 'Nenhuma ação encontrada.' : 'Nenhuma ação nesta aba. Crie atalhos em Automações.' })];
+      : (query ? [el('p', { class: 'helper', text: 'Nenhuma ação encontrada.' })] : renderEmptyTab(group?.id));
 
     return el('aside', { class: 'fe-library', 'aria-label': 'Biblioteca de ações' }, [
       el('p', { class: 'fe-library-title', text: 'Biblioteca' }),
@@ -791,6 +791,29 @@
       el('div', { class: 'fe-lib-list' }, list),
       el('p', { class: 'helper fe-lib-hint', text: 'Ações apagadas não combinam com o fim do caminho selecionado.' }),
     ]);
+  }
+
+  // Aba vazia: diz o que entra nela e leva direto para criar o atalho.
+  const EMPTY_TABS = {
+    fwd: { text: 'Aqui entram os atalhos de encaminhamento.', section: 'templates-forwards', button: 'btn-forward-new', label: 'Criar atalho de encaminhamento' },
+    doc: { text: 'Aqui entram os atalhos de documento (ex.: despliq), que abrem um documento modelo do SUAP já preenchido. Os modelos de despacho e de minuta do SIAGES não são ações da paleta.', section: 'templates-documents', button: 'btn-document-new', label: 'Criar atalho de documento' },
+    upload: { text: 'Aqui entram os atalhos de upload.', section: 'templates-uploads', button: 'btn-upload-new', label: 'Criar atalho de upload' },
+  };
+
+  function renderEmptyTab(tabId) {
+    const info = EMPTY_TABS[tabId];
+    if (!info) return [el('p', { class: 'helper', text: 'Nenhuma ação nesta aba.' })];
+    return [
+      el('p', { class: 'helper', text: info.text }),
+      el('button', {
+        type: 'button',
+        class: 'link-button fe-empty-create',
+        onclick: () => {
+          if (typeof globalThis.selectSection === 'function') globalThis.selectSection(info.section);
+          requestAnimationFrame(() => document.getElementById(info.button)?.click());
+        },
+      }, [`+ ${info.label}`]),
+    ];
   }
 
   function renderMoreOptions(flow) {
