@@ -894,4 +894,10 @@ it('mostra em quais fluxos o atalho aparece, preserva o encadeamento antigo e tr
   expect(element('flows-root').textContent).toContain('Capturar e anexar no SUAP');
   expect(element('flows-root').textContent).toContain('Atalho printup');
   expect(element('flows-root').textContent).toContain('Atalho upf');
+  // "Novo fluxo" é a última linha da própria lista, depois dos fluxos, e não um botão solto no cabeçalho.
+  const list = document.querySelector('#flows-root .fe-list') as HTMLElement;
+  expect(list.lastElementChild?.classList.contains('fe-new-row')).toBe(true);
+  expect(list.querySelector('.fe-new')?.textContent).toContain('Novo fluxo');
+  expect(document.querySelector('#flows-root .fe-head button')).toBeNull();
+  expect(list.querySelectorAll('[role="listitem"]')).toHaveLength(2);
 });

@@ -220,23 +220,26 @@
   function renderList() {
     const flows = state.flows;
     const head = el('div', { class: 'fe-head' }, [
-      el('div', {}, [
-        el('h3', { text: 'Fluxos' }),
-      ]),
-      el('button', {
-        type: 'button',
-        class: 'fe-primary',
-        disabled: flows.length >= flowsApi.MAX_FLOWS,
-        title: flows.length >= flowsApi.MAX_FLOWS ? `Limite de ${flowsApi.MAX_FLOWS} fluxos` : '',
-        onclick: () => openEditor(null),
-      }, [icon('plus', 15), 'Novo fluxo']),
+      el('h3', { text: 'Fluxos' }),
     ]);
+    const atLimit = flows.length >= flowsApi.MAX_FLOWS;
     const importLink = el('button', {
       type: 'button',
       class: 'link-button fe-import',
       title: 'Procura encadeamentos ("próxima ação") salvos nos atalhos deste navegador e cria os fluxos que faltam',
       onclick: () => { void importFromShortcuts(); },
     }, ['Buscar encadeamentos nos atalhos']);
+    // "Novo fluxo" fica como a última linha da própria lista, no lugar onde o fluxo novo vai aparecer.
+    const newRow = el('div', { class: 'fe-new-row' }, [
+      el('button', {
+        type: 'button',
+        class: 'fe-new',
+        disabled: atLimit,
+        title: atLimit ? `Limite de ${flowsApi.MAX_FLOWS} fluxos` : 'Montar um fluxo novo no editor',
+        onclick: () => openEditor(null),
+      }, [el('span', { class: 'fe-new-icon', 'aria-hidden': 'true' }, [icon('plus', 15)]), 'Novo fluxo']),
+      importLink,
+    ]);
 
     const nodes = [head];
     const migratedCount = flows.filter((flow) => flow.origem === 'migracao').length;
@@ -247,16 +250,16 @@
       ]));
     }
 
-    if (!flows.length) {
-      nodes.push(el('div', { class: 'fe-empty' }, [
+    const listChildren = flows.length
+      ? flows.map((flow) => renderCard(flow))
+      : [el('div', { class: 'fe-empty' }, [
         el('p', { text: 'Nenhum fluxo ainda.' }),
         el('p', { class: 'helper', text: 'Exemplo: anexar a nota fiscal e, em seguida, encaminhar à DG.' }),
-      ]));
-    } else {
-      nodes.push(el('div', { class: 'fe-list', role: 'list' }, flows.map((flow) => renderCard(flow))));
-    }
-
-    nodes.push(el('p', { class: 'fe-import-row' }, [importLink]));
+      ])];
+    nodes.push(el('div', { class: 'fe-list' }, [
+      el('div', { role: 'list', class: 'fe-list-items' }, listChildren),
+      newRow,
+    ]));
     const undo = el('button', { type: 'button', class: 'link-button', hidden: !lastRemoved, onclick: () => { void undoRemove(); } }, ['Desfazer']);
     nodes.push(el('div', { class: 'undo-row' }, [
       el('p', { class: 'helper form-message', role: 'status', 'aria-live': 'polite', 'data-error': String(listMessage.error), text: listMessage.text }),

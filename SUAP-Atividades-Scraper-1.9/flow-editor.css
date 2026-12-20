@@ -13,7 +13,8 @@
 .fe-kind[data-kind="decisao"] { background: var(--fe-dec-bg); color: var(--fe-dec); }
 
 /* Lista */
-.fe-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.fe-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.fe-head h3 { margin: 0; }
 .fe-head .helper { margin-bottom: 12px; max-width: 520px; }
 .fe-notice { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid #b9d4f1; border-radius: 10px; background: var(--accent); color: var(--primary-strong); font-size: 12px; font-weight: 600; }
 .fe-notice .link-button { flex-shrink: 0; }
@@ -23,6 +24,15 @@
 .fe-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow: hidden; }
 .fe-card { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 4px; border-top: 1px solid var(--border); }
 .fe-card:first-child { border-top: 0; }
+.fe-list .fe-empty { border: 0; border-radius: 0; }
+/* "Novo fluxo" como última linha da lista */
+.fe-new-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 12px 6px 4px; border-top: 1px dashed var(--border); background: var(--background); }
+.fe-new { display: inline-flex; align-items: center; gap: 10px; min-height: 0; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--primary); font-size: 13px; font-weight: 700; }
+.fe-new:hover:not(:disabled) { background: var(--accent); color: var(--primary-strong); }
+.fe-new:disabled { color: var(--muted-foreground); cursor: not-allowed; }
+.fe-new-icon { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1.5px dashed currentColor; border-radius: 6px; }
+.fe-new-row .fe-import { font-size: 11.5px; font-weight: 600; color: var(--muted-foreground); }
+.fe-new-row .fe-import:hover { color: var(--primary); }
 .fe-card:hover { background: var(--background); }
 .fe-card.is-off .fe-mini-trail { opacity: .55; }
 .fe-card-main { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; flex: 1; min-width: 0; min-height: 0; padding: 4px 8px; border: 0; background: transparent; color: var(--foreground); text-align: left; font-weight: 500; }
@@ -141,6 +151,5 @@ html[data-mode="popup"] .fe-lib-hint { display: none; }
 @container (max-width: 460px) {
   .fe-branches { grid-template-columns: minmax(0, 1fr); }
 }
-.fe-import-row { margin: 8px 0 0; text-align: right; }
 .fe-trigger-field { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin: 0 !important; font-size: 12px; color: var(--muted-foreground); }
 .fe-trigger-field input { width: 110px; margin: 0; font-family: 'IBM Plex Mono', Consolas, monospace; font-weight: 700; }
