@@ -303,6 +303,8 @@
     #despacho-corpo { min-height: 150px; }
     #despacho-encaminhamento { min-height: 72px; }
     .variable-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+    .group-members { display: grid; gap: 4px; margin: 6px 0 10px; }
+    .group-members label { display: flex; align-items: center; gap: 8px; font-weight: 500; }
     .variable-chip { min-height: 26px; padding: 2px 9px; border: 1px solid #b9d4f1; border-radius: 999px; background: var(--accent); color: var(--primary-strong); font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 11.5px; font-weight: 700; }
     .variable-chip[draggable="true"] { cursor: grab; }
     .minuta-texto { min-height: 360px; font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 12px; line-height: 1.5; }
@@ -738,6 +740,29 @@
         <p id="document-message" class="helper form-message" role="status" aria-live="polite"></p>
         <button id="btn-document-undo" type="button" class="link-button" hidden>Desfazer</button>
       </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-heading">
+        <h3 id="group-list-title">Grupos de documentos</h3>
+        <button id="btn-group-new" type="button" class="icon-button add-button" title="Novo grupo de documentos" aria-label="Novo grupo de documentos"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div id="group-list" class="shortcut-list" aria-labelledby="group-list-title"></div>
+      <p id="group-message" class="helper form-message" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="panel" id="group-editor" hidden>
+      <h3 id="group-editor-title">Novo grupo de documentos</h3>
+      <form id="group-form" style="margin-top: 12px" novalidate>
+        <label>Nome do grupo<input id="group-nome" placeholder="Despachos de liquidação" maxlength="60"></label>
+        <p class="helper">O grupo vira uma etapa na biblioteca de Fluxos. Só com despachos do SIAGES, a etapa abre a tela de geração e você escolhe o modelo ali; com atalhos de documento, a faixa do fluxo mostra um botão por documento.</p>
+        <div id="group-members" class="group-members" role="group" aria-label="Documentos do grupo"></div>
+        <div class="actions actions-end">
+          <button id="btn-group-cancel" type="button" class="secondary">Cancelar</button>
+          <button id="btn-group-save" type="submit">Salvar grupo</button>
+        </div>
+        <p id="group-form-message" class="helper form-message" role="status" aria-live="polite"></p>
+      </form>
     </div>
 
     <div class="panel" id="document-editor" hidden>

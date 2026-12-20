@@ -163,4 +163,52 @@ describe('despacho de liquidação como etapa de fluxo da extensão', () => {
     const flow = api.SiagesFlows.normalizeFlow({ id: 'liq', nome: 'Liquidação', gatilho: 'liqf', etapas: ['despacho:servico'], ativo: true });
     expect(api.SiagesFlows.validateFlow(flow, prefs)).toEqual([]);
   });
+
+  it('grupos de documentos do servidor viram etapas da biblioteca de fluxos', () => {
+    const api = (globalThis as unknown as {
+      SiagesUserPreferences: { normalize: (raw: unknown) => { documentGroups?: Array<{ id: string; nome: string; membros: string[] }> } };
+      SiagesFlows: { listLibrary: (prefs: unknown) => Array<{ id: string; items: Array<{ ref: string; title: string }> }>; validateFlow: (flow: unknown, prefs: unknown) => unknown[]; normalizeFlow: (raw: unknown) => unknown };
+    });
+    const prefs = api.SiagesUserPreferences.normalize({
+      documentShortcuts: [{ shortcut: 'despliq', title: 'Despacho', templateId: '1', assunto: 'A' }],
+      documentGroups: [
+        { nome: 'Despachos de liquidação', membros: ['despacho:servico', 'despacho:aquisicao', 'despacho:inexistente', 'despacho:servico'] },
+        { nome: 'Ofícios e despachos', membros: ['document:despliq', 'document:sumiu', 'despacho:pafe'] },
+        { nome: 'Vazio', membros: ['document:sumiu'] },
+        { nome: 'Despachos de liquidação', membros: ['despacho:pafe'] },
+      ],
+    });
+    expect(prefs.documentGroups).toEqual([
+      { id: 'despachosdel', nome: 'Despachos de liquidação', membros: ['despacho:servico', 'despacho:aquisicao'] },
+      { id: 'oficiosedesp', nome: 'Ofícios e despachos', membros: ['document:despliq', 'despacho:pafe'] },
+      { id: 'despachosdelb', nome: 'Despachos de liquidação', membros: ['despacho:pafe'] },
+    ]);
+    const doc = api.SiagesFlows.listLibrary(prefs).find((group) => group.id === 'doc')!.items;
+    expect(doc.slice(1, 4).map((item) => [item.ref, item.title])).toEqual([
+      ['grupo:despachosdel', 'Grupo: Despachos de liquidação'],
+      ['grupo:oficiosedesp', 'Grupo: Ofícios e despachos'],
+      ['grupo:despachosdelb', 'Grupo: Despachos de liquidação'],
+    ]);
+    const flow = api.SiagesFlows.normalizeFlow({ id: 'liqg', nome: 'Liquidação (grupo)', gatilho: 'liqg', etapas: ['grupo:despachosdel', 'command:enc'], ativo: true });
+    expect(api.SiagesFlows.validateFlow(flow, prefs)).toEqual([]);
+    expect(api.SiagesFlows.validateFlow({ ...(flow as object), etapas: ['grupo:naoexiste'] }, prefs)).not.toEqual([]);
+  });
+
+  it('etapa de grupo: aceita a ação sem modelo fixo e a clonagem usa o documento modelo da finalidade escolhida', async () => {
+    const { sanitizeDespachoAcao, despachoAcaoDocumento } = await import('@/lib/suapExtensionDispatch');
+    const acao = sanitizeDespachoAcao({
+      grupo: true,
+      documentos: { servico: { templateId: '777', campos: [{ name: 'tipo', value: '10' }] }, aquisicao: { templateId: '888' }, invalida: { templateId: '1' }, bolsa: { templateId: 'x' } },
+      flowToken: { v: 1, next: 'command:enc' },
+    });
+    expect(acao).toEqual({
+      grupo: true,
+      documentos: { servico: { templateId: '777', campos: [{ name: 'tipo', value: '10' }] }, aquisicao: { templateId: '888' } },
+      flowToken: { v: 1, next: 'command:enc' },
+    });
+    expect(despachoAcaoDocumento(acao, 'aquisicao')).toEqual({ templateId: '888' });
+    expect(despachoAcaoDocumento(acao, 'pafe')).toEqual({});
+    expect(despachoAcaoDocumento({ finalidade: 'servico', templateId: '5' }, 'aquisicao')).toEqual({ templateId: '5', campos: undefined });
+    expect(sanitizeDespachoAcao({ grupo: 'sim' })).toBeUndefined();
+  });
 });

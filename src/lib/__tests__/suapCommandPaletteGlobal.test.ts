@@ -1007,8 +1007,21 @@ describe('paleta global da extensao Suape', () => {
     const openSpy = vi.fn();
     vi.stubGlobal('open', openSpy);
     const synced: Record<string, unknown> = {
-      'siages-user-preferences': { forwardShortcuts: [], uploadShortcuts: [], documentShortcuts: [] },
-      'siages-flows': { migratedAt: '2026-12-20T00:00:00.000Z', flows: [{ id: 'liq', nome: 'Liquidação', gatilho: 'liqf', etapas: ['despacho:servico'], ativo: true }] },
+      'siages-user-preferences': {
+        forwardShortcuts: [],
+        uploadShortcuts: [],
+        documentShortcuts: [{ shortcut: 'oficio', title: 'Ofício', templateId: '55', assunto: 'Ofício' }],
+        despachoDocumentos: { servico: { templateId: '777' }, pafe: { templateId: '999' } },
+        documentGroups: [
+          { id: 'liquida', nome: 'Liquidação', membros: ['despacho:servico', 'despacho:aquisicao'] },
+          { id: 'misto', nome: 'Misto', membros: ['document:oficio', 'despacho:pafe'] },
+        ],
+      },
+      'siages-flows': { migratedAt: '2026-12-20T00:00:00.000Z', flows: [
+        { id: 'liq', nome: 'Liquidação', gatilho: 'liqf', etapas: ['despacho:servico'], ativo: true },
+        { id: 'liqg', nome: 'Liquidação (grupo)', gatilho: 'liqg', etapas: ['grupo:liquida', 'command:enc'], ativo: true },
+        { id: 'mix', nome: 'Misto', gatilho: 'mixf', etapas: ['grupo:misto', 'command:enc'], ativo: true },
+      ] },
     };
     const recentProcesses = [{ suapId: '498930', processNumber: '23035.000123/2026-11', process: { numProcesso: '23035.000123/2026-11' } }];
     vi.stubGlobal('chrome', {
@@ -1042,6 +1055,28 @@ describe('paleta global da extensao Suape', () => {
     const [url] = openSpy.mock.calls[0];
     expect(url).toContain('https://suap.ifrn.edu.br/processo_eletronico/processo/498930/#siagesDespacho=');
     expect(JSON.parse(decodeURIComponent(url.split('#siagesDespacho=')[1]))).toMatchObject({ finalidade: 'servico' });
+
+    // Botão "Gerar documento" do SUAP: o único fluxo que começa pelo grupo leva a próxima etapa (encaminhar).
+    const chain = (window as unknown as { __suapeFlowChain: {
+      groupDespachoAcao: (pid: string) => Promise<Record<string, unknown> | null>;
+      executeChainedAction: (ref: string, options: object) => Promise<boolean>;
+    } }).__suapeFlowChain;
+    const acao = await chain.groupDespachoAcao('498930');
+    expect(acao).toMatchObject({ grupo: true, flowToken: { next: 'command:enc', processId: '498930', flow: { id: 'liqg', pos: 1 } } });
+    expect(acao).not.toHaveProperty('finalidade');
+    // Só o documento modelo dos despachos do grupo vai junto.
+    expect(acao!.documentos).toEqual({ servico: { templateId: '777' } });
+
+    // Grupo com atalho de documento: um botão por documento; o escolhido segue o fluxo a partir do grupo.
+    await chain.executeChainedAction('grupo:misto', { processId: '498930', steps: 0, flow: { id: 'mix', pos: 0 } });
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-flow-group-member]'));
+    expect(buttons.map((button) => button.textContent)).toEqual(['Ofício', 'Despacho de liquidação: PAFE']);
+    fireEvent.click(buttons[0]);
+    for (let i = 0; i < 6; i += 1) await flushMicrotasks();
+    // Fora do SUAP, o documento do fluxo abre na mesma aba (navigateFlowUrl).
+    const cloneUrl = window.location.href;
+    expect(cloneUrl).toContain('/documento_eletronico/clonar_documento/55/');
+    expect(JSON.parse(new URLSearchParams(cloneUrl.split('#')[1]).get('siagesFlow')!)).toMatchObject({ next: 'command:enc', flow: { id: 'mix', pos: 1 } });
   });
 
   it('relê os atalhos ao abrir a paleta, mesmo sem o aviso de mudança do Chrome', async () => {

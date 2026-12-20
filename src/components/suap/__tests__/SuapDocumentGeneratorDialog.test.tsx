@@ -22,6 +22,7 @@ vi.mock('@/contexts/DataContext', () => ({
 }));
 
 vi.mock('@/lib/documentGeneration', () => ({
+  inferDespachoFinalidade: vi.fn(() => 'servico'),
   buildResolvedContextFromSuapProcess: vi.fn(async (processo: SuapProcesso) => ({
     processo: processo.numProcesso,
     favorecido: processo.beneficiario,

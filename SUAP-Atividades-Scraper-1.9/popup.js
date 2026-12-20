@@ -3859,10 +3859,126 @@ async function restoreDespachoModel(id) {
   }
 }
 
+// Grupos de documentos: cada grupo vira uma etapa "grupo:<id>" na biblioteca de Fluxos.
+const groupListEl = document.getElementById('group-list');
+const groupEditor = document.getElementById('group-editor');
+const groupEditorTitle = document.getElementById('group-editor-title');
+const groupForm = document.getElementById('group-form');
+const groupNomeInput = document.getElementById('group-nome');
+const groupMembersEl = document.getElementById('group-members');
+const groupMessage = document.getElementById('group-message');
+const groupFormMessage = document.getElementById('group-form-message');
+let groupEditing = null;
+
+function groupCandidateRefs() {
+  return [
+    ...(userPreferences?.documentShortcuts || []).map((item) => `document:${item.shortcut}`),
+    ...(preferencesApi?.DESPACHO_MODELOS || []).map((modelo) => `despacho:${modelo.code}`),
+  ];
+}
+
+function renderDocumentGroups() {
+  if (!groupListEl || !userPreferences || !preferencesApi) return;
+  const editorOpen = groupEditor && !groupEditor.hidden;
+  const groups = userPreferences.documentGroups || [];
+  if (!groups.length) {
+    const empty = document.createElement('p');
+    empty.className = 'helper';
+    empty.textContent = 'Junte documentos parecidos num grupo para usá-los como uma só etapa de fluxo.';
+    groupListEl.replaceChildren(empty);
+    return;
+  }
+  groupListEl.replaceChildren(...groups.map((group) => createShortcutRow({
+    shortcut: group.id,
+    name: group.nome,
+    meta: appendNextActionMeta(group.membros.map((ref) => preferencesApi.describeActionRef(ref, userPreferences)?.title || ref).join(' · '), null, `grupo:${group.id}`),
+    editing: editorOpen && groupEditing === group.id,
+    onEdit: () => openGroupEditor(group.id),
+    onRemove: () => { void removeDocumentGroup(group.id); },
+  })));
+}
+
+function openGroupEditor(id = '') {
+  if (!groupEditor || !preferencesApi) return;
+  const group = (userPreferences?.documentGroups || []).find((entry) => entry.id === id) || null;
+  groupEditing = group ? group.id : '';
+  groupEditorTitle.textContent = group ? `Grupo ${group.nome}` : 'Novo grupo de documentos';
+  groupNomeInput.value = group?.nome || '';
+  const chosen = new Set(group?.membros || []);
+  groupMembersEl.replaceChildren(...groupCandidateRefs().map((ref) => {
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = ref;
+    box.checked = chosen.has(ref);
+    const text = document.createElement('span');
+    text.textContent = preferencesApi.describeActionRef(ref, userPreferences)?.title || ref;
+    label.append(box, text);
+    return label;
+  }));
+  setFormMessage(groupFormMessage, '');
+  groupEditor.hidden = false;
+  renderDocumentGroups();
+  groupNomeInput.focus();
+}
+
+function closeGroupEditor() {
+  if (!groupEditor) return;
+  groupEditor.hidden = true;
+  groupEditing = null;
+  renderDocumentGroups();
+}
+
+async function saveDocumentGroup() {
+  const nome = groupNomeInput.value.trim();
+  const membros = Array.from(groupMembersEl.querySelectorAll('input[type="checkbox"]:checked'), (box) => box.value);
+  if (!nome) { setFormMessage(groupFormMessage, 'Dê um nome ao grupo.', true); return; }
+  if (!membros.length) { setFormMessage(groupFormMessage, 'Marque ao menos um documento.', true); return; }
+  const groups = (userPreferences.documentGroups || []).slice();
+  const index = groups.findIndex((entry) => entry.id === groupEditing);
+  const next = { id: groupEditing || '', nome, membros };
+  if (index >= 0) groups[index] = next;
+  else {
+    if (groups.length >= preferencesApi.MAX_DOCUMENT_GROUPS) {
+      setFormMessage(groupFormMessage, `Limite de ${preferencesApi.MAX_DOCUMENT_GROUPS} grupos.`, true);
+      return;
+    }
+    groups.push(next);
+  }
+  try {
+    await persistPreferences({ ...userPreferences, documentGroups: groups });
+    closeGroupEditor();
+    setFormMessage(groupMessage, `Grupo "${nome}" salvo. Ele aparece na aba Documentos da biblioteca de Fluxos.`);
+  } catch (error) {
+    setFormMessage(groupFormMessage, formatExtensionAuthError(error), true);
+  }
+}
+
+async function removeDocumentGroup(id) {
+  const group = (userPreferences.documentGroups || []).find((entry) => entry.id === id);
+  if (!group) return;
+  const usage = describeFlowUsage(`grupo:${id}`);
+  try {
+    await persistPreferences({ ...userPreferences, documentGroups: (userPreferences.documentGroups || []).filter((entry) => entry.id !== id) });
+    if (groupEditing === id) closeGroupEditor();
+    setFormMessage(groupMessage, usage ? `Grupo "${group.nome}" excluído. ${usage}: revise o fluxo.` : `Grupo "${group.nome}" excluído.`);
+  } catch (error) {
+    setFormMessage(groupMessage, formatExtensionAuthError(error), true);
+  }
+}
+
+document.getElementById('btn-group-new')?.addEventListener('click', () => openGroupEditor(''));
+document.getElementById('btn-group-cancel')?.addEventListener('click', closeGroupEditor);
+groupForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  void saveDocumentGroup();
+});
+
 async function persistPreferences(next) {
   userPreferences = await preferencesApi.save(next, chrome.storage.sync);
   renderShortcutLists();
   renderDespachoModels();
+  renderDocumentGroups();
   renderSummaryBlocks();
 }
 
@@ -4128,6 +4244,7 @@ async function initializeTemplates() {
   renderSummaryBlocks();
   renderSummaryBlocksPolicy();
   renderDespachoModels();
+  renderDocumentGroups();
   await applyCampusDefaultForward();
 }
 
@@ -4152,6 +4269,7 @@ chrome.storage?.onChanged?.addListener((changes, area) => {
   userPreferences = preferencesApi.normalize(changes[preferencesApi.STORAGE_KEY].newValue);
   renderShortcutLists();
   renderDespachoModels();
+  renderDocumentGroups();
   renderSummaryBlocks();
 });
 void initializeTemplates();

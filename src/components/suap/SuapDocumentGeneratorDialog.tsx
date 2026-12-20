@@ -12,10 +12,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useData } from '@/contexts/DataContext';
 import type { DespachoModelo } from '@/lib/despachoModelo';
-import { buildDespachoLiquidacaoHtml, buildResolvedContextFromSuapProcess } from '@/lib/documentGeneration';
+import { buildDespachoLiquidacaoHtml, buildResolvedContextFromSuapProcess, inferDespachoFinalidade } from '@/lib/documentGeneration';
 import { copySuapDocumentToClipboard } from '@/lib/suapClipboard';
 import { buildSuapCloneUrl, type SuapCloneAutomationMode } from '@/lib/suapCloneAutomation';
-import type { SuapExtensionDespachoAcao } from '@/lib/suapExtensionDispatch';
+import { despachoAcaoDocumento, type SuapExtensionDespachoAcao } from '@/lib/suapExtensionDispatch';
 import {
   buildManualDespachoHtml,
   createManualDespachoFields,
@@ -77,6 +77,7 @@ export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, que
         if (!latestOpenRef.current || currentProcessIdRef.current !== processo.id) return;
         onQueueChange(updateCurrentItem(queue, {
           html: buildDespachoLiquidacaoHtml(context, despachoModelo, acao?.finalidade),
+          finalidade: acao?.finalidade || inferDespachoFinalidade(context),
           manualFields: currentItem.manualFields || withFinalidade(createManualDespachoFieldsFromResolvedContext(context)),
         }));
       })
@@ -138,12 +139,14 @@ export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, que
 
   const cloneCurrent = () => {
     if (!queue || !currentItem?.html) return;
+    // Etapa "modelo do processo" (grupo): o documento modelo segue a finalidade efetiva do despacho.
+    const documento = despachoAcaoDocumento(acao, isAssisted ? currentItem.finalidade : manualFields?.finalidade);
     const url = buildSuapCloneUrl({
       documentType: 'despacho',
       html: currentItem.html,
       mode: 'review',
-      templateId: acao?.templateId,
-      fields: acao?.campos,
+      templateId: documento.templateId,
+      fields: documento.campos,
       flowToken: acao?.flowToken,
     });
     window.open(url, '_blank', 'noopener,noreferrer');

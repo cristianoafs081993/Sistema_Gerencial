@@ -1520,6 +1520,39 @@
     return banner;
   }
 
+  // Etapa de grupo com atalhos de documento: um botão por documento do grupo na faixa do fluxo.
+  function chooseGroupMember(groupTitle, refs, onChoose) {
+    const banner = showFlowBanner(`${groupTitle}: escolha o documento`);
+    if (!banner) return false;
+    banner.setAttribute('role', 'dialog');
+    banner.style.flexWrap = 'wrap';
+    const cancelBtn = banner.querySelector('[data-flow-cancel]');
+    if (cancelBtn) cancelBtn.textContent = 'Parar o fluxo';
+    refs.forEach((ref) => {
+      const info = describeStepRef(ref);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.flowGroupMember = ref;
+      btn.textContent = info?.title || ref;
+      Object.assign(btn.style, {
+        padding: '4px 10px',
+        border: '1px solid #1d4ed8',
+        borderRadius: '7px',
+        background: '#1d4ed8',
+        color: '#ffffff',
+        font: '700 12px/1.3 system-ui, sans-serif',
+        cursor: 'pointer',
+        flexShrink: '0',
+      });
+      btn.addEventListener('click', () => {
+        hideFlowBanner();
+        onChoose(ref);
+      });
+      banner.insertBefore(btn, cancelBtn || null);
+    });
+    return true;
+  }
+
   // Confirmação na faixa do fluxo antes de usar o último processo aberto (etapa sem processo na página).
   function confirmLastProcess(question, onConfirm) {
     const banner = showFlowBanner(question);
@@ -1640,7 +1673,8 @@
     return nextRef ? { next: nextRef, flow: null } : null;
   }
 
-  function buildFlowToken(sourceRef, { processId = '', steps = 0, flow = null } = {}) {
+  // runRef: ação que roda de fato quando sourceRef é um grupo (decide se o fluxo espera o editor do SUAP).
+  function buildFlowToken(sourceRef, { processId = '', steps = 0, flow = null, runRef = '' } = {}) {
     if (!userPreferencesApi || !sourceRef) return null;
     const resolved = resolveFlowNext(sourceRef, flow);
     const nextRef = resolved?.next || '';
@@ -1648,13 +1682,13 @@
     if (steps >= MAX_FLOW_CHAIN_STEPS) return null;
     const info = describeStepRef(nextRef);
     if (!info) return null;
-    const parsedSource = userPreferencesApi.parseActionRef(sourceRef);
+    const parsedSource = userPreferencesApi.parseActionRef(runRef || sourceRef);
     let expectEditor = false;
     if (parsedSource?.kind === 'document') {
       const docItem = (userPreferences?.documentShortcuts || []).find((entry) => entry.shortcut === parsedSource.id);
       if (docItem?.texto) expectEditor = true;
     }
-    if (parsedSource?.kind === 'despacho') expectEditor = true;
+    if (parsedSource?.kind === 'despacho' || parsedSource?.kind === 'grupo') expectEditor = true;
     return {
       v: 1,
       next: nextRef,
@@ -1870,7 +1904,58 @@
     return refMatch?.[1] || '';
   }
 
-  async function executeChainedAction(nextRef, { processId = '', steps = 0, flow = null } = {}) {
+  // Ação do gerador de despacho do SIAGES: modelo fixo (finalidade) ou grupo (finalidade '': o servidor escolhe
+  // o modelo na tela de hoje), com o documento modelo do SUAP e os campos de cada finalidade.
+  function buildDespachoAcao(finalidade, flowToken = null, { only = null } = {}) {
+    const docPayload = (doc) => ({
+      ...(doc?.templateId ? { templateId: doc.templateId } : {}),
+      ...(doc?.campos?.length ? { campos: doc.campos.map((field) => ({ name: field.name, value: field.value, label: field.label })) } : {}),
+    });
+    // only: códigos dos despachos do grupo (ex.: servico, aquisicao); o documento modelo dos outros não vai.
+    const allowed = Array.isArray(only)
+      ? new Set((userPreferencesApi?.DESPACHO_MODELOS || []).filter((modelo) => only.includes(modelo.code)).map((modelo) => modelo.id))
+      : null;
+    const documentos = Object.fromEntries(Object.entries(userPreferences?.despachoDocumentos || {})
+      .filter(([id]) => !allowed || allowed.has(id)));
+    if (!finalidade) {
+      return {
+        grupo: true,
+        ...(Object.keys(documentos).length
+          ? { documentos: Object.fromEntries(Object.entries(documentos).map(([id, doc]) => [id, docPayload(doc)])) }
+          : {}),
+        ...(flowToken ? { flowToken } : {}),
+      };
+    }
+    return { finalidade, ...docPayload(documentos[finalidade]), ...(flowToken ? { flowToken } : {}) };
+  }
+
+  /**
+   * Botão "Gerar documento" do painel do processo: se um único fluxo ligado começa pela etapa de grupo
+   * "despacho:liquidacao", o gerador abre já levando a próxima etapa desse fluxo (ex.: encaminhar à DG).
+   */
+  async function groupDespachoAcao(processId = '') {
+    await userPreferencesReady;
+    await loadUserPreferences();
+    await loadFlows();
+    if (!flowsApi || !flowsState || !userPreferencesApi?.groupMembers) return null;
+    const despachoGroupOf = (ref) => {
+      const parsed = userPreferencesApi.parseActionRef(ref);
+      if (parsed?.kind !== 'grupo') return null;
+      const members = userPreferencesApi.groupMembers(userPreferences, parsed.id);
+      return members.length && members.every((item) => item.startsWith('despacho:')) ? members : null;
+    };
+    const flows = (flowsState.flows || []).filter((flow) => despachoGroupOf(flow.etapas[0]) && flowsApi.isRunnable(flow, userPreferences));
+    if (flows.length !== 1) {
+      if (flows.length > 1) showProcessSyncNotice('SIAGES: mais de um fluxo começa por um grupo de despachos; o documento será gerado sem seguir fluxo.');
+      return null;
+    }
+    const ref = flows[0].etapas[0];
+    const token = buildFlowToken(ref, { processId: String(processId || ''), steps: 0, flow: { id: flows[0].id, pos: 0 } });
+    if (!token) return null;
+    return buildDespachoAcao('', token, { only: despachoGroupOf(ref).map((item) => item.slice('despacho:'.length)) });
+  }
+
+  async function executeChainedAction(nextRef, { processId = '', steps = 0, flow = null, sourceRef = '' } = {}) {
     await userPreferencesReady;
     await loadUserPreferences();
     await loadFlows();
@@ -1923,7 +2008,8 @@
         return false;
       }
       let url = await buildDocumentCloneUrlWithVariables(docItem, pid);
-      const nextToken = buildFlowToken(info.ref, { processId: pid, steps, flow });
+      // Documento escolhido num grupo: o fluxo segue a partir da etapa do grupo.
+      const nextToken = buildFlowToken(sourceRef || info.ref, { processId: pid, steps, flow, runRef: info.ref });
       if (nextToken) {
         url = appendFlowToUrl(url, nextToken);
         stageSuapFlowLaunch(url, nextToken, false);
@@ -1932,10 +2018,29 @@
       return true;
     }
 
-    if (parsed.kind === 'despacho') {
+    // Grupo de documentos: só despachos abrem o gerador do SIAGES como hoje (o servidor escolhe o modelo ali);
+    // com atalhos de documento, a faixa do fluxo mostra um botão por documento e o escolhido segue o fluxo.
+    const groupRefs = parsed.kind === 'grupo'
+      ? userPreferencesApi.groupMembers(userPreferences, parsed.id).filter((ref) => describeStepRef(ref))
+      : [];
+    if (parsed.kind === 'grupo' && !groupRefs.length) {
+      showProcessSyncNotice(`SIAGES: o grupo "${info.title}" está vazio; revise-o em Automações.`);
+      return false;
+    }
+    const despachoGroup = parsed.kind === 'grupo' && groupRefs.every((ref) => ref.startsWith('despacho:'));
+    if (parsed.kind === 'grupo' && !despachoGroup) {
+      const groupSource = sourceRef || info.ref;
+      return chooseGroupMember(info.title, groupRefs, (ref) => {
+        void executeChainedAction(ref, { processId, steps, flow, sourceRef: groupSource });
+      });
+    }
+
+    if (parsed.kind === 'despacho' || despachoGroup) {
       // Despacho de liquidação do SIAGES: abre o gerador no processo com o modelo escolhido; o SIAGES leva
       // a próxima etapa no link da clonagem, e o fluxo segue depois de salvar o documento.
-      const modelo = (userPreferencesApi.DESPACHO_MODELOS || []).find((entry) => entry.code === parsed.id);
+      const modelo = despachoGroup
+        ? { id: '', label: 'modelo à escolha' }
+        : (userPreferencesApi.DESPACHO_MODELOS || []).find((entry) => entry.code === parsed.id);
       if (!modelo) return false;
       if (!pid) {
         // Fora de um processo: oferece o último processo aberto, com confirmação, para não gerar no processo errado.
@@ -1945,17 +2050,12 @@
           return false;
         }
         return confirmLastProcess(`Gerar o despacho (${modelo.label}) no processo ${processRecordLabel(found.record)}, o último aberto?`, () => {
-          void executeChainedAction(nextRef, { processId: String(found.record.suapId), steps, flow });
+          void executeChainedAction(nextRef, { processId: String(found.record.suapId), steps, flow, sourceRef });
         });
       }
-      const doc = userPreferences?.despachoDocumentos?.[modelo.id] || {};
-      const flowToken = buildFlowToken(info.ref, { processId: pid, steps, flow });
-      const acao = {
-        finalidade: modelo.id,
-        ...(doc.templateId ? { templateId: doc.templateId } : {}),
-        ...(doc.campos?.length ? { campos: doc.campos.map((field) => ({ name: field.name, value: field.value, label: field.label })) } : {}),
-        ...(flowToken ? { flowToken } : {}),
-      };
+      const acao = buildDespachoAcao(modelo.id, buildFlowToken(sourceRef || info.ref, { processId: pid, steps, flow }), {
+        only: despachoGroup ? groupRefs.map((ref) => ref.slice('despacho:'.length)) : null,
+      });
       const processApi = window.__siagesSuapProcessDocument;
       if (processApi?.openModal && String(processApi.getProcessId?.() || '') === pid) {
         processApi.openModal(acao);
@@ -2514,7 +2614,7 @@
         trigger,
         needsProcess: rule?.onde === 'suap' && parsed?.kind !== 'document',
         // Despacho sem processo: usa o último processo aberto, depois de confirmar (executeChainedAction).
-        runsWithoutProcess: parsed?.kind === 'despacho',
+        runsWithoutProcess: parsed?.kind === 'despacho' || parsed?.kind === 'grupo',
         subtitle: flow.etapas.map((ref) => describeStepRef(ref)?.shortLabel || ref).join(' → '),
       };
     });
@@ -7538,6 +7638,7 @@
       armCurrentSuapForm,
       initSuapFlowChain,
       cancelActiveFlow,
+      groupDespachoAcao,
       getPendingSiafiChain: () => pendingSiafiChain,
     };
     window.__suapeSolrecfin = { buildEntry: buildSolrecfinEntry, aggregate: aggregateSolrecfinEntries, parseCents: solrecfinMoneyToCents,

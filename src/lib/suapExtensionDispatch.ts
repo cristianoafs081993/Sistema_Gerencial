@@ -31,10 +31,19 @@ export type SuapExtensionProcessContext = {
   despachoAcao?: SuapExtensionDespachoAcao;
 };
 
+export type SuapExtensionDespachoDocumento = { templateId?: string; campos?: SuapCloneField[] };
+
+/**
+ * Etapa de fluxo da extensão. Com `finalidade`, o modelo é fixo. Sem ela (`grupo`, etapa "Despacho de
+ * liquidação: modelo do processo"), vale a finalidade do processo e `documentos` traz o documento modelo e
+ * os campos do SUAP de cada finalidade.
+ */
 export type SuapExtensionDespachoAcao = {
-  finalidade: DespachoFinalidadeModelo;
+  finalidade?: DespachoFinalidadeModelo;
+  grupo?: true;
   templateId?: string;
   campos?: SuapCloneField[];
+  documentos?: Partial<Record<DespachoFinalidadeModelo, SuapExtensionDespachoDocumento>>;
   flowToken?: Record<string, unknown>;
 };
 
@@ -45,9 +54,46 @@ export function sanitizeDespachoAcao(value: unknown): SuapExtensionDespachoAcao 
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const source = value as Record<string, unknown>;
   const finalidade = DESPACHO_FINALIDADES.find((item) => item === source.finalidade);
-  if (!finalidade) return undefined;
+  const grupo = !finalidade && source.grupo === true;
+  if (!finalidade && !grupo) return undefined;
+  const { templateId, campos } = sanitizeDespachoDocumento(source);
+  const documentos: Partial<Record<DespachoFinalidadeModelo, SuapExtensionDespachoDocumento>> = {};
+  if (grupo && source.documentos && typeof source.documentos === 'object' && !Array.isArray(source.documentos)) {
+    for (const item of DESPACHO_FINALIDADES) {
+      const raw = (source.documentos as Record<string, unknown>)[item];
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+      const doc = sanitizeDespachoDocumento(raw as Record<string, unknown>);
+      if (doc.templateId || doc.campos.length) {
+        documentos[item] = { ...(doc.templateId ? { templateId: doc.templateId } : {}), ...(doc.campos.length ? { campos: doc.campos } : {}) };
+      }
+    }
+  }
+  let flowToken: Record<string, unknown> | undefined;
+  if (source.flowToken && typeof source.flowToken === 'object' && !Array.isArray(source.flowToken)) {
+    try {
+      if (JSON.stringify(source.flowToken).length <= 2000) flowToken = source.flowToken as Record<string, unknown>;
+    } catch {
+      flowToken = undefined;
+    }
+  }
+  if (grupo) {
+    return {
+      grupo: true,
+      ...(Object.keys(documentos).length ? { documentos } : {}),
+      ...(flowToken ? { flowToken } : {}),
+    };
+  }
+  return {
+    finalidade,
+    ...(templateId ? { templateId } : {}),
+    ...(campos.length ? { campos } : {}),
+    ...(flowToken ? { flowToken } : {}),
+  };
+}
+
+function sanitizeDespachoDocumento(source: Record<string, unknown>) {
   const templateId = typeof source.templateId === 'string' && /^\d{1,20}$/.test(source.templateId) ? source.templateId : undefined;
-  const campos = Array.isArray(source.campos)
+  const campos: SuapCloneField[] = Array.isArray(source.campos)
     ? source.campos
       .filter((field): field is Record<string, unknown> => Boolean(field) && typeof field === 'object')
       .filter((field) => typeof field.name === 'string' && FIELD_NAME.test(field.name) && typeof field.value === 'string')
@@ -58,20 +104,14 @@ export function sanitizeDespachoAcao(value: unknown): SuapExtensionDespachoAcao 
         ...(typeof field.label === 'string' && field.label.trim() ? { label: field.label.trim().slice(0, 80) } : {}),
       }))
     : [];
-  let flowToken: Record<string, unknown> | undefined;
-  if (source.flowToken && typeof source.flowToken === 'object' && !Array.isArray(source.flowToken)) {
-    try {
-      if (JSON.stringify(source.flowToken).length <= 2000) flowToken = source.flowToken as Record<string, unknown>;
-    } catch {
-      flowToken = undefined;
-    }
-  }
-  return {
-    finalidade,
-    ...(templateId ? { templateId } : {}),
-    ...(campos.length ? { campos } : {}),
-    ...(flowToken ? { flowToken } : {}),
-  };
+  return { templateId, campos };
+}
+
+/** Documento modelo e campos do SUAP da finalidade efetiva do despacho (fixa na ação ou a do processo). */
+export function despachoAcaoDocumento(acao: SuapExtensionDespachoAcao | undefined, finalidade: DespachoFinalidadeModelo | undefined): SuapExtensionDespachoDocumento {
+  if (!acao) return {};
+  if (acao.finalidade) return { templateId: acao.templateId, campos: acao.campos };
+  return (finalidade && acao.documentos?.[finalidade]) || {};
 }
 
 const DESPACHO_MODELO_LIMITS = { destinatario: 300, assunto: 200, encaminhamento: 1500, fecho: 300 } as const;

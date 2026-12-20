@@ -1370,6 +1370,13 @@ export async function buildResolvedContextFromSuapProcess(
   return buildContextFromSuap(processoLite, relatedMaps.forSuap(processoLite));
 }
 
+/** Finalidade do despacho de liquidação pela categoria do processo (bolsa com ou sem projeto, aquisição, serviço). */
+export function inferDespachoFinalidade(context: ResolvedDocumentContext): DespachoFinalidadeModelo {
+  const categoria = inferObjetoCategoria(context);
+  if (categoria === 'bolsa') return context.projeto ? 'projeto' : 'bolsa-sem-projeto';
+  return categoria === 'aquisicao' ? 'aquisicao' : 'servico';
+}
+
 export function buildDespachoLiquidacaoHtml(context: ResolvedDocumentContext, modelo?: DespachoModelo, finalidadeForcada?: DespachoFinalidadeModelo) {
   const campusHtml = despachoCampusHtml(modelo);
   const categoria = inferObjetoCategoria(context);
@@ -1392,9 +1399,7 @@ export function buildDespachoLiquidacaoHtml(context: ResolvedDocumentContext, mo
 
   // Modelo da finalidade (personalizável na extensão) e valores das variáveis do texto.
   // Etapa de fluxo da extensão pode fixar o modelo (ex.: "aquisicao"); sem isso, vale a categoria do processo.
-  const finalidadeInferida: DespachoFinalidadeModelo = categoria === 'bolsa'
-    ? (context.projeto ? 'projeto' : 'bolsa-sem-projeto')
-    : categoria === 'aquisicao' ? 'aquisicao' : 'servico';
+  const finalidadeInferida = inferDespachoFinalidade(context);
   const finalidade: DespachoFinalidadeModelo = finalidadeForcada || finalidadeInferida;
   const variables: DespachoVariables = {
     processo: context.processo,

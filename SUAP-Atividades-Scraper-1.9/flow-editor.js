@@ -42,8 +42,8 @@
     { id: 'upload', label: 'Uploads' },
     { id: 'cmd', label: 'Comandos' },
   ];
-  const SECTION_BY_KIND = { forward: 'templates-forwards', document: 'templates-documents', upload: 'templates-uploads', command: 'templates-commands', despacho: 'templates-documents' };
-  const LIST_BY_KIND = { forward: 'forward-list', document: 'document-list', upload: 'upload-list', command: 'command-list', despacho: 'despacho-list' };
+  const SECTION_BY_KIND = { forward: 'templates-forwards', document: 'templates-documents', upload: 'templates-uploads', command: 'templates-commands', despacho: 'templates-documents', grupo: 'templates-documents' };
+  const LIST_BY_KIND = { forward: 'forward-list', document: 'document-list', upload: 'upload-list', command: 'command-list', despacho: 'despacho-list', grupo: 'group-list' };
   const NOTICE_KEY = 'siages-flows-migration-notice-seen';
 
   let prefs = prefsApi.normalize(null);
