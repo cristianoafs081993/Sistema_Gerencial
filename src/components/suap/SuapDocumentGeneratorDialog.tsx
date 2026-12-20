@@ -15,6 +15,7 @@ import type { DespachoModelo } from '@/lib/despachoModelo';
 import { buildDespachoLiquidacaoHtml, buildResolvedContextFromSuapProcess } from '@/lib/documentGeneration';
 import { copySuapDocumentToClipboard } from '@/lib/suapClipboard';
 import { buildSuapCloneUrl, type SuapCloneAutomationMode } from '@/lib/suapCloneAutomation';
+import type { SuapExtensionDespachoAcao } from '@/lib/suapExtensionDispatch';
 import {
   buildManualDespachoHtml,
   createManualDespachoFields,
@@ -34,6 +35,8 @@ type Props = {
   onQueueChange: (queue: DispatchQueueState | null) => void;
   /** Campus e textos do servidor (extensão); sem ele, vale o modelo padrão do SIAGES. */
   despachoModelo?: DespachoModelo;
+  /** Etapa de fluxo da extensão: modelo fixo, documento modelo do SUAP, campos e próxima etapa. */
+  acao?: SuapExtensionDespachoAcao;
 };
 
 const updateCurrentItem = (
@@ -44,7 +47,8 @@ const updateCurrentItem = (
   items: queue.items.map((item, index) => index === queue.currentIndex ? { ...item, ...patch } : item),
 });
 
-export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, queue, onQueueChange, despachoModelo }: Props) {
+export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, queue, onQueueChange, despachoModelo, acao }: Props) {
+  const withFinalidade = <T extends { finalidade: ManualDespachoFields['finalidade'] }>(fields: T): T => (acao?.finalidade ? { ...fields, finalidade: acao.finalidade } : fields);
   const { empenhos, contratos, contratosEmpenhos } = useData();
   const [isResolving, setIsResolving] = useState(false);
   const resolvingProcessId = useRef<string | null>(null);
@@ -56,7 +60,7 @@ export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, que
   latestOpenRef.current = open;
   currentProcessIdRef.current = currentItem?.processId || null;
   const isAssisted = Boolean(processo && isAiAssistedDispatch(processo));
-  const manualFields = currentItem?.manualFields || (processo ? createManualDespachoFields(processo) : currentItem?.standalone ? createStandaloneManualDespachoFields() : null);
+  const manualFields = currentItem?.manualFields || (processo ? withFinalidade(createManualDespachoFields(processo)) : currentItem?.standalone ? withFinalidade(createStandaloneManualDespachoFields()) : null);
   const isLast = Boolean(queue && queue.currentIndex === queue.items.length - 1);
   const isFirst = !queue || queue.currentIndex === 0;
   const pendingCount = queue?.items.filter((item) => item.status === 'pending').length || 0;
@@ -72,8 +76,8 @@ export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, que
       .then((context) => {
         if (!latestOpenRef.current || currentProcessIdRef.current !== processo.id) return;
         onQueueChange(updateCurrentItem(queue, {
-          html: buildDespachoLiquidacaoHtml(context, despachoModelo),
-          manualFields: currentItem.manualFields || createManualDespachoFieldsFromResolvedContext(context),
+          html: buildDespachoLiquidacaoHtml(context, despachoModelo, acao?.finalidade),
+          manualFields: currentItem.manualFields || withFinalidade(createManualDespachoFieldsFromResolvedContext(context)),
         }));
       })
       .catch((error) => {
@@ -89,12 +93,14 @@ export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, que
           setIsResolving(false);
         }
       });
-  }, [contratos, contratosEmpenhos, currentItem, despachoModelo, empenhos, isAssisted, onQueueChange, open, processo, queue]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- withFinalidade depende só de acao.
+  }, [acao, contratos, contratosEmpenhos, currentItem, despachoModelo, empenhos, isAssisted, onQueueChange, open, processo, queue]);
 
   useEffect(() => {
     if (!open || !queue || !currentItem || (!processo && !currentItem.standalone) || isAssisted || currentItem.manualFields) return;
-    onQueueChange(updateCurrentItem(queue, { manualFields: processo ? createManualDespachoFields(processo) : createStandaloneManualDespachoFields() }));
-  }, [currentItem, isAssisted, onQueueChange, open, processo, queue]);
+    onQueueChange(updateCurrentItem(queue, { manualFields: withFinalidade(processo ? createManualDespachoFields(processo) : createStandaloneManualDespachoFields()) }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- withFinalidade depende só de acao.
+  }, [acao, currentItem, isAssisted, onQueueChange, open, processo, queue]);
 
   const move = (direction: -1 | 1) => {
     if (!queue) return;
@@ -132,7 +138,14 @@ export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, que
 
   const cloneCurrent = () => {
     if (!queue || !currentItem?.html) return;
-    const url = buildSuapCloneUrl({ documentType: 'despacho', html: currentItem.html, mode: 'review' });
+    const url = buildSuapCloneUrl({
+      documentType: 'despacho',
+      html: currentItem.html,
+      mode: 'review',
+      templateId: acao?.templateId,
+      fields: acao?.campos,
+      flowToken: acao?.flowToken,
+    });
     window.open(url, '_blank', 'noopener,noreferrer');
     onQueueChange(updateCurrentItem(queue, { status: 'cloned' }));
     toast.success('Clone aberto para revisão no SUAP.');

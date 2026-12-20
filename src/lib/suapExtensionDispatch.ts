@@ -1,5 +1,6 @@
 import type { SuapPlanSummary } from '@/services/suapPlanSummary';
-import { DESPACHO_FINALIDADES, DESPACHO_TEMPLATE_FIELDS, type DespachoModelo } from '@/lib/despachoModelo';
+import { DESPACHO_FINALIDADES, DESPACHO_TEMPLATE_FIELDS, type DespachoFinalidadeModelo, type DespachoModelo } from '@/lib/despachoModelo';
+import type { SuapCloneField } from '@/lib/suapCloneAutomation';
 import type { SuapDocumentReviewType } from '@/lib/suapDocumentReview';
 import type { SuapProcesso } from '@/types';
 import type { ProcessMappingRecord, SuapProcessFlowSummary, SuapProcessRouteSnapshot } from '@/types/processMapping';
@@ -26,7 +27,52 @@ export type SuapExtensionProcessContext = {
   customMappings?: ProcessMappingRecord[];
   /** Textos do despacho de liquidação personalizados pelo servidor no popup da extensão. */
   despachoModelo?: Omit<DespachoModelo, 'campus'>;
+  /** Etapa de fluxo da extensão: modelo escolhido, documento modelo do SUAP, campos e a próxima etapa. */
+  despachoAcao?: SuapExtensionDespachoAcao;
 };
+
+export type SuapExtensionDespachoAcao = {
+  finalidade: DespachoFinalidadeModelo;
+  templateId?: string;
+  campos?: SuapCloneField[];
+  flowToken?: Record<string, unknown>;
+};
+
+const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_-]{0,59}$/;
+
+/** Aceita só finalidade conhecida, ID numérico, até 12 campos válidos e um token de fluxo pequeno. */
+export function sanitizeDespachoAcao(value: unknown): SuapExtensionDespachoAcao | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const source = value as Record<string, unknown>;
+  const finalidade = DESPACHO_FINALIDADES.find((item) => item === source.finalidade);
+  if (!finalidade) return undefined;
+  const templateId = typeof source.templateId === 'string' && /^\d{1,20}$/.test(source.templateId) ? source.templateId : undefined;
+  const campos = Array.isArray(source.campos)
+    ? source.campos
+      .filter((field): field is Record<string, unknown> => Boolean(field) && typeof field === 'object')
+      .filter((field) => typeof field.name === 'string' && FIELD_NAME.test(field.name) && typeof field.value === 'string')
+      .slice(0, 12)
+      .map((field) => ({
+        name: field.name as string,
+        value: (field.value as string).slice(0, 200),
+        ...(typeof field.label === 'string' && field.label.trim() ? { label: field.label.trim().slice(0, 80) } : {}),
+      }))
+    : [];
+  let flowToken: Record<string, unknown> | undefined;
+  if (source.flowToken && typeof source.flowToken === 'object' && !Array.isArray(source.flowToken)) {
+    try {
+      if (JSON.stringify(source.flowToken).length <= 2000) flowToken = source.flowToken as Record<string, unknown>;
+    } catch {
+      flowToken = undefined;
+    }
+  }
+  return {
+    finalidade,
+    ...(templateId ? { templateId } : {}),
+    ...(campos.length ? { campos } : {}),
+    ...(flowToken ? { flowToken } : {}),
+  };
+}
 
 const DESPACHO_MODELO_LIMITS = { destinatario: 300, assunto: 200, encaminhamento: 1500, fecho: 300 } as const;
 const DESPACHO_TEMPLATE_LIMITS = { ...DESPACHO_MODELO_LIMITS, corpo: 2000 } as const;
@@ -591,6 +637,7 @@ export function getSuapExtensionProcessContext(event: MessageEvent, expectedSour
 
   const { suapId, processUrl, processNumber, assunto, tipoProcesso, beneficiario, cpfCnpj, caixa, extensionSession, route } = event.data.payload;
   const despachoModelo = sanitizeDespachoModelo((event.data.payload as { despachoModelo?: unknown }).despachoModelo);
+  const despachoAcao = sanitizeDespachoAcao((event.data.payload as { despachoAcao?: unknown }).despachoAcao);
   return {
     suapId,
     processUrl,
@@ -609,6 +656,7 @@ export function getSuapExtensionProcessContext(event: MessageEvent, expectedSour
     } : {}),
     ...(route ? { route } : {}),
     ...(despachoModelo ? { despachoModelo } : {}),
+    ...(despachoAcao ? { despachoAcao } : {}),
   };
 }
 

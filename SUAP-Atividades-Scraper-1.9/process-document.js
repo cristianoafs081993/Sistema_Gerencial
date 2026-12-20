@@ -1771,8 +1771,30 @@
     modalPanel.append(frame); overlay.appendChild(modalPanel); document.body.appendChild(overlay);
     return true;
   }
-  function openModal() {
+  // Etapa "despacho de liquidação" de um fluxo da extensão: modelo fixo, documento modelo do SUAP, campos e a
+  // próxima etapa (vai até o SIAGES, que a devolve no link da clonagem).
+  function sanitizeDespachoAcao(acao) {
+    if (!acao || typeof acao !== 'object' || typeof acao.finalidade !== 'string' || !/^[a-z-]{2,30}$/.test(acao.finalidade)) return null;
+    return {
+      finalidade: acao.finalidade,
+      ...(typeof acao.templateId === 'string' && /^\d{1,20}$/.test(acao.templateId) ? { templateId: acao.templateId } : {}),
+      ...(Array.isArray(acao.campos) && acao.campos.length ? { campos: acao.campos.slice(0, 12) } : {}),
+      ...(acao.flowToken && typeof acao.flowToken === 'object' ? { flowToken: acao.flowToken } : {}),
+    };
+  }
+  const DESPACHO_HASH_PARAM = 'siagesDespacho';
+  function consumeDespachoHash() {
+    const params = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+    const raw = params.get(DESPACHO_HASH_PARAM);
+    if (!raw) return null;
+    params.delete(DESPACHO_HASH_PARAM);
+    const rest = params.toString();
+    try { window.history.replaceState(null, document.title, `${window.location.pathname}${window.location.search}${rest ? `#${rest}` : ''}`); } catch (_) {}
+    try { return sanitizeDespachoAcao(JSON.parse(raw)); } catch (_) { return null; }
+  }
+  function openModal(acaoArg) {
     if (document.getElementById(MODAL_ID)) return; const context = buildContext(); if (!context) return;
+    const acao = sanitizeDespachoAcao(acaoArg); if (acao) context.payload.despachoAcao = acao;
     const overlay = document.createElement('div'); overlay.id = MODAL_ID; overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true'); Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483647', background: 'rgba(15,23,42,.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' });
     const modalPanel = document.createElement('div'); Object.assign(modalPanel.style, { position: 'relative', width: 'min(1240px,96vw)', height: 'min(920px,94vh)', overflow: 'hidden', borderRadius: '12px', background: '#fff' });
     const frame = document.createElement('iframe'); frame.id = IFRAME_ID; frame.src = `${SIAGES_ORIGIN}/suap-extensao/despacho`; frame.title = 'Gerador de Despacho de Liquidação do SIAGES'; frame.allow = 'clipboard-read; clipboard-write'; Object.assign(frame.style, { width: '100%', height: '100%', border: '0' });
@@ -2442,6 +2464,11 @@
     }
     return undefined;
   });
-  window.__siagesSuapProcessDocument = { isScannedDocumentPage, getProcessId, getProcessNumber, buildContext, parseProcessRoute, installToolkit, installButton: installToolkit, installFinancePanel: openProcessBridge, openFinanceBridge: openProcessBridge, renderFinanceSummary, renderAiPanel, openModal, closeModal, openBeneficiaryDocsModal, closeBeneficiaryDocsModal, openDocumentAnalysisModal, closeDocumentAnalysisModal, scanDocumentCards, installDocumentAnalysis, disposeDocumentAnalysis, classifyDocumentForAnalysis, downloadProcessPdfFromSuap, htmlToBlockText, collectLcDocumentSources, collectLcDocuments, parseAlunoPage, fetchAlunosByMatricula, readDefinitionField, renderLcCard, requestLcRebuild, normalizeSnippetKey, selectTab, retrySync, toggleTheme, toggleMaximized, toggleCollapsed, syncProcessToRegistry };
-  if (!window.__SIAGES_SUAP_PROCESS_TEST__) void installToolkit();
+  window.__siagesSuapProcessDocument = { isScannedDocumentPage, getProcessId, getProcessNumber, buildContext, parseProcessRoute, installToolkit, installButton: installToolkit, installFinancePanel: openProcessBridge, openFinanceBridge: openProcessBridge, renderFinanceSummary, renderAiPanel, openModal, closeModal, consumeDespachoHash, openBeneficiaryDocsModal, closeBeneficiaryDocsModal, openDocumentAnalysisModal, closeDocumentAnalysisModal, scanDocumentCards, installDocumentAnalysis, disposeDocumentAnalysis, classifyDocumentForAnalysis, downloadProcessPdfFromSuap, htmlToBlockText, collectLcDocumentSources, collectLcDocuments, parseAlunoPage, fetchAlunosByMatricula, readDefinitionField, renderLcCard, requestLcRebuild, normalizeSnippetKey, selectTab, retrySync, toggleTheme, toggleMaximized, toggleCollapsed, syncProcessToRegistry };
+  if (!window.__SIAGES_SUAP_PROCESS_TEST__) {
+    void Promise.resolve(installToolkit()).then(() => {
+      const acao = consumeDespachoHash();
+      if (acao && getProcessId()) openModal(acao);
+    }).catch(() => undefined);
+  }
 })();

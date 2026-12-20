@@ -122,3 +122,45 @@ describe('modelos do despacho de liquidação', () => {
     }
   });
 });
+
+describe('despacho de liquidação como etapa de fluxo da extensão', () => {
+  it('modelo fixado pelo fluxo troca o texto do inferido pelo padrão do modelo escolhido', () => {
+    const inferido = buildDespachoLiquidacaoHtml(context, { campus: 'Mossoró' });
+    expect(inferido).toContain('presta&ccedil;&atilde;o de servi&ccedil;os');
+    const forcado = buildDespachoLiquidacaoHtml(context, { campus: 'Mossoró' }, 'aquisicao');
+    expect(forcado).toContain('fornecimento de');
+    expect(forcado).not.toContain('presta&ccedil;&atilde;o de servi&ccedil;os');
+  });
+
+  it('aceita só a ação válida vinda da extensão (modelo, documento, campos e próxima etapa)', async () => {
+    const { sanitizeDespachoAcao } = await import('@/lib/suapExtensionDispatch');
+    expect(sanitizeDespachoAcao({ finalidade: 'invalida' })).toBeUndefined();
+    expect(sanitizeDespachoAcao({
+      finalidade: 'servico', templateId: '12a', campos: [{ name: 'tipo', value: '10', label: 'Tipo' }, { name: 'bad name', value: '1' }], flowToken: { v: 1, next: 'forward:encdg' },
+    })).toEqual({ finalidade: 'servico', campos: [{ name: 'tipo', value: '10', label: 'Tipo' }], flowToken: { v: 1, next: 'forward:encdg' } });
+  });
+
+  it('a clonagem usa o documento modelo do SUAP, os campos e leva a próxima etapa do fluxo', async () => {
+    const { buildSuapCloneUrl, parseSuapClonePayloadFromFragment } = await import('@/lib/suapCloneAutomation');
+    const html = '<div>Assunto: Autorização para a Liquidação da Despesa</div><div>Texto</div>';
+    const url = buildSuapCloneUrl({ documentType: 'despacho', html, templateId: '777', fields: [{ name: 'tipo', value: '10' }], flowToken: { v: 1, next: 'forward:encdg' } });
+    expect(url.startsWith('https://suap.ifrn.edu.br/documento_eletronico/clonar_documento/777/#')).toBe(true);
+    const hash = url.split('#')[1];
+    expect(new URLSearchParams(hash).get('siagesFlow')).toBe(JSON.stringify({ v: 1, next: 'forward:encdg' }));
+    expect(JSON.parse(new URLSearchParams(hash).get('siagesClone')!).fields).toEqual([{ name: 'tipo', value: '10' }]);
+    expect(parseSuapClonePayloadFromFragment(hash)?.subject).toContain('Liquidação');
+  });
+
+  it('a extensão oferece os 7 despachos na biblioteca de fluxos e guarda o documento modelo de cada um', () => {
+    const api = (globalThis as unknown as {
+      SiagesUserPreferences: { normalize: (raw: unknown) => { despachoDocumentos: Record<string, unknown> } };
+      SiagesFlows: { listLibrary: (prefs: unknown) => Array<{ id: string; items: Array<{ ref: string }> }>; validateFlow: (flow: unknown, prefs: unknown) => unknown[]; normalizeFlow: (raw: unknown) => unknown };
+    });
+    const prefs = api.SiagesUserPreferences.normalize({ despachoDocumentos: { servico: { templateId: '777', campos: [{ name: 'tipo', value: '10', text: 'Despacho' }] }, bogus: { templateId: '1' } } });
+    expect(prefs.despachoDocumentos).toEqual({ servico: { templateId: '777', campos: [{ name: 'tipo', label: 'tipo', value: '10', text: 'Despacho' }] } });
+    const docs = api.SiagesFlows.listLibrary(prefs).find((group) => group.id === 'doc')!.items.map((item) => item.ref);
+    expect(docs).toEqual(['despacho:servico', 'despacho:aquisicao', 'despacho:projeto', 'despacho:bolsa', 'despacho:transporte', 'despacho:pafe', 'despacho:moradia']);
+    const flow = api.SiagesFlows.normalizeFlow({ id: 'liq', nome: 'Liquidação', gatilho: 'liqf', etapas: ['despacho:servico'], ativo: true });
+    expect(api.SiagesFlows.validateFlow(flow, prefs)).toEqual([]);
+  });
+});

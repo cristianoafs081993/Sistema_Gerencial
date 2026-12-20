@@ -3242,10 +3242,7 @@ const uploadShortcutList = createShortcutListController({
 
 // Campos do formulário de clonagem do SUAP no modelo de documento: as opções vêm do próprio SUAP
 // (GET da página de clonagem do documento modelo); o modelo guarda só o escolhido.
-const documentCamposControl = (() => {
-  const listEl = document.getElementById('document-fields-list');
-  const loadButton = document.getElementById('btn-document-fields-load');
-  const messageEl = document.getElementById('document-fields-message');
+function createCamposControl({ templateInput, listEl, loadButton, messageEl }) {
   let saved = [];
   let live = null;
   let loadedFor = '';
@@ -3310,7 +3307,7 @@ const documentCamposControl = (() => {
   }
 
   async function load() {
-    const templateId = String(documentFields.templateId?.value || '').trim();
+    const templateId = String(templateInput?.value || '').trim();
     if (!/^\d+$/.test(templateId)) {
       setFormMessage(messageEl, 'Informe primeiro o ID do documento modelo no SUAP.', true);
       return;
@@ -3345,11 +3342,11 @@ const documentCamposControl = (() => {
     if (loadButton) loadButton.disabled = false;
     setFormMessage(messageEl, '');
     render();
-    if (/^\d+$/.test(String(documentFields.templateId?.value || '').trim())) void load();
+    if (/^\d+$/.test(String(templateInput?.value || '').trim())) void load();
   }
 
   function read() {
-    if (!live || loadedFor !== String(documentFields.templateId?.value || '').trim()) return saved;
+    if (!live || loadedFor !== String(templateInput?.value || '').trim()) return saved;
     const out = [];
     for (const control of listEl?.querySelectorAll('[data-field-name]') || []) {
       const field = live.find((item) => item.name === control.dataset.fieldName);
@@ -3362,11 +3359,26 @@ const documentCamposControl = (() => {
   }
 
   loadButton?.addEventListener('click', () => { void load(); });
-  documentFields.templateId?.addEventListener('change', () => {
-    if (/^\d+$/.test(String(documentFields.templateId.value || '').trim())) void load();
+  templateInput?.addEventListener('change', () => {
+    if (/^\d+$/.test(String(templateInput.value || '').trim())) void load();
   });
   return { fill, read, load };
-})();
+}
+
+const despachoTemplateInput = document.getElementById('despacho-template-id');
+const despachoCamposControl = createCamposControl({
+  templateInput: despachoTemplateInput,
+  listEl: document.getElementById('despacho-fields-list'),
+  loadButton: document.getElementById('btn-despacho-fields-load'),
+  messageEl: document.getElementById('despacho-fields-message'),
+});
+
+const documentCamposControl = createCamposControl({
+  templateInput: documentFields.templateId,
+  listEl: document.getElementById('document-fields-list'),
+  loadButton: document.getElementById('btn-document-fields-load'),
+  messageEl: document.getElementById('document-fields-message'),
+});
 
 const documentShortcutList = createShortcutListController({
   kind: 'document',
@@ -3666,6 +3678,24 @@ async function captureDocumentTemplate() {
   }
 }
 
+document.getElementById('btn-despacho-template-capture')?.addEventListener('click', () => {
+  void (async () => {
+    try {
+      const tab = await getTargetTab();
+      const match = String(tab?.url || '').match(SUAP_DOCUMENT_PAGE_REGEX);
+      if (!match) {
+        setFormMessage(despachoFormMessage, 'Abra no SUAP o documento que servirá de modelo e tente de novo.', true);
+        return;
+      }
+      if (despachoTemplateInput) despachoTemplateInput.value = match[1];
+      setFormMessage(despachoFormMessage, `Documento #${match[1]} copiado da aba aberta.`);
+      void despachoCamposControl.load();
+    } catch (error) {
+      setFormMessage(despachoFormMessage, formatExtensionAuthError(error), true);
+    }
+  })();
+});
+
 // Despachos de liquidação do SIAGES: uma linha por finalidade, com o texto completo editável e variáveis.
 function despachoModeloInfo(id) {
   return preferencesApi.DESPACHO_MODELOS.find((modelo) => modelo.id === id);
@@ -3680,7 +3710,11 @@ function renderDespachoModels() {
     return createShortcutRow({
       shortcut: modelo.code,
       name: modelo.label,
-      meta: `${customized ? 'Personalizado' : 'Padrão do SIAGES'} · ${corpo}`,
+      meta: [
+        customized ? 'Personalizado' : 'Padrão do SIAGES',
+        userPreferences.despachoDocumentos?.[modelo.id]?.templateId ? `Modelo SUAP #${userPreferences.despachoDocumentos[modelo.id].templateId}` : '',
+        corpo,
+      ].filter(Boolean).join(' · '),
       editing: editorOpen && despachoEditing === modelo.id,
       onEdit: () => openDespachoEditor(modelo.id),
       secondaryAction: {
@@ -3731,6 +3765,9 @@ function openDespachoEditor(id) {
   despachoEditing = id;
   renderDespachoVariables();
   fillDespachoEditor(preferencesApi.despachoTemplate(userPreferences, id));
+  const despachoDoc = userPreferences.despachoDocumentos?.[id] || {};
+  if (despachoTemplateInput) despachoTemplateInput.value = despachoDoc.templateId || '';
+  despachoCamposControl.fill(despachoDoc.campos);
   despachoEditorTitle.textContent = `Despacho de liquidação — ${modelo.label}`;
   setFormMessage(despachoFormMessage, '');
   despachoEditor.hidden = false;
@@ -3753,8 +3790,17 @@ async function saveDespachoModel(event) {
   const modelo = despachoModeloInfo(despachoEditing);
   if (!modelo) return;
   const despachoModelos = { ...userPreferences.despachoModelos, [modelo.id]: readFields(despachoFields) };
+  const despachoDocumentos = { ...userPreferences.despachoDocumentos };
+  const templateId = String(despachoTemplateInput?.value || '').trim();
+  if (templateId && !/^\d{1,20}$/.test(templateId)) {
+    setFormMessage(despachoFormMessage, 'O ID do documento modelo no SUAP tem só números.', true);
+    return;
+  }
+  const campos = templateId ? despachoCamposControl.read() : [];
+  if (templateId || campos.length) despachoDocumentos[modelo.id] = { ...(templateId ? { templateId } : {}), ...(campos.length ? { campos } : {}) };
+  else delete despachoDocumentos[modelo.id];
   try {
-    await persistPreferences({ ...userPreferences, despachoModelos });
+    await persistPreferences({ ...userPreferences, despachoModelos, despachoDocumentos });
     closeDespachoEditor();
     setFormMessage(despachoMessage, `Modelo ${modelo.label} salvo. Vale nos próximos despachos gerados no SIAGES.`);
   } catch (error) {

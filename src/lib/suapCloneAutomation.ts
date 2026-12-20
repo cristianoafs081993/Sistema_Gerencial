@@ -12,12 +12,21 @@ export interface SuapCloneAutomationPayload {
   mode: SuapCloneAutomationMode;
   contentHtml?: string;
   plainText?: string;
+  /** Campos do formulário de clonagem do SUAP escolhidos no modelo (a extensão preenche). */
+  fields?: SuapCloneField[];
 }
+
+export type SuapCloneField = { name: string; value: string; label?: string };
 
 interface BuildSuapCloneUrlOptions {
   documentType: Exclude<SuapCloneDocumentType, 'contrato'>;
   html?: string;
   mode?: SuapCloneAutomationMode;
+  /** Documento modelo do SUAP configurado no modelo da extensão (no lugar do padrão do SIAGES). */
+  templateId?: string;
+  fields?: SuapCloneField[];
+  /** Próxima etapa do fluxo da extensão: segue no hash como siagesFlow. */
+  flowToken?: Record<string, unknown>;
 }
 
 export const SUAP_CLONE_FRAGMENT_PARAM = 'siagesClone';
@@ -129,14 +138,22 @@ export function buildSuapCloneUrl({
   documentType,
   html = '',
   mode = 'review',
+  templateId,
+  fields,
+  flowToken,
 }: BuildSuapCloneUrlOptions): string {
-  const baseUrl = getSuapCloneBaseUrl(documentType);
+  const customId = templateId && /^\d{1,20}$/.test(templateId) ? templateId : '';
+  const baseUrl = customId
+    ? `https://suap.ifrn.edu.br/documento_eletronico/clonar_documento/${customId}/`
+    : getSuapCloneBaseUrl(documentType);
   const subject = documentType === 'despacho' ? extractSuapSubjectFromHtml(html) : null;
+  const flowPart = flowToken ? `&siagesFlow=${encodeURIComponent(JSON.stringify(flowToken))}` : '';
 
-  if (!subject) return baseUrl;
+  if (!subject) return flowPart ? `${baseUrl}#${flowPart.slice(1)}` : baseUrl;
 
   const payload = createSuapCloneAutomationPayload(documentType, subject, mode, html);
-  return `${baseUrl}#${encodeSuapClonePayload(payload)}`;
+  if (fields?.length) payload.fields = fields.slice(0, 12).map((field) => ({ name: field.name, value: field.value, ...(field.label ? { label: field.label } : {}) }));
+  return `${baseUrl}#${encodeSuapClonePayload(payload)}${flowPart}`;
 }
 
 function normalizeText(text: string): string {

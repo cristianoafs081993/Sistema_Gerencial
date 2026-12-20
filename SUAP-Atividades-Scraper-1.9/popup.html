@@ -673,6 +673,19 @@
         <label>Texto<textarea id="despacho-corpo" maxlength="2000"></textarea></label>
         <label>Encaminhamento final<textarea id="despacho-encaminhamento" maxlength="1500"></textarea></label>
         <label>Fecho<input id="despacho-fecho" maxlength="300"></label>
+        <fieldset class="destination">
+          <legend>Documento no SUAP (para usar em fluxos)</legend>
+          <p class="helper">Nos fluxos, este despacho é gerado pelo SIAGES e clonado a partir deste documento modelo do SUAP. Em branco, vale o modelo padrão do SIAGES.</p>
+          <div class="template-field-row">
+            <label>ID do documento modelo no SUAP<input id="despacho-template-id" inputmode="numeric" placeholder="1026154" maxlength="20"></label>
+            <button id="btn-despacho-template-capture" type="button" class="secondary">Usar documento aberto</button>
+          </div>
+          <div id="despacho-fields-list" class="document-fields-list"></div>
+          <div class="actions">
+            <button id="btn-despacho-fields-load" type="button" class="secondary">Carregar campos do SUAP</button>
+          </div>
+          <p id="despacho-fields-message" class="helper form-message" role="status" aria-live="polite"></p>
+        </fieldset>
         <div class="actions actions-end">
           <button id="btn-despacho-reset" type="button" class="secondary">Restaurar padrão</button>
           <button id="btn-despacho-cancel" type="button" class="secondary">Cancelar</button>

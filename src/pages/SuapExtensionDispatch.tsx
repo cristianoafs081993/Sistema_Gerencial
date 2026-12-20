@@ -114,6 +114,7 @@ export default function SuapExtensionDispatch() {
       queue={dispatch.queue}
       onQueueChange={(queue) => setDispatch((current) => current ? { ...current, queue } : current)}
       despachoModelo={despachoModelo}
+      acao={context?.despachoAcao}
     />
   );
 }

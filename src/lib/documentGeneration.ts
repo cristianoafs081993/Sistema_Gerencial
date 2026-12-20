@@ -1,4 +1,4 @@
-import { despachoCampusHtml, despachoFieldHtml, type DespachoFinalidadeModelo, type DespachoModelo, type DespachoVariables } from '@/lib/despachoModelo';
+import { DESPACHO_TEMPLATE_DEFAULTS, despachoCampusHtml, despachoFieldHtml, despachoTemplateText, renderDespachoTemplate, resolveDespachoCampus, type DespachoFinalidadeModelo, type DespachoModelo, type DespachoVariables } from '@/lib/despachoModelo';
 import { supabase } from '@/lib/supabase';
 import { fetchSupabaseRestRows } from '@/lib/supabaseRest';
 import { formatCurrency, formatDocumentoId, formatarDocumento, parseCurrency } from '@/lib/utils';
@@ -1370,7 +1370,7 @@ export async function buildResolvedContextFromSuapProcess(
   return buildContextFromSuap(processoLite, relatedMaps.forSuap(processoLite));
 }
 
-export function buildDespachoLiquidacaoHtml(context: ResolvedDocumentContext, modelo?: DespachoModelo) {
+export function buildDespachoLiquidacaoHtml(context: ResolvedDocumentContext, modelo?: DespachoModelo, finalidadeForcada?: DespachoFinalidadeModelo) {
   const campusHtml = despachoCampusHtml(modelo);
   const categoria = inferObjetoCategoria(context);
   const isFolhaPagamento = !!context.favorecido && /folha de pagamento/i.test(context.favorecido);
@@ -1391,9 +1391,11 @@ export function buildDespachoLiquidacaoHtml(context: ResolvedDocumentContext, mo
     : '';
 
   // Modelo da finalidade (personalizável na extensão) e valores das variáveis do texto.
-  const finalidade: DespachoFinalidadeModelo = categoria === 'bolsa'
+  // Etapa de fluxo da extensão pode fixar o modelo (ex.: "aquisicao"); sem isso, vale a categoria do processo.
+  const finalidadeInferida: DespachoFinalidadeModelo = categoria === 'bolsa'
     ? (context.projeto ? 'projeto' : 'bolsa-sem-projeto')
     : categoria === 'aquisicao' ? 'aquisicao' : 'servico';
+  const finalidade: DespachoFinalidadeModelo = finalidadeForcada || finalidadeInferida;
   const variables: DespachoVariables = {
     processo: context.processo,
     favorecido: context.favorecido?.toUpperCase(),
@@ -1429,6 +1431,11 @@ export function buildDespachoLiquidacaoHtml(context: ResolvedDocumentContext, mo
       : '';
 
     htmlTexto = `Considerando a regularidade da documenta&ccedil;&atilde;o apresentada e o ateste ${trechoObjeto}${trechoContrato}, no &acirc;mbito do <i>Campus</i> ${campusHtml} (Processo n&ordm; ${processoHtml}), <b>AUTORIZO</b> a liquida&ccedil;&atilde;o da despesa no valor de ${valorHtml}, referente ao empenho ${empenhoHtml}, em favor de ${favorecidoHtml}.`;
+  }
+
+  // Modelo fixado diferente do inferido e sem texto próprio: usa o texto padrão desse modelo.
+  if (finalidade !== finalidadeInferida && !despachoTemplateText(modelo, finalidade, 'corpo')) {
+    htmlTexto = renderDespachoTemplate(DESPACHO_TEMPLATE_DEFAULTS[finalidade].corpo, { ...variables, campus: resolveDespachoCampus(modelo) });
   }
 
   const field = (name: Parameters<typeof despachoFieldHtml>[2], fallbackHtml: string) =>
