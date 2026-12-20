@@ -236,6 +236,10 @@
     .status-success { color: var(--success); }
     .status-info { color: var(--primary); }
 
+    /* Campos do SUAP no modelo de documento */
+    .document-fields-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; margin: 8px 0; }
+    .document-fields-list .helper { grid-column: 1 / -1; margin: 0; }
+    .document-field select:disabled { opacity: .7; }
     /* Modelos e preenchimentos */
     code { padding: 0 5px; border-radius: 5px; background: var(--muted); font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 11.5px; }
     .form-message { margin: 10px 0 0; }
@@ -736,6 +740,15 @@
         </div>
         <label>Assunto<input id="document-assunto" placeholder="Autorização para a Liquidação da Despesa" maxlength="200"></label>
         <label>Texto<textarea id="document-texto" placeholder="Texto colocado no editor do SUAP. Deixe uma linha em branco entre os parágrafos." maxlength="3000"></textarea></label>
+        <fieldset id="document-suap-fields" class="destination">
+          <legend>Campos do SUAP</legend>
+          <p class="helper">Os campos e as opções vêm do formulário de clonagem do próprio SUAP, para o documento modelo acima. Deixe em branco o que o SUAP já preenche sozinho.</p>
+          <div id="document-fields-list" class="document-fields-list"></div>
+          <div class="actions">
+            <button id="btn-document-fields-load" type="button" class="secondary">Carregar campos do SUAP</button>
+          </div>
+          <p id="document-fields-message" class="helper form-message" role="status" aria-live="polite"></p>
+        </fieldset>
         <fieldset id="document-chain-fieldset" class="destination chain-fieldset">
           <legend>Fluxo automático</legend>
           <label class="sync-option chain-option">

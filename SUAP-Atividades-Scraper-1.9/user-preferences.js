@@ -353,16 +353,123 @@
     };
   }
 
+  // Campos do formulário de clonagem do SUAP guardados no modelo: só o escolhido (nome do campo, rótulo,
+  // valor e o texto da opção). As opções vêm do próprio SUAP na hora de editar (parseSuapCloneForm).
+  const MAX_DOCUMENT_FIELDS = 12;
+  // Campos que a extensão já preenche (assunto, texto) ou que não são escolha do usuário.
+  const SUAP_FIELD_IGNORED = new Set(['csrfmiddlewaretoken', 'assunto', 'texto', 'corpo', 'conteudo', 'next', '_save', '_continue', '_addanother']);
+  const FIELD_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_\-]{0,59}$/;
+
+  function normalizeDocumentFields(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const field of raw) {
+      const name = String(field?.name || '').trim();
+      if (!FIELD_NAME_PATTERN.test(name) || seen.has(name) || SUAP_FIELD_IGNORED.has(name)) continue;
+      const value = singleLine(field?.value, 200);
+      seen.add(name);
+      out.push({
+        name,
+        label: singleLine(field?.label, 80) || name,
+        value,
+        text: singleLine(field?.text, 120) || value,
+      });
+      if (out.length >= MAX_DOCUMENT_FIELDS) break;
+    }
+    return out;
+  }
+
   function normalizeDocumentShortcut(raw) {
     const nextAction = normalizeNextAction(raw?.nextAction);
+    const campos = normalizeDocumentFields(raw?.campos);
     return {
       shortcut: normalizeShortcut(raw?.shortcut),
       title: singleLine(raw?.title, 120),
       templateId: normalizeTemplateId(raw?.templateId),
       assunto: singleLine(raw?.assunto, 200),
       texto: multiLine(raw?.texto, DOCUMENT_TEXT_MAX),
+      ...(campos.length ? { campos } : {}),
       ...(nextAction ? { nextAction } : {}),
     };
+  }
+
+
+  function suapFieldLabel(doc, element) {
+    const clean = (text) => singleLine(String(text || '').replace(/[:*]+\s*$/, ''), 80);
+    if (element.id && element.type !== 'radio') {
+      const label = doc.querySelector(`label[for="${element.id.replace(/"/g, '')}"]`);
+      if (label && clean(label.textContent)) return clean(label.textContent);
+    }
+    const legend = element.closest('fieldset')?.querySelector('legend');
+    const row = element.closest('.form-row, .field-box, .form-group, tr, p, div');
+    const rowLabel = row?.querySelector('label, th, dt');
+    if (element.type === 'radio' && rowLabel && rowLabel.getAttribute('for') !== element.id && clean(rowLabel.textContent)) return clean(rowLabel.textContent);
+    if (legend && clean(legend.textContent)) return clean(legend.textContent);
+    if (rowLabel && clean(rowLabel.textContent)) return clean(rowLabel.textContent);
+    return element.name;
+  }
+
+  /**
+   * Lê o formulário de clonagem de documento do SUAP (HTML ou Document) e devolve os campos com as opções
+   * que o próprio SUAP oferece: [{name, label, type: 'select'|'radio'|'checkbox'|'text', options, value, text, required}].
+   * Listas carregadas por busca (sem opções no HTML) voltam com remote: true, para o usuário preencher no SUAP.
+   */
+  function parseSuapCloneForm(source) {
+    let doc = source;
+    if (typeof source === 'string') {
+      if (typeof DOMParser !== 'function') return [];
+      doc = new DOMParser().parseFromString(source, 'text/html');
+    }
+    if (!doc?.querySelector) return [];
+    const subject = doc.querySelector('#id_assunto, [name="assunto"]');
+    const form = subject?.closest('form')
+      || Array.from(doc.querySelectorAll('form')).find((item) => String(item.getAttribute('method') || '').toLowerCase() === 'post' && !/logout/.test(item.getAttribute('action') || ''));
+    if (!form) return [];
+    const fields = [];
+    const byName = new Map();
+    for (const element of Array.from(form.querySelectorAll('select, input, textarea'))) {
+      const name = String(element.getAttribute('name') || '').trim();
+      if (!FIELD_NAME_PATTERN.test(name) || SUAP_FIELD_IGNORED.has(name)) continue;
+      const tag = element.tagName.toLowerCase();
+      const type = String(element.getAttribute('type') || (tag === 'input' ? 'text' : tag)).toLowerCase();
+      if (['hidden', 'submit', 'button', 'reset', 'file', 'password', 'image'].includes(type)) continue;
+      if (element.closest('[hidden]') || /display\s*:\s*none/i.test(element.closest('.form-row')?.getAttribute('style') || '')) continue;
+      const required = element.hasAttribute('required') || Boolean(element.closest('.required, .form-row.required'));
+      if (tag === 'select') {
+        if (element.multiple) continue;
+        const options = Array.from(element.options).filter((opt) => String(opt.value) !== '').map((opt) => ({ value: String(opt.value), text: singleLine(opt.textContent, 120) }));
+        const selected = Array.from(element.options).find((opt) => opt.selected && String(opt.value) !== '');
+        const field = {
+          name, label: suapFieldLabel(doc, element), type: 'select', options,
+          value: selected ? String(selected.value) : '', text: selected ? singleLine(selected.textContent, 120) : '', required,
+          ...(options.length ? {} : { remote: true }),
+        };
+        byName.set(name, field);
+        fields.push(field);
+      } else if (type === 'radio') {
+        let field = byName.get(name);
+        if (!field) {
+          field = { name, label: suapFieldLabel(doc, element), type: 'radio', options: [], value: '', text: '', required };
+          byName.set(name, field);
+          fields.push(field);
+        }
+        const optionLabel = (element.id && doc.querySelector(`label[for="${element.id.replace(/"/g, '')}"]`)?.textContent) || element.closest('label')?.textContent || element.value;
+        field.options.push({ value: String(element.value), text: singleLine(optionLabel, 120) });
+        if (element.checked) { field.value = String(element.value); field.text = singleLine(optionLabel, 120); }
+      } else if (type === 'checkbox') {
+        if (byName.has(name)) continue;
+        const field = { name, label: suapFieldLabel(doc, element), type: 'checkbox', options: [{ value: 'on', text: 'Sim' }, { value: '', text: 'Não' }], value: element.checked ? 'on' : '', text: element.checked ? 'Sim' : 'Não', required: false };
+        byName.set(name, field);
+        fields.push(field);
+      } else if (!byName.has(name)) {
+        const value = singleLine(element.value || element.textContent || '', 200);
+        const field = { name, label: suapFieldLabel(doc, element), type: 'text', options: [], value, text: value, required };
+        byName.set(name, field);
+        fields.push(field);
+      }
+    }
+    return fields.slice(0, 30);
   }
 
   // Regras do atalho comuns às três listas; others traz os atalhos de todas as listas, menos o editado.
@@ -896,6 +1003,9 @@
     remapNextActionRefs,
     findDependentNextActions,
     documentContentHtml,
+    normalizeDocumentFields,
+    parseSuapCloneForm,
+    MAX_DOCUMENT_FIELDS,
     cloneDefaultForward,
     cloneDefaultSemDespacho,
     cloneDefaultUpload,

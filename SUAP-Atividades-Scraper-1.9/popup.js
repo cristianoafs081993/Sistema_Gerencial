@@ -3240,6 +3240,134 @@ const uploadShortcutList = createShortcutListController({
   savedMessage: (item) => `Atalho ${item.shortcut} salvo. Na paleta, use “${item.shortcut} <ID do processo>”.`,
 });
 
+// Campos do formulário de clonagem do SUAP no modelo de documento: as opções vêm do próprio SUAP
+// (GET da página de clonagem do documento modelo); o modelo guarda só o escolhido.
+const documentCamposControl = (() => {
+  const listEl = document.getElementById('document-fields-list');
+  const loadButton = document.getElementById('btn-document-fields-load');
+  const messageEl = document.getElementById('document-fields-message');
+  let saved = [];
+  let live = null;
+  let loadedFor = '';
+  let request = 0;
+
+  const savedByName = () => new Map(saved.map((field) => [field.name, field]));
+
+  function render() {
+    if (!listEl) return;
+    const chosen = savedByName();
+    if (!live) {
+      listEl.replaceChildren(...saved.map((field) => {
+        const row = document.createElement('p');
+        row.className = 'helper document-field-saved';
+        row.textContent = `${field.label}: ${field.text || field.value || '(vazio)'}`;
+        return row;
+      }));
+      return;
+    }
+    const rows = live.map((field) => {
+      const label = document.createElement('label');
+      label.className = 'document-field';
+      label.append(document.createTextNode(field.label + (field.required ? ' *' : '')));
+      const current = chosen.get(field.name);
+      if (field.type === 'text') {
+        const input = document.createElement('input');
+        input.dataset.fieldName = field.name;
+        input.maxLength = 200;
+        input.value = current?.value || '';
+        input.placeholder = field.value ? `SUAP sugere: ${field.value}` : 'Deixar como o SUAP vier';
+        label.append(input);
+        return label;
+      }
+      const select = document.createElement('select');
+      select.dataset.fieldName = field.name;
+      const keep = document.createElement('option');
+      keep.value = '';
+      keep.textContent = field.text ? `Deixar como o SUAP vier (${field.text})` : 'Deixar como o SUAP vier';
+      select.append(keep);
+      for (const option of field.options) {
+        const item = document.createElement('option');
+        item.value = option.value;
+        item.textContent = option.text || option.value;
+        select.append(item);
+      }
+      if (current && field.options.some((option) => option.value === current.value)) select.value = current.value;
+      if (field.remote) {
+        select.disabled = true;
+        keep.textContent = 'Escolha no SUAP (lista por busca)';
+      }
+      label.append(select);
+      return label;
+    });
+    const gone = saved.filter((field) => !live.some((item) => item.name === field.name));
+    if (gone.length) {
+      const note = document.createElement('p');
+      note.className = 'helper';
+      note.textContent = `Não existem mais no SUAP e serão retirados ao salvar: ${gone.map((field) => field.label).join(', ')}.`;
+      rows.push(note);
+    }
+    listEl.replaceChildren(...rows);
+  }
+
+  async function load() {
+    const templateId = String(documentFields.templateId?.value || '').trim();
+    if (!/^\d+$/.test(templateId)) {
+      setFormMessage(messageEl, 'Informe primeiro o ID do documento modelo no SUAP.', true);
+      return;
+    }
+    const ticket = ++request;
+    if (loadButton) loadButton.disabled = true;
+    setFormMessage(messageEl, 'Carregando os campos do SUAP…');
+    try {
+      const html = await fetchSuapHtmlPage(`/documento_eletronico/clonar_documento/${templateId}/`);
+      if (ticket !== request) return;
+      const fields = html ? preferencesApi.parseSuapCloneForm(html) : [];
+      if (!fields.length) {
+        setFormMessage(messageEl, 'Não encontrei o formulário de clonagem desse documento no SUAP. Confira o ID e se você pode cloná-lo.', true);
+        return;
+      }
+      live = fields;
+      loadedFor = templateId;
+      render();
+      setFormMessage(messageEl, `${fields.length} campo(s) carregado(s) do SUAP.`);
+    } catch (error) {
+      if (ticket === request) setFormMessage(messageEl, error?.code === 'SUAP_LOGIN_REQUIRED' ? 'Entre no SUAP neste navegador e clique em “Carregar campos do SUAP”.' : (error?.message || 'Não consegui carregar os campos do SUAP.'), true);
+    } finally {
+      if (ticket === request && loadButton) loadButton.disabled = false;
+    }
+  }
+
+  function fill(campos) {
+    request += 1;
+    saved = Array.isArray(campos) ? campos.map((field) => ({ ...field })) : [];
+    live = null;
+    loadedFor = '';
+    if (loadButton) loadButton.disabled = false;
+    setFormMessage(messageEl, '');
+    render();
+    if (/^\d+$/.test(String(documentFields.templateId?.value || '').trim())) void load();
+  }
+
+  function read() {
+    if (!live || loadedFor !== String(documentFields.templateId?.value || '').trim()) return saved;
+    const out = [];
+    for (const control of listEl?.querySelectorAll('[data-field-name]') || []) {
+      const field = live.find((item) => item.name === control.dataset.fieldName);
+      const value = String(control.value || '').trim();
+      if (!field || !value || control.disabled) continue;
+      const text = field.type === 'text' ? value : (field.options.find((option) => option.value === value)?.text || value);
+      out.push({ name: field.name, label: field.label, value, text });
+    }
+    return out;
+  }
+
+  loadButton?.addEventListener('click', () => { void load(); });
+  documentFields.templateId?.addEventListener('change', () => {
+    if (/^\d+$/.test(String(documentFields.templateId.value || '').trim())) void load();
+  });
+  return { fill, read, load };
+})();
+
 const documentShortcutList = createShortcutListController({
   kind: 'document',
   key: 'documentShortcuts',
@@ -3258,12 +3386,13 @@ const documentShortcutList = createShortcutListController({
   newTitle: 'Novo atalho de documento',
   emptyText: 'Nenhum atalho de documento. Use o botão + e informe o documento do SUAP que serve de modelo.',
   title: (item) => preferencesApi.documentTitle(item),
-  meta: (item) => `Modelo #${item.templateId} · ${item.assunto}`,
+  meta: (item) => [`Modelo #${item.templateId}`, item.assunto, ...(item.campos || []).map((field) => field.text)].filter(Boolean).join(' · '),
   blank: () => ({ shortcut: '', title: '', templateId: '', assunto: '', texto: '' }),
   fill: (item) => {
     for (const [key, input] of Object.entries(documentFields)) if (input) input.value = item[key] || '';
+    documentCamposControl.fill(item.campos);
   },
-  read: () => preferencesApi.normalizeDocumentShortcut({ ...readFields(documentFields), nextAction: documentChainControl.read() }),
+  read: () => preferencesApi.normalizeDocumentShortcut({ ...readFields(documentFields), campos: documentCamposControl.read(), nextAction: documentChainControl.read() }),
   validate: (item, others) => preferencesApi.validateDocumentShortcut(item, others),
   savedMessage: (item) => `Atalho ${item.shortcut} salvo. Na paleta, digite “${item.shortcut}” para criar o documento.`,
 });
@@ -3531,6 +3660,7 @@ async function captureDocumentTemplate() {
     }
     documentFields.templateId.value = match[1];
     setFormMessage(documentFormMessage, `Documento #${match[1]} copiado da aba aberta.`);
+    void documentCamposControl.load();
   } catch (error) {
     setFormMessage(documentFormMessage, formatExtensionAuthError(error), true);
   }

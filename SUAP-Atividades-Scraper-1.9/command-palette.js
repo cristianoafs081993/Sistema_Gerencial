@@ -2288,6 +2288,10 @@
       subject: item.assunto,
       mode: 'review',
       ...(contentHtml ? { contentHtml, plainText: item.texto } : {}),
+      // Campos do formulário de clonagem escolhidos no modelo (tipo, nível de acesso etc.).
+      ...(Array.isArray(item.campos) && item.campos.length
+        ? { fields: item.campos.map((field) => ({ name: field.name, value: field.value, label: field.label })) }
+        : {}),
     };
     return `${SUAP_APP_URL}/documento_eletronico/clonar_documento/${item.templateId}/#siagesClone=${encodeURIComponent(JSON.stringify(payload))}`;
   }
