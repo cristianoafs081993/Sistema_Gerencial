@@ -44,6 +44,8 @@
         contentHtml: payload.contentHtml || '',
         plainText: payload.plainText || '',
         ...(fields.length ? { fields } : {}),
+        // De onde vieram as variáveis do texto (ex.: "dados do último processo aberto, 23035..."), para o aviso.
+        ...(typeof payload.dataNote === 'string' && cleanText(payload.dataNote) ? { dataNote: cleanText(payload.dataNote).slice(0, 160) } : {}),
       };
     } catch (error) {
       return null;
@@ -238,7 +240,8 @@
     if (missing.length) {
       showNotice(`SIAGES: assunto preenchido, mas não consegui preencher: ${missing.join(', ')}. Confira esses campos e clique em Salvar.`, 'error');
     } else {
-      showNotice(`SIAGES: ${(payload.fields || []).length ? 'assunto e campos do modelo preenchidos' : 'assunto preenchido'}. Revise os campos e clique em Salvar para continuar o preenchimento do texto.`, 'success');
+      const dataNote = payload.dataNote ? ` Texto com ${payload.dataNote}.` : '';
+      showNotice(`SIAGES: ${(payload.fields || []).length ? 'assunto e campos do modelo preenchidos' : 'assunto preenchido'}. Revise os campos e clique em Salvar para continuar o preenchimento do texto.${dataNote}`, 'success');
     }
     return true;
   }

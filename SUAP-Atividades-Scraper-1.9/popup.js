@@ -1976,6 +1976,8 @@ const documentFields = {
   texto: document.getElementById('document-texto'),
 };
 const documentFormMessage = document.getElementById('document-form-message');
+const documentVariablesEl = document.getElementById('document-variables');
+let documentLastField = null;
 const SUAP_DOCUMENT_PAGE_REGEX = /^https:\/\/suap\.ifrn\.edu\.br\/documento_eletronico\/(?:visualizar_documento|documento|editar_documento|clonar_documento)\/(\d+)\//;
 const despachoForm = document.getElementById('despacho-form');
 const despachoMessage = document.getElementById('despacho-message');
@@ -3742,6 +3744,34 @@ function renderDespachoVariables() {
     return chip;
   }));
 }
+
+// Atalho de documento: as mesmas chips, preenchidas com o processo atual ou o último processo aberto.
+function renderDocumentVariables() {
+  if (!documentVariablesEl || documentVariablesEl.childElementCount || !preferencesApi?.DOCUMENT_VARIABLES) return;
+  documentVariablesEl.replaceChildren(...preferencesApi.DOCUMENT_VARIABLES.map((variable) => {
+    const token = `{${variable.name}}`;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'variable-chip';
+    chip.textContent = token;
+    chip.title = variable.description;
+    chip.setAttribute('aria-label', `Inserir ${variable.description.toLowerCase()}`);
+    chip.addEventListener('mousedown', (event) => event.preventDefault());
+    chip.addEventListener('click', () => {
+      const field = documentLastField || documentFields.texto;
+      if (!field) return;
+      const start = field.selectionStart ?? field.value.length;
+      const end = field.selectionEnd ?? start;
+      field.value = `${field.value.slice(0, start)}${token}${field.value.slice(end)}`;
+      field.focus();
+      field.setSelectionRange?.(start + token.length, start + token.length);
+      documentLastField = field;
+    });
+    return chip;
+  }));
+}
+renderDocumentVariables();
+[documentFields.assunto, documentFields.texto].forEach((field) => field?.addEventListener('focus', () => { documentLastField = field; }));
 
 // Insere a variável na posição do cursor do último campo usado (o texto, se nenhum).
 function insertDespachoVariable(token) {

@@ -751,6 +751,8 @@
           <label>ID do documento modelo no SUAP<input id="document-template-id" inputmode="numeric" placeholder="1026154" maxlength="20"></label>
           <button id="btn-document-template-capture" type="button" class="secondary">Usar documento aberto</button>
         </div>
+        <div id="document-variables" class="variable-bar" role="group" aria-label="Variáveis do texto"></div>
+        <p class="helper variable-help">As variáveis vêm do processo em que o documento é gerado ou, fora de um processo, do último processo aberto no SUAP. <code>**texto**</code> fica em negrito; um trecho entre <code>[[ ]]</code> some quando a variável dentro dele está vazia.</p>
         <label>Assunto<input id="document-assunto" placeholder="Autorização para a Liquidação da Despesa" maxlength="200"></label>
         <label>Texto<textarea id="document-texto" placeholder="Texto colocado no editor do SUAP. Deixe uma linha em branco entre os parágrafos." maxlength="3000"></textarea></label>
         <fieldset id="document-suap-fields" class="destination">

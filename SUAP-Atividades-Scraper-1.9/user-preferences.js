@@ -732,14 +732,92 @@
     return dependents;
   }
 
-  /** Texto do modelo em HTML simples para o editor do SUAP: um parágrafo por bloco, quebras viram <br>. */
+  /** Texto do modelo em HTML simples para o editor do SUAP: um parágrafo por bloco, quebras viram <br>, **x** vira negrito. */
   function documentContentHtml(text) {
     const escape = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     return multiLine(text, DOCUMENT_TEXT_MAX)
       .split(/\n{2,}/)
       .filter(Boolean)
-      .map((paragraph) => `<p>${escape(paragraph).split('\n').join('<br>')}</p>`)
+      .map((paragraph) => `<p>${escape(paragraph).replace(/\*\*([\s\S]+?)\*\*/g, '<b>$1</b>').split('\n').join('<br>')}</p>`)
       .join('');
+  }
+
+  // Variáveis dos atalhos de documento: vêm do processo em que o documento é gerado ou, fora de um
+  // processo, do último processo aberto no SUAP (registro suape_recent_processes do background.js).
+  const DOCUMENT_VARIABLES = Object.freeze([
+    Object.freeze({ name: 'processo', description: 'Número do processo' }),
+    Object.freeze({ name: 'favorecido', description: 'Favorecido (em maiúsculas)' }),
+    Object.freeze({ name: 'cpfcnpj', description: 'CPF ou CNPJ do favorecido' }),
+    Object.freeze({ name: 'valor', description: 'Valor da nota fiscal' }),
+    Object.freeze({ name: 'empenho', description: 'Empenho(s)' }),
+    Object.freeze({ name: 'contrato', description: 'Número do contrato' }),
+    Object.freeze({ name: 'assunto', description: 'Assunto do processo' }),
+    Object.freeze({ name: 'campus', description: 'Campus vinculado à conta' }),
+  ]);
+  const DOCUMENT_VARIABLE_NAMES = new Set(DOCUMENT_VARIABLES.map((item) => item.name));
+
+  function hasDocumentVariables(text) {
+    return /\{(\w+)\}/.test(String(text || '')) && Array.from(String(text).matchAll(/\{(\w+)\}/g)).some((match) => DOCUMENT_VARIABLE_NAMES.has(match[1]));
+  }
+
+  function formatDocumentValor(raw) {
+    if (raw == null || raw === '') return '';
+    const money = (value) => `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? money(raw) : '';
+    const text = String(raw).trim();
+    if (/^R\$/i.test(text)) return text;
+    if (/^-?\d+(\.\d+)?$/.test(text)) return money(Number(text));
+    if (/^-?\d{1,3}(\.\d{3})*,\d{1,2}$/.test(text) || /^-?\d+,\d{1,2}$/.test(text)) return `R$ ${text}`;
+    return text;
+  }
+
+  /** Valores das variáveis a partir de um registro de processo ({ suapId, processNumber, process }). */
+  function documentVariablesFromProcess(record, { campus = '' } = {}) {
+    const process = record?.process && typeof record.process === 'object' ? record.process : {};
+    const full = process.dadosCompletos && typeof process.dadosCompletos === 'object' ? process.dadosCompletos : {};
+    const numberCandidates = [process.numProcesso, record?.processNumber].map((value) => singleLine(value, 60));
+    const processo = numberCandidates.find((value) => value && !/^Processo #/i.test(value)) || '';
+    const empenhos = [];
+    let empenhoSource = '';
+    try { empenhoSource = JSON.stringify(full.empenhos ?? ''); } catch { empenhoSource = ''; }
+    for (const match of empenhoSource.matchAll(/(\d{4})\s*NE\s*(\d{6})/gi)) {
+      const number = `${match[1]}NE${match[2]}`.toUpperCase();
+      if (!empenhos.includes(number)) empenhos.push(number);
+    }
+    return {
+      processo,
+      favorecido: singleLine(process.beneficiario, 200).toUpperCase(),
+      cpfcnpj: singleLine(process.cpfCnpj, 30),
+      valor: formatDocumentValor(full.val_nf ?? process.valor),
+      empenho: empenhos.join(', '),
+      contrato: singleLine(process.contrato || full.contrato_numero, 60),
+      assunto: singleLine(process.assunto, 300),
+      campus: singleLine(campus, 120),
+    };
+  }
+
+  /**
+   * Troca {variável} pelo valor do processo. [[trecho]] some quando falta alguma variável de dentro;
+   * variável sem valor fora de [[ ]] vira "[descrição]" para o servidor ver o que completar. **negrito** fica
+   * no texto (documentContentHtml o converte; tirar com stripBold no assunto).
+   */
+  function renderDocumentText(text, variables = {}) {
+    const value = (name) => String(variables?.[name] ?? '').trim();
+    const withOptional = String(text || '').replace(/\[\[([\s\S]*?)\]\]/g, (_match, inner) => {
+      const names = Array.from(inner.matchAll(/\{(\w+)\}/g), (item) => item[1]).filter((name) => DOCUMENT_VARIABLE_NAMES.has(name));
+      return names.every((name) => value(name)) ? inner : '';
+    });
+    return withOptional.replace(/\{(\w+)\}/g, (match, name) => {
+      if (!DOCUMENT_VARIABLE_NAMES.has(name)) return match;
+      const current = value(name);
+      if (current) return current;
+      const info = DOCUMENT_VARIABLES.find((item) => item.name === name);
+      return `[${info.description}]`;
+    });
+  }
+
+  function stripBold(text) {
+    return String(text || '').replace(/\*\*([\s\S]+?)\*\*/g, '$1');
   }
 
   function cloneDefaultForward() {
@@ -1021,6 +1099,12 @@
     remapNextActionRefs,
     findDependentNextActions,
     documentContentHtml,
+    DOCUMENT_VARIABLES,
+    hasDocumentVariables,
+    formatDocumentValor,
+    documentVariablesFromProcess,
+    renderDocumentText,
+    stripBold,
     normalizeDocumentFields,
     parseSuapCloneForm,
     MAX_DOCUMENT_FIELDS,

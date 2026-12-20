@@ -912,12 +912,21 @@ describe('paleta global da extensao Suape', () => {
       ],
       documentShortcuts: [
         { shortcut: 'despliq', title: 'Despacho de liquidação', templateId: '1026154', assunto: 'Autorização para a Liquidação da Despesa', texto: 'À Direção-Geral.\n\nAtenciosamente,' },
+        { shortcut: 'despvar', title: 'Despacho com variáveis', templateId: '1026155', assunto: 'Liquidação do processo {processo}', texto: '**AUTORIZO** {valor} a {favorecido}[[, contrato {contrato}]].' },
       ],
     };
+    // Último processo aberto no SUAP (registro do background.js): fora de um processo, as variáveis vêm dele.
+    const recentProcesses = [
+      { suapId: '498930', processNumber: '23035.000123/2026-11', process: { numProcesso: '23035.000123/2026-11', beneficiario: 'Empresa Exemplo', dadosCompletos: { val_nf: 1500 } }, updatedAt: 2 },
+      { suapId: '111', processNumber: '23035.000999/2026-00', process: { beneficiario: 'Outra' }, updatedAt: 1 },
+    ];
     vi.stubGlobal('chrome', {
       runtime: {},
       storage: {
-        local: { get: (_keys: unknown, callback?: (data: object) => void) => callback?.({}), set: (_data: unknown, callback?: () => void) => callback?.() },
+        local: {
+          get: (keys: unknown, callback?: (data: object) => void) => callback?.(Array.isArray(keys) && keys.includes('suape_recent_processes') ? { suape_recent_processes: recentProcesses } : {}),
+          set: (_data: unknown, callback?: () => void) => callback?.(),
+        },
         sync: { get: vi.fn(async () => ({ 'siages-user-preferences': preferences })) },
         onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
       },
@@ -970,6 +979,69 @@ describe('paleta global da extensao Suape', () => {
       contentHtml: '<p>À Direção-Geral.</p><p>Atenciosamente,</p>',
       plainText: 'À Direção-Geral.\n\nAtenciosamente,',
     });
+
+    // Com {variáveis} e fora de um processo: usa o último processo aberto e diz isso no aviso da clonagem.
+    fireEvent.keyDown(document, { key: 'k', code: 'KeyK', ctrlKey: true });
+    input = document.querySelector<HTMLInputElement>('.suape-cp-input')!;
+    fireEvent.input(input, { target: { value: 'despvar' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await flushMicrotasks();
+    await flushMicrotasks();
+    expect(openSpy).toHaveBeenCalledTimes(2);
+    const varPayload = JSON.parse(new URLSearchParams(openSpy.mock.calls[1][0].split('#')[1]).get('siagesClone')!);
+    expect(varPayload).toMatchObject({
+      subject: 'Liquidação do processo 23035.000123/2026-11',
+      contentHtml: '<p><b>AUTORIZO</b> R$ 1.500,00 a EMPRESA EXEMPLO.</p>',
+      plainText: 'AUTORIZO R$ 1.500,00 a EMPRESA EXEMPLO.',
+      dataNote: 'dados do último processo aberto (23035.000123/2026-11)',
+    });
+  });
+
+  it('etapa de despacho fora de um processo pergunta antes de usar o último processo aberto', async () => {
+    const { fetchMock } = createFetchMock();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { hostname: 'example.com', pathname: '/', search: '', hash: '', href: 'https://example.com/' },
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const openSpy = vi.fn();
+    vi.stubGlobal('open', openSpy);
+    const synced: Record<string, unknown> = {
+      'siages-user-preferences': { forwardShortcuts: [], uploadShortcuts: [], documentShortcuts: [] },
+      'siages-flows': { migratedAt: '2026-12-20T00:00:00.000Z', flows: [{ id: 'liq', nome: 'Liquidação', gatilho: 'liqf', etapas: ['despacho:servico'], ativo: true }] },
+    };
+    const recentProcesses = [{ suapId: '498930', processNumber: '23035.000123/2026-11', process: { numProcesso: '23035.000123/2026-11' } }];
+    vi.stubGlobal('chrome', {
+      runtime: {},
+      storage: {
+        local: {
+          get: (keys: unknown, callback?: (data: object) => void) => callback?.(Array.isArray(keys) && keys.includes('suape_recent_processes') ? { suape_recent_processes: recentProcesses } : {}),
+          set: (_data: unknown, callback?: () => void) => callback?.(),
+        },
+        sync: { get: vi.fn(async (key: string) => ({ [key]: synced[key] })), set: vi.fn(async () => undefined) },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+
+    installExtensionAuth();
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    await flushMicrotasks();
+
+    const input = openPalette();
+    await flushMicrotasks();
+    fireEvent.input(input, { target: { value: 'liqf' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    for (let i = 0; i < 6; i += 1) await flushMicrotasks();
+    // Não gera sozinho: mostra o processo e espera a confirmação.
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Gerar o despacho (Serviço) no processo 23035.000123/2026-11, o último aberto?');
+    fireEvent.click(document.querySelector<HTMLButtonElement>('[data-flow-confirm-process]')!);
+    for (let i = 0; i < 6; i += 1) await flushMicrotasks();
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    const [url] = openSpy.mock.calls[0];
+    expect(url).toContain('https://suap.ifrn.edu.br/processo_eletronico/processo/498930/#siagesDespacho=');
+    expect(JSON.parse(decodeURIComponent(url.split('#siagesDespacho=')[1]))).toMatchObject({ finalidade: 'servico' });
   });
 
   it('relê os atalhos ao abrir a paleta, mesmo sem o aviso de mudança do Chrome', async () => {

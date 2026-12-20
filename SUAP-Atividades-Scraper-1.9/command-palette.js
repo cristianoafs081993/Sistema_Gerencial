@@ -1520,6 +1520,36 @@
     return banner;
   }
 
+  // Confirmação na faixa do fluxo antes de usar o último processo aberto (etapa sem processo na página).
+  function confirmLastProcess(question, onConfirm) {
+    const banner = showFlowBanner(question);
+    if (!banner) return false;
+    banner.setAttribute('role', 'dialog');
+    banner.style.flexWrap = 'wrap';
+    const cancelBtn = banner.querySelector('[data-flow-cancel]');
+    if (cancelBtn) cancelBtn.textContent = 'Cancelar';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.flowConfirmProcess = 'true';
+    btn.textContent = 'Gerar nesse processo';
+    Object.assign(btn.style, {
+      padding: '4px 10px',
+      border: '1px solid #1d4ed8',
+      borderRadius: '7px',
+      background: '#1d4ed8',
+      color: '#ffffff',
+      font: '700 12px/1.3 system-ui, sans-serif',
+      cursor: 'pointer',
+      flexShrink: '0',
+    });
+    btn.addEventListener('click', () => {
+      hideFlowBanner();
+      onConfirm();
+    });
+    banner.insertBefore(btn, cancelBtn || null);
+    return true;
+  }
+
   // Etapa de decisão: a faixa mostra a pergunta e um botão por caminho; o escolhido segue o fluxo.
   function showFlowDecision(flow, { processId = '', steps = 0 } = {}) {
     const cursor = flowCursorOf(flow);
@@ -1892,7 +1922,7 @@
         showProcessSyncNotice('SIAGES: modelo de documento encadeado não encontrado.');
         return false;
       }
-      let url = buildDocumentCloneUrl(docItem);
+      let url = await buildDocumentCloneUrlWithVariables(docItem, pid);
       const nextToken = buildFlowToken(info.ref, { processId: pid, steps, flow });
       if (nextToken) {
         url = appendFlowToUrl(url, nextToken);
@@ -1905,12 +1935,19 @@
     if (parsed.kind === 'despacho') {
       // Despacho de liquidação do SIAGES: abre o gerador no processo com o modelo escolhido; o SIAGES leva
       // a próxima etapa no link da clonagem, e o fluxo segue depois de salvar o documento.
-      if (!pid) {
-        showProcessSyncNotice(`SIAGES: abra o processo no SUAP para gerar o despacho (${info.title}).`);
-        return false;
-      }
       const modelo = (userPreferencesApi.DESPACHO_MODELOS || []).find((entry) => entry.code === parsed.id);
       if (!modelo) return false;
+      if (!pid) {
+        // Fora de um processo: oferece o último processo aberto, com confirmação, para não gerar no processo errado.
+        const found = await resolveProcessRecord('');
+        if (!found) {
+          showProcessSyncNotice(`SIAGES: abra o processo no SUAP para gerar o despacho (${info.title}).`);
+          return false;
+        }
+        return confirmLastProcess(`Gerar o despacho (${modelo.label}) no processo ${processRecordLabel(found.record)}, o último aberto?`, () => {
+          void executeChainedAction(nextRef, { processId: String(found.record.suapId), steps, flow });
+        });
+      }
       const doc = userPreferences?.despachoDocumentos?.[modelo.id] || {};
       const flowToken = buildFlowToken(info.ref, { processId: pid, steps, flow });
       const acao = {
@@ -2306,7 +2343,7 @@
 
   // Atalho de documento: abre a clonagem do documento modelo no SUAP; clone-document.js preenche
   // o assunto e, depois de salvar, o texto no editor (mesmo fluxo do Editor de Documentos do SIAGES).
-  function buildDocumentCloneUrl(item) {
+  function buildDocumentCloneUrl(item, { dataNote = '' } = {}) {
     const contentHtml = userPreferencesApi ? userPreferencesApi.documentContentHtml(item.texto || '') : '';
     const payload = {
       source: 'siages',
@@ -2314,13 +2351,77 @@
       documentType: 'despacho',
       subject: item.assunto,
       mode: 'review',
-      ...(contentHtml ? { contentHtml, plainText: item.texto } : {}),
+      ...(contentHtml ? { contentHtml, plainText: userPreferencesApi?.stripBold ? userPreferencesApi.stripBold(item.texto) : item.texto } : {}),
       // Campos do formulário de clonagem escolhidos no modelo (tipo, nível de acesso etc.).
       ...(Array.isArray(item.campos) && item.campos.length
         ? { fields: item.campos.map((field) => ({ name: field.name, value: field.value, label: field.label })) }
         : {}),
+      ...(dataNote ? { dataNote } : {}),
     };
     return `${SUAP_APP_URL}/documento_eletronico/clonar_documento/${item.templateId}/#siagesClone=${encodeURIComponent(JSON.stringify(payload))}`;
+  }
+
+  // Registro de processos do background.js: suape_active_processes (por aba) e suape_recent_processes
+  // (o mais recente primeiro). Fora de um processo, as variáveis e o despacho usam o último processo aberto.
+  function readProcessRegistry() {
+    return new Promise((resolve) => {
+      try {
+        if (typeof chrome === 'undefined' || !chrome?.storage?.local?.get) { resolve({ active: {}, recent: [] }); return; }
+        chrome.storage.local.get(['suape_active_processes', 'suape_recent_processes'], (stored) => {
+          resolve({
+            active: stored?.suape_active_processes && typeof stored.suape_active_processes === 'object' ? stored.suape_active_processes : {},
+            recent: Array.isArray(stored?.suape_recent_processes) ? stored.suape_recent_processes : [],
+          });
+        });
+      } catch {
+        resolve({ active: {}, recent: [] });
+      }
+    });
+  }
+
+  /** { record, source: 'current' | 'last' } do processo informado ou, sem ele, do último processo aberto. */
+  async function resolveProcessRecord(processId = '') {
+    const { active, recent } = await readProcessRegistry();
+    const pid = String(processId || '');
+    if (pid) {
+      const all = [...Object.values(active), ...recent].filter((item) => String(item?.suapId || '') === pid);
+      all.sort((a, b) => Number(b?.updatedAt || 0) - Number(a?.updatedAt || 0));
+      return { record: all[0] || { suapId: pid, process: { suapId: pid } }, source: 'current' };
+    }
+    const last = recent.find((item) => item?.suapId)
+      || Object.values(active).filter((item) => item?.suapId).sort((a, b) => Number(b?.activeAt || 0) - Number(a?.activeAt || 0))[0];
+    return last ? { record: last, source: 'last' } : null;
+  }
+
+  function processRecordLabel(record) {
+    const number = String(record?.process?.numProcesso || record?.processNumber || '').trim();
+    return number && !/^Processo #/i.test(number) ? number : `#${record?.suapId || '?'}`;
+  }
+
+  // Atalho de documento com {variáveis}: preenche com o processo atual ou, fora de um processo, com o
+  // último processo aberto, e avisa qual foi usado.
+  function documentNeedsVariables(item) {
+    const api = userPreferencesApi;
+    return Boolean(api?.hasDocumentVariables && (api.hasDocumentVariables(item?.texto) || api.hasDocumentVariables(item?.assunto)));
+  }
+
+  async function buildDocumentCloneUrlWithVariables(item, processId = '') {
+    if (!documentNeedsVariables(item)) return buildDocumentCloneUrl(item);
+    const found = await resolveProcessRecord(processId || getChainProcessId() || '');
+    const variables = userPreferencesApi.documentVariablesFromProcess(found?.record, {
+      campus: IFRN_CAMPUS_NAMES[cachedCampusUasg] || '',
+    });
+    const rendered = {
+      ...item,
+      texto: userPreferencesApi.renderDocumentText(item.texto, variables),
+      assunto: userPreferencesApi.stripBold(userPreferencesApi.renderDocumentText(item.assunto, variables)),
+    };
+    const dataNote = !found
+      ? 'variáveis a completar (nenhum processo aberto recentemente)'
+      : found.source === 'last'
+        ? `dados do último processo aberto (${processRecordLabel(found.record)})`
+        : `dados do processo ${processRecordLabel(found.record)}`;
+    return buildDocumentCloneUrl(rendered, { dataNote });
   }
 
   function getDocumentActions() {
@@ -2331,6 +2432,7 @@
       keywords: `${item.shortcut} documento modelo clonar ${item.assunto}`,
       shortcut: item.shortcut,
       externalUrl: buildDocumentCloneUrl(item),
+      documentShortcut: item.shortcut,
       icon: 'filePlus',
       color: '#059669',
     }));
@@ -2411,6 +2513,8 @@
         flow,
         trigger,
         needsProcess: rule?.onde === 'suap' && parsed?.kind !== 'document',
+        // Despacho sem processo: usa o último processo aberto, depois de confirmar (executeChainedAction).
+        runsWithoutProcess: parsed?.kind === 'despacho',
         subtitle: flow.etapas.map((ref) => describeStepRef(ref)?.shortLabel || ref).join(' → '),
       };
     });
@@ -2432,7 +2536,7 @@
   }
 
   function getFlowActions() {
-    return listPaletteFlows().filter((item) => !item.needsProcess).map((item) => ({
+    return listPaletteFlows().filter((item) => !item.needsProcess || item.runsWithoutProcess).map((item) => ({
       id: `action-fluxo-${item.flow.id}`,
       title: `Fluxo: ${item.flow.nome}`,
       subtitle: item.subtitle,
@@ -5815,7 +5919,14 @@
       // Atalho de documento: no SUAP abre na mesma aba; fora dele, em nova aba.
       const openNewTab = Boolean(!IS_SUAP_PAGE || (e && (e.ctrlKey || e.metaKey)));
       const token = buildFlowToken(resolveSourceRefForResult(result), { processId: getCurrentProcessId() || '', steps: flowSteps, flow: flowOptions?.flow || null });
-      const targetUrl = token ? appendFlowToUrl(result.data.externalUrl, token) : result.data.externalUrl;
+      const docItem = result.data.documentShortcut
+        ? getDocumentShortcuts().find((item) => item.shortcut === result.data.documentShortcut)
+        : null;
+      // Só espera o registro de processos quando o modelo tem {variáveis}; sem elas, abre na hora.
+      const baseUrl = docItem && documentNeedsVariables(docItem)
+        ? await buildDocumentCloneUrlWithVariables(docItem)
+        : result.data.externalUrl;
+      const targetUrl = token ? appendFlowToUrl(baseUrl, token) : baseUrl;
       if (token) stageSuapFlowLaunch(targetUrl, token, openNewTab);
       closePalette();
       navigateFlowUrl(targetUrl, openNewTab);
