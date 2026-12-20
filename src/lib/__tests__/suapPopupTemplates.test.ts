@@ -890,7 +890,7 @@ it('mostra em quais fluxos o atalho aparece, preserva o encadeamento antigo e tr
 
   // A tela Fluxos lista o fluxo migrado e o fluxo pronto do printup.
   (document.querySelector('.nav-item[data-section="templates-flows"]') as HTMLButtonElement).click();
-  await waitFor(() => expect(document.querySelectorAll('#flows-root .fe-card')).toHaveLength(2));
+  await waitFor(() => expect(document.querySelectorAll('#flows-root .fe-card:not(.fe-card-new)')).toHaveLength(2));
   expect(element('flows-root').textContent).toContain('Capturar e anexar no SUAP');
   expect(element('flows-root').textContent).toContain('Atalho printup');
   expect(element('flows-root').textContent).toContain('Atalho upf');
