@@ -1624,6 +1624,7 @@
       const docItem = (userPreferences?.documentShortcuts || []).find((entry) => entry.shortcut === parsedSource.id);
       if (docItem?.texto) expectEditor = true;
     }
+    if (parsedSource?.kind === 'despacho') expectEditor = true;
     return {
       v: 1,
       next: nextRef,
@@ -1898,6 +1899,32 @@
         stageSuapFlowLaunch(url, nextToken, false);
       }
       navigateFlowUrl(url, false);
+      return true;
+    }
+
+    if (parsed.kind === 'despacho') {
+      // Despacho de liquidação do SIAGES: abre o gerador no processo com o modelo escolhido; o SIAGES leva
+      // a próxima etapa no link da clonagem, e o fluxo segue depois de salvar o documento.
+      if (!pid) {
+        showProcessSyncNotice(`SIAGES: abra o processo no SUAP para gerar o despacho (${info.title}).`);
+        return false;
+      }
+      const modelo = (userPreferencesApi.DESPACHO_MODELOS || []).find((entry) => entry.code === parsed.id);
+      if (!modelo) return false;
+      const doc = userPreferences?.despachoDocumentos?.[modelo.id] || {};
+      const flowToken = buildFlowToken(info.ref, { processId: pid, steps, flow });
+      const acao = {
+        finalidade: modelo.id,
+        ...(doc.templateId ? { templateId: doc.templateId } : {}),
+        ...(doc.campos?.length ? { campos: doc.campos.map((field) => ({ name: field.name, value: field.value, label: field.label })) } : {}),
+        ...(flowToken ? { flowToken } : {}),
+      };
+      const processApi = window.__siagesSuapProcessDocument;
+      if (processApi?.openModal && String(processApi.getProcessId?.() || '') === pid) {
+        processApi.openModal(acao);
+        return true;
+      }
+      navigateFlowUrl(`${SUAP_APP_URL}/processo_eletronico/processo/${pid}/#siagesDespacho=${encodeURIComponent(JSON.stringify(acao))}`, !IS_SUAP_PAGE);
       return true;
     }
 

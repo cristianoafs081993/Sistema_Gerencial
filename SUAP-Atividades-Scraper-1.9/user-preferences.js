@@ -73,7 +73,7 @@
   const PALETTE_COMMAND_DEFAULTS = PALETTE_COMMANDS.map((command) => command.shortcut);
   const isReservedShortcut = (shortcut) => RESERVED_SHORTCUTS.includes(shortcut) || PALETTE_COMMAND_DEFAULTS.includes(shortcut);
 
-  const CHAIN_KINDS = Object.freeze(['forward', 'upload', 'document', 'command']);
+  const CHAIN_KINDS = Object.freeze(['forward', 'upload', 'document', 'command', 'despacho']);
   // Apenas comandos operacionais com ponto claro de conclusão participam do encadeamento automático.
   // Pesquisas (ne, condh, proc, alu, doc, con, tela, dedcod, comprar, credito, desc, atividade) ficam de fora.
   const COMMAND_CHAIN_RULES = Object.freeze({
@@ -597,6 +597,12 @@
       if (!item) return null;
       shortcut = item.shortcut;
       title = documentTitle(item);
+    } else if (parsed.kind === 'despacho') {
+      // Despacho de liquidação do SIAGES: o id é o código do modelo (servico, aquisicao, bolsa...).
+      const modelo = DESPACHO_MODELOS.find((entry) => entry.code === parsed.id);
+      if (!modelo) return null;
+      shortcut = modelo.code;
+      title = `Despacho de liquidação: ${modelo.label}`;
     }
     return {
       ref: key,
@@ -838,6 +844,17 @@
       if (Object.keys(custom).length) despachoModelos[modelo.id] = custom;
     }
 
+    // Documento modelo do SUAP e campos da clonagem por despacho (etapa de fluxo "despacho:<código>").
+    const despachoDocumentos = {};
+    for (const modelo of DESPACHO_MODELOS) {
+      const raw = source.despachoDocumentos?.[modelo.id];
+      const templateId = normalizeTemplateId(raw?.templateId);
+      const campos = normalizeDocumentFields(raw?.campos);
+      if (templateId || campos.length) {
+        despachoDocumentos[modelo.id] = { ...(templateId ? { templateId } : {}), ...(campos.length ? { campos } : {}) };
+      }
+    }
+
     const hiddenSummaryBlocks = Array.isArray(source.hiddenSummaryBlocks)
       ? SUMMARY_BLOCK_IDS.filter((id) => source.hiddenSummaryBlocks.includes(id))
       : [];
@@ -860,6 +877,7 @@
       upload,
       despacho,
       despachoModelos,
+      despachoDocumentos,
       hiddenSummaryBlocks,
     };
 
@@ -1082,7 +1100,7 @@
     const parsed = parseRef(ref);
     if (!parsed) return null;
     if (parsed.kind === 'forward') return SUAP_END;
-    if (parsed.kind === 'upload' || parsed.kind === 'document') return SUAP_STEP;
+    if (parsed.kind === 'upload' || parsed.kind === 'document' || parsed.kind === 'despacho') return SUAP_STEP;
     if (parsed.kind === 'command') return COMMAND_FLOW_RULES[parsed.id] || null;
     return null;
   }
@@ -1091,6 +1109,7 @@
     const parsed = parseRef(ref);
     if (!parsed) return false;
     if (parsed.kind === 'command') return Boolean(COMMAND_FLOW_RULES[parsed.id]);
+    if (parsed.kind === 'despacho') return (prefsApi?.DESPACHO_MODELOS || []).some((modelo) => modelo.code === parsed.id);
     const prefs = preferences || {};
     const listKey = parsed.kind === 'forward' ? 'forwardShortcuts' : (parsed.kind === 'upload' ? 'uploadShortcuts' : 'documentShortcuts');
     return (prefs[listKey] || []).some((item) => item.shortcut === parsed.id);
@@ -1114,7 +1133,7 @@
   function stepVisualKind(ref, preferences) {
     const parsed = parseRef(ref);
     if (!parsed) return 'suap';
-    if (parsed.kind === 'document') return 'doc';
+    if (parsed.kind === 'document' || parsed.kind === 'despacho') return 'doc';
     if (parsed.kind === 'upload') return 'upload';
     if (parsed.kind === 'forward') {
       const item = (preferences?.forwardShortcuts || []).find((entry) => entry.shortcut === parsed.id);
@@ -1236,7 +1255,10 @@
     const commands = (prefsApi?.PALETTE_COMMANDS || []).filter((cmd) => COMMAND_FLOW_RULES[cmd.id]).map((cmd) => `command:${cmd.id}`);
     return [
       { id: 'fwd', label: 'Encaminhar', items: toItems((prefs.forwardShortcuts || []).map((item) => `forward:${item.shortcut}`)) },
-      { id: 'doc', label: 'Documentos', items: toItems((prefs.documentShortcuts || []).map((item) => `document:${item.shortcut}`)) },
+      { id: 'doc', label: 'Documentos', items: toItems([
+        ...(prefs.documentShortcuts || []).map((item) => `document:${item.shortcut}`),
+        ...(prefsApi?.DESPACHO_MODELOS || []).map((modelo) => `despacho:${modelo.code}`),
+      ]) },
       { id: 'upload', label: 'Uploads', items: toItems([...(prefs.uploadShortcuts || []).map((item) => `upload:${item.shortcut}`), 'command:anexarcaptura']) },
       { id: 'cmd', label: 'Comandos', items: toItems(commands) },
     ];
