@@ -73,7 +73,7 @@
   const PALETTE_COMMAND_DEFAULTS = PALETTE_COMMANDS.map((command) => command.shortcut);
   const isReservedShortcut = (shortcut) => RESERVED_SHORTCUTS.includes(shortcut) || PALETTE_COMMAND_DEFAULTS.includes(shortcut);
 
-  const CHAIN_KINDS = Object.freeze(['forward', 'upload', 'document', 'command', 'despacho']);
+  const CHAIN_KINDS = Object.freeze(['forward', 'upload', 'document', 'command', 'despacho', 'grupo']);
   // Apenas comandos operacionais com ponto claro de conclusão participam do encadeamento automático.
   // Pesquisas (ne, condh, proc, alu, doc, con, tela, dedcod, comprar, credito, desc, atividade) ficam de fora.
   const COMMAND_CHAIN_RULES = Object.freeze({
@@ -185,6 +185,11 @@
     Object.freeze({ id: 'auxilio-moradia', code: 'moradia', label: 'Auxílio-moradia', corpo: auxilioCorpo('Programa de Auxílio-Moradia') }),
   ]);
   const DESPACHO_MODELO_IDS = DESPACHO_MODELOS.map((modelo) => modelo.id);
+  // Grupos de documentos montados pelo servidor (Automações > Modelos de documentos > Grupos). Cada grupo é
+  // uma etapa de fluxo "grupo:<id>": só despachos abrem o gerador do SIAGES como hoje (o servidor escolhe o
+  // modelo ali); com atalhos de documento, a faixa do fluxo mostra um botão por documento do grupo.
+  const MAX_DOCUMENT_GROUPS = 10;
+  const MAX_GROUP_MEMBERS = 15;
 
   const DESPACHO_PLACEHOLDERS = Object.freeze({
     destinatario: 'À Coordenação de Finanças e Contratos do Campus {campus}',
@@ -603,6 +608,11 @@
       if (!modelo) return null;
       shortcut = modelo.code;
       title = `Despacho de liquidação: ${modelo.label}`;
+    } else if (parsed.kind === 'grupo') {
+      const group = (prefs.documentGroups || []).find((entry) => entry.id === parsed.id);
+      if (!group) return null;
+      shortcut = group.id;
+      title = `Grupo: ${group.nome}`;
     }
     return {
       ref: key,
@@ -732,14 +742,132 @@
     return dependents;
   }
 
-  /** Texto do modelo em HTML simples para o editor do SUAP: um parágrafo por bloco, quebras viram <br>. */
+  /**
+   * Grupos de documentos: [{ id, nome, membros: ['document:<atalho>' | 'despacho:<código>'] }]. O id segue a
+   * regra dos atalhos (vem do nome quando falta); membros que não existem mais saem; grupo vazio sai.
+   */
+  function normalizeDocumentGroups(raw, documentShortcuts = []) {
+    if (!Array.isArray(raw)) return [];
+    const documents = new Set((documentShortcuts || []).map((item) => item.shortcut));
+    const despachos = new Set(DESPACHO_MODELOS.map((modelo) => modelo.code));
+    const groups = [];
+    const ids = new Set();
+    for (const item of raw) {
+      if (groups.length >= MAX_DOCUMENT_GROUPS) break;
+      const nome = singleLine(item?.nome, 60);
+      if (!nome) continue;
+      // id: só letras (regra dos atalhos), do nome quando falta; repetido ganha uma letra no fim.
+      const fromName = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, '').slice(0, 12);
+      const given = normalizeShortcut(item?.id);
+      const base = SHORTCUT_PATTERN.test(given) ? given.slice(0, 12) : (SHORTCUT_PATTERN.test(fromName) ? fromName : 'grupo');
+      let id = base;
+      for (let n = 1; ids.has(id) && n < 26; n += 1) id = `${base.slice(0, 12)}${String.fromCharCode(97 + n)}`;
+      const membros = [];
+      for (const ref of Array.isArray(item?.membros) ? item.membros : []) {
+        const parsed = parseActionRef(ref);
+        if (!parsed || membros.length >= MAX_GROUP_MEMBERS) continue;
+        const ok = (parsed.kind === 'document' && documents.has(parsed.id)) || (parsed.kind === 'despacho' && despachos.has(parsed.id));
+        const key = `${parsed.kind}:${parsed.id}`;
+        if (ok && !membros.includes(key)) membros.push(key);
+      }
+      if (!membros.length) continue;
+      ids.add(id);
+      groups.push({ id, nome, membros });
+    }
+    return groups;
+  }
+
+  /** Membros do grupo "grupo:<id>" (refs), ou [] quando o grupo não existe. */
+  function groupMembers(preferences, groupId) {
+    return ((preferences?.documentGroups || []).find((group) => group.id === groupId)?.membros || []).slice();
+  }
+
+  /** Texto do modelo em HTML simples para o editor do SUAP: um parágrafo por bloco, quebras viram <br>, **x** vira negrito. */
   function documentContentHtml(text) {
     const escape = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     return multiLine(text, DOCUMENT_TEXT_MAX)
       .split(/\n{2,}/)
       .filter(Boolean)
-      .map((paragraph) => `<p>${escape(paragraph).split('\n').join('<br>')}</p>`)
+      .map((paragraph) => `<p>${escape(paragraph).replace(/\*\*([\s\S]+?)\*\*/g, '<b>$1</b>').split('\n').join('<br>')}</p>`)
       .join('');
+  }
+
+  // Variáveis dos atalhos de documento: vêm do processo em que o documento é gerado ou, fora de um
+  // processo, do último processo aberto no SUAP (registro suape_recent_processes do background.js).
+  const DOCUMENT_VARIABLES = Object.freeze([
+    Object.freeze({ name: 'processo', description: 'Número do processo' }),
+    Object.freeze({ name: 'favorecido', description: 'Favorecido (em maiúsculas)' }),
+    Object.freeze({ name: 'cpfcnpj', description: 'CPF ou CNPJ do favorecido' }),
+    Object.freeze({ name: 'valor', description: 'Valor da nota fiscal' }),
+    Object.freeze({ name: 'empenho', description: 'Empenho(s)' }),
+    Object.freeze({ name: 'contrato', description: 'Número do contrato' }),
+    Object.freeze({ name: 'assunto', description: 'Assunto do processo' }),
+    Object.freeze({ name: 'campus', description: 'Campus vinculado à conta' }),
+  ]);
+  const DOCUMENT_VARIABLE_NAMES = new Set(DOCUMENT_VARIABLES.map((item) => item.name));
+
+  function hasDocumentVariables(text) {
+    return /\{(\w+)\}/.test(String(text || '')) && Array.from(String(text).matchAll(/\{(\w+)\}/g)).some((match) => DOCUMENT_VARIABLE_NAMES.has(match[1]));
+  }
+
+  function formatDocumentValor(raw) {
+    if (raw == null || raw === '') return '';
+    const money = (value) => `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? money(raw) : '';
+    const text = String(raw).trim();
+    if (/^R\$/i.test(text)) return text;
+    if (/^-?\d+(\.\d+)?$/.test(text)) return money(Number(text));
+    if (/^-?\d{1,3}(\.\d{3})*,\d{1,2}$/.test(text) || /^-?\d+,\d{1,2}$/.test(text)) return `R$ ${text}`;
+    return text;
+  }
+
+  /** Valores das variáveis a partir de um registro de processo ({ suapId, processNumber, process }). */
+  function documentVariablesFromProcess(record, { campus = '' } = {}) {
+    const process = record?.process && typeof record.process === 'object' ? record.process : {};
+    const full = process.dadosCompletos && typeof process.dadosCompletos === 'object' ? process.dadosCompletos : {};
+    const numberCandidates = [process.numProcesso, record?.processNumber].map((value) => singleLine(value, 60));
+    const processo = numberCandidates.find((value) => value && !/^Processo #/i.test(value)) || '';
+    const empenhos = [];
+    let empenhoSource = '';
+    try { empenhoSource = JSON.stringify(full.empenhos ?? ''); } catch { empenhoSource = ''; }
+    for (const match of empenhoSource.matchAll(/(\d{4})\s*NE\s*(\d{6})/gi)) {
+      const number = `${match[1]}NE${match[2]}`.toUpperCase();
+      if (!empenhos.includes(number)) empenhos.push(number);
+    }
+    return {
+      processo,
+      favorecido: singleLine(process.beneficiario, 200).toUpperCase(),
+      cpfcnpj: singleLine(process.cpfCnpj, 30),
+      valor: formatDocumentValor(full.val_nf ?? process.valor),
+      empenho: empenhos.join(', '),
+      contrato: singleLine(process.contrato || full.contrato_numero, 60),
+      assunto: singleLine(process.assunto, 300),
+      campus: singleLine(campus, 120),
+    };
+  }
+
+  /**
+   * Troca {variável} pelo valor do processo. [[trecho]] some quando falta alguma variável de dentro;
+   * variável sem valor fora de [[ ]] vira "[descrição]" para o servidor ver o que completar. **negrito** fica
+   * no texto (documentContentHtml o converte; tirar com stripBold no assunto).
+   */
+  function renderDocumentText(text, variables = {}) {
+    const value = (name) => String(variables?.[name] ?? '').trim();
+    const withOptional = String(text || '').replace(/\[\[([\s\S]*?)\]\]/g, (_match, inner) => {
+      const names = Array.from(inner.matchAll(/\{(\w+)\}/g), (item) => item[1]).filter((name) => DOCUMENT_VARIABLE_NAMES.has(name));
+      return names.every((name) => value(name)) ? inner : '';
+    });
+    return withOptional.replace(/\{(\w+)\}/g, (match, name) => {
+      if (!DOCUMENT_VARIABLE_NAMES.has(name)) return match;
+      const current = value(name);
+      if (current) return current;
+      const info = DOCUMENT_VARIABLES.find((item) => item.name === name);
+      return `[${info.description}]`;
+    });
+  }
+
+  function stripBold(text) {
+    return String(text || '').replace(/\*\*([\s\S]+?)\*\*/g, '$1');
   }
 
   function cloneDefaultForward() {
@@ -855,6 +983,8 @@
       }
     }
 
+    const documentGroups = normalizeDocumentGroups(source.documentGroups, documentShortcuts);
+
     const hiddenSummaryBlocks = Array.isArray(source.hiddenSummaryBlocks)
       ? SUMMARY_BLOCK_IDS.filter((id) => source.hiddenSummaryBlocks.includes(id))
       : [];
@@ -878,6 +1008,7 @@
       despacho,
       despachoModelos,
       despachoDocumentos,
+      ...(documentGroups.length ? { documentGroups } : {}),
       hiddenSummaryBlocks,
     };
 
@@ -979,6 +1110,10 @@
     DESPACHO_PLACEHOLDERS,
     DESPACHO_MODELOS,
     DESPACHO_MODELO_IDS,
+    MAX_DOCUMENT_GROUPS,
+    MAX_GROUP_MEMBERS,
+    normalizeDocumentGroups,
+    groupMembers,
     DESPACHO_TEMPLATE_FIELDS,
     DESPACHO_VARIABLES,
     SUMMARY_BLOCKS,
@@ -1021,6 +1156,12 @@
     remapNextActionRefs,
     findDependentNextActions,
     documentContentHtml,
+    DOCUMENT_VARIABLES,
+    hasDocumentVariables,
+    formatDocumentValor,
+    documentVariablesFromProcess,
+    renderDocumentText,
+    stripBold,
     normalizeDocumentFields,
     parseSuapCloneForm,
     MAX_DOCUMENT_FIELDS,
@@ -1100,7 +1241,7 @@
     const parsed = parseRef(ref);
     if (!parsed) return null;
     if (parsed.kind === 'forward') return SUAP_END;
-    if (parsed.kind === 'upload' || parsed.kind === 'document' || parsed.kind === 'despacho') return SUAP_STEP;
+    if (parsed.kind === 'upload' || parsed.kind === 'document' || parsed.kind === 'despacho' || parsed.kind === 'grupo') return SUAP_STEP;
     if (parsed.kind === 'command') return COMMAND_FLOW_RULES[parsed.id] || null;
     return null;
   }
@@ -1110,6 +1251,7 @@
     if (!parsed) return false;
     if (parsed.kind === 'command') return Boolean(COMMAND_FLOW_RULES[parsed.id]);
     if (parsed.kind === 'despacho') return (prefsApi?.DESPACHO_MODELOS || []).some((modelo) => modelo.code === parsed.id);
+    if (parsed.kind === 'grupo') return (preferences?.documentGroups || []).some((group) => group.id === parsed.id && group.membros.length);
     const prefs = preferences || {};
     const listKey = parsed.kind === 'forward' ? 'forwardShortcuts' : (parsed.kind === 'upload' ? 'uploadShortcuts' : 'documentShortcuts');
     return (prefs[listKey] || []).some((item) => item.shortcut === parsed.id);
@@ -1133,7 +1275,7 @@
   function stepVisualKind(ref, preferences) {
     const parsed = parseRef(ref);
     if (!parsed) return 'suap';
-    if (parsed.kind === 'document' || parsed.kind === 'despacho') return 'doc';
+    if (parsed.kind === 'document' || parsed.kind === 'despacho' || parsed.kind === 'grupo') return 'doc';
     if (parsed.kind === 'upload') return 'upload';
     if (parsed.kind === 'forward') {
       const item = (preferences?.forwardShortcuts || []).find((entry) => entry.shortcut === parsed.id);
@@ -1257,6 +1399,7 @@
       { id: 'fwd', label: 'Encaminhar', items: toItems((prefs.forwardShortcuts || []).map((item) => `forward:${item.shortcut}`)) },
       { id: 'doc', label: 'Documentos', items: toItems([
         ...(prefs.documentShortcuts || []).map((item) => `document:${item.shortcut}`),
+        ...(prefs.documentGroups || []).map((group) => `grupo:${group.id}`),
         ...(prefsApi?.DESPACHO_MODELOS || []).map((modelo) => `despacho:${modelo.code}`),
       ]) },
       { id: 'upload', label: 'Uploads', items: toItems([...(prefs.uploadShortcuts || []).map((item) => `upload:${item.shortcut}`), 'command:anexarcaptura']) },

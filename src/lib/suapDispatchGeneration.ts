@@ -1,4 +1,4 @@
-import { despachoCampusHtml, despachoFieldHtml, type DespachoModelo, type DespachoVariables } from '@/lib/despachoModelo';
+import { despachoCampusHtml, despachoFieldHtml, type DespachoFinalidadeModelo, type DespachoModelo, type DespachoVariables } from '@/lib/despachoModelo';
 import type { ResolvedDocumentContext } from '@/lib/documentGeneration';
 import type { SuapProcesso } from '@/types';
 
@@ -27,6 +27,8 @@ export type DispatchQueueItem = {
   status: DispatchQueueItemStatus;
   html?: string;
   manualFields?: ManualDespachoFields;
+  /** Finalidade do despacho gerado pelo processo (modo assistido), para escolher o documento modelo do grupo. */
+  finalidade?: DespachoFinalidadeModelo;
   error?: string;
 };
 

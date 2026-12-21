@@ -1371,7 +1371,13 @@
     container.innerHTML = '';
     const button = createElement('button', 'suape-button suape-full', 'Gerar documento');
     button.type = 'button';
-    button.addEventListener('click', openModal);
+    // Se um fluxo ligado começa por "Despachos de liquidação (grupo)", o gerador já leva a próxima etapa dele.
+    button.addEventListener('click', async () => {
+      if (!window.__suapeFlowChain?.groupDespachoAcao) { openModal(); return; }
+      let acao = null;
+      try { acao = await window.__suapeFlowChain?.groupDespachoAcao?.(getProcessId()); } catch { acao = null; }
+      openModal(acao || undefined);
+    });
     container.appendChild(button);
   }
   function renderShortcuts(filter = '') {
@@ -1774,7 +1780,22 @@
   // Etapa "despacho de liquidação" de um fluxo da extensão: modelo fixo, documento modelo do SUAP, campos e a
   // próxima etapa (vai até o SIAGES, que a devolve no link da clonagem).
   function sanitizeDespachoAcao(acao) {
-    if (!acao || typeof acao !== 'object' || typeof acao.finalidade !== 'string' || !/^[a-z-]{2,30}$/.test(acao.finalidade)) return null;
+    if (!acao || typeof acao !== 'object') return null;
+    // Grupo ("modelo do processo"): sem finalidade fixa, com o documento modelo de cada finalidade.
+    if (acao.grupo === true && acao.finalidade === undefined) {
+      const documentos = acao.documentos && typeof acao.documentos === 'object' && !Array.isArray(acao.documentos)
+        ? Object.fromEntries(Object.entries(acao.documentos).filter(([id, doc]) => /^[a-z-]{2,30}$/.test(id) && doc && typeof doc === 'object').slice(0, 10).map(([id, doc]) => [id, {
+          ...(typeof doc.templateId === 'string' && /^\d{1,20}$/.test(doc.templateId) ? { templateId: doc.templateId } : {}),
+          ...(Array.isArray(doc.campos) && doc.campos.length ? { campos: doc.campos.slice(0, 12) } : {}),
+        }]))
+        : {};
+      return {
+        grupo: true,
+        ...(Object.keys(documentos).length ? { documentos } : {}),
+        ...(acao.flowToken && typeof acao.flowToken === 'object' ? { flowToken: acao.flowToken } : {}),
+      };
+    }
+    if (typeof acao.finalidade !== 'string' || !/^[a-z-]{2,30}$/.test(acao.finalidade)) return null;
     return {
       finalidade: acao.finalidade,
       ...(typeof acao.templateId === 'string' && /^\d{1,20}$/.test(acao.templateId) ? { templateId: acao.templateId } : {}),
