@@ -2,6 +2,7 @@ import {
   cadastroCampusDaBrasilApi,
   campusDaFilial,
   cnpjsFiliaisIfrn,
+  cpfDescaracterizado,
   mapCampusCadastroRow,
   type CampusCadastro,
   type CampusCadastroRow,
@@ -84,4 +85,44 @@ export async function atualizarCampiPelaReceita(consultar: ConsultaCnpj = consul
   }
   resultado.semFilial = campi.filter((c) => !usados.has(c.codigoUasg)).map((c) => c.nome);
   return resultado;
+}
+
+export type DadosSignatarioCampus = {
+  signatarioNome: string;
+  signatarioCargo: string;
+  signatarioPortaria: string;
+  signatarioPortariaData: string;
+  signatarioDouData: string;
+  /** CPF completo ou já descaracterizado: só a forma XXX.456.789-XX é gravada. */
+  signatarioCpf: string;
+  foroJusticaFederal: string;
+};
+
+const vazioParaNull = (valor: string) => valor.replace(/\s+/g, ' ').trim() || null;
+
+/**
+ * Grava quem assina os contratos pelo campus e a vara do foro (`campi_cadastro`). Só superadmin grava (RLS).
+ * O CPF sai do navegador já descaracterizado; CPF incompleto é recusado aqui, antes de chegar ao banco.
+ */
+export async function salvarSignatarioCampus(uasg: string, dados: DadosSignatarioCampus): Promise<CampusCadastro> {
+  const cpfDigitado = dados.signatarioCpf.trim();
+  const cpf = cpfDescaracterizado(cpfDigitado);
+  if (cpfDigitado && !cpf) throw new Error('Informe o CPF com 11 dígitos (ou já na forma XXX.456.789-XX).');
+  const { data, error } = await supabase
+    .from(TABELA)
+    .update({
+      signatario_nome: vazioParaNull(dados.signatarioNome),
+      signatario_cargo: vazioParaNull(dados.signatarioCargo),
+      signatario_portaria: vazioParaNull(dados.signatarioPortaria),
+      signatario_portaria_data: dados.signatarioPortariaData || null,
+      signatario_dou_data: dados.signatarioDouData || null,
+      signatario_cpf: cpf,
+      foro_justica_federal: vazioParaNull(dados.foroJusticaFederal),
+    })
+    .eq('codigo_uasg', uasg)
+    .select('*')
+    .maybeSingle();
+  if (error) throw new Error(error.message || 'O SIAGES recusou a gravação de quem assina pelo campus.');
+  if (!data) throw new Error('Este campus não está no cadastro, ou você não tem permissão para alterá-lo.');
+  return mapCampusCadastroRow(data as CampusCadastroRow);
 }

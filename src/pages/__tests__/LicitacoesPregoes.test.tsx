@@ -299,7 +299,7 @@ describe('LicitacoesPregoes', () => {
     expect(vi.mocked(gerarMinutasAtaDoPregao).mock.calls[0][0].numeroControlePncp).toBe('10877412000168-1-000077/2026');
   });
 
-  it('gera a minuta de contrato pelo modelo escolhido, abre o editor e baixa o .doc', async () => {
+  it('gera a minuta de contrato pelo modelo escolhido, abre o editor e baixa o .docx', async () => {
     const { MINUTA_CONTRATO_PADRAO } = await import('@/lib/minutaContrato');
     const meuModelo = { id: 'm1', nome: 'Meu contrato', texto: 'Contrato com {contratada}', suapModeloId: '1234567' };
     vi.mocked(listarModelosMinutaContrato).mockResolvedValue([meuModelo, MINUTA_CONTRATO_PADRAO]);
@@ -326,8 +326,8 @@ describe('LicitacoesPregoes', () => {
     expect(fornecedor.nome).toBe('ZONA OESTE COMERCIO LTDA');
     expect(modelo).toEqual(meuModelo);
     expect(await screen.findByTestId('editor-minuta')).toHaveTextContent('Contrato com ZONA OESTE COMERCIO LTDA');
-    fireEvent.click(screen.getByRole('button', { name: /Baixar .doc/i }));
-    expect(baixarArquivo).toHaveBeenCalledWith(expect.any(Blob), 'Minuta_Contrato_Pregao_90003-2026_ZONA_OESTE_COMERCIO_LTDA.doc');
+    fireEvent.click(screen.getByRole('button', { name: /Baixar .docx/i }));
+    expect(baixarArquivo).toHaveBeenCalledWith(expect.any(Blob), 'Minuta_Contrato_Pregao_90003-2026_ZONA_OESTE_COMERCIO_LTDA.docx');
 
     // Criar no SUAP: clona o documento modelo do próprio modelo de minuta, com assunto e texto.
     expect(screen.getByLabelText('Documento modelo no SUAP (ID)')).toHaveValue('1234567');
