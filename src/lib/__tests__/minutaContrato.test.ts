@@ -132,7 +132,7 @@ describe('renderMinutaContrato', () => {
   });
 
   it('nomeia o arquivo pelo pregão e pelo fornecedor', () => {
-    expect(nomeArquivoMinutaContrato(dados)).toBe('Minuta_Contrato_Pregao_00029-2026_Papelaria_Exemplo_Ltda.doc');
+    expect(nomeArquivoMinutaContrato(dados)).toBe('Minuta_Contrato_Pregao_00029-2026_Papelaria_Exemplo_Ltda.docx');
   });
 });
 

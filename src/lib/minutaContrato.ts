@@ -18,6 +18,11 @@ export const MINUTA_CONTRATO_VARIABLES = {
   cnpj_campus: 'CNPJ do campus',
   endereco_campus: 'Endereço do campus',
   uasg: 'UASG',
+  signatario_nome: 'Nome de quem assina pelo campus',
+  signatario_cargo: 'Cargo de quem assina pelo campus',
+  signatario_portaria: 'Portaria de nomeação de quem assina',
+  signatario_cpf: 'CPF de quem assina, com dígitos ocultos',
+  foro: 'Cidade da Justiça Federal do foro',
   processo: 'Número do processo',
   pregao: 'Número do pregão',
   objeto: 'Objeto do pregão',
@@ -338,6 +343,9 @@ export type MinutaContratoDados = {
     /** Do cadastro dos campi (`campi_cadastro`); sem ele, os campos ficam para preencher. */
     campusCnpj?: string | null;
     campusEndereco?: string | null;
+    /** Quem assina pelo campus e vara do foro (`campi_cadastro`); sem cadastro, ficam para preencher. */
+    signatario?: { nome?: string | null; cargo?: string | null; portaria?: string | null; cpf?: string | null } | null;
+    foro?: string | null;
   };
   fornecedor: MinutaAtaFornecedor;
   hoje?: Date;
@@ -359,6 +367,11 @@ export function variaveisMinutaContrato({ pregao, fornecedor, hoje = new Date() 
     cnpj_campus: pregao.campusCnpj ? formatCnpjCpf(pregao.campusCnpj) : '',
     endereco_campus: pregao.campusEndereco ?? '',
     uasg: pregao.uasgCodigo,
+    signatario_nome: pregao.signatario?.nome?.trim() ?? '',
+    signatario_cargo: pregao.signatario?.cargo?.trim() ?? '',
+    signatario_portaria: pregao.signatario?.portaria?.trim() ?? '',
+    signatario_cpf: pregao.signatario?.cpf?.trim() ?? '',
+    foro: pregao.foro?.trim() ?? '',
     processo: formatProcessoSei(pregao.processo),
     pregao: `${String(pregao.numeroCompra).replace(/\D/g, '').padStart(5, '0')}/${pregao.anoCompra}`,
     objeto: objetoSemPrefixo(pregao.objeto),
@@ -463,18 +476,6 @@ export function renderMinutaContrato(
   return blocos.join('\n');
 }
 
-/** Documento Word (HTML com cabeçalho do Office), aberto pelo Word e pelo LibreOffice. */
-export function minutaContratoDocHtml(titulo: string, corpoHtml: string) {
-  return [
-    '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">',
-    `<head><meta charset="utf-8"><title>${escapeHtml(titulo)}</title>`,
-    '<style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.4}p{margin:0 0 8pt}table{border-collapse:collapse}</style>',
-    '</head><body>',
-    corpoHtml,
-    '</body></html>',
-  ].join('');
-}
-
 export function nomeArquivoMinutaContrato(dados: Pick<MinutaContratoDados, 'pregao' | 'fornecedor'>) {
   const pregao = `${String(dados.pregao.numeroCompra).replace(/\D/g, '').padStart(5, '0')}-${dados.pregao.anoCompra}`;
   const fornecedor = dados.fornecedor.nome
@@ -483,5 +484,5 @@ export function nomeArquivoMinutaContrato(dados: Pick<MinutaContratoDados, 'preg
     .replace(/[^A-Za-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 40);
-  return `Minuta_Contrato_Pregao_${pregao}_${fornecedor || 'fornecedor'}.doc`;
+  return `Minuta_Contrato_Pregao_${pregao}_${fornecedor || 'fornecedor'}.docx`;
 }

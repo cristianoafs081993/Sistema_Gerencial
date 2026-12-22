@@ -16,13 +16,13 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
   MINUTA_CONTRATO_PADRAO_ID,
   isModeloAgu,
-  minutaContratoDocHtml,
   modeloAguDoTipo,
   nomeArquivoMinutaContrato,
   tipoDoModeloAgu,
   type MinutaContratoOpcoes,
   type TipoContratacaoAgu,
 } from '@/lib/minutaContrato';
+import { DOCX_MIME, minutaContratoDocx } from '@/lib/minutaContratoDocx';
 import { copySuapDocumentToClipboard } from '@/lib/suapClipboard';
 import { buildSuapContratoCloneUrl } from '@/lib/suapCloneAutomation';
 import type { LicitacaoPncpRow } from '@/services/licitacoesPncp';
@@ -82,7 +82,7 @@ function lerUltimoModeloSuap() {
 
 /**
  * Botão "Minuta de contrato": abre a escolha dos fornecedores (lista com checkbox, uma minuta por
- * fornecedor marcado) e do modelo, e depois o editor, para copiar para o SUAP ou baixar em Word.
+ * fornecedor marcado) e do modelo, e depois o editor, para copiar para o SUAP ou baixar em Word (.docx).
  */
 export function MinutaContratoButton({ pregao, itens }: Props) {
   const fornecedores = useMemo(() => fornecedoresDoPregao(pregao, itens), [pregao, itens]);
@@ -220,7 +220,7 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
   };
 
   const baixarMinuta = (m: MinutaGerada) => {
-    const blob = new Blob(['\uFEFF', minutaContratoDocHtml(m.titulo, m.html)], { type: 'application/msword' });
+    const blob = new Blob([minutaContratoDocx(m.titulo, m.html)], { type: DOCX_MIME });
     baixarArquivo(blob, m.nomeArquivo);
   };
 
@@ -364,7 +364,7 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
                       <RotateCcw className="h-4 w-4" />Regerar
                     </Button>
                     <Button type="button" size="sm" variant="outline" className="gap-1" onClick={() => baixarMinuta(editor)}>
-                      <Download className="h-4 w-4" />Baixar .doc
+                      <Download className="h-4 w-4" />Baixar .docx
                     </Button>
                     <Button type="button" size="sm" variant="outline" className="gap-1" onClick={() => void copiar()}>
                       <Copy className="h-4 w-4" />Copiar
