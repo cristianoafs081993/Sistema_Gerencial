@@ -63,6 +63,8 @@ afterEach(async () => {
 
 it('lista, cria, edita e exclui modelos de minuta de contrato na conta do SIAGES', async () => {
   const { rows } = openPopup([{ id: 'a', nome: 'Contrato CN', texto: 'Contrato com {contratada}' }]);
+  byId<HTMLButtonElement>('nav-siages-models').click();
+  expect(byId('siages-models-panel').classList.contains('is-active')).toBe(true);
   await waitFor(() => expect(names()).toEqual(['Contrato CN']));
 
   // Novo modelo começa com o texto padrão; a variável entra na posição do cursor.

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SIAGES",
-  "version": "1.9.153",
+  "version": "1.9.154",
   "description": "Paleta Ctrl+K, resumo de processos, caminho BPMN, dados financeiros, atalhos e documentos com IA no SIAGES, SUAP e Comprasnet.",
   "permissions": [
     "activeTab",
@@ -82,6 +82,7 @@
       "js": [
         "extension-auth-client.js",
         "user-preferences.js",
+        "suap-theme.js",
         "command-palette.js"
       ],
       "run_at": "document_idle",
@@ -134,6 +135,7 @@
       ],
       "js": [
         "invoice-dedupe.js",
+        "suap-theme.js",
         "process-paste-picker.js"
       ],
       "run_at": "document_idle",
@@ -219,6 +221,7 @@
         "https://suap.ifrn.edu.br/documento_eletronico/*"
       ],
       "js": [
+        "suap-theme.js",
         "clone-document.js"
       ],
       "run_at": "document_idle"
@@ -228,6 +231,7 @@
         "https://suap.ifrn.edu.br/processo_eletronico/documento_upload/*"
       ],
       "js": [
+        "suap-theme.js",
         "upload-document.js"
       ],
       "run_at": "document_idle"
@@ -267,6 +271,7 @@
         "extension-auth-client.js",
         "user-preferences.js",
         "invoice-dedupe.js",
+        "suap-theme.js",
         "process-document.js"
       ],
       "run_at": "document_idle"

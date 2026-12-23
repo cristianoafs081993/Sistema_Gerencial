@@ -202,6 +202,7 @@
   // A preferência guarda só os ocultos: um bloco novo aparece por padrão.
   const SUMMARY_BLOCKS = Object.freeze([
     Object.freeze({ id: 'beneficiario', label: 'Beneficiário', description: 'Nome e CPF/CNPJ' }),
+    Object.freeze({ id: 'orcamentario', label: 'Orçamentário', description: 'Empenhos com saldo e liquidações' }),
     Object.freeze({ id: 'rps-nps', label: 'RPs / NPs', description: 'Documentos hábeis do beneficiário' }),
     Object.freeze({ id: 'documento-pagamento', label: 'Documento e pagamento', description: 'Valor, NS, contrato e notas fiscais' }),
     Object.freeze({ id: 'dados-bancarios', label: 'Dados bancários', description: 'Banco, agência e conta' }),

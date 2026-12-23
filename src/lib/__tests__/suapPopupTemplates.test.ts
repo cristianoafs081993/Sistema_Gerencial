@@ -240,7 +240,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('separa encaminhamentos, modelos de documentos e uploads em submenus e mostra os valores padrão', async () => {
+it('organiza Automações em Fluxos e Ações (com abas Encaminhamentos, Documentos, Uploads e Comandos) e mostra os valores padrão', async () => {
   openPopup();
   const parent = element<HTMLButtonElement>('nav-templates');
   const submenu = element('nav-templates-submenu');
@@ -251,14 +251,18 @@ it('separa encaminhamentos, modelos de documentos e uploads em submenus e mostra
   expect(parent.getAttribute('aria-expanded')).toBe('true');
   expect(submenu.hidden).toBe(false);
   expect(Array.from(submenu.querySelectorAll('.nav-subitem .nav-text')).map((item) => item.textContent)).toEqual([
-    'Encaminhamentos',
-    'Modelos de documentos',
-    'Uploads',
-    'Comandos da paleta',
     'Fluxos',
+    'Ações',
   ]);
 
-  (document.querySelector('.nav-item[data-section="templates-forwards"]') as HTMLButtonElement).click();
+  (document.querySelector('.nav-item[data-section="templates-actions"]') as HTMLButtonElement).click();
+  expect(element('templates-actions-panel').classList.contains('is-active')).toBe(true);
+  expect(Array.from(document.querySelectorAll('.actions-tab > span:first-child')).map((el) => el.textContent)).toEqual([
+    'Encaminhamentos',
+    'Documentos',
+    'Uploads',
+    'Comandos',
+  ]);
   expect(element('templates-forwards-panel').classList.contains('is-active')).toBe(true);
   expect(element('templates-documents-panel').classList.contains('is-active')).toBe(false);
   expect(element('templates-uploads-panel').classList.contains('is-active')).toBe(false);
@@ -269,17 +273,20 @@ it('separa encaminhamentos, modelos de documentos e uploads em submenus e mostra
   expect(rowMeta('forward-list')).toEqual(['Para DG/CN · campus CN', 'Sem despacho · tramitação direta']);
   expect(Array.from(row.querySelectorAll('.row-actions button')).map((button) => button.getAttribute('aria-label'))).toEqual(['Editar encdg', 'Excluir encdg']);
 
-  (document.querySelector('.nav-item[data-section="templates-documents"]') as HTMLButtonElement).click();
+  element('tab-actions-documents').click();
   expect(element('templates-documents-panel').classList.contains('is-active')).toBe(true);
   expect(element('templates-forwards-panel').classList.contains('is-active')).toBe(false);
-  // Um modelo de despacho do SIAGES por finalidade, cada um numa linha.
+  // Um modelo de despacho do SIAGES por finalidade, cada um numa linha; Grupos destacados como Etapa de Fluxos; Minutas ficam fora daqui.
   expect(rowShortcuts('despacho-list')).toEqual(['servico', 'aquisicao', 'projeto', 'bolsa', 'transporte', 'pafe', 'moradia']);
   expect(rowMeta('despacho-list').every((meta) => meta?.startsWith('Padrão do SIAGES · Considerando'))).toBe(true);
   expect(element('despacho-editor').hidden).toBe(true);
   expect(rowShortcuts('document-list')).toEqual([]);
   expect(element('document-list').textContent).toContain('Nenhum atalho de documento');
+  expect(element('templates-documents-panel').textContent).toContain('Etapa de Fluxos');
+  expect(element('templates-documents-panel').querySelector('#minuta-panel')).toBeNull();
+  expect(element('siages-models-panel').querySelector('#minuta-panel')).not.toBeNull();
 
-  (document.querySelector('.nav-item[data-section="templates-uploads"]') as HTMLButtonElement).click();
+  element('tab-actions-uploads').click();
   expect(element('templates-uploads-panel').classList.contains('is-active')).toBe(true);
   expect(element('templates-documents-panel').classList.contains('is-active')).toBe(false);
   expect(rowShortcuts('upload-list')).toEqual(['up']);
@@ -678,7 +685,7 @@ it('edita o texto completo de um modelo de despacho com variáveis e volta ao pa
   corpo.value = 'Pague-se ao estudante  no valor de {valor}.';
   corpo.setSelectionRange(22, 22);
   fireEvent.focus(corpo);
-  clickLabel('Inserir favorecido (em maiúsculas)');
+  (document.querySelector('#despacho-variables [aria-label="Inserir favorecido (em maiúsculas)"]') as HTMLButtonElement).click();
   expect(corpo.value).toBe('Pague-se ao estudante {favorecido} no valor de {valor}.');
   fireEvent.submit(element('despacho-form'));
   await waitFor(() => expect(stored().despachoModelos).toEqual({ pafe: { corpo: 'Pague-se ao estudante {favorecido} no valor de {valor}.' } }));
@@ -707,7 +714,8 @@ it('mostra no editor os textos comuns salvos no formato anterior', async () => {
 
 it('lista os comandos fixos da paleta e permite trocar só o atalho', async () => {
   const { stored } = openPopup({ stored: { forwardShortcuts: [] } });
-  (document.querySelector('.nav-item[data-section="templates-commands"]') as HTMLButtonElement).click();
+  (document.querySelector('.nav-item[data-section="templates-actions"]') as HTMLButtonElement).click();
+  element('tab-actions-commands').click();
   expect(element('templates-commands-panel').classList.contains('is-active')).toBe(true);
   await waitFor(() => expect(rowShortcuts('command-list')).toContain('condh'));
   const groups = Array.from(document.querySelectorAll<HTMLElement>('#command-list .command-group'));
@@ -774,25 +782,35 @@ it('lista os comandos fixos da paleta e permite trocar só o atalho', async () =
   await waitFor(() => expect(element('command-message').textContent).toBe('Consultar RP/NP voltou ao atalho padrão condh.'));
 });
 
-it('marca e desmarca os blocos da aba Resumo do painel do processo', async () => {
-  const { stored } = openPopup();
+it('marca e desmarca os blocos do painel do processo e altera a aparência no SUAP', async () => {
+  const { stored, local } = openPopup();
   (document.querySelector('.nav-item[data-section="process-panel"]') as HTMLButtonElement).click();
   expect(element('process-panel-view').classList.contains('is-active')).toBe(true);
   const checkbox = (id: string) => document.querySelector(`#summary-blocks input[data-block="${id}"]`) as HTMLInputElement;
-  await waitFor(() => expect(document.querySelectorAll('#summary-blocks input[type="checkbox"]')).toHaveLength(8));
+  await waitFor(() => expect(document.querySelectorAll('#summary-blocks input[type="checkbox"]')).toHaveLength(9));
   expect(Array.from(document.querySelectorAll<HTMLInputElement>('#summary-blocks input')).every((input) => input.checked)).toBe(true);
+  expect(checkbox('orcamentario')?.checked).toBe(true);
 
   checkbox('dados-bancarios').click();
   checkbox('lista-credores').click();
   await waitFor(() => expect(stored().hiddenSummaryBlocks).toEqual(['dados-bancarios', 'lista-credores']));
-  await waitFor(() => expect(element('summary-blocks-message').textContent).toBe('Resumo atualizado: 6 de 8 blocos visíveis.'));
-  expect(document.querySelector('[data-nav-badge="process-panel"]')?.textContent).toBe('6/8');
+  await waitFor(() => expect(element('summary-blocks-message').textContent).toBe('Resumo atualizado: 7 de 9 blocos visíveis.'));
+  expect(document.querySelector('[data-nav-badge="process-panel"]')?.textContent).toBe('7/9');
   expect(checkbox('dados-bancarios').checked).toBe(false);
 
   element('btn-summary-blocks-all').click();
   await waitFor(() => expect(stored().hiddenSummaryBlocks).toEqual([]));
   await waitFor(() => expect(document.querySelector('[data-nav-badge="process-panel"]')?.hasAttribute('hidden')).toBe(true));
   expect(checkbox('dados-bancarios').checked).toBe(true);
+
+  // Aparência no SUAP centralizada no painel de configurações da extensão
+  const autoThemeBtn = element('btn-toolkit-theme-auto') as HTMLButtonElement;
+  const darkThemeBtn = element('btn-toolkit-theme-dark') as HTMLButtonElement;
+  expect(autoThemeBtn.getAttribute('aria-pressed')).toBe('true');
+  darkThemeBtn.click();
+  await waitFor(() => expect(local['siages-toolkit-theme']).toBe('dark'));
+  expect(darkThemeBtn.getAttribute('aria-pressed')).toBe('true');
+  expect(element('toolkit-theme-message').textContent).toContain('Escuro');
 });
 
 it('exibe o bloco de visibilidade para outros usuários só para superadmin, salva no sistema e filtra a lista dos demais usuários', async () => {
@@ -810,8 +828,8 @@ it('exibe o bloco de visibilidade para outros usuários só para superadmin, sal
   const policyCheckbox = (id: string) => document.querySelector(`#summary-blocks-policy input[data-block="${id}"]`) as HTMLInputElement;
   await waitFor(() => expect(policyCheckbox('caminho-processo')?.checked).toBe(false));
   expect(policyCheckbox('beneficiario').checked).toBe(true);
-  // O próprio superadmin continua vendo todos os 8 blocos no card superior.
-  expect(document.querySelectorAll('#summary-blocks input[type="checkbox"]')).toHaveLength(8);
+  // O próprio superadmin continua vendo todos os 9 blocos no card superior.
+  expect(document.querySelectorAll('#summary-blocks input[type="checkbox"]')).toHaveLength(9);
 
   policyCheckbox('lista-credores').click();
   await waitFor(() => expect(savedPolicyPayloads).toHaveLength(1));
@@ -820,7 +838,7 @@ it('exibe o bloco de visibilidade para outros usuários só para superadmin, sal
     value: { hiddenBlocks: ['caminho-processo', 'lista-credores'] },
     updated_by: 'cristiano.cnrn@gmail.com',
   });
-  await waitFor(() => expect(element('summary-blocks-policy-message').textContent).toBe('Visibilidade atualizada: 6 de 8 blocos visíveis para os outros usuários.'));
+  await waitFor(() => expect(element('summary-blocks-policy-message').textContent).toBe('Visibilidade atualizada: 7 de 9 blocos visíveis para os outros usuários.'));
   expect(local['siages-summary-blocks-policy']).toMatchObject({ hiddenBlocks: ['caminho-processo', 'lista-credores'] });
 
   element('btn-summary-blocks-policy-all').click();
@@ -836,7 +854,7 @@ it('exibe o bloco de visibilidade para outros usuários só para superadmin, sal
   });
   (document.querySelector('.nav-item[data-section="process-panel"]') as HTMLButtonElement).click();
   expect(element('summary-blocks-policy-panel').hidden).toBe(true);
-  await waitFor(() => expect(document.querySelectorAll('#summary-blocks input[type="checkbox"]')).toHaveLength(6));
+  await waitFor(() => expect(document.querySelectorAll('#summary-blocks input[type="checkbox"]')).toHaveLength(7));
   expect(document.querySelector('#summary-blocks input[data-block="caminho-processo"]')).toBeNull();
   expect(document.querySelector('#summary-blocks input[data-block="lista-credores"]')).toBeNull();
   element('btn-summary-blocks-policy-all').click();
@@ -857,12 +875,12 @@ it('não oferece a seção quando o módulo de preferências não está disponí
   await waitFor(() => expect(element('nav-templates-group').hidden).toBe(true));
   expect(element('nav-templates').hidden).toBe(true);
   expect(element('nav-process-panel').hidden).toBe(true);
-  expect(element('templates-forwards-panel').classList.contains('is-active')).toBe(false);
-  expect(element('templates-documents-panel').classList.contains('is-active')).toBe(false);
-  expect(element('templates-uploads-panel').classList.contains('is-active')).toBe(false);
+  expect(element('templates-flows-panel').classList.contains('is-active')).toBe(false);
+  expect(element('templates-actions-panel').classList.contains('is-active')).toBe(false);
+  expect(element('templates-actions-panel').hidden).toBe(true);
 });
 
-it('mostra em quais fluxos o atalho aparece, preserva o encadeamento antigo e troca o atalho renomeado nos fluxos', async () => {
+it('mostra pílula clicável de uso em fluxos, remove controles legados de encadeamento, preserva nextAction e oferece + Novo sempre visível na biblioteca de Fluxos', async () => {
   const { sync, stored } = openPopup({
     stored: {
       uploadShortcuts: [{ shortcut: 'up', title: 'Upload', tipoConferencia: 'Cópia Simples', tipoDocumento: 'Liquidação', assunto: 'Liquidação', nextAction: 'forward:encdg' }],
@@ -874,13 +892,18 @@ it('mostra em quais fluxos o atalho aparece, preserva o encadeamento antigo e tr
   // A cadeia antiga upload -> encaminhar à DG vira fluxo na primeira leitura.
   await waitFor(() => expect(flows().map((flow) => flow.etapas.join(' > '))).toContain('upload:up > forward:encdg'));
 
-  (document.querySelector('.nav-item[data-section="templates-uploads"]') as HTMLButtonElement).click();
+  (document.querySelector('.nav-item[data-section="templates-actions"]') as HTMLButtonElement).click();
+  element('tab-actions-uploads').click();
   await waitFor(() => expect(rowMeta('upload-list')[0]).toContain('No fluxo'));
+  const flowPill = document.querySelector('#upload-list .flow-usage-pill') as HTMLButtonElement;
+  expect(flowPill).not.toBeNull();
+  expect(flowPill.textContent).toContain('No fluxo');
+
   clickLabel('Editar up');
   expect(element('upload-chain-fieldset').hidden).toBe(false);
   expect(element('upload-chain-fieldset').textContent).toContain('Aparece em 1 fluxo');
-  expect(element('upload-chain-target-field').hidden).toBe(true);
-  expect(input('upload-chain-enabled').disabled).toBe(true);
+  expect(document.getElementById('upload-chain-target-field')).toBeNull();
+  expect(document.getElementById('upload-chain-enabled')).toBeNull();
 
   input('upload-shortcut').value = 'upnf';
   fireEvent.submit(element('upload-form'));
@@ -888,9 +911,33 @@ it('mostra em quais fluxos o atalho aparece, preserva o encadeamento antigo e tr
   expect((stored().uploadShortcuts[0] as { nextAction?: string }).nextAction).toBe('forward:encdg');
   await waitFor(() => expect(flows().map((flow) => flow.etapas.join(' > '))).toContain('upload:upnf > forward:encdg'));
 
-  // A tela Fluxos lista o fluxo migrado e o fluxo pronto do printup.
-  (document.querySelector('.nav-item[data-section="templates-flows"]') as HTMLButtonElement).click();
+  // Clicar na pílula de fluxo abre diretamente o fluxo no editor; a biblioteca sempre mostra "+ Novo" mesmo com itens.
+  await waitFor(() => expect(document.querySelector('#upload-list .flow-usage-pill')).not.toBeNull());
+  const updatedPill = document.querySelector('#upload-list .flow-usage-pill') as HTMLButtonElement;
+  updatedPill.click();
+  expect(element('templates-flows-panel').classList.contains('is-active')).toBe(true);
+  await waitFor(() => expect(element('flows-root').classList.contains('is-editor')).toBe(true));
+  expect(Array.from(document.querySelectorAll('#flows-root .fe-tab')).map((el) => el.textContent)).toEqual([
+    'Encaminhamentos',
+    'Documentos',
+    'Uploads',
+    'Comandos',
+  ]);
+  const newForwardBtn = document.querySelector('#flows-root .fe-lib-create') as HTMLButtonElement;
+  expect(newForwardBtn?.textContent).toBe('+ Novo encaminhamento');
+  newForwardBtn.click();
+  expect(element('templates-actions-panel').classList.contains('is-active')).toBe(true);
+  expect(element('templates-forwards-panel').classList.contains('is-active')).toBe(true);
+  expect(element('actions-return-flow').hidden).toBe(false);
+
+  element('btn-actions-return-flow').click();
+  expect(element('templates-flows-panel').classList.contains('is-active')).toBe(true);
+  expect(element('flows-root').classList.contains('is-editor')).toBe(true);
+
+  // Voltando para a lista de Fluxos, lista o fluxo migrado e o fluxo pronto do printup com subtítulo explicativo.
+  (document.querySelector('#flows-root .fe-back') as HTMLButtonElement).click();
   await waitFor(() => expect(document.querySelectorAll('#flows-root .fe-card:not(.fe-card-new)')).toHaveLength(2));
+  expect(element('flows-root').textContent).toContain('Combine encaminhamentos, documentos, uploads e comandos');
   expect(element('flows-root').textContent).toContain('Capturar e anexar no SUAP');
   expect(element('flows-root').textContent).toContain('Atalho printup');
   expect(element('flows-root').textContent).toContain('Atalho upf');
