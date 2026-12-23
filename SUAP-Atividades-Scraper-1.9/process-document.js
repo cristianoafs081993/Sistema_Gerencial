@@ -11,7 +11,6 @@
   const FINANCE_PANEL_ID = 'siages-suap-finance-panel';
   const SIAGES_ORIGIN = 'https://www.siages.com.br';
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1ucWh3eXJ6aGd5a2pseXlxb2RkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyNzk4NjIsImV4cCI6MjA4NTg1NTg2Mn0.g9h5nF0l8yKG-yjQRI8i_mq084IzKTrH64F2FpreVIg';
-  const THEME_KEY = 'siages-toolkit-theme';
   const COLLAPSED_KEY = 'siages-toolkit-collapsed';
   const SECTIONS_COLLAPSED_KEY = 'siages-toolkit-sections-collapsed';
   const SNIPPETS_KEY = 'siages-snippets';
@@ -41,7 +40,7 @@
     '/atpub': 'Atenciosamente, servidor público do IFRN – Campus Currais Novos',
   };
   const state = {
-    activeTab: 'summary', themeMode: 'auto', theme: 'dark', detectedSuapTheme: null, collapsed: false, maximized: false, snapshot: null,
+    activeTab: 'summary', theme: 'dark', detectedSuapTheme: null, collapsed: false, maximized: false, snapshot: null,
     syncStatus: { stage: 'checking', message: 'Preparando a consulta do processo...' },
     financeSummary: null, hasFinanceSummary: false, financeEmptyMessage: '', financeLoadingMessage: '',
     flow: null, selectedMappingId: '', manualStepNodeId: '', mappings: [], customMappings: [], snippets: { ...DEFAULT_SNIPPETS }, editingKey: null,
@@ -864,10 +863,6 @@
     if (panelEl) panelEl.dataset.active = 'true';
     persistProcessState();
   }
-  function normalizeThemePreference(value) {
-    if (value === 'light' || value === 'dark' || value === 'auto') return value;
-    return 'auto';
-  }
   function getSuapThemeApi() {
     return globalThis.SiagesSuapTheme || null;
   }
@@ -890,18 +885,17 @@
     extraTargets.forEach((el) => { if (el && !targets.includes(el)) targets.push(el); });
     return targets;
   }
+  // O painel sempre segue o tema do SUAP; o modo escuro só vale quando o tema não é detectado.
   function applyToolkitTheme(extraTargets = [], hostEl = null) {
     const api = getSuapThemeApi();
-    if (state.themeMode === 'auto' || !state.detectedSuapTheme) {
-      state.detectedSuapTheme = detectCurrentSuapTheme(hostEl);
-    }
+    state.detectedSuapTheme = detectCurrentSuapTheme(hostEl);
     const targets = getThemedTargets(extraTargets);
     if (api?.applyToToolkit) {
-      const overrideMode = state.themeMode === 'auto' && !state.detectedSuapTheme?.detected ? 'dark' : state.themeMode;
+      const overrideMode = state.detectedSuapTheme?.detected ? 'auto' : 'dark';
       state.theme = api.applyToToolkit(targets, state.detectedSuapTheme, { overrideMode });
       return state.theme;
     }
-    state.theme = state.themeMode === 'light' ? 'light' : 'dark';
+    state.theme = 'dark';
     targets.forEach((el) => {
       el.dataset.theme = state.theme;
       delete el.dataset.suapTheme;
@@ -909,21 +903,10 @@
     return state.theme;
   }
   function getModalSurfaceBackground() {
-    if (state.themeMode === 'auto' && state.detectedSuapTheme?.detected && state.detectedSuapTheme.tokens?.surface) {
+    if (state.detectedSuapTheme?.detected && state.detectedSuapTheme.tokens?.surface) {
       return state.detectedSuapTheme.tokens.surface;
     }
     return state.theme === 'light' ? '#ffffff' : '#18181b';
-  }
-  async function setThemeMode(nextMode) {
-    state.themeMode = normalizeThemePreference(nextMode);
-    applyToolkitTheme();
-    await storageSet('local', { [THEME_KEY]: state.themeMode });
-    if (state.snapshot) renderSummary(state.snapshot);
-    if (window.__siagesLatestFinanceSummary) renderFinanceSummary(window.__siagesLatestFinanceSummary);
-  }
-  async function toggleTheme() {
-    const next = state.theme === 'dark' || state.theme === 'high-contrast' ? 'light' : 'dark';
-    await setThemeMode(next);
   }
   async function toggleCollapsed() {
     state.collapsed = !state.collapsed;
@@ -1689,7 +1672,7 @@
   }
 
   function renderSettings() {
-    // Configurações (Aparência, conta e blocos) ficam centralizadas no painel de configurações da extensão (popup.html).
+    // Configurações (conta e blocos) ficam centralizadas no painel de configurações da extensão (popup.html).
   }
 
   async function updateAuthStatus(form, givenSession = null, customMessage = null) {
@@ -2570,8 +2553,7 @@
   async function installToolkit() {
     if (!getProcessId() || document.getElementById(ROOT_ID)) return;
     const processMappingKey = getProcessMappingKey();
-    const [theme, collapsed, storedSnippets, selectedMappingId, storedCollapsedSections, storedPreferences, storedPolicy, initialSession] = await Promise.all([
-      storageGet('local', THEME_KEY, 'auto'),
+    const [collapsed, storedSnippets, selectedMappingId, storedCollapsedSections, storedPreferences, storedPolicy, initialSession] = await Promise.all([
       storageGet('local', COLLAPSED_KEY, false),
       storageGet('sync', SNIPPETS_KEY, null),
       storageGet('local', processMappingKey, ''),
@@ -2588,11 +2570,8 @@
     refreshSummaryBlocksPolicy();
     const hasPersistedProcessState = await restorePersistedProcessState();
     const host = findToolkitHost();
-    state.themeMode = normalizeThemePreference(theme);
     state.detectedSuapTheme = detectCurrentSuapTheme(host);
-    state.theme = state.themeMode === 'light' || state.themeMode === 'dark'
-      ? state.themeMode
-      : (state.detectedSuapTheme?.detected ? state.detectedSuapTheme.mode : 'dark');
+    state.theme = state.detectedSuapTheme?.detected ? state.detectedSuapTheme.mode : 'dark';
     state.collapsed = isScannedDocumentPage() ? true : Boolean(collapsed);
     state.selectedMappingId = typeof selectedMappingId === 'string' ? selectedMappingId : '';
     state.snippets = storedSnippets && Object.keys(storedSnippets).length ? storedSnippets : { ...DEFAULT_SNIPPETS };
@@ -2613,10 +2592,8 @@
     suapThemeWatcherDispose?.();
     suapThemeWatcherDispose = getSuapThemeApi()?.watchSuapTheme?.((nextTheme) => {
       state.detectedSuapTheme = nextTheme;
-      if (state.themeMode === 'auto') {
-        applyToolkitTheme([], host);
-        renderSettings();
-      }
+      applyToolkitTheme([], host);
+      renderSettings();
     }, { hostEl: host }) || null;
     renderSummary(hasPersistedProcessState ? state.snapshot : { process: null, fallback: { suapId: getProcessId(), processNumber: getProcessNumber(), processUrl: getProcessUrl() } });
     renderShortcuts(); renderAiPanel(); renderSettings();
@@ -2629,11 +2606,6 @@
   globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => { if (area === 'sync' && changes[SNIPPETS_KEY]) { state.snippets = changes[SNIPPETS_KEY].newValue || { ...DEFAULT_SNIPPETS }; renderShortcuts(); } });
   if (userPreferencesApi) void storageGet('sync', userPreferencesApi.STORAGE_KEY, null).then(applyUserPreferences);
   globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
-    if (area === 'local' && changes?.[THEME_KEY]) {
-      state.themeMode = normalizeThemePreference(changes[THEME_KEY].newValue);
-      applyToolkitTheme();
-      renderSettings();
-    }
     if (area === 'local' && changes?.[SUMMARY_BLOCKS_POLICY_KEY]) {
       applySummaryBlocksPolicy(changes[SUMMARY_BLOCKS_POLICY_KEY].newValue);
     }
@@ -2674,7 +2646,7 @@
     }
     return undefined;
   });
-  window.__siagesSuapProcessDocument = { isScannedDocumentPage, getProcessId, getProcessNumber, buildContext, parseProcessRoute, installToolkit, installButton: installToolkit, installFinancePanel: openProcessBridge, openFinanceBridge: openProcessBridge, renderFinanceSummary, renderAiPanel, openModal, closeModal, consumeDespachoHash, openBeneficiaryDocsModal, closeBeneficiaryDocsModal, openDocumentAnalysisModal, closeDocumentAnalysisModal, scanDocumentCards, installDocumentAnalysis, disposeDocumentAnalysis, classifyDocumentForAnalysis, downloadProcessPdfFromSuap, htmlToBlockText, collectLcDocumentSources, collectLcDocuments, parseAlunoPage, fetchAlunosByMatricula, readDefinitionField, renderLcCard, requestLcRebuild, normalizeSnippetKey, selectTab, retrySync, setThemeMode, applyToolkitTheme, toggleTheme, toggleMaximized, toggleCollapsed, syncProcessToRegistry };
+  window.__siagesSuapProcessDocument = { isScannedDocumentPage, getProcessId, getProcessNumber, buildContext, parseProcessRoute, installToolkit, installButton: installToolkit, installFinancePanel: openProcessBridge, openFinanceBridge: openProcessBridge, renderFinanceSummary, renderAiPanel, openModal, closeModal, consumeDespachoHash, openBeneficiaryDocsModal, closeBeneficiaryDocsModal, openDocumentAnalysisModal, closeDocumentAnalysisModal, scanDocumentCards, installDocumentAnalysis, disposeDocumentAnalysis, classifyDocumentForAnalysis, downloadProcessPdfFromSuap, htmlToBlockText, collectLcDocumentSources, collectLcDocuments, parseAlunoPage, fetchAlunosByMatricula, readDefinitionField, renderLcCard, requestLcRebuild, normalizeSnippetKey, selectTab, retrySync, applyToolkitTheme, toggleMaximized, toggleCollapsed, syncProcessToRegistry };
   if (!window.__SIAGES_SUAP_PROCESS_TEST__) {
     void Promise.resolve(installToolkit()).then(() => {
       const acao = consumeDespachoHash();

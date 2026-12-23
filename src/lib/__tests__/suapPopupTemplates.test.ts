@@ -782,8 +782,8 @@ it('lista os comandos fixos da paleta e permite trocar só o atalho', async () =
   await waitFor(() => expect(element('command-message').textContent).toBe('Consultar RP/NP voltou ao atalho padrão condh.'));
 });
 
-it('marca e desmarca os blocos do painel do processo e altera a aparência no SUAP', async () => {
-  const { stored, local } = openPopup();
+it('marca e desmarca os blocos do painel do processo, sem oferecer escolha de aparência', async () => {
+  const { stored } = openPopup();
   (document.querySelector('.nav-item[data-section="process-panel"]') as HTMLButtonElement).click();
   expect(element('process-panel-view').classList.contains('is-active')).toBe(true);
   const checkbox = (id: string) => document.querySelector(`#summary-blocks input[data-block="${id}"]`) as HTMLInputElement;
@@ -803,14 +803,10 @@ it('marca e desmarca os blocos do painel do processo e altera a aparência no SU
   await waitFor(() => expect(document.querySelector('[data-nav-badge="process-panel"]')?.hasAttribute('hidden')).toBe(true));
   expect(checkbox('dados-bancarios').checked).toBe(true);
 
-  // Aparência no SUAP centralizada no painel de configurações da extensão
-  const autoThemeBtn = element('btn-toolkit-theme-auto') as HTMLButtonElement;
-  const darkThemeBtn = element('btn-toolkit-theme-dark') as HTMLButtonElement;
-  expect(autoThemeBtn.getAttribute('aria-pressed')).toBe('true');
-  darkThemeBtn.click();
-  await waitFor(() => expect(local['siages-toolkit-theme']).toBe('dark'));
-  expect(darkThemeBtn.getAttribute('aria-pressed')).toBe('true');
-  expect(element('toolkit-theme-message').textContent).toContain('Escuro');
+  // 1.9.156: o painel sempre segue o tema do SUAP, então o popup não oferece escolha de aparência.
+  expect(document.getElementById('toolkit-theme-panel')).toBeNull();
+  expect(document.querySelector('[data-toolkit-theme]')).toBeNull();
+  expect(element('process-panel-view').textContent).not.toContain('Aparência no SUAP');
 });
 
 it('exibe o bloco de visibilidade para outros usuários só para superadmin, salva no sistema e filtra a lista dos demais usuários', async () => {

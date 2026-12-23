@@ -285,7 +285,7 @@ describe('Adaptacao automatica ao tema do SUAP (suap-theme.js)', () => {
     expect(detected.detected).toBe(false);
   });
 
-  it('integra process-document.js no modo automatico (padrao) e permite alternar entre Automatico, Claro e Escuro', async () => {
+  it('integra process-document.js sempre no modo automatico, ignorando a preferencia antiga salva', async () => {
     setupSuapThemeDom({
       stylesheetHref: '/static/css/main_aurora.css?v=4',
       bodyBg: '#f7f5fa',
@@ -295,6 +295,7 @@ describe('Adaptacao automatica ao tema do SUAP (suap-theme.js)', () => {
       accentBg: '#6b46c1',
     });
     const localValues: Record<string, unknown> = {
+      'siages-toolkit-theme': 'dark',
       'siages-extension-session': { accessToken: 'tok', refreshToken: 'ref', expiresAt: Date.now() / 1000 + 3600 },
     };
     const syncValues: Record<string, unknown> = { 'siages-snippets': { '/cn': 'Currais Novos' } };
@@ -316,7 +317,6 @@ describe('Adaptacao automatica ao tema do SUAP (suap-theme.js)', () => {
 
     const processApi = win.__siagesSuapProcessDocument as {
       installToolkit: () => Promise<void>;
-      setThemeMode: (mode: string) => Promise<void>;
     };
     await processApi.installToolkit();
 
@@ -326,16 +326,6 @@ describe('Adaptacao automatica ao tema do SUAP (suap-theme.js)', () => {
     expect(root.style.getPropertyValue('--suape-bg')).toBe('#f7f5fa');
     expect(root.style.getPropertyValue('--suape-primary')).not.toBe('');
 
-    await processApi.setThemeMode('dark');
-    expect(root.dataset.theme).toBe('dark');
-    expect(localValues['siages-toolkit-theme']).toBe('dark');
-    expect(root.dataset.suapTheme).toBeUndefined();
-    expect(root.style.getPropertyValue('--suape-bg')).toBe('');
-
-    await processApi.setThemeMode('auto');
-    expect(root.dataset.theme).toBe('light');
-    expect(localValues['siages-toolkit-theme']).toBe('auto');
-    expect(root.dataset.suapTheme).toBe('aurora');
   });
 
   it('integra command-palette.js no SUAP seguindo automaticamente o tema Luna', () => {

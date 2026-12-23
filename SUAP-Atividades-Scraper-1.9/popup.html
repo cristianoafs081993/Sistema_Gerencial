@@ -339,10 +339,6 @@
     .block-option span { display: flex; flex-direction: column; min-width: 0; }
     .block-option strong { font-size: 12.5px; }
     .block-option small { color: var(--muted-foreground); font-size: 11.5px; font-weight: 500; }
-    .theme-mode-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    .theme-mode-option { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); font-size: 12.5px; font-weight: 700; cursor: pointer; }
-    .theme-mode-option:hover { border-color: #b9d4f1; background: var(--background); color: var(--primary); }
-    .theme-mode-option[aria-pressed="true"] { border-color: var(--primary); background: var(--accent); color: var(--primary-strong); }
 
     /* Atalhos de texto */
     .snippet-form-grid { display: grid; grid-template-columns: 170px 1fr; gap: 0 12px; }
@@ -917,18 +913,6 @@
 
   <section class="view" id="process-panel-view" data-section="process-panel" aria-labelledby="process-panel-title">
     <h2 id="process-panel-title" class="sr-only">Painel do processo</h2>
-    <div class="panel" id="toolkit-theme-panel">
-      <div class="panel-heading">
-        <h3 id="toolkit-theme-title">Aparência no SUAP</h3>
-      </div>
-      <p class="panel-description">No modo Automático, o painel acompanha as cores e o contraste do tema que você usa no SUAP.</p>
-      <div id="toolkit-theme-options" class="theme-mode-group" role="group" aria-labelledby="toolkit-theme-title">
-        <button id="btn-toolkit-theme-auto" type="button" class="theme-mode-option" data-toolkit-theme="auto" aria-pressed="true">Automático (SUAP)</button>
-        <button id="btn-toolkit-theme-light" type="button" class="theme-mode-option" data-toolkit-theme="light" aria-pressed="false">Claro</button>
-        <button id="btn-toolkit-theme-dark" type="button" class="theme-mode-option" data-toolkit-theme="dark" aria-pressed="false">Escuro</button>
-      </div>
-      <p id="toolkit-theme-message" class="helper form-message" role="status" aria-live="polite"></p>
-    </div>
     <div class="panel">
       <div class="panel-heading">
         <h3 id="summary-blocks-title">Blocos do painel</h3>

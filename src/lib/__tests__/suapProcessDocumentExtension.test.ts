@@ -118,7 +118,6 @@ describe('process-document 1.9', () => {
     window.sessionStorage.clear();
     Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
     localValues['siages-extension-session'] = { accessToken: 'access', refreshToken: 'refresh', expiresAt: Date.now() / 1000 + 3600 };
-    localValues['siages-toolkit-theme'] = 'dark';
     localValues['siages-toolkit-collapsed'] = false;
     delete localValues['siages-toolkit-sections-collapsed'];
     syncValues['siages-snippets'] = { '/cn': 'Currais Novos' };
@@ -220,16 +219,16 @@ describe('process-document 1.9', () => {
     expect(asideRight?.firstElementChild).toBe(root);
   });
 
-  it('persiste troca de tema sem alterar o body do SUAP', async () => {
+  it('ignora a preferencia de tema antiga e nao altera o body do SUAP', async () => {
+    localValues['siages-toolkit-theme'] = 'light';
+    const originalBodyClass = document.body.className;
     const api = loadProcessScript();
     await api.installToolkit();
     const root = document.getElementById('siages-suap-toolkit')!;
-    const originalBodyClass = document.body.className;
 
-    await api.toggleTheme();
-
-    expect(root.dataset.theme).toBe('light');
-    expect(localValues['siages-toolkit-theme']).toBe('light');
+    // Sem tema detectado, vale o modo escuro de reserva, não o "Claro" salvo.
+    expect(root.dataset.theme).toBe('dark');
+    delete localValues['siages-toolkit-theme'];
     expect(document.body.className).toBe(originalBodyClass);
   });
 

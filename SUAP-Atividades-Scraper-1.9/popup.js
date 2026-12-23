@@ -4283,61 +4283,6 @@ function handleForwardSetorSearch(query) {
 
 const readFields = (fields) => Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input?.value || '']));
 
-const TOOLKIT_THEME_KEY = 'siages-toolkit-theme';
-const TOOLKIT_THEME_LABELS = {
-  auto: 'Automático (seguir o SUAP)',
-  light: 'Claro',
-  dark: 'Escuro',
-};
-const toolkitThemeOptionsEl = document.getElementById('toolkit-theme-options');
-const toolkitThemeMessage = document.getElementById('toolkit-theme-message');
-let toolkitThemeMode = 'auto';
-
-function normalizeToolkitThemeMode(value) {
-  return value === 'light' || value === 'dark' || value === 'auto' ? value : 'auto';
-}
-
-function renderToolkitThemeOptions() {
-  if (!toolkitThemeOptionsEl) return;
-  toolkitThemeOptionsEl.querySelectorAll('[data-toolkit-theme]').forEach((button) => {
-    button.setAttribute('aria-pressed', String(button.dataset.toolkitTheme === toolkitThemeMode));
-  });
-}
-
-async function loadToolkitThemeMode() {
-  if (!chrome?.storage?.local?.get) {
-    renderToolkitThemeOptions();
-    return;
-  }
-  try {
-    const stored = await chrome.storage.local.get(TOOLKIT_THEME_KEY);
-    toolkitThemeMode = normalizeToolkitThemeMode(stored?.[TOOLKIT_THEME_KEY]);
-  } catch {
-    toolkitThemeMode = 'auto';
-  }
-  renderToolkitThemeOptions();
-}
-
-async function saveToolkitThemeMode(nextMode) {
-  const normalized = normalizeToolkitThemeMode(nextMode);
-  toolkitThemeMode = normalized;
-  renderToolkitThemeOptions();
-  try {
-    if (chrome?.storage?.local?.set) {
-      await chrome.storage.local.set({ [TOOLKIT_THEME_KEY]: normalized });
-    }
-    setFormMessage(toolkitThemeMessage, `Aparência no SUAP atualizada: ${TOOLKIT_THEME_LABELS[normalized]}.`);
-  } catch {
-    setFormMessage(toolkitThemeMessage, 'Não foi possível salvar a aparência no SUAP.', true);
-  }
-}
-
-toolkitThemeOptionsEl?.addEventListener('click', (event) => {
-  const button = event.target?.closest?.('[data-toolkit-theme]');
-  if (!button) return;
-  void saveToolkitThemeMode(button.dataset.toolkitTheme);
-});
-
 async function initializeTemplates() {
   if (!preferencesApi || !chrome?.storage?.sync?.get) {
     // Sem o módulo ou sem armazenamento sincronizado, as seções de preferências não são oferecidas.
@@ -4345,7 +4290,6 @@ async function initializeTemplates() {
     renderSection();
     return;
   }
-  void loadToolkitThemeMode();
   userPreferences = await preferencesApi.load(chrome.storage.sync);
   if (preferencesApi.SUMMARY_BLOCKS_POLICY_KEY && chrome?.storage?.local?.get) {
     try {
@@ -4374,10 +4318,6 @@ document.getElementById('btn-despacho-cancel')?.addEventListener('click', closeD
 document.getElementById('btn-despacho-reset')?.addEventListener('click', () => { if (despachoEditing) void restoreDespachoModel(despachoEditing); });
 Object.values(despachoFields).forEach((field) => field?.addEventListener('focus', () => { despachoLastField = field; }));
 chrome.storage?.onChanged?.addListener((changes, area) => {
-  if (area === 'local' && changes?.[TOOLKIT_THEME_KEY]) {
-    toolkitThemeMode = normalizeToolkitThemeMode(changes[TOOLKIT_THEME_KEY].newValue);
-    renderToolkitThemeOptions();
-  }
   if (!preferencesApi) return;
   if (area === 'local' && preferencesApi.SUMMARY_BLOCKS_POLICY_KEY && changes?.[preferencesApi.SUMMARY_BLOCKS_POLICY_KEY]) {
     summaryBlocksPolicyHidden = preferencesApi.normalizeSummaryBlocksPolicy(changes[preferencesApi.SUMMARY_BLOCKS_POLICY_KEY].newValue);
