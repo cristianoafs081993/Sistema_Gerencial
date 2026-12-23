@@ -1988,9 +1988,7 @@ const despachoVariablesEl = document.getElementById('despacho-variables');
 const despachoFields = {
   destinatario: document.getElementById('despacho-destinatario'),
   assunto: document.getElementById('despacho-assunto'),
-  corpo: document.getElementById('despacho-corpo'),
-  encaminhamento: document.getElementById('despacho-encaminhamento'),
-  fecho: document.getElementById('despacho-fecho'),
+  texto: document.getElementById('despacho-texto'),
 };
 let despachoEditing = '';
 let despachoLastField = null;
@@ -3707,10 +3705,10 @@ function renderDespachoModels() {
   const editorOpen = despachoEditor && !despachoEditor.hidden;
   despachoListEl.replaceChildren(...preferencesApi.DESPACHO_MODELOS.map((modelo) => {
     const customized = preferencesApi.isDespachoCustomized(userPreferences, modelo.id);
-    const corpo = preferencesApi.despachoTemplate(userPreferences, modelo.id).corpo.replace(/\s+/g, ' ');
+    const corpo = preferencesApi.despachoTemplate(userPreferences, modelo.id).texto.replace(/\s+/g, ' ');
     return createShortcutRow({
       shortcut: modelo.code,
-      name: modelo.label,
+      name: `Despacho de liquidação: ${modelo.label}`,
       meta: [
         customized ? 'Personalizado' : 'Padrão do SIAGES',
         userPreferences.despachoDocumentos?.[modelo.id]?.templateId ? `Modelo SUAP #${userPreferences.despachoDocumentos[modelo.id].templateId}` : '',
@@ -3774,7 +3772,7 @@ renderDocumentVariables();
 
 // Insere a variável na posição do cursor do último campo usado (o texto, se nenhum).
 function insertDespachoVariable(token) {
-  const field = despachoLastField || despachoFields.corpo;
+  const field = despachoLastField || despachoFields.texto;
   if (!field) return;
   const start = field.selectionStart ?? field.value.length;
   const end = field.selectionEnd ?? start;
@@ -3800,10 +3798,10 @@ function openDespachoEditor(id) {
   despachoEditorTitle.textContent = `Despacho de liquidação — ${modelo.label}`;
   setFormMessage(despachoFormMessage, '');
   despachoEditor.hidden = false;
-  despachoLastField = despachoFields.corpo;
+  despachoLastField = despachoFields.texto;
   renderDespachoModels();
   despachoEditor.scrollIntoView?.({ block: 'nearest' });
-  despachoFields.corpo?.focus();
+  despachoFields.texto?.focus();
 }
 
 function closeDespachoEditor() {
@@ -3965,6 +3963,20 @@ async function removeDocumentGroup(id) {
     setFormMessage(groupMessage, formatExtensionAuthError(error), true);
   }
 }
+
+// Documento ou grupo abre em tela própria: a classe has-open-editor esconde as listas, e o link do topo volta sem salvar.
+const documentsPanel = document.getElementById('templates-documents-panel');
+const documentEditors = Array.from(documentsPanel?.querySelectorAll(':scope > .panel[id$="-editor"]') || []);
+const syncDocumentEditors = () => documentsPanel.classList.toggle('has-open-editor', documentEditors.some((editor) => !editor.hidden));
+documentEditors.forEach((editor) => {
+  new MutationObserver(syncDocumentEditors).observe(editor, { attributes: true, attributeFilter: ['hidden'] });
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'link-button editor-back';
+  back.textContent = '← Voltar aos documentos';
+  back.addEventListener('click', () => document.getElementById(`btn-${editor.id.replace('-editor', '')}-cancel`)?.click());
+  editor.prepend(back);
+});
 
 document.getElementById('btn-group-new')?.addEventListener('click', () => openGroupEditor(''));
 document.getElementById('btn-group-cancel')?.addEventListener('click', closeGroupEditor);

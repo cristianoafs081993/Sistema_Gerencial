@@ -5,6 +5,7 @@ import {
   extractEmailAddress,
   parseEmailCsvImport,
   type ContaDescentralizacaoSaldoImportRow,
+  type CreditoDisponivelDetalheImportRow,
   type CreditoDisponivelImportRow,
   type DescentralizacaoImportRow,
   type EmailCsvPipelineHint,
@@ -904,9 +905,12 @@ async function applySituacoesImport(
 async function applyCreditosDisponiveisImport(
   supabase: ReturnType<typeof createClient>,
   rows: CreditoDisponivelImportRow[],
+  detalhes: CreditoDisponivelDetalheImportRow[],
+  sourceFile: string,
 ) {
   const timestamp = new Date().toISOString();
   const payload = rows.map((row) => ({
+    campus_uasg: DEFAULT_IFRN_CAMPUS_UASG,
     ptres: row.ptres,
     metrica: row.metrica,
     valor: row.valor,
@@ -915,11 +919,34 @@ async function applyCreditosDisponiveisImport(
 
   await upsertInChunks(supabase, 'creditos_disponiveis', payload, 'campus_uasg,ptres');
 
+  // A tela Credito Disponivel, o app mobile e a paleta leem o lote mais recente desta tabela.
+  // O insert vai em chamada unica para o lote nunca ficar pela metade.
+  const importBatchId = crypto.randomUUID();
+  const detalhePayload = detalhes.map((row) => ({
+    campus_uasg: DEFAULT_IFRN_CAMPUS_UASG,
+    ptres: row.ptres,
+    plano_interno: row.planoInterno || null,
+    descricao: row.descricao || null,
+    metrica: row.metrica || null,
+    valor: row.valor,
+    import_batch_id: importBatchId,
+    source_file: sourceFile,
+    imported_at: timestamp,
+  }));
+
+  if (detalhePayload.length > 0) {
+    const { error } = await supabase.from('creditos_disponiveis_detalhes').insert(detalhePayload);
+    if (error) throw error;
+  }
+
   return {
     pipeline: 'creditos_disponiveis' as const,
     rowsDetected: rows.length,
-    rowsWritten: payload.length,
-    tableStats: [{ table: 'creditos_disponiveis', rows: payload.length }],
+    rowsWritten: payload.length + detalhePayload.length,
+    tableStats: [
+      { table: 'creditos_disponiveis', rows: payload.length },
+      { table: 'creditos_disponiveis_detalhes', rows: detalhePayload.length },
+    ],
   };
 }
 
@@ -1189,7 +1216,7 @@ async function applyParsedImport(
     case 'situacoes_documentos':
       return await applySituacoesImport(supabase, parsed.rows);
     case 'creditos_disponiveis':
-      return await applyCreditosDisponiveisImport(supabase, parsed.rows);
+      return await applyCreditosDisponiveisImport(supabase, parsed.rows, parsed.detalhes, sourceFile);
     case 'siafi_empenhos':
       return await applySiafiEmpenhosImport(supabase, parsed.rows);
     case 'pf_solicitacoes':

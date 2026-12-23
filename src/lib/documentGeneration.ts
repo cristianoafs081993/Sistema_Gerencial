@@ -1,4 +1,4 @@
-import { DESPACHO_TEMPLATE_DEFAULTS, despachoCampusHtml, despachoFieldHtml, despachoTemplateText, renderDespachoTemplate, resolveDespachoCampus, type DespachoFinalidadeModelo, type DespachoModelo, type DespachoVariables } from '@/lib/despachoModelo';
+import { DESPACHO_TEMPLATE_DEFAULTS, despachoCampusHtml, despachoFieldHtml, despachoTemplateText, despachoTextoHtml, renderDespachoTemplate, resolveDespachoCampus, type DespachoFinalidadeModelo, type DespachoModelo, type DespachoVariables } from '@/lib/despachoModelo';
 import { supabase } from '@/lib/supabase';
 import { fetchSupabaseRestRows } from '@/lib/supabaseRest';
 import { formatCurrency, formatDocumentoId, formatarDocumento, parseCurrency } from '@/lib/utils';
@@ -1446,14 +1446,16 @@ export function buildDespachoLiquidacaoHtml(context: ResolvedDocumentContext, mo
   const field = (name: Parameters<typeof despachoFieldHtml>[2], fallbackHtml: string) =>
     despachoFieldHtml(modelo, finalidade, name, variables, fallbackHtml);
 
+  const textoHtml = despachoTextoHtml(modelo, finalidade, variables);
+
   return `
     <div style="font-family: 'Times New Roman', Times, serif; font-size: 12pt; line-height: 1.5; text-align: justify; color: black;">
       <div>${field('destinatario', `À Coordenação de Finanças e Contratos do <i>Campus</i> ${campusHtml}`)}</div>
       <div style="font-weight: bold; margin-top: 30px;">Assunto: ${field('assunto', 'Autoriza&ccedil;&atilde;o para a Liquida&ccedil;&atilde;o da Despesa')}</div>
-      <div style="text-indent: 2.5cm; margin-top: 30px; margin-bottom: 25px;">${field('corpo', htmlTexto)}</div>
+      ${textoHtml ? `${textoHtml}${contratoHtml}` : `<div style="text-indent: 2.5cm; margin-top: 30px; margin-bottom: 25px;">${field('corpo', htmlTexto)}</div>
       ${contratoHtml}
       <div style="margin-top: 25px;">${field('encaminhamento', 'Na sequ&ecirc;ncia, encaminhe-se o processo &agrave; Dire&ccedil;&atilde;o-Geral para an&aacute;lise e posterior autoriza&ccedil;&atilde;o do pagamento, em conformidade com o cronograma e a disponibilidade or&ccedil;ament&aacute;ria desta unidade.')}</div>
-      <div style="margin-top: 40px;">${field('fecho', 'Atenciosamente,')}</div>
+      <div style="margin-top: 40px;">${field('fecho', 'Atenciosamente,')}</div>`}
     </div>
   `;
 }

@@ -115,7 +115,7 @@ export function despachoAcaoDocumento(acao: SuapExtensionDespachoAcao | undefine
 }
 
 const DESPACHO_MODELO_LIMITS = { destinatario: 300, assunto: 200, encaminhamento: 1500, fecho: 300 } as const;
-const DESPACHO_TEMPLATE_LIMITS = { ...DESPACHO_MODELO_LIMITS, corpo: 2000 } as const;
+const DESPACHO_TEMPLATE_LIMITS = { ...DESPACHO_MODELO_LIMITS, corpo: 2000, texto: 3800 } as const;
 
 /** Aceita só os campos conhecidos, como texto e dentro do limite; o restante é descartado. */
 export function sanitizeDespachoModelo(value: unknown): SuapExtensionProcessContext['despachoModelo'] | undefined {
@@ -134,7 +134,7 @@ export function sanitizeDespachoModelo(value: unknown): SuapExtensionProcessCont
       const rawTemplate = (rawModelos as Record<string, unknown>)[finalidade];
       if (!rawTemplate || typeof rawTemplate !== 'object' || Array.isArray(rawTemplate)) continue;
       const template: Record<string, string> = {};
-      for (const field of DESPACHO_TEMPLATE_FIELDS) {
+      for (const field of [...DESPACHO_TEMPLATE_FIELDS, 'texto'] as const) {
         const raw = (rawTemplate as Record<string, unknown>)[field];
         const text = typeof raw === 'string' ? raw.trim().slice(0, DESPACHO_TEMPLATE_LIMITS[field]) : '';
         if (text) template[field] = text;
