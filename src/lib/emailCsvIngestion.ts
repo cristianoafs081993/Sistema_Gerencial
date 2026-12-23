@@ -144,6 +144,11 @@ export interface CreditoDisponivelImportRow {
   valor: number;
 }
 
+export interface CreditoDisponivelDetalheImportRow extends CreditoDisponivelImportRow {
+  planoInterno: string;
+  descricao: string;
+}
+
 export interface SiafiEmpenhoData {
   numeroCompleto: string;
   numeroResumido: string;
@@ -252,6 +257,7 @@ export type ParsedEmailCsvImport =
       pipeline: 'creditos_disponiveis';
       rowCount: number;
       rows: CreditoDisponivelImportRow[];
+      detalhes: CreditoDisponivelDetalheImportRow[];
     }
   | {
       pipeline: 'siafi_empenhos';
@@ -1489,6 +1495,7 @@ function parseSituacoesDocumentos(text: string): ParsedEmailCsvImport {
 function parseCreditosDisponiveis(text: string): ParsedEmailCsvImport {
   const parsed = parseNormalizedCsv(text, ['PTRES', 'Metrica', 'Valor']);
   const updatesMap = new Map<string, CreditoDisponivelImportRow>();
+  const detalhes: CreditoDisponivelDetalheImportRow[] = [];
 
   parsed.rows.forEach((row) => {
     const ptres = String(row.ptres || '').trim();
@@ -1497,6 +1504,18 @@ function parseCreditosDisponiveis(text: string): ParsedEmailCsvImport {
     const metrica = String(row.metrica || '').trim();
     const valor = parseCurrencyOrNull(findSaldoValue(row));
     if (valor == null) return;
+
+    detalhes.push({
+      ptres,
+      planoInterno: findValue(row, [/planointerno/i], ['pi', 'planointerno']).trim(),
+      // O Tesouro Gerencial exporta a descricao do PI numa coluna sem cabecalho logo apos o PI.
+      descricao: (
+        findValue(row, [/descricao/i], ['descricao']) ||
+        findFollowingUnnamedValue(row, parsed.headers, ['pi', 'planointerno'])
+      ).trim(),
+      metrica,
+      valor,
+    });
 
     const current = updatesMap.get(ptres);
     if (current) {
@@ -1514,6 +1533,7 @@ function parseCreditosDisponiveis(text: string): ParsedEmailCsvImport {
     pipeline: 'creditos_disponiveis',
     rowCount: Array.from(updatesMap.values()).length,
     rows: Array.from(updatesMap.values()),
+    detalhes,
   };
 }
 

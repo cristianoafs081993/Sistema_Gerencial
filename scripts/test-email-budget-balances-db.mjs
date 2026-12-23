@@ -9,14 +9,15 @@ import ts from 'typescript';
 const require = createRequire(resolve(process.env.EMAIL_SQL_RUNTIME || '.codex-temp/rd-sql', 'package.json'));
 const { PGlite } = require('@electric-sql/pglite');
 const db = new PGlite();
-const parser = (() => {
+const loadLib = (file) => {
   const exports = {};
-  const source = readFileSync('src/lib/emailCsvIngestion.ts', 'utf8');
+  const source = readFileSync(`src/lib/${file}`, 'utf8');
   runInNewContext(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, { exports, TextDecoder });
   return exports;
-})();
+};
+const parser = loadLib('emailCsvIngestion.ts');
 const source = readFileSync('supabase/functions/ingest-email-csv/index.ts', 'utf8');
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -25,17 +26,29 @@ const { applyParsedImport } = runInNewContext(compiled + '\n({ applyParsedImport
   exports: {},
   require: (name) => {
     if (name.endsWith('/emailCsvIngestion.ts')) return parser;
+    if (name.endsWith('/ifrnCampuses.ts')) return loadLib('ifrnCampuses.ts');
+    if (name.endsWith('/siafiNe.ts')) return loadLib('siafiNe.ts');
     if (name.startsWith('https://esm.sh/@supabase/supabase-js')) return {};
     throw new Error(`Unexpected import: ${name}`);
   },
   Deno: { serve() {} },
   Response,
+  crypto: globalThis.crypto,
 });
 
 const tables = ['descentralizacoes_conta_saldos', 'creditos_disponiveis'];
+const detalhes = [];
 const migration = readFileSync('supabase/migrations/20260907150000_add_user_campus_scope.sql', 'utf8');
 const client = {
   from(table) {
+    if (table === 'creditos_disponiveis_detalhes') {
+      return {
+        async insert(rows) {
+          detalhes.push(...rows);
+          return { error: null };
+        },
+      };
+    }
     assert.ok(tables.includes(table));
     return {
       async upsert(rows, { onConflict }) {
@@ -79,7 +92,15 @@ try {
     });
     assert.equal(parsed.pipeline, table);
     const first = await applyParsedImport(client, parsed, 'regression.csv');
-    assert.equal(first.rowsWritten, 2);
+    // Credito disponivel tambem grava o snapshot detalhado que a tela consulta.
+    assert.equal(first.rowsWritten, table === 'creditos_disponiveis' ? 4 : 2);
+    if (table === 'creditos_disponiveis') {
+      assert.deepEqual(detalhes.map((row) => [row.campus_uasg, row.ptres, row.valor, row.source_file]), [
+        ['158366', '261941', 510304.43, 'regression.csv'],
+        ['158366', '231796', 2161616.8, 'regression.csv'],
+      ]);
+      assert.equal(new Set(detalhes.map((row) => row.import_batch_id)).size, 1);
+    }
     await applyParsedImport(client, parsed, 'regression.csv');
     const { rows } = await db.query(`select campus_uasg, ptres, valor::text as valor
       from ${table} order by campus_uasg, ptres`);

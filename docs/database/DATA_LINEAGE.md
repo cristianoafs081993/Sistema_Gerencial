@@ -62,6 +62,7 @@ Mostrar a linhagem operacional dos dados de forma curta:
     - `creditos_disponiveis`, agregado por PTRES para compatibilidade
   - pagina: [CreditoDisponivel.tsx](../../src/pages/CreditoDisponivel.tsx)
   - observacao: aceita o layout tabulado com descricao e valor sem cabecalho, alem do formato agregado legado
+  - por e-mail: `ingest-email-csv` grava as mesmas duas tabelas
 
 ### LC
 
