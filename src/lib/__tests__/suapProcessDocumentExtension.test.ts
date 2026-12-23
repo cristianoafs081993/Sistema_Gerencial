@@ -1291,6 +1291,38 @@ describe('process-document 1.9', () => {
     expect(localValues['siages-toolkit-collapsed']).toBe(false);
   });
 
+  it('inicializa recolhida com barra compacta na tela de finalizacao de processo sem empurrar o formulario', async () => {
+    document.body.innerHTML = `
+      <main>
+        <div id="breadcrumbs">
+          <a href="/processo_eletronico/processo/505215/">Processo 23035.003263.2026-16</a>
+        </div>
+        <h2>Finalizar Processo 23035.003263.2026-16</h2>
+        <form><textarea name="justificativa">Solicitação atendida</textarea></form>
+      </main>
+    `;
+    window.history.replaceState(null, '', '/processo_eletronico/processo/finalizar/505215/');
+    delete (window as typeof window & Record<string, unknown>).__siagesSuapProcessDocument;
+
+    const api = loadProcessScript();
+    expect(api.getProcessId()).toBe('505215');
+
+    await api.installToolkit();
+
+    const root = document.getElementById('siages-suap-toolkit')!;
+    expect(root).toBeTruthy();
+    expect(root.dataset.scanned).toBe('true');
+    expect(root.dataset.collapsed).toBe('true');
+
+    const collapseButton = root.querySelector('[data-action="collapse"]') as HTMLButtonElement;
+    expect(collapseButton).toBeTruthy();
+    expect(collapseButton.textContent).toBe('+');
+
+    collapseButton.click();
+    expect(root.dataset.collapsed).toBe('false');
+    expect(localValues['siages-toolkit-collapsed']).toBe(false);
+  });
+
   it('renderiza o botao Gerar documento no topo do painel sem aba de IA', async () => {
     document.body.innerHTML = `
       <main>

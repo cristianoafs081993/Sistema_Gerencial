@@ -29,9 +29,18 @@
   const DOCUMENT_REVIEW_MAX_BYTES = 20 * 1024 * 1024;
   const DOCUMENT_VIEWER_PATH = /^\/documento_eletronico\/visualizar_documento(?:_digitalizado)?\/(\d+)\/?$/;
   const SCANNED_DOCUMENT_PATH = /^\/documento_eletronico\/visualizar_documento_digitalizado\/\d+\/?$/;
+  const MAIN_PROCESS_VIEW_PATH = /^\/processo_eletronico\/(?:processo|visualizar_processo)\/\d+\/?$/;
+  const PROCESS_ACTION_SUBPAGE_PATH = /^\/processo_eletronico\/processo\/[a-z_]+\/\d+\/?$/i;
 
   function isScannedDocumentPage() {
     return SCANNED_DOCUMENT_PATH.test(location.pathname);
+  }
+  function isCompactCollapsiblePage(host = null) {
+    if (isScannedDocumentPage() || PROCESS_ACTION_SUBPAGE_PATH.test(location.pathname)) return true;
+    if (!MAIN_PROCESS_VIEW_PATH.test(location.pathname) && host?.matches?.('main, #content, .content, #main, [role="main"], body')) {
+      return true;
+    }
+    return false;
   }
   const DEFAULT_SNIPPETS = {
     '/ifrn': 'Instituto Federal de Educação, Ciência e Tecnologia do Rio Grande do Norte',
@@ -823,18 +832,17 @@
     return document.querySelector('main, #content, .content, #main, [role="main"]') || document.body;
   }
 
-  function buildShell() {
+  function buildShell(compactCollapsible = isCompactCollapsiblePage()) {
     const root = document.createElement('section');
-    const scanned = isScannedDocumentPage();
     root.id = ROOT_ID;
     root.dataset.theme = state.theme;
-    root.dataset.scanned = String(scanned);
-    root.dataset.collapsed = String(scanned ? state.collapsed : false);
+    root.dataset.scanned = String(compactCollapsible);
+    root.dataset.collapsed = String(compactCollapsible ? state.collapsed : false);
     root.dataset.maximized = 'false';
     root.setAttribute('aria-label', 'SIAGES - ferramentas do processo');
     const collapseLabel = state.collapsed ? 'Expandir painel' : 'Minimizar painel';
     const collapseIcon = state.collapsed ? '+' : '−';
-    const scannedHeaderHtml = scanned
+    const scannedHeaderHtml = compactCollapsible
       ? `
         <header class="suape-header">
           <div class="suape-brand">
@@ -928,7 +936,7 @@
         maxButton.setAttribute('title', state.maximized ? 'Restaurar tamanho' : 'Maximizar painel');
       }
     }
-    if (!isScannedDocumentPage()) {
+    if (root?.dataset.scanned !== 'true' && !isCompactCollapsiblePage()) {
       await storageSet('local', { [COLLAPSED_KEY]: state.collapsed });
     }
   }
@@ -1078,7 +1086,7 @@
   }
 
   function installActionBarGenerateButton() {
-    if (!getProcessId()) return;
+    if (!getProcessId() || !MAIN_PROCESS_VIEW_PATH.test(location.pathname)) return;
     if (document.querySelector('[data-siages-action-bar-generate]')) return;
     const actionBar = document.querySelector('.action-bar-container ul.action-bar, ul.action-bar');
     if (!actionBar) return;
@@ -1090,6 +1098,12 @@
     link.className = 'btn primary';
     link.setAttribute('role', 'button');
     link.dataset.action = 'generate-document-actionbar';
+    const tokens = state.detectedSuapTheme?.tokens;
+    if (tokens?.primaryStrong) {
+      link.style.backgroundColor = tokens.primaryStrong;
+      link.style.borderColor = tokens.primaryStrong;
+      if (tokens.onPrimary) link.style.color = tokens.onPrimary;
+    }
     const icon = document.createElement('span');
     icon.className = 'fas fa-file-alt';
     icon.setAttribute('aria-hidden', 'true');
@@ -2513,7 +2527,7 @@
   }
 
   function fitToolkitToHost(host, root) {
-    if (!host || !root || !isScannedDocumentPage()) return;
+    if (!host || !root || root.dataset.scanned !== 'true') return;
     let target = host;
     let style = window.getComputedStyle(target);
     let pt = parseFloat(style.paddingTop) || 0;
@@ -2570,9 +2584,10 @@
     refreshSummaryBlocksPolicy();
     const hasPersistedProcessState = await restorePersistedProcessState();
     const host = findToolkitHost();
+    const compactCollapsible = isCompactCollapsiblePage(host);
     state.detectedSuapTheme = detectCurrentSuapTheme(host);
     state.theme = state.detectedSuapTheme?.detected ? state.detectedSuapTheme.mode : 'dark';
-    state.collapsed = isScannedDocumentPage() ? true : Boolean(collapsed);
+    state.collapsed = compactCollapsible ? true : Boolean(collapsed);
     state.selectedMappingId = typeof selectedMappingId === 'string' ? selectedMappingId : '';
     state.snippets = storedSnippets && Object.keys(storedSnippets).length ? storedSnippets : { ...DEFAULT_SNIPPETS };
     if (Array.isArray(storedCollapsedSections) && storedCollapsedSections.length && !state.collapsedSections?.size) {
@@ -2587,7 +2602,7 @@
       applyStepOverrideToSummary(state.flow.summary, state.manualStepNodeId);
     }
     if (!storedSnippets) await storageSet('sync', { [SNIPPETS_KEY]: state.snippets });
-    const root = buildShell(); isolateTabTitles(root); host.prepend(root); fitToolkitToHost(host, root);
+    const root = buildShell(compactCollapsible); isolateTabTitles(root); host.prepend(root); fitToolkitToHost(host, root);
     applyToolkitTheme([root], host);
     suapThemeWatcherDispose?.();
     suapThemeWatcherDispose = getSuapThemeApi()?.watchSuapTheme?.((nextTheme) => {

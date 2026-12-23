@@ -197,8 +197,9 @@ describe('Adaptacao automatica ao tema do SUAP (suap-theme.js)', () => {
     expect(detected.tokens?.bg).toBe('#12141a');
     expect(detected.tokens?.surface).toBe('#1c202a');
     expect(detected.tokens?.text).toBe('#ffffff');
-    expect(detected.tokens?.primaryStrong).toBe('#00a8ff');
-    expect(detected.tokens?.onPrimary).toBe('#111827');
+    expect(detected.tokens?.heading).toBe('#20c997');
+    expect(detected.tokens?.primaryStrong).toBe('#20c997');
+    expect(detected.tokens?.onPrimary).toBe('#000000');
 
     // Contraste alto nos valores, rotulos e botao nativo do SUAP
     const textRgb = api.parseCssColor(detected.tokens!.text)!;
@@ -269,6 +270,38 @@ describe('Adaptacao automatica ao tema do SUAP (suap-theme.js)', () => {
 
     expect(detected.mode).toBe('dark');
     expect(detected.tokens?.surface).toBe('#202325');
+  });
+
+  it('nao confunde tema escuro normal (fundo #141414, texto branco e botao menta) com alto contraste e mantem bordas sutis', () => {
+    document.head.innerHTML = '<link rel="stylesheet" href="/static/css/main_default.css?v=1">';
+    document.body.style.backgroundColor = '#141414';
+    document.body.innerHTML = `
+      <main>
+        <ul class="action-bar">
+          <li><a class="btn primary" style="background-color: #00a8ff; color: #111827;" href="#">Encaminhar</a></li>
+          <li><a class="btn" style="background-color: #a7f3d0; color: #111827;" href="#">Ações</a></li>
+        </ul>
+        <div class="box" style="background-color: #161818; border: 1px solid #a7f3d0; color: #a1a1aa;">
+          <dl>
+            <dt style="color: #9ca3af;">Tipo:</dt>
+            <dd style="color: #ffffff;">Processo</dd>
+          </dl>
+        </div>
+      </main>
+    `;
+    const api = loadSuapTheme();
+    const detected = api.detectSuapTheme();
+
+    expect(detected.mode).toBe('dark');
+    expect(detected.tokens?.text).toBe('#ffffff');
+    expect(detected.tokens?.heading).toBe('#14b8aa');
+    expect(detected.tokens?.primaryStrong).toBe('#14b8aa');
+    expect(detected.tokens?.onPrimary).toBe('#000000');
+    const borderRgb = api.parseCssColor(detected.tokens!.border)!;
+    const surfaceRgb = api.parseCssColor(detected.tokens!.surface)!;
+    // Borda continua discreta e neutra, sem puxar o ciano neon do tema
+    expect(api.contrastRatio(borderRgb, surfaceRgb)).toBeLessThan(3.2);
+    expect(Math.abs(borderRgb.g - borderRgb.r)).toBeLessThanOrEqual(15);
   });
 
   it('nao aplica deteccao do SUAP em outros dominios', () => {

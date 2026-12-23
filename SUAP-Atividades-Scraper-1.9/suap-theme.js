@@ -120,7 +120,8 @@
       border: { r: 63, g: 63, b: 70, a: 1 },
       text: { r: 244, g: 244, b: 245, a: 1 },
       muted: { r: 161, g: 161, b: 170, a: 1 },
-      primary: { r: 45, g: 212, b: 191, a: 1 },
+      heading: { r: 20, g: 184, b: 170, a: 1 },
+      primary: { r: 20, g: 184, b: 170, a: 1 },
       danger: { r: 248, g: 113, b: 113, a: 1 },
     },
     'high-contrast': {
@@ -581,8 +582,8 @@
       : mixRgb(baseSurface, text, 0.05);
 
     let border = borderColor;
-    if (!border || contrastRatio(border, baseSurface) < 1.12 || contrastRatio(border, baseSurface) > 5.5) {
-      border = mixRgb(baseSurface, text, isDark ? 0.18 : 0.14);
+    if (!border || isChromaticAccent(border) || contrastRatio(border, baseSurface) < 1.12 || contrastRatio(border, baseSurface) > 3.2) {
+      border = mixRgb(baseSurface, text, isDark ? 0.16 : 0.14);
     }
     const borderSubtle = mixRgb(baseSurface, border, 0.55);
 
@@ -593,32 +594,24 @@
     const textSecondary = ensureContrast(mixRgb(text, baseSurface, 0.14), baseSurface, isDark ? 8 : 6);
 
     const primarySeed = primaryColor && isChromaticAccent(primaryColor) ? primaryColor : fallback.primary;
-    const primary = ensureContrast(primarySeed, baseSurface, 4.5);
-    const headingSeed = headingColor || primary;
+    const hasChromaticHeading = Boolean(headingColor && isChromaticAccent(headingColor));
+    const headingSeed = hasChromaticHeading
+      ? headingColor
+      : (fallback.heading || primarySeed);
     const heading = ensureContrast(headingSeed, baseSurface, 4.5);
+    const primary = hasChromaticHeading
+      ? heading
+      : ensureContrast(primarySeed, baseSurface, 4.5);
 
-    let primaryStrong;
-    let onPrimary;
-    if (nativeButton?.bg) {
-      primaryStrong = nativeButton.bg;
-      if (nativeButton.text && contrastRatio(nativeButton.text, primaryStrong) >= 4.5) {
-        onPrimary = nativeButton.text;
-      } else {
-        onPrimary = pickReadableOnColor(primaryStrong);
-        if (contrastRatio(onPrimary, primaryStrong) < 4.5) {
-          primaryStrong = ensureContrast(primaryStrong, onPrimary, 4.5);
-          onPrimary = pickReadableOnColor(primaryStrong);
-        }
-      }
-    } else {
-      primaryStrong = isDark
-        ? ensureContrast(mixRgb(primarySeed, BLACK, 0.25), WHITE, 4.5)
-        : mixRgb(primarySeed, BLACK, 0.12);
+    let primaryStrong = hasChromaticHeading
+      ? heading
+      : (isDark && fallback.heading
+        ? fallback.heading
+        : (nativeButton?.bg || mixRgb(primarySeed, BLACK, 0.12)));
+    let onPrimary = pickReadableOnColor(primaryStrong);
+    if (contrastRatio(onPrimary, primaryStrong) < 4.5) {
+      primaryStrong = ensureContrast(primaryStrong, onPrimary, 4.5);
       onPrimary = pickReadableOnColor(primaryStrong);
-      if (contrastRatio(onPrimary, primaryStrong) < 4.5) {
-        primaryStrong = ensureContrast(primaryStrong, onPrimary, 4.5);
-        onPrimary = pickReadableOnColor(primaryStrong);
-      }
     }
 
     const danger = ensureContrast(fallback.danger, baseSurface, 4.5);
@@ -747,7 +740,15 @@
       textColor = readElementColor(surfaceEl || doc.querySelector('main, #content') || doc.body, win);
     }
     const mutedColor = sampleFirstTextColor(doc, win, ['.box dt', 'main dt', 'dl dt', '.form-row label']);
-    const headingColor = sampleFirstTextColor(doc, win, ['.box > h3', '.box h3', '.module > h2', '.module h2']);
+    const headingColor = sampleFirstTextColor(doc, win, [
+      '.box > h3',
+      '.box h3',
+      'ul.tabs li.active a',
+      '.tabs .active a',
+      '.tab-container .active a',
+      '.module > h2',
+      '.module h2',
+    ]);
 
     const forcedColors = Boolean(win.matchMedia?.('(forced-colors: active)')?.matches);
     const isHighContrastHint = forcedColors || HIGH_CONTRAST_HINTS.test(stylesheetThemeId) || HIGH_CONTRAST_HINTS.test(domThemeHint);
@@ -757,16 +758,17 @@
     const nativeButton = sampleNativeButtonStyle(doc, win, isHighContrastHint);
     const bgSample = surfaceBg || pageBg;
 
+    const isPureBlackBg = Boolean(bgSample && bgSample.r === 0 && bgSample.g === 0 && bgSample.b === 0);
+    const isYellowAccent = Boolean(primaryColor && primaryColor.r >= 240 && primaryColor.g >= 240 && primaryColor.b <= 40);
+
     let mode = 'light';
     if (isHighContrastHint) {
       mode = 'high-contrast';
     } else if (
-      bgSample
-      && relativeLuminance(bgSample) < 0.02
+      isPureBlackBg
+      && isYellowAccent
       && textColor
       && contrastRatio(textColor, bgSample) >= 14
-      && primaryColor
-      && relativeLuminance(primaryColor) > 0.7
     ) {
       mode = 'high-contrast';
     } else if (bgSample) {
