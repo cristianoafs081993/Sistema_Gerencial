@@ -49,6 +49,8 @@ Se a deteccao automatica falhar, a function retorna erro e o e-mail deve ficar c
 - Em relatorios de credito disponivel e conta de descentralizacoes, a terceira coluna de valor pode vir sem cabecalho; a ingestao so grava linhas com valor efetivamente preenchido e parseavel para evitar sobrescrever saldos com zero por coluna nao reconhecida.
 - Em `retencoes_efd_reinf`, alguns exports reais deixam o nome do credor na coluna sem cabecalho apos `DH - Credor` e o valor da retencao na ultima coluna sem cabecalho; a ingestao por e-mail usa essas colunas sem nome como `dhCredorNome` e `valorRetencao`, e tambem normaliza variacoes de `DH Item - Liquidado (S/N)`.
 
+- Em `creditos_disponiveis`, a ingestao grava o agregado por PTRES (`creditos_disponiveis`) e um lote novo por PTRES/PI em `creditos_disponiveis_detalhes`, que e o que a tela Credito Disponivel, o app mobile e a paleta leem. A descricao do PI vem na coluna sem cabecalho logo apos `PI`.
+
 ## Script do Gmail
 
 - local: [gmailCsvIngress.gs](../../scripts/google-apps-script/gmailCsvIngress.gs)

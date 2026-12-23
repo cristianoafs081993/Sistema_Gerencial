@@ -49,6 +49,7 @@ type EmpenhoRow = {
 
 const mapEmpenhoRow = (item: EmpenhoRow): Empenho => ({
     id: item.id,
+    campusUasg: item.campus_uasg || undefined,
     numero: item.numero,
     descricao: item.descricao,
     valor: Number(item.valor),

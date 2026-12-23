@@ -29,6 +29,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Pencil, DollarSign, Receipt, CheckCircle2, Landmark, Loader2 } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 import { contratosApiService, type ContratoApiPublicLiquidacaoRow } from '@/services/contratosApi';
+import { useEmpenhoAnulado } from '@/hooks/useEmpenhoAnulado';
 import { transparenciaService, type PortalTransparenciaItemEmpenho } from '@/services/transparencia';
 import { format } from 'date-fns';
 import { useOptionalAuth } from '@/contexts/AuthContext';
@@ -131,6 +132,8 @@ export function EmpenhoDialog({ open, onOpenChange, empenho, atividades, onSave,
     staleTime: 5 * 60 * 1000,
   });
 
+  const anulado = useEmpenhoAnulado(empenho, open);
+
   if (!empenho) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -188,8 +191,9 @@ export function EmpenhoDialog({ open, onOpenChange, empenho, atividades, onSave,
                     <DollarSign className={pageMode ? "w-3 h-3 text-primary" : "w-3 h-3 text-blue-500"} />
                   </div>
                   <p className={pageMode ? "text-lg font-semibold text-foreground tracking-tight" : "text-lg font-black text-foreground tracking-tighter"}>
-                    {formatCurrency(valorEmpenhadoResumo)}
+                    {formatCurrency(anulado?.valorOriginal ?? valorEmpenhadoResumo)}
                   </p>
+                  {anulado && <p className="text-xs text-muted-foreground">Anulado em {anulado.dataAnulacao}</p>}
                 </CardContent>
               </Card>
 

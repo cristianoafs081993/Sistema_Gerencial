@@ -90,6 +90,34 @@ describe('emailCsvIngestion', () => {
     });
   });
 
+  it('guarda o detalhamento por PI do credito disponivel alem do agregado por PTRES', () => {
+    const parsed = parseEmailCsvImport({
+      fileName: '3 - Crédito DIsponível.csv',
+      text: [
+        '"PTRES"\t"PI"\t\t"Métrica"\t',
+        '"231796"\t"L20RLP01ADN"\t"PROAD-GESTAO ADMINISTRATIVA"\t"Saldo - Moeda Origem (Conta Contábil)"\t"189,32"',
+        '"231796"\t"L20RLP19ENN"\t"PROEN-ACOES DO ENSINO"\t"Saldo - Moeda Origem (Conta Contábil)"\t"10,00"',
+        '"171166"\t"L4572P56GPN"\t"DIGPE-ACOES DE CAPACITACAO"\t"Saldo - Moeda Origem (Conta Contábil)"\t"0,00"',
+      ].join('\n'),
+    });
+
+    expect(parsed.pipeline).toBe('creditos_disponiveis');
+    if (parsed.pipeline !== 'creditos_disponiveis') {
+      throw new Error('pipeline inesperado');
+    }
+
+    const metrica = 'Saldo - Moeda Origem (Conta Contábil)';
+    expect(parsed.rows).toEqual([
+      { ptres: '231796', metrica, valor: 199.32 },
+      { ptres: '171166', metrica, valor: 0 },
+    ]);
+    expect(parsed.detalhes).toEqual([
+      { ptres: '231796', planoInterno: 'L20RLP01ADN', descricao: 'PROAD-GESTAO ADMINISTRATIVA', metrica, valor: 189.32 },
+      { ptres: '231796', planoInterno: 'L20RLP19ENN', descricao: 'PROEN-ACOES DO ENSINO', metrica, valor: 10 },
+      { ptres: '171166', planoInterno: 'L4572P56GPN', descricao: 'DIGPE-ACOES DE CAPACITACAO', metrica, valor: 0 },
+    ]);
+  });
+
   it('separa a conta de descentralizacoes de todos os campi pela UG Executora', () => {
     const parsed = parseEmailCsvImport({
       fileName: '13 - Conta descentralizações.csv',
