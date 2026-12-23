@@ -3,8 +3,10 @@ import * as CFB from 'cfb';
 /**
  * Geração de minutas de Ata de Registro de Preços (ARP) a partir de um pregão SRP homologado.
  *
- * O texto vem do modelo oficial da AGU (Lei 14.133, atualização nov/2025), guardado em
- * public/modelos. O gerador preenche o próprio .docx: mantém redação, numeração, estilos e brasão,
+ * O texto vem do modelo oficial da AGU (Lei 14.133), guardado em public/modelos na atualização nov/2025.
+ * As duas mudanças da atualização nov/2026 são aplicadas aqui: signatário identificado pelo CPF
+ * descaracterizado (no lugar da matrícula, Parecer nº 00009/2026/CNLCA/CGU/AGU) e nova redação da
+ * vigência (item 5.1). O gerador preenche o próprio .docx: mantém redação, numeração, estilos e brasão,
  * troca os campos do modelo pelos dados do pregão e marca o que ainda precisa ser preenchido.
  *
  * Convenção de revisão no documento gerado:
@@ -62,6 +64,8 @@ export type MinutaAtaPregao = {
   /** Do cadastro dos campi (`campi_cadastro`); sem ele, os campos ficam em amarelo. */
   campusCnpj?: string | null;
   campusEndereco?: string | null;
+  /** Quem assina pelo campus (`campi_cadastro`): portaria já por extenso, CPF já descaracterizado. */
+  signatario?: { nome?: string | null; cargo?: string | null; portaria?: string | null; cpf?: string | null } | null;
 };
 
 export type MinutaAtaDados = {
@@ -357,6 +361,16 @@ function textoCelula(tc: Element, partes: Parte[], molde?: Element, alinharEsque
 
 // ---------------------------------------------------------------- preenchimento
 
+/** "Diretor-Geral, Maria da Silva" do cadastro do campus; o que faltar fica em amarelo. */
+function cargoENome(sig: MinutaAtaPregao['signatario']): Parte[] {
+  const cargo = sig?.cargo?.trim();
+  const nome = sig?.nome?.trim();
+  if (cargo && nome) return [banco(`${cargo}, ${nome}`)];
+  if (nome) return [manual('cargo'), ', ', banco(nome)];
+  if (cargo) return [banco(cargo), ', ', manual('nome')];
+  return [manual('cargo e nome, ex.: Diretor(a)-Geral')];
+}
+
 /** Endereço, contatos e representante: da Receita (azul) quando houver; senão, campo a preencher. */
 function qualificacaoFornecedor(cadastro: MinutaAtaCadastroFornecedor | null | undefined): Parte[] {
   const contatos = [cadastro?.email, cadastro?.telefone].filter(Boolean).join(' / ');
@@ -365,8 +379,8 @@ function qualificacaoFornecedor(cadastro: MinutaAtaCadastroFornecedor | null | u
     '  Contatos: ', contatos ? banco(contatos) : manual('e-mail/telefone'),
     '  Representante: ',
   ];
-  if (cadastro?.representante) partes.push(banco(cadastro.representante), ' ', manual('conferir no SICAF/procuração e informar CPF'));
-  else partes.push(manual('nome e CPF'));
+  if (cadastro?.representante) partes.push(banco(cadastro.representante), ' ', manual('conferir no SICAF/procuração e informar CPF com dígitos ocultos'));
+  else partes.push(manual('nome e CPF com dígitos ocultos'));
   if (cadastro?.situacaoCadastral && !/ativa/i.test(cadastro.situacaoCadastral)) {
     partes.push('  Situação na Receita: ', banco(cadastro.situacaoCadastral), ' ', manual('verificar antes de assinar'));
   }
@@ -396,14 +410,15 @@ function preencherDocumento(doc: Document, dados: MinutaAtaDados) {
     'Ata de Registro de Preços nº ', banco(dados.numeroAta), ' (número sugerido pelo SIAGES)',
   ], { negrito: true });
 
-  // Preâmbulo
+  // Preâmbulo (redação nov/2026: CPF descaracterizado no lugar da matrícula)
+  const sig = pregao.signatario;
   reescrever(achar(body, 'O(A) [órgão'), [
     'O ', banco(`INSTITUTO FEDERAL DE EDUCAÇÃO, CIÊNCIA E TECNOLOGIA DO RIO GRANDE DO NORTE — ${pregao.campusNome} (UASG ${pregao.uasgCodigo})`),
     ', com sede no(a) ', pregao.campusEndereco ? banco(pregao.campusEndereco) : manual('endereço do campus'), ', na cidade de ', banco(pregao.cidade),
     ', inscrito(a) no CNPJ sob o nº ', pregao.campusCnpj ? banco(formatCnpjCpf(pregao.campusCnpj)) : manual('CNPJ da filial do campus'),
-    ', neste ato representado(a) pelo(a) ', manual('cargo e nome, ex.: Diretor(a)-Geral'),
-    ', nomeado(a) pela Portaria nº ', manual('nº'), ', de ', manual('data'), ', publicada no DOU de ', manual('data'),
-    ', portador da Matrícula Funcional nº ', manual('matrícula SIAPE'),
+    ', neste ato representado(a) pelo(a) ', ...cargoENome(pregao.signatario),
+    ', nomeado(a) pela ', ...(sig?.portaria ? [banco(sig.portaria)] : ['Portaria nº ', manual('nº'), ', de ', manual('data'), ', publicada no DOU de ', manual('data')]),
+    ', inscrito no CPF sob o n.º ', sig?.cpf ? banco(sig.cpf) : manual('CPF com dígitos ocultos, ex.: XXX.456.789-XX'),
     ', considerando o julgamento da licitação na modalidade de pregão, na forma eletrônica, para REGISTRO DE PREÇOS nº ',
     banco(numeroPregao), ', publicada no ', banco(`Portal Nacional de Contratações Públicas (controle ${pregao.numeroControlePncp})`),
     ' de ', manual('data de publicação do edital'), ', processo administrativo n.º ', processo ? banco(processo) : manual('nº do processo'),
@@ -484,6 +499,13 @@ function preencherDocumento(doc: Document, dados: MinutaAtaDados) {
   remover(naoAdmitida);
   if (ouAdesao && textoDe(ouAdesao).trim() === 'OU') remover(ouAdesao);
 
+  // 5. Vigência: redação da atualização nov/2026 (Orientação Normativa AGU nº 89/2024).
+  reescrever(achar(body, 'A validade da Ata de Registro de Preços'), [
+    'A vigência da Ata de Registro de Preços será de 1 (um) ano, contado a partir do primeiro dia útil subsequente à data de '
+      + 'divulgação no PNCP, podendo ocorrer a sua prorrogação por igual período, mediante a anuência do fornecedor, desde que '
+      + 'formalizada na vigência inicial da ata, por meio de termo aditivo, e comprovada a vantajosidade do preço registrado.',
+  ]);
+
   // 5. Renovação do quantitativo na prorrogação: decisão do edital
   reescrever(achar(body, 'Em caso de prorrogação da ata'), [
     'Em caso de prorrogação da ata, ', manual('poderá OU não poderá — conforme o edital'),
@@ -504,7 +526,7 @@ function preencherDocumento(doc: Document, dados: MinutaAtaDados) {
   ]);
   reescrever(achar(body, 'Local e data'), [banco(pregao.cidade), ', ', manual('data'), '.']);
   reescrever(achar(body, 'Representante legal do órgão gerenciador'), [
-    manual('nome do(a) Diretor(a)-Geral'), ' — representante legal do órgão gerenciador\n\n',
+    sig?.nome?.trim() ? banco(sig.nome.trim()) : manual('nome do(a) Diretor(a)-Geral'), ' — representante legal do órgão gerenciador\n\n',
     fornecedor.cadastro?.representante
       ? banco(fornecedor.cadastro.representante.split(' — ')[0])
       : manual('nome do representante legal'),

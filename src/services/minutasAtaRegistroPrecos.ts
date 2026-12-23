@@ -11,7 +11,7 @@ import {
   type MinutaAtaDados,
   type MinutaAtaItemFonte,
 } from '@/lib/ataRegistroPrecosMinuta';
-import { cidadeCampus, enderecoCampus, type CampusCadastro } from '@/lib/campiCadastro';
+import { cidadeCampus, enderecoCampus, portariaDoSignatario, type CampusCadastro } from '@/lib/campiCadastro';
 import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { cadastroDoCampus } from '@/services/campiCadastro';
 import { supabase } from '@/lib/supabase';
@@ -108,6 +108,14 @@ export async function gerarMinutasAtaDoPregao(pregao: LicitacaoPncpRow, itens: M
         cidade: campus.cidade,
         campusCnpj: campus.cnpj,
         campusEndereco: campus.endereco,
+        signatario: cadastroCampus
+          ? {
+              nome: cadastroCampus.signatarioNome,
+              cargo: cadastroCampus.signatarioCargo,
+              portaria: portariaDoSignatario(cadastroCampus),
+              cpf: cadastroCampus.signatarioCpf,
+            }
+          : null,
       },
       fornecedor,
       numeroAta: numeros[i],
