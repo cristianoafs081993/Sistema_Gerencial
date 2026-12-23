@@ -5,7 +5,7 @@ import { extensionFixturePath } from '@/test/extensionFixtures';
 const html = readFileSync(extensionFixturePath('popup.html'), 'utf8');
 const script = readFileSync(extensionFixturePath('guide.js'), 'utf8');
 
-type Scene = { type: string; rows?: unknown[]; selected?: number };
+type Scene = { type: string; parent?: string; child?: string; rows?: unknown[]; selected?: number };
 type Lesson = { id: string; title: string; hint: string; where: string; section?: string; sectionLabel?: string; steps: Array<[string, Scene]> };
 type Guide = { GROUPS: Array<{ title: string; lessons: Lesson[] }> };
 
@@ -101,4 +101,16 @@ it('para a animação ao abrir a configuração da aula', () => {
   click('.guide-actions .secondary');
   expect(opened).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('as aulas de configuração começam pelo menu lateral, com os nomes que existem no menu', () => {
+  const lessons = openGuide(true);
+  const navLabels = Array.from(document.querySelectorAll('.nav-text')).map((node) => node.textContent);
+  for (const id of ['textos', 'encaminhar', 'upload', 'documentos', 'fluxos']) {
+    const lesson = lessons.find((item) => item.id === id)!;
+    const scene = lesson.steps.map(([, item]) => item).find((item) => item.type === 'nav')!;
+    const target = document.querySelector(`.nav-item[data-section="${lesson.section}"] .nav-text`)!.textContent;
+    expect(navLabels).toContain(scene.parent);
+    expect(scene.child || scene.parent).toBe(target);
+  }
 });
