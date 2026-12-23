@@ -233,7 +233,7 @@ function openPopup({
   return { sync, local, stored: () => sync[KEY] as StoredPreferences, fetchMock, savedPolicyPayloads };
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 afterEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   document.body.innerHTML = '';
@@ -888,7 +888,7 @@ it('exibe o bloco de visibilidade para outros usuários só para superadmin, sal
 
 it('não oferece a seção quando o módulo de preferências não está disponível', async () => {
   document.body.innerHTML = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)![1];
-  localStorage.setItem('siages-popup-section', 'templates');
+  sessionStorage.setItem('siages-popup-section', 'templates');
   vi.stubGlobal('chrome', {
     runtime: { sendMessage: vi.fn(async () => ({ ok: true })) },
     storage: { local: { get: vi.fn(async () => ({})) }, onChanged: { addListener: vi.fn() } },
