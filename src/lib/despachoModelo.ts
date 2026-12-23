@@ -3,7 +3,8 @@
  * (popup → "Modelos e preenchimentos" → "Modelos de documentos").
  *
  * Há um modelo por finalidade (serviço, aquisição, projeto, bolsa sem projeto e auxílios). Cada um tem
- * destinatário, assunto, corpo, encaminhamento e fecho, em texto com variáveis:
+ * destinatário, assunto e texto (com o encaminhamento e o fecho como parágrafos), com variáveis. A extensão envia
+ * `corpo` quando o final é o padrão e `texto` quando o servidor mudou o texto todo:
  * - `{campus}`, `{processo}`, `{favorecido}`, `{valor}`, `{empenho}`, `{objeto}`, `{contrato}`, `{projeto}`, `{edital}`;
  * - `**texto**` em negrito; `[[ ... ]]` some quando alguma variável do trecho está vazia.
  *
@@ -27,7 +28,8 @@ export const DESPACHO_TEMPLATE_FIELDS = ['destinatario', 'assunto', 'corpo', 'en
 
 export type DespachoTemplateField = (typeof DESPACHO_TEMPLATE_FIELDS)[number];
 
-export type DespachoTemplate = Partial<Record<DespachoTemplateField, string>>;
+/** `texto` é o despacho inteiro abaixo do assunto e substitui corpo, encaminhamento e fecho. */
+export type DespachoTemplate = Partial<Record<DespachoTemplateField | 'texto', string>>;
 
 export type DespachoModelo = {
   campus?: string;
@@ -67,7 +69,7 @@ const auxilio = (programa: string) =>
   `Considerando a regularidade dos documentos apresentados e o acompanhamento do ${programa}[[ (Processo nº {processo})]], **AUTORIZO** a liquidação da despesa no valor de {valor}, referente ao empenho {empenho}.`;
 
 /** Texto atual do SIAGES em cada finalidade, com variáveis. A extensão mostra o mesmo texto (teste compara). */
-export const DESPACHO_TEMPLATE_DEFAULTS: Record<DespachoFinalidadeModelo, Required<DespachoTemplate>> = {
+export const DESPACHO_TEMPLATE_DEFAULTS: Record<DespachoFinalidadeModelo, Record<DespachoTemplateField, string>> = {
   servico: {
     ...COMMON_DEFAULTS,
     corpo: 'Considerando a regularidade da documentação apresentada e o ateste da prestação de serviços de {objeto}[[, referente ao contrato {contrato}]], no âmbito do Campus {campus}[[ (Processo nº {processo})]], **AUTORIZO** a liquidação da despesa no valor de {valor}, referente ao empenho {empenho}, em favor de {favorecido}.',
@@ -159,6 +161,22 @@ export function despachoFieldHtml(
 ) {
   const text = despachoTemplateText(modelo, finalidade, field);
   return text ? renderDespachoTemplate(text, { ...variables, campus: resolveDespachoCampus(modelo) }) : fallbackHtml;
+}
+
+/**
+ * Despacho com texto único: um bloco por parágrafo (linha em branco separa), com o mesmo recuo e os mesmos
+ * espaços do despacho padrão. Sem texto único, devolve undefined.
+ */
+export function despachoTextoHtml(modelo: DespachoModelo | undefined, finalidade: DespachoFinalidadeModelo, variables: DespachoVariables) {
+  const texto = modelo?.modelos?.[finalidade]?.texto?.trim();
+  if (!texto) return undefined;
+  const paragraphs = renderDespachoTemplate(texto, { ...variables, campus: resolveDespachoCampus(modelo) })
+    .split(/(?:\s*<br>\s*){2,}/)
+    .filter((paragraph) => paragraph.trim());
+  return paragraphs.map((paragraph, index) => {
+    if (index === 0) return `<div style="text-indent: 2.5cm; margin-top: 30px; margin-bottom: 25px;">${paragraph}</div>`;
+    return `<div style="margin-top: ${index === paragraphs.length - 1 ? 40 : 25}px;">${paragraph}</div>`;
+  }).join('');
 }
 
 /** Formato anterior (campos comuns a todas as finalidades). */

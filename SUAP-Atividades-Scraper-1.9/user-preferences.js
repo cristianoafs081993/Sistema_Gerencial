@@ -15,7 +15,7 @@
   'use strict';
 
   const STORAGE_KEY = 'siages-user-preferences';
-  const VERSION = 2;
+  const VERSION = 3;
   const MAX_FORWARD_SHORTCUTS = 15;
   const MAX_UPLOAD_SHORTCUTS = 15;
   const MAX_DOCUMENT_SHORTCUTS = 15;
@@ -148,10 +148,9 @@
   const DESPACHO_TEMPLATE_FIELDS = Object.freeze({
     destinatario: { multiline: false, max: 300 },
     assunto: { multiline: false, max: 200 },
-    corpo: { multiline: true, max: 2000 },
-    encaminhamento: { multiline: true, max: 1500 },
-    fecho: { multiline: true, max: 300 },
+    texto: { multiline: true, max: 3800 },
   });
+  const DESPACHO_CORPO_MAX = 2000;
 
   const DESPACHO_VARIABLES = Object.freeze([
     Object.freeze({ name: 'processo', description: 'Número do processo' }),
@@ -190,6 +189,12 @@
   // modelo ali); com atalhos de documento, a faixa do fluxo mostra um botão por documento do grupo.
   const MAX_DOCUMENT_GROUPS = 10;
   const MAX_GROUP_MEMBERS = 15;
+
+  // Grupo inicial de toda conta: é um grupo como os outros (muda de nome, de membros ou é excluído).
+  const DEFAULT_DOCUMENT_GROUP = Object.freeze({
+    nome: 'Despachos de liquidação',
+    membros: Object.freeze(DESPACHO_MODELOS.map((modelo) => `despacho:${modelo.code}`)),
+  });
 
   const DESPACHO_PLACEHOLDERS = Object.freeze({
     destinatario: 'À Coordenação de Finanças e Contratos do Campus {campus}',
@@ -983,7 +988,13 @@
       }
     }
 
-    const documentGroups = normalizeDocumentGroups(source.documentGroups, documentShortcuts);
+    // Sem a lista, ou vindo da versão 2 (despachos num bloco fixo da tela), entra o grupo inicial, a não ser
+    // que um grupo do servidor já reúna todos os despachos. Depois disso vale a lista gravada, mesmo vazia.
+    let documentGroups = normalizeDocumentGroups(source.documentGroups, documentShortcuts);
+    if (!Array.isArray(source.documentGroups) || source.version < 3) {
+      const covered = documentGroups.some((group) => DEFAULT_DOCUMENT_GROUP.membros.every((ref) => group.membros.includes(ref)));
+      if (!covered) documentGroups = normalizeDocumentGroups([...documentGroups, DEFAULT_DOCUMENT_GROUP], documentShortcuts);
+    }
 
     const hiddenSummaryBlocks = Array.isArray(source.hiddenSummaryBlocks)
       ? SUMMARY_BLOCK_IDS.filter((id) => source.hiddenSummaryBlocks.includes(id))
@@ -1008,7 +1019,7 @@
       despacho,
       despachoModelos,
       despachoDocumentos,
-      ...(documentGroups.length ? { documentGroups } : {}),
+      documentGroups,
       hiddenSummaryBlocks,
     };
 
@@ -1043,14 +1054,30 @@
     };
   }
 
-  // Só os campos que diferem do texto padrão (campo vazio volta ao padrão).
+  // O servidor edita um texto só: corpo, encaminhamento à Direção-Geral e fecho são parágrafos dele.
+  const despachoTexto = (parts) => [parts.corpo, parts.encaminhamento, parts.fecho].filter(Boolean).join('\n\n');
+
+  // Só os campos que diferem do texto padrão (campo vazio volta ao padrão). Quando só o começo do texto mudou,
+  // guarda "corpo" (menor, e o SIAGES completa com o final padrão); senão, guarda o "texto" inteiro.
+  // As versões até a 1.9.157 guardavam corpo, encaminhamento e fecho separados: viram um texto só aqui.
   function normalizeDespachoTemplate(raw, finalidade, legacyCommon) {
     const base = defaultDespachoTemplate(finalidade, legacyCommon);
     const custom = {};
     if (!raw || typeof raw !== 'object') return custom;
     for (const [field, rule] of Object.entries(DESPACHO_TEMPLATE_FIELDS)) {
+      if (field === 'texto') continue;
       const text = templateText(raw[field], rule);
       if (text && text !== base[field]) custom[field] = text;
+    }
+    const rule = DESPACHO_TEMPLATE_FIELDS.texto;
+    const parts = Object.fromEntries(['corpo', 'encaminhamento', 'fecho']
+      .map((field) => [field, templateText(raw[field], rule) || base[field]]));
+    const texto = templateText(raw.texto, rule) || templateText(despachoTexto(parts), rule);
+    if (texto !== despachoTexto(base)) {
+      const tail = `\n\n${despachoTexto({ ...base, corpo: '' })}`;
+      const corpo = texto.endsWith(tail) ? texto.slice(0, -tail.length).trim() : '';
+      if (corpo && corpo.length <= DESPACHO_CORPO_MAX) custom.corpo = corpo;
+      else custom.texto = texto;
     }
     return custom;
   }
@@ -1058,7 +1085,8 @@
   /** Texto completo do modelo da finalidade, como o servidor vê e edita no popup. */
   function despachoTemplate(preferences, finalidade) {
     const prefs = normalize(preferences);
-    return { ...defaultDespachoTemplate(finalidade, prefs.despacho), ...(prefs.despachoModelos[finalidade] || {}) };
+    const parts = { ...defaultDespachoTemplate(finalidade, prefs.despacho), ...(prefs.despachoModelos[finalidade] || {}) };
+    return { destinatario: parts.destinatario, assunto: parts.assunto, texto: parts.texto || despachoTexto(parts) };
   }
 
   function isDespachoCustomized(preferences, finalidade) {

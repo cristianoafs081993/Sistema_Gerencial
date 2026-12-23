@@ -212,15 +212,24 @@ describe('preferências do servidor na extensão', () => {
       isDespachoCustomized: (raw: unknown, finalidade: string) => boolean;
     };
     const padraoPafe = prefs.despachoTemplate(null, 'pafe');
+    const finalPadrao = padraoPafe.texto.split('\n\n').slice(1).join('\n\n');
+    expect(finalPadrao).toMatch(/^Na sequência, .*\n\nAtenciosamente,$/);
     const normalized = api.normalize({
       despachoModelos: {
-        pafe: { ...padraoPafe, corpo: '  PAFE {valor}  ' },
+        pafe: { ...padraoPafe, texto: `  PAFE {valor}  \n\n${finalPadrao}` },
         servico: { ...prefs.despachoTemplate(null, 'servico') },
         inexistente: { corpo: 'x' },
       },
     }) as unknown as { despachoModelos: Record<string, Record<string, string>> };
     expect(normalized.despachoModelos).toEqual({ pafe: { corpo: 'PAFE {valor}' } });
-    expect(prefs.despachoTemplate(normalized, 'pafe')).toEqual({ ...padraoPafe, corpo: 'PAFE {valor}' });
+    expect(prefs.despachoTemplate(normalized, 'pafe')).toEqual({ ...padraoPafe, texto: `PAFE {valor}\n\n${finalPadrao}` });
+    // Final mudado ou retirado: guarda o texto inteiro. Os três campos do formato anterior viram um texto só.
+    const guardado = (pafe: Record<string, string>) => (api.normalize({ despachoModelos: { pafe } }) as unknown as { despachoModelos: Record<string, Record<string, string>> }).despachoModelos.pafe;
+    expect(guardado({ texto: 'Só isto.' })).toEqual({ texto: 'Só isto.' });
+    expect(guardado({ corpo: 'PAFE {valor}', fecho: 'Respeitosamente,' })).toEqual({
+      texto: `PAFE {valor}\n\n${finalPadrao.split('\n\n')[0]}\n\nRespeitosamente,`,
+    });
+    expect(guardado({ texto: '' })).toBeUndefined();
     expect(prefs.isDespachoCustomized(normalized, 'pafe')).toBe(true);
     expect(prefs.isDespachoCustomized(normalized, 'servico')).toBe(false);
     expect(api.despachoModelo(normalized)).toEqual({ modelos: { pafe: { corpo: 'PAFE {valor}' } } });
