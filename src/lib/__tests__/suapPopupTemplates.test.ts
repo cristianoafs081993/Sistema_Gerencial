@@ -733,16 +733,16 @@ it('esconde as listas da tela enquanto um documento está aberto para edição',
   openPopup();
   await waitFor(() => expect(rowShortcuts('despacho-list')).toHaveLength(7));
   const css = html;
-  const selector = css.match(/(#templates-documents-panel:has\([^{]+) \{ display: none; \}/)?.[1] || '';
+  const selector = css.match(/(#templates-documents-panel\.has-open-editor > [^{]+) \{ display: none; \}/)?.[1] || '';
   const escondidos = () => Array.from(document.querySelectorAll('#templates-documents-panel > .panel')).filter((panel) => panel.matches(selector));
   const painel = (listId: string) => element(listId).closest('.panel');
   expect(escondidos()).toEqual([]);
   clickLabel('Editar despacho PAFE');
-  expect(escondidos()).toEqual(expect.arrayContaining([painel('document-list'), painel('group-list')]));
+  await waitFor(() => expect(escondidos()).toEqual(expect.arrayContaining([painel('document-list'), painel('group-list')])));
   expect(escondidos()).not.toContain(element('despacho-editor'));
   (element('despacho-editor').querySelector('.editor-back') as HTMLButtonElement).click();
   expect(element('despacho-editor').hidden).toBe(true);
-  expect(escondidos()).toEqual([]);
+  await waitFor(() => expect(escondidos()).toEqual([]));
 });
 
 it('mostra no editor os textos comuns salvos no formato anterior', async () => {
@@ -979,5 +979,9 @@ it('mostra pílula clicável de uso em fluxos, remove controles legados de encad
   expect(element('flows-root').textContent).toContain('Combine encaminhamentos, documentos, uploads e comandos');
   expect(element('flows-root').textContent).toContain('Capturar e anexar no SUAP');
   expect(element('flows-root').textContent).toContain('Atalho printup');
+  // Título, descrição e lista ficam num card só, sem o link de buscar encadeamentos.
+  expect(document.querySelector('#flows-root > .panel .fe-head')?.textContent).toContain('Combine encaminhamentos');
+  expect(document.querySelector('#flows-root > .panel .fe-list')).not.toBeNull();
+  expect(element('flows-root').textContent).not.toContain('Buscar encadeamentos');
   expect(element('flows-root').textContent).toContain('Atalho upf');
 });
