@@ -667,25 +667,29 @@ it('edita o texto completo de um modelo de despacho com variáveis e volta ao pa
   expect(element('despacho-editor-title').textContent).toBe('Despacho de liquidação — PAFE');
   expect(document.querySelector('#despacho-list .shortcut-row[data-shortcut="pafe"]')?.classList.contains('is-editing')).toBe(true);
   // O texto aparece inteiro, com as variáveis, e não como dica apagada.
-  const corpo = element<HTMLTextAreaElement>('despacho-corpo');
-  expect(corpo.value).toBe('Considerando a regularidade dos documentos apresentados e o acompanhamento do Programa de Apoio à Formação Estudantil (PAFE)[[ (Processo nº {processo})]], **AUTORIZO** a liquidação da despesa no valor de {valor}, referente ao empenho {empenho}.');
+  const corpo = element<HTMLTextAreaElement>('despacho-texto');
+  // Um campo só: encaminhamento e fecho são parágrafos do texto.
+  expect(document.getElementById('despacho-encaminhamento')).toBeNull();
+  expect(document.getElementById('despacho-fecho')).toBeNull();
+  const final = 'Na sequência, encaminhe-se o processo à Direção-Geral para análise e posterior autorização do pagamento, em conformidade com o cronograma e a disponibilidade orçamentária desta unidade.\n\nAtenciosamente,';
+  expect(corpo.value).toBe(`${'Considerando a regularidade dos documentos apresentados e o acompanhamento do Programa de Apoio à Formação Estudantil (PAFE)[[ (Processo nº {processo})]], **AUTORIZO** a liquidação da despesa no valor de {valor}, referente ao empenho {empenho}.'}\n\n${final}`);
   expect(input('despacho-destinatario').value).toBe('À Coordenação de Finanças e Contratos do Campus {campus}');
   expect(Array.from(document.querySelectorAll('#despacho-variables .variable-chip')).map((chip) => chip.textContent)).toEqual([
     '{processo}', '{favorecido}', '{valor}', '{empenho}', '{objeto}', '{contrato}', '{projeto}', '{edital}', '{campus}',
   ]);
 
   // A variável entra onde está o cursor do campo em edição.
-  corpo.value = 'Pague-se ao estudante  no valor de {valor}.';
+  corpo.value = `Pague-se ao estudante  no valor de {valor}.\n\n${final}`;
   corpo.setSelectionRange(22, 22);
   fireEvent.focus(corpo);
   clickLabel('Inserir favorecido (em maiúsculas)');
-  expect(corpo.value).toBe('Pague-se ao estudante {favorecido} no valor de {valor}.');
+  expect(corpo.value).toBe(`Pague-se ao estudante {favorecido} no valor de {valor}.\n\n${final}`);
   fireEvent.submit(element('despacho-form'));
   await waitFor(() => expect(stored().despachoModelos).toEqual({ pafe: { corpo: 'Pague-se ao estudante {favorecido} no valor de {valor}.' } }));
   await waitFor(() => expect(element('despacho-editor').hidden).toBe(true));
   expect(element('despacho-message').textContent).toBe('Modelo PAFE salvo. Vale nos próximos despachos gerados no SIAGES.');
   const pafeMeta = () => document.querySelector('#despacho-list .shortcut-row[data-shortcut="pafe"] .shortcut-meta')?.textContent;
-  expect(pafeMeta()).toBe('Personalizado · Pague-se ao estudante {favorecido} no valor de {valor}.');
+  expect(pafeMeta()).toBe(`Personalizado · Pague-se ao estudante {favorecido} no valor de {valor}. ${final.replace('\n\n', ' ')}`);
 
   // Restaurar só fica ativo no modelo personalizado.
   const restoreServico = document.querySelector('[aria-label="Restaurar o padrão do despacho Serviço"]') as HTMLButtonElement;
@@ -718,13 +722,29 @@ it('trata os despachos de liquidação como documentos comuns num grupo editáve
   expect(rowShortcuts('despacho-list')).toHaveLength(7);
 });
 
+it('esconde as listas da tela enquanto um documento está aberto para edição', async () => {
+  openPopup();
+  await waitFor(() => expect(rowShortcuts('despacho-list')).toHaveLength(7));
+  const css = html;
+  const selector = css.match(/(#templates-documents-panel:has\([^{]+) \{ display: none; \}/)?.[1] || '';
+  const escondidos = () => Array.from(document.querySelectorAll('#templates-documents-panel > .panel')).filter((panel) => panel.matches(selector));
+  const painel = (listId: string) => element(listId).closest('.panel');
+  expect(escondidos()).toEqual([]);
+  clickLabel('Editar despacho PAFE');
+  expect(escondidos()).toEqual(expect.arrayContaining([painel('document-list'), painel('group-list')]));
+  expect(escondidos()).not.toContain(element('despacho-editor'));
+  (element('despacho-editor').querySelector('.editor-back') as HTMLButtonElement).click();
+  expect(element('despacho-editor').hidden).toBe(true);
+  expect(escondidos()).toEqual([]);
+});
+
 it('mostra no editor os textos comuns salvos no formato anterior', async () => {
   openPopup({ stored: { despacho: { destinatario: 'À COFIN do Campus {campus}', fecho: 'Respeitosamente,' } } });
   await waitFor(() => expect(rowShortcuts('despacho-list')).toHaveLength(7));
   expect(rowMeta('despacho-list').every((meta) => meta?.startsWith('Personalizado'))).toBe(true);
   clickLabel('Editar despacho Serviço');
   expect(input('despacho-destinatario').value).toBe('À COFIN do Campus {campus}');
-  expect(input('despacho-fecho').value).toBe('Respeitosamente,');
+  expect(input('despacho-texto').value).toMatch(/\n\nRespeitosamente,$/);
   expect(input('despacho-assunto').value).toBe('Autorização para a Liquidação da Despesa');
 });
 

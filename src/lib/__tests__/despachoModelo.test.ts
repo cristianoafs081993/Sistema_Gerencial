@@ -81,6 +81,20 @@ describe('modelos do despacho de liquidação', () => {
     expect(html).not.toContain('do processo');
   });
 
+  it('texto único substitui corpo, encaminhamento e fecho, com um bloco por parágrafo', () => {
+    const texto = 'Pague-se {valor}.\n\n[[Edital {edital}.]]\n\nÀ DG.\nCumpra-se.\n\nRespeitosamente,';
+    const modelo = sanitizeDespachoModelo({ modelos: { servico: { texto }, pafe: { texto } } });
+    const doProcesso = buildDespachoLiquidacaoHtml(context, modelo);
+    const manual = buildManualDespachoHtml({ ...createStandaloneManualDespachoFields(), finalidade: 'pafe' as const, valor: '400,00' }, modelo);
+    for (const html of [doProcesso, manual]) {
+      expect(html).toContain('margin-bottom: 25px;">Pague-se <b>');
+      expect(html).toContain('<div style="margin-top: 25px;">À DG.<br>Cumpra-se.</div><div style="margin-top: 40px;">Respeitosamente,</div>');
+      expect(html).not.toContain('Edital');
+      expect(html).not.toContain('Atenciosamente');
+      expect(html).not.toContain('Na sequ');
+    }
+  });
+
   it('recebe da extensão só finalidades e campos conhecidos', () => {
     expect(sanitizeDespachoModelo({
       fecho: ' Respeitosamente, ',
