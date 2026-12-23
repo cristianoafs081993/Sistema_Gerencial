@@ -2180,6 +2180,21 @@ async function reconcileProcessBox(box, scraped, rowsBySuapId, tenantId, accessT
 let processBoxSyncInFlight = null;
 let processQueueAdvanceInFlight = null;
 
+// Processos que não são de pagamento (process-document.js grava a decisão) não voltam à fila a cada sincronização.
+// O de empenho é revisto todo dia, porque pode receber a nota fiscal; os demais, uma vez por semana.
+const PROCESS_DECISION_KEY_PREFIX = 'siages-process-decision:';
+const PROCESS_RECHECK_MS = { empenho: 20 * 60 * 60 * 1000, outros: 7 * 24 * 60 * 60 * 1000 };
+async function removeSkippedProcesses(queue, now = Date.now()) {
+  if (!queue.length) return queue;
+  const keys = queue.map((process) => `${PROCESS_DECISION_KEY_PREFIX}${process.suapId}`);
+  const stored = await new Promise((resolve) => chrome.storage.local.get(keys, (values) => resolve(values || {})));
+  return queue.filter((_process, index) => {
+    const decision = stored[keys[index]];
+    if (!decision?.skipped) return true;
+    return now - Number(decision.at || 0) >= (PROCESS_RECHECK_MS[decision.kind] || PROCESS_RECHECK_MS.outros);
+  });
+}
+
 async function startNextQueuedProcess() {
   if (processQueueAdvanceInFlight) return processQueueAdvanceInFlight;
   processQueueAdvanceInFlight = (async () => {
@@ -2326,10 +2341,10 @@ async function runProcessBoxSync(trigger = 'scheduled') {
         await reconcileProcessBox(box, processes, rowsBySuapId, tenantId, session.accessToken);
       }
 
-      const processQueue = uniqueProcesses
+      const processQueue = await removeSkippedProcesses(uniqueProcesses
         .map((process) => ({ process, row: rowsBySuapId.get(process.suapId) }))
         .filter(({ row }) => ['pending_extraction', 'pdf_uploaded'].includes(row?.status))
-        .map(({ process, row }) => ({ suapId: process.suapId, numProcesso: process.numProcesso || row.num_processo || '', url: process.url }));
+        .map(({ process, row }) => ({ suapId: process.suapId, numProcesso: process.numProcesso || row.num_processo || '', url: process.url })));
       state = {
         ...state,
         phase: 'processing',

@@ -26,6 +26,9 @@
   const PROCESS_STATE_KEY_PREFIX = 'siages-process-state:';
   const PROCESS_MAPPING_KEY_PREFIX = 'siages-process-mapping:';
   const PROCESS_STEP_KEY_PREFIX = 'siages-process-step:';
+  // { manual: true } quando o usuário pediu "Refazer extração"; { skipped: true, kind, at } quando o processo
+  // não é de pagamento. O background.js lê a mesma chave para não reabrir o processo a cada sincronização.
+  const PROCESS_DECISION_KEY_PREFIX = 'siages-process-decision:';
   const DOCUMENT_REVIEW_MAX_BYTES = 20 * 1024 * 1024;
   const DOCUMENT_VIEWER_PATH = /^\/documento_eletronico\/visualizar_documento(?:_digitalizado)?\/(\d+)\/?$/;
   const SCANNED_DOCUMENT_PATH = /^\/documento_eletronico\/visualizar_documento_digitalizado\/\d+\/?$/;
@@ -57,6 +60,8 @@
     authSession: null,
     lcStatus: null,
     beneficiaryDocs: null,
+    processSkipped: false,
+    reextractRequested: false,
   };
   const LC_MAX_DOCUMENTS = 15;
   const LC_MAX_TEXT_CHARS = 500000;
@@ -772,6 +777,7 @@
         },
         ...(session ? { extensionSession: { accessToken: session.accessToken, ...(session.expiresAt ? { expiresAt: session.expiresAt } : {}), ...(session.campusUasg ? { campusUasg: session.campusUasg } : (state.campusUasg ? { campusUasg: state.campusUasg } : {})) } } : {}),
         ...(despachoModelo ? { despachoModelo } : {}),
+        ...(state.reextractRequested ? { refazerExtracao: true } : {}),
       },
     };
   }
@@ -1085,6 +1091,22 @@
     return button;
   }
 
+  function isSyncRunning() {
+    return !state.processSkipped && !['ready', 'error'].includes(state.syncStatus.stage);
+  }
+  function createReextractButton() {
+    const button = createElement('button', 'suape-button suape-button-secondary suape-full suape-reextract', 'Refazer extração');
+    button.type = 'button';
+    button.dataset.action = 'redo-extraction';
+    button.disabled = isSyncRunning();
+    button.addEventListener('click', () => { void requestReextraction(); });
+    return button;
+  }
+  function appendProcessActions(container) {
+    container.appendChild(createGenerateDocumentButton());
+    if (state.authSession?.accessToken) container.appendChild(createReextractButton());
+  }
+
   function installActionBarGenerateButton() {
     if (!getProcessId() || !MAIN_PROCESS_VIEW_PATH.test(location.pathname)) return;
     if (document.querySelector('[data-siages-action-bar-generate]')) return;
@@ -1166,7 +1188,7 @@
         }
         if (section.children.length > 0) {
           const footer = createElement('div', 'suape-beneficiary-footer');
-          footer.appendChild(createGenerateDocumentButton());
+          appendProcessActions(footer);
           section.appendChild(footer);
           generateButtonPlaced = true;
         }
@@ -1174,7 +1196,7 @@
       });
       if (!generateButtonPlaced) {
         const topActions = createElement('div', 'suape-top-actions');
-        topActions.appendChild(createGenerateDocumentButton());
+        appendProcessActions(topActions);
         container.appendChild(topActions);
         generateButtonPlaced = true;
       }
@@ -1220,7 +1242,7 @@
     }
     if (!generateButtonPlaced) {
       const topActions = createElement('div', 'suape-top-actions');
-      topActions.appendChild(createGenerateDocumentButton());
+      appendProcessActions(topActions);
       container.appendChild(topActions);
     }
     if (!financeInserted) container.appendChild(financeMount);
@@ -1832,7 +1854,7 @@
     documentAnalysisObserver = new MutationObserver(() => {
       if (queued) return;
       queued = true;
-      window.setTimeout(() => { queued = false; scanDocumentCards(); }, 0);
+      window.setTimeout(() => { queued = false; scanDocumentCards(); recheckSkippedProcess(); }, 0);
     });
     documentAnalysisObserver.observe(document.body, { childList: true, subtree: true });
   }
@@ -2445,7 +2467,95 @@
   }
 
   function retrySync() { const frame = document.getElementById(BRIDGE_FRAME_ID); const suapId = getProcessId(); if (frame?.contentWindow && suapId) frame.contentWindow.postMessage({ source: 'siages-suap-extension', type: 'siages:suap-process-retry', version: 1, payload: { suapId } }, SIAGES_ORIGIN); }
-  function restartBridge() { document.getElementById(BRIDGE_FRAME_ID)?.remove(); openProcessBridge(); }
+  function restartBridge() { document.getElementById(BRIDGE_FRAME_ID)?.remove(); void startProcessSync(); }
+
+  // --- Só processos de liquidação e pagamento são lidos sozinhos (process-classifier.js) ---
+  function getProcessDecisionKey(suapId = getProcessId()) { return suapId ? `${PROCESS_DECISION_KEY_PREFIX}${suapId}` : ''; }
+  /**
+   * Texto de cada documento do processo. Em ofícios e despachos o link só traz o número; o assunto fica ao
+   * lado, no mesmo cartão, então sobe até o maior bloco curto que ainda fala de um único documento.
+   */
+  function collectDocumentTexts() {
+    const texts = new Map();
+    document.querySelectorAll('a[href*="/documento_eletronico/visualizar_documento"]').forEach((link) => {
+      const source = getDocumentSource(link);
+      if (!source || texts.has(source.documentId) || link.closest(`#${ROOT_ID}`)) return;
+      let block = link;
+      for (let level = 0; level < 4 && block.parentElement && block.parentElement !== document.body; level += 1) {
+        const parent = block.parentElement;
+        const others = Array.from(parent.querySelectorAll('a[href*="/documento_eletronico/visualizar_documento"]'))
+          .some((other) => { const item = getDocumentSource(other); return item && item.documentId !== source.documentId; });
+        if (others || parent.querySelector(`#${ROOT_ID}, dt`) || cleanText(parent.textContent).length > 400) break;
+        block = parent;
+      }
+      texts.set(source.documentId, cleanText(block.textContent));
+    });
+    return Array.from(texts.values());
+  }
+  async function decideProcessRun() {
+    const classifier = globalThis.SiagesProcessClassifier;
+    const key = getProcessDecisionKey();
+    const stored = await storageGet('local', key, null);
+    if (stored?.manual || state.reextractRequested || !classifier) return true;
+    const page = extractProcessDataFromPage();
+    // Fora da página do processo não há Tipo nem a lista de documentos: vale o que foi decidido lá.
+    if (!page.tipoProcesso && !MAIN_PROCESS_VIEW_PATH.test(location.pathname)) return !stored?.skipped;
+    const result = classifier.classify({ tipo: page.tipoProcesso, assunto: page.assunto, documentos: collectDocumentTexts() });
+    if (result.kind === 'desconhecido') return !stored?.skipped;
+    if (result.run) {
+      if (stored) await storageRemove('local', key);
+      return true;
+    }
+    await storageSet('local', { [key]: { skipped: true, kind: result.kind, at: Date.now() } });
+    return false;
+  }
+  function applySkippedProcess() {
+    state.processSkipped = true;
+    state.flow = null; state.mappings = [];
+    state.syncStatus = { stage: 'ready', message: '' };
+    persistProcessState();
+    renderSummary();
+    // A sincronização das caixas espera este aviso para fechar a aba e seguir a fila.
+    try {
+      chrome.runtime.sendMessage({
+        source: 'siages-extension-process-box-sync', type: 'process-status',
+        payload: { ...state.syncStatus, suapId: getProcessId(), status: 'ready' },
+      }, () => void chrome.runtime.lastError);
+    } catch { /* A extensão pode ter sido atualizada enquanto a aba estava aberta. */ }
+  }
+  async function startProcessSync() {
+    if (!getProcessId() || document.getElementById(BRIDGE_FRAME_ID)) return;
+    const run = await decideProcessRun().catch(() => true);
+    if (!run && !state.reextractRequested) { applySkippedProcess(); return; }
+    state.processSkipped = false;
+    openProcessBridge();
+  }
+  let lastSkippedDocuments = '';
+  /** Processo de empenho reaproveitado: passa a ser lido quando a nota ou o recebimento aparece na página. */
+  function recheckSkippedProcess() {
+    if (!state.processSkipped) return;
+    const documents = collectDocumentTexts().join('\n');
+    if (documents === lastSkippedDocuments) return;
+    lastSkippedDocuments = documents;
+    void decideProcessRun().then((run) => {
+      if (!run || !state.processSkipped) return;
+      state.syncStatus = { stage: 'checking', message: 'Preparando a consulta do processo...' };
+      state.processSkipped = false;
+      openProcessBridge();
+    }).catch(() => undefined);
+  }
+  /** Refaz tudo (PDF, IA, financeiro e caminho), inclusive em processo que a extensão não leria sozinha. */
+  async function requestReextraction() {
+    const key = getProcessDecisionKey();
+    if (!key || state.reextractRequested || isSyncRunning()) return;
+    state.reextractRequested = true;
+    state.processSkipped = false;
+    state.syncStatus = { stage: 'checking', message: 'Refazendo a extração do processo...' };
+    renderSummary();
+    await storageSet('local', { [key]: { manual: true, at: Date.now() } });
+    document.getElementById(BRIDGE_FRAME_ID)?.remove();
+    openProcessBridge();
+  }
   function openProcessBridge() {
     if (!getProcessId() || document.getElementById(BRIDGE_FRAME_ID)) return;
     if (!state.hasFinanceSummary) renderFinanceLoading();
@@ -2457,6 +2567,8 @@
         if (isSiagesFrameMessage(event, frame, 'siages:suap-process-snapshot')) { state.snapshot = event.data.payload; persistProcessState(); renderSummary(); return; }
         if (isSiagesFrameMessage(event, frame, 'siages:suap-process-sync-status')) {
           state.syncStatus = event.data.payload;
+          // O pedido já foi atendido (ou falhou e o iframe o repete em "Tentar novamente").
+          if (['queued', 'processing', 'ready', 'error'].includes(state.syncStatus.stage)) state.reextractRequested = false;
           persistProcessState();
           renderSummary();
           if (state.syncStatus.stage === 'error' && !state.hasFinanceSummary) renderFinanceEmpty(state.syncStatus.message);
@@ -2522,7 +2634,7 @@
         }
       };
       frame.addEventListener('load', postContext); window.addEventListener('message', receive); document.body.appendChild(frame);
-    }).catch((error) => { state.syncStatus = { stage: 'error', message: error instanceof Error ? error.message : 'Não foi possível autenticar.', retryable: false }; renderSummary(); renderFinanceEmpty(state.syncStatus.message); });
+    }).catch((error) => { state.reextractRequested = false; state.syncStatus = { stage: 'error', message: error instanceof Error ? error.message : 'Não foi possível autenticar.', retryable: false }; renderSummary(); renderFinanceEmpty(state.syncStatus.message); });
   }
 
   function fitToolkitToHost(host, root) {
@@ -2612,9 +2724,10 @@
     renderSummary(hasPersistedProcessState ? state.snapshot : { process: null, fallback: { suapId: getProcessId(), processNumber: getProcessNumber(), processUrl: getProcessUrl() } });
     renderShortcuts(); renderAiPanel(); renderSettings();
     if (state.hasFinanceSummary) renderFinanceSummary(state.financeSummary);
-    selectTab(state.activeTab || 'summary'); installDocumentAnalysis(); openProcessBridge(); syncProcessToRegistry();
+    selectTab(state.activeTab || 'summary'); installDocumentAnalysis(); syncProcessToRegistry();
     installPageCopyButtons();
     installActionBarGenerateButton();
+    await startProcessSync();
   }
   window.addEventListener('pagehide', persistProcessState);
   globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => { if (area === 'sync' && changes[SNIPPETS_KEY]) { state.snippets = changes[SNIPPETS_KEY].newValue || { ...DEFAULT_SNIPPETS }; renderShortcuts(); } });
@@ -2660,7 +2773,7 @@
     }
     return undefined;
   });
-  window.__siagesSuapProcessDocument = { isScannedDocumentPage, getProcessId, getProcessNumber, buildContext, parseProcessRoute, installToolkit, installButton: installToolkit, installFinancePanel: openProcessBridge, openFinanceBridge: openProcessBridge, renderFinanceSummary, renderAiPanel, openModal, closeModal, consumeDespachoHash, openBeneficiaryDocsModal, closeBeneficiaryDocsModal, openDocumentAnalysisModal, closeDocumentAnalysisModal, scanDocumentCards, installDocumentAnalysis, disposeDocumentAnalysis, classifyDocumentForAnalysis, downloadProcessPdfFromSuap, htmlToBlockText, collectLcDocumentSources, collectLcDocuments, parseAlunoPage, fetchAlunosByMatricula, readDefinitionField, renderLcCard, requestLcRebuild, normalizeSnippetKey, selectTab, retrySync, applyToolkitTheme, toggleMaximized, toggleCollapsed, syncProcessToRegistry };
+  window.__siagesSuapProcessDocument = { isScannedDocumentPage, getProcessId, getProcessNumber, buildContext, parseProcessRoute, installToolkit, installButton: installToolkit, installFinancePanel: openProcessBridge, openFinanceBridge: openProcessBridge, renderFinanceSummary, renderAiPanel, openModal, closeModal, consumeDespachoHash, openBeneficiaryDocsModal, closeBeneficiaryDocsModal, openDocumentAnalysisModal, closeDocumentAnalysisModal, scanDocumentCards, installDocumentAnalysis, disposeDocumentAnalysis, classifyDocumentForAnalysis, downloadProcessPdfFromSuap, htmlToBlockText, collectLcDocumentSources, collectLcDocuments, parseAlunoPage, fetchAlunosByMatricula, readDefinitionField, renderLcCard, requestLcRebuild, normalizeSnippetKey, selectTab, retrySync, requestReextraction, collectDocumentTexts, applyToolkitTheme, toggleMaximized, toggleCollapsed, syncProcessToRegistry };
   if (!window.__SIAGES_SUAP_PROCESS_TEST__) {
     void Promise.resolve(installToolkit()).then(() => {
       const acao = consumeDespachoHash();
