@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { DocumentoDespesa, DocumentoDespesaAPI, OperacaoEmpenho, DocumentoItem, Retencao, CreditoDisponivel } from '@/types';
 import { formatarDocumento, parseCurrency } from '@/lib/utils';
+import { calcularEmpenhoAnulado, type EmpenhoAnulado } from '@/utils/empenhoAnulado';
 import { parseCondhConsulta } from '@/lib/paletteSearch';
 import { addDays, format, isAfter, isBefore, parse } from 'date-fns';
 import { dominioService } from './dominio';
@@ -92,9 +93,9 @@ export const normalizeEmpenhoNumero = (numero?: string | null): string => {
     return match?.[1] || normalized;
 };
 
-const buildPortalEmpenhoCodigoDocumento = (numeroEmpenho: string): string => {
+const buildPortalEmpenhoCodigoDocumento = (numeroEmpenho: string, ug = UNIDADE_GESTORA): string => {
     const numeroNormalizado = normalizeEmpenhoNumero(numeroEmpenho);
-    return numeroNormalizado ? `${UNIDADE_GESTORA}${GESTAO}${numeroNormalizado}` : '';
+    return numeroNormalizado ? `${ug}${GESTAO}${numeroNormalizado}` : '';
 };
 
 const isMissingCacheTableError = (error: unknown): boolean => {
@@ -422,6 +423,23 @@ export const transparenciaService = {
                 vinculoMetodo: row.vinculo_metodo ? String(row.vinculo_metodo) : null,
             })),
         };
+    },
+
+    /**
+     * Valor que uma NE zerada teve antes da anulação. Consulta o Portal direto pela
+     * UG emitente: o cache de itens é por número resumido, que se repete entre UGs.
+     */
+    async getEmpenhoAnulado(numeroEmpenho: string, ug: string): Promise<EmpenhoAnulado | null> {
+        const codigoDocumento = encodeURIComponent(buildPortalEmpenhoCodigoDocumento(numeroEmpenho, ug));
+        const itens = await fetchPortalTransparenciaPaginated<Record<string, unknown>>(
+            (page) => `${API_ITENS_EMPENHO}?codigoDocumento=${codigoDocumento}&pagina=${page}`,
+        );
+        const historicos = await Promise.all(
+            itens.map((item) => fetchPortalTransparenciaPaginated<Record<string, unknown>>(
+                (page) => `${API_HISTORICO}?codigoDocumento=${codigoDocumento}&sequencial=${Number(item.sequencial)}&pagina=${page}`,
+            )),
+        );
+        return calcularEmpenhoAnulado(historicos.flat().map(mapPortalItemEmpenhoHistorico));
     },
 
     async getItensEmpenhoPortal(

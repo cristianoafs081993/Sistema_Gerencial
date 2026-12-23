@@ -503,6 +503,14 @@ A página carrega contexto e workspace em consultas separadas; os dados independ
 - Isso impede contaminação de cache com empenhos de outros campi que compartilham o mesmo número serial (ex: `2026NE000080`).
 - Se o empenho do campus não tiver subitens no Portal da Transparência, o estado é tratado limpa e corretamente como vazio sem carregar itens de outras UGs.
 
+### Empenhos anulados (valor original)
+
+`Empenhos` / `EmpenhoDialog` -> `useEmpenhoAnulado` -> `transparenciaService.getEmpenhoAnulado` -> Portal (`itens-de-empenho` e `itens-de-empenho/historico`).
+
+- `empenhos.valor` vem do SIAFI já líquido de anulações; a NE toda anulada chega com valor zero.
+- Só para NE do exercício com valor zero, a lista e o detalhe mostram o maior saldo que a NE teve e "Anulado em dd/mm/aaaa". A consulta usa a UG emitente (`campus_uasg`), não o cache de itens, que é por número resumido.
+- Totais, "A liquidar", ordenação, Dashboard e exportação continuam com o valor líquido (zero). Sem histórico no Portal, ou se ele não fechar em zero, a tela mantém R$ 0,00.
+
 ## Revisão de TR e ETP nos cards do SUAP
 
 Nas rotas de processo do SUAP, `process-document.js` observa links de documentos e classifica somente Termo de Referência (`TR`) ou Estudo Técnico Preliminar (`ETP`). O classificador ignora termos de aprovação, anexos e documentos sem identificação segura.

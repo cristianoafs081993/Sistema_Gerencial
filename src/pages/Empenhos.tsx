@@ -48,6 +48,7 @@ import { getRapReferenceYear, isRapReinscrito } from '@/utils/rapMetrics';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserFavorites } from '@/services/userFavorites';
 import { useQuery } from '@tanstack/react-query';
+import { useEmpenhoAnulado } from '@/hooks/useEmpenhoAnulado';
 import { getAuthUserMatricula, permissionMatchesAuthUser } from '@/lib/terceirizadoIdentity';
 import { requisicoesCompraService } from '@/services/requisicoesCompra';
 import { filterEmpenhos, getRapBase, getRapLiquidado, getRapSaldo } from './empenhosFilters';
@@ -540,6 +541,7 @@ function EmpenhoRow({
   const rapSaldoAtual = type === 'restos' ? getRapSaldo(empenho, rapReferenceYear) : 0;
   const rapBaseLabel = isRapReinscrito(empenho, rapReferenceYear) ? 'Reinscrito' : 'Inscrito';
   const favorite = isFavorite('empenho', empenho.id);
+  const anulado = useEmpenhoAnulado(empenho, type === 'execucao');
 
   return (
     <TableRow
@@ -587,7 +589,10 @@ function EmpenhoRow({
         </div>
       </TableCell>
       <TableCell className="py-3 px-2 sm:px-2.5 text-right align-top whitespace-nowrap font-data text-sm">
-        {formatCurrency(type === 'restos' ? rapBase : empenho.valor)}
+        {formatCurrency(type === 'restos' ? rapBase : anulado?.valorOriginal ?? empenho.valor)}
+        {anulado && (
+          <span className="block font-sans text-xs text-muted-foreground">Anulado em {anulado.dataAnulacao}</span>
+        )}
       </TableCell>
       <TableCell className="py-3 px-2 sm:px-2.5 text-right align-top whitespace-nowrap">
         {(() => {
@@ -654,7 +659,8 @@ function EmpenhoCard({
   isChild?: boolean;
 }) {
   const favorite = isFavorite('empenho', empenho.id);
-  const valorPrincipal = type === 'restos' ? getRapBase(empenho, rapReferenceYear) : empenho.valor;
+  const anulado = useEmpenhoAnulado(empenho, type === 'execucao');
+  const valorPrincipal = type === 'restos' ? getRapBase(empenho, rapReferenceYear) : anulado?.valorOriginal ?? empenho.valor;
   const saldo = type === 'restos'
     ? getRapSaldo(empenho, rapReferenceYear)
     : empenho.valor - (empenho.valorLiquidado || 0);
@@ -700,6 +706,7 @@ function EmpenhoCard({
           label: type === 'execucao' ? 'A liquidar' : 'Saldo atual',
           value: <span className={`font-semibold ${saldoClass}`}>{formatCurrency(saldo)}</span>,
         },
+        { label: 'Anulado em', value: anulado?.dataAnulacao },
         { label: 'CNPJ/CPF', value: empenho.favorecidoDocumento ? formatarDocumento(empenho.favorecidoDocumento) : undefined },
         { label: 'Processo', value: empenho.processo || undefined, full: true },
         type === 'execucao' ? { label: 'PTRES • PI', value: orcamento || undefined, full: true } : { label: 'PTRES • PI', value: undefined },

@@ -103,6 +103,7 @@ Arquivos reais de operacao presentes em [docs](..):
 - o upload manual em `Empenhos.tsx` usa `src/lib/siafi-parser.ts`
 - a ingestao automatica por e-mail usa `src/lib/emailCsvIngestion.ts`
 - os dois fluxos devem aceitar o layout `Exec_NE_Exercicio_RAP_UG_Executora.csv` e o layout virgulado com colunas `RESTOS A PAGAR ... (PROC E N PROC)`
+- `DESPESAS EMPENHADAS (CONTROLE EMPENHO)` ja vem liquida de anulacoes: NE totalmente anulada e gravada com `empenhos.valor = 0`, e isso nao e falha de importacao; a tela busca o valor original no Portal (ver [DATA_FLOW](../frontend/DATA_FLOW.md))
 - o valor liquidado do exercicio vem de `DESPESAS LIQUIDADAS (CONTROLE EMPENHO)`
 - o valor pago do exercicio vem de `DESPESAS PAGAS (CONTROLE EMPENHO)`
 - quando o CSV traz coluna de emissao do empenho (`Data Emissao`, `Data de Emissao`, `Dia Emissao` ou variacoes com prefixo `NE CCor -`), os fluxos manual e automatico gravam esse valor em `empenhos.data_empenho`

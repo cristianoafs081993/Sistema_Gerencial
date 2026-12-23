@@ -143,6 +143,7 @@ Observacao:
 
 - existe chave de API embutida no service. Isso deve ser tratado como contrato operacional sensivel e idealmente sair do codigo.
 - o modal de empenho e `/requisicao-compra` consultam subitens via cache Supabase em `portal_transparencia_empenho_itens_cache*`; quando o cache nao existe, esta vazio ou esta com erro, o frontend solicita a atualizacao server-side com `returnRows: true` e cai para `/despesas/itens-de-empenho` diretamente se a Edge Function nao responder. Quando o cache vencido possui linhas, elas permanecem visiveis enquanto a atualizacao roda em background. Em Requisicao de Compra, `valorAtual` do item e liquidacoes oficiais alimentam o saldo por item; o contrato e apenas enriquecimento opcional. A mesma function possui pre-aquecimento diario separado para todas as NEs com saldo positivo, em dois estagios: RAP e empenhos do exercicio.
+- `/empenhos` e o modal de empenho consultam `/despesas/itens-de-empenho` e `/despesas/itens-de-empenho/historico` diretamente, pela UG emitente (`getEmpenhoAnulado`), so para NE do exercicio com valor zero, para mostrar o valor anterior a anulacao; resposta guardada por 1 hora no navegador
 
 ## 4. API de Contratos
 
