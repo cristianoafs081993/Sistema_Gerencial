@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Copy, Download, ExternalLink, FileSignature, Loader2, RotateCcw } from 'lucide-react';
+import { FileSignature, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import RichTextEditor from '@/components/Editor/RichTextEditor';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { CampusCadastroInfo } from '@/components/licitacoes/CampusCadastroInfo';
+import { MinutaEditorDialog, type MinutaEditavel } from '@/components/licitacoes/MinutaEditorDialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatCnpjCpf, type MinutaAtaFornecedor, type MinutaAtaItemFonte } from '@/lib/ataRegistroPrecosMinuta';
@@ -22,11 +21,7 @@ import {
   type MinutaContratoOpcoes,
   type TipoContratacaoAgu,
 } from '@/lib/minutaContrato';
-import { DOCX_MIME, minutaContratoDocx } from '@/lib/minutaContratoDocx';
-import { copySuapDocumentToClipboard } from '@/lib/suapClipboard';
-import { buildSuapContratoCloneUrl } from '@/lib/suapCloneAutomation';
 import type { LicitacaoPncpRow } from '@/services/licitacoesPncp';
-import { baixarArquivo } from '@/services/minutasAtaRegistroPrecos';
 import {
   dadosMinutaContrato,
   fornecedoresDoPregao,
@@ -39,12 +34,12 @@ import {
 /** Botões de minuta do painel do pregão: contorno com tom verde, no mesmo peso dos links ao lado. */
 export const BOTAO_MINUTA_CLASSE = 'border-primary/40 bg-primary/5 text-primary hover:bg-primary/10';
 
-type Props = { pregao: LicitacaoPncpRow; itens: MinutaAtaItemFonte[] };
-
-type MinutaGerada = { fornecedorNi: string; fornecedorNome: string; html: string; titulo: string; nomeArquivo: string; assunto: string; agu: boolean };
-
-/** Último documento modelo do SUAP usado neste navegador, para modelos sem ID gravado. */
-const ULTIMO_MODELO_SUAP_KEY = 'siages-minuta-contrato-suap-modelo';
+type Props = {
+  pregao: LicitacaoPncpRow;
+  itens: MinutaAtaItemFonte[];
+  /** Já abre a escolha de fornecedores e modelo (gerador do SUAP, em que o documento já foi escolhido). */
+  abertoInicial?: boolean;
+};
 
 type Opcao = { valor: string; rotulo: string };
 
@@ -72,26 +67,16 @@ const TIPOS: Array<{ valor: TipoContratacaoAgu | 'proprio'; rotulo: string }> = 
   { valor: 'engenharia', rotulo: 'Serviço de engenharia' },
 ];
 
-function lerUltimoModeloSuap() {
-  try {
-    return localStorage.getItem(ULTIMO_MODELO_SUAP_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
 /**
  * Botão "Minuta de contrato": abre a escolha dos fornecedores (lista com checkbox, uma minuta por
  * fornecedor marcado) e do modelo, e depois o editor, para copiar para o SUAP ou baixar em Word (.docx).
  */
-export function MinutaContratoButton({ pregao, itens }: Props) {
+export function MinutaContratoButton({ pregao, itens, abertoInicial = false }: Props) {
   const fornecedores = useMemo(() => fornecedoresDoPregao(pregao, itens), [pregao, itens]);
   const [desmarcados, setDesmarcados] = useState<Set<string>>(new Set());
   const [modeloId, setModeloId] = useState<string>('');
-  const [minutas, setMinutas] = useState<MinutaGerada[]>([]);
-  const [atualIdx, setAtualIdx] = useState(0);
-  const [suapModeloId, setSuapModeloId] = useState('');
-  const [escolhendo, setEscolhendo] = useState(false);
+  const [minutas, setMinutas] = useState<MinutaEditavel[]>([]);
+  const [escolhendo, setEscolhendo] = useState(abertoInicial);
 
   const modelos = useQuery({
     queryKey: ['minuta-contrato-modelos'],
@@ -132,21 +117,22 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
   const modelo = usaAgu
     ? listaModelos.find((m) => m.id === modeloAguDoTipo(tipo as TipoContratacaoAgu, dedicacao))
     : proprios.find((m) => m.id === modeloId) ?? proprios[0] ?? listaModelos[0];
-  const editor = minutas[atualIdx] ?? null;
 
   const gerarUma = async (fornecedor: MinutaAtaFornecedor) => {
     if (!modelo) throw new Error('Escolha o modelo.');
     const resultado = await gerarMinutaContratoHtml(pregao, fornecedor, modelo, opcoes);
     const dados = dadosMinutaContrato(pregao, resultado.dados.fornecedor);
     const numeroPregao = `${String(dados.pregao.numeroCompra).replace(/\D/g, '').padStart(5, '0')}/${dados.pregao.anoCompra}`;
-    const minuta: MinutaGerada = {
-      fornecedorNi: fornecedor.ni,
-      fornecedorNome: resultado.dados.fornecedor.nome,
+    const minuta: MinutaEditavel = {
+      chave: fornecedor.ni,
+      rotulo: resultado.dados.fornecedor.nome,
       html: resultado.html,
       titulo: `Minuta de contrato — ${resultado.dados.fornecedor.nome}`,
       nomeArquivo: nomeArquivoMinutaContrato(dados),
       assunto: `Minuta de Contrato - Pregão ${numeroPregao} - ${resultado.dados.fornecedor.nome}`.slice(0, 200),
-      agu: isModeloAgu(modelo.id),
+      aviso: isModeloAgu(modelo.id)
+        ? 'Em itálico, cláusulas opcionais do modelo da AGU que não dependem das escolhas: mantenha só as que se aplicam.'
+        : undefined,
     };
     return { minuta, comCadastro: resultado.comCadastro };
   };
@@ -164,27 +150,18 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
       const semCadastro = geradas.filter((g) => !g.comCadastro).length;
       if (semCadastro) toast.warning(`Não foi possível consultar a Receita para ${semCadastro} fornecedor(es); endereço, contatos e representante ficaram para preencher.`);
       if (geradas.length > 1) toast.success(`${geradas.length} minutas geradas.`);
-      setSuapModeloId((atual) => atual || modelo?.suapModeloId || lerUltimoModeloSuap());
       setMinutas(geradas.map((g) => g.minuta));
-      setAtualIdx(0);
     },
     onError: (erro) => toast.error(erro instanceof Error ? erro.message : 'Não foi possível gerar a minuta.'),
   });
 
-  const regerar = useMutation({
-    mutationFn: async () => {
-      const fornecedor = fornecedores.find((f) => f.ni === editor?.fornecedorNi);
-      if (!fornecedor) throw new Error('Fornecedor não encontrado.');
-      return gerarUma(fornecedor);
-    },
-    onSuccess: ({ minuta }) => setMinutas((lista) => lista.map((m) => (m.fornecedorNi === minuta.fornecedorNi ? minuta : m))),
-    onError: (erro) => toast.error(erro instanceof Error ? erro.message : 'Não foi possível gerar a minuta.'),
-  });
+  const regerar = async (atual: MinutaEditavel) => {
+    const fornecedor = fornecedores.find((f) => f.ni === atual.chave);
+    if (!fornecedor) throw new Error('Fornecedor não encontrado.');
+    return (await gerarUma(fornecedor)).minuta;
+  };
 
   if (!podeGerarMinutaContrato(itens) || !fornecedores.length) return null;
-
-  const atualizarAtual = (mudanca: Partial<MinutaGerada>) =>
-    setMinutas((lista) => lista.map((m, i) => (i === atualIdx ? { ...m, ...mudanca } : m)));
 
   const alternar = (ni: string, marcado: boolean) =>
     setDesmarcados((atual) => {
@@ -195,34 +172,6 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
     });
 
   const todosMarcados = selecionados.length === fornecedores.length;
-
-  const copiar = async () => {
-    if (!editor) return;
-    try {
-      const formato = await copySuapDocumentToClipboard(editor.html);
-      if (formato === 'html') toast.success('Minuta copiada. Cole no editor do documento no SUAP.');
-      else toast.warning('O navegador copiou só o texto, sem formatação. Se preferir, baixe o .doc.');
-    } catch {
-      toast.error('Não foi possível copiar. Selecione o texto no editor e copie manualmente.');
-    }
-  };
-
-  const criarNoSuap = () => {
-    if (!editor) return;
-    try {
-      const url = buildSuapContratoCloneUrl({ templateId: suapModeloId, subject: editor.assunto, html: editor.html });
-      try { localStorage.setItem(ULTIMO_MODELO_SUAP_KEY, suapModeloId.trim()); } catch { /* armazenamento indisponível */ }
-      window.open(url, '_blank', 'noopener');
-      toast.success('Abrindo o SUAP: a extensão preenche o assunto e cola a minuta no editor para você revisar e salvar.');
-    } catch (erro) {
-      toast.error(erro instanceof Error ? erro.message : 'Não foi possível abrir o SUAP.');
-    }
-  };
-
-  const baixarMinuta = (m: MinutaGerada) => {
-    const blob = new Blob([minutaContratoDocx(m.titulo, m.html)], { type: DOCX_MIME });
-    baixarArquivo(blob, m.nomeArquivo);
-  };
 
   return (
     <>
@@ -319,66 +268,13 @@ export function MinutaContratoButton({ pregao, itens }: Props) {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open) setMinutas([]); }}>
-        <DialogContent className="flex max-h-[92vh] max-w-5xl flex-col gap-3">
-          <DialogHeader>
-            <DialogTitle>{editor?.titulo}</DialogTitle>
-            <DialogDescription>
-              Confira e edite o texto. Os trechos entre colchetes, em amarelo, ficaram para preencher.
-              {editor?.agu ? ' Em itálico, cláusulas opcionais do modelo da AGU que não dependem das escolhas: mantenha só as que se aplicam.' : null}
-            </DialogDescription>
-          </DialogHeader>
-          {minutas.length > 1 ? (
-            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Minutas geradas">
-              {minutas.map((m, i) => (
-                <Button key={m.fornecedorNi} type="button" role="tab" aria-selected={i === atualIdx} size="sm" variant={i === atualIdx ? 'default' : 'outline'} className="max-w-[16rem] truncate" onClick={() => setAtualIdx(i)} title={m.fornecedorNome}>
-                  {m.fornecedorNome}
-                </Button>
-              ))}
-              <Button type="button" size="sm" variant="ghost" className="ml-auto gap-1" onClick={() => minutas.forEach(baixarMinuta)}>
-                <Download className="h-4 w-4" />Baixar todas
-              </Button>
-            </div>
-          ) : null}
-          {editor ? (
-            <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
-              <div className="space-y-1">
-                <Label htmlFor="minuta-contrato-assunto" className="text-xs">Assunto no SUAP</Label>
-                <Input id="minuta-contrato-assunto" value={editor.assunto} maxLength={200} onChange={(e) => atualizarAtual({ assunto: e.target.value })} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="minuta-contrato-suap-id" className="text-xs">Documento modelo no SUAP (ID)</Label>
-                <Input id="minuta-contrato-suap-id" inputMode="numeric" placeholder="Ex.: 1026154" value={suapModeloId} onChange={(e) => setSuapModeloId(e.target.value.replace(/\D/g, ''))} />
-              </div>
-            </div>
-          ) : null}
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {editor ? (
-              <RichTextEditor
-                content={editor.html}
-                onChange={(html) => atualizarAtual({ html })}
-                highlightBracketPlaceholders
-                toolbarRight={(
-                  <div className="flex items-center gap-2">
-                    <Button type="button" size="sm" variant="ghost" className="gap-1" onClick={() => regerar.mutate()} disabled={regerar.isPending} title="Descarta as edições desta minuta e gera de novo a partir do modelo">
-                      <RotateCcw className="h-4 w-4" />Regerar
-                    </Button>
-                    <Button type="button" size="sm" variant="outline" className="gap-1" onClick={() => baixarMinuta(editor)}>
-                      <Download className="h-4 w-4" />Baixar .docx
-                    </Button>
-                    <Button type="button" size="sm" variant="outline" className="gap-1" onClick={() => void copiar()}>
-                      <Copy className="h-4 w-4" />Copiar
-                    </Button>
-                    <Button type="button" size="sm" className="gap-1" onClick={criarNoSuap} disabled={!suapModeloId.trim() || !editor.assunto.trim()} title={suapModeloId ? 'Clona o documento modelo no SUAP com esta minuta' : 'Informe o ID do documento modelo no SUAP'}>
-                      <ExternalLink className="h-4 w-4" />Criar no SUAP
-                    </Button>
-                  </div>
-                )}
-              />
-            ) : null}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <MinutaEditorDialog
+        minutas={minutas}
+        onChange={setMinutas}
+        onRegerar={regerar}
+        modeloSuapPadrao={modelo?.suapModeloId}
+        chaveModeloSuap="siages-minuta-contrato-suap-modelo"
+      />
     </>
   );
 }

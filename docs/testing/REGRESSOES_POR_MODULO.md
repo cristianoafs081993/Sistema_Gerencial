@@ -6,6 +6,12 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Ata e contrato em Gerar documento, no SUAP (23/12/2026):
+- `SuapExtensionDispatch.test.tsx`: escolha do documento em processo sem leitura da IA e com o espelho fora do ar; processo extraido abre no despacho e permite trocar.
+- `GeradorPorPregao.test.tsx`: numero com 5 digitos, colar numero e ano, confirmacao do pregao, avisos (nao encontrado, sem SRP), `.docx` original sem edicao e texto editado no **Criar no SUAP**.
+- `docxParaHtml.test.ts`: numeracao das clausulas da AGU, tabela de itens e campos a preencher. `pregaoNumero.test.ts`: leitura do numero e equivalencia com o 90000 do Compras.gov.
+- `RichTextEditor.test.tsx`: tabela continua depois de editar com `permiteTabelas`, e a primeira edição chega ao `onChange` (antes se perdia quando o editor só normalizava o HTML recebido); trocar o conteúdo por fora não chama `onChange`.
+
 Saldos das atas sem atraso (23/12/2026):
 - `limiteConsultas.test.ts`: `429` do Compras.gov.br espera e repete a consulta; outros erros nao repetem; para no prazo sem consultar.
 - `atasRegistroPrecos.test.ts`: item nunca lido ou de saldo mais antigo e lido primeiro.

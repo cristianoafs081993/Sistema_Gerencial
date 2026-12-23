@@ -37,6 +37,8 @@ type Props = {
   despachoModelo?: DespachoModelo;
   /** Etapa de fluxo da extensão: modelo fixo, documento modelo do SUAP, campos e próxima etapa. */
   acao?: SuapExtensionDespachoAcao;
+  /** Volta à escolha do documento (janela do SUAP). */
+  onTrocarDocumento?: () => void;
 };
 
 const updateCurrentItem = (
@@ -47,7 +49,7 @@ const updateCurrentItem = (
   items: queue.items.map((item, index) => index === queue.currentIndex ? { ...item, ...patch } : item),
 });
 
-export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, queue, onQueueChange, despachoModelo, acao }: Props) {
+export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, queue, onQueueChange, despachoModelo, acao, onTrocarDocumento }: Props) {
   const withFinalidade = <T extends { finalidade: ManualDespachoFields['finalidade'] }>(fields: T): T => (acao?.finalidade ? { ...fields, finalidade: acao.finalidade } : fields);
   const { empenhos, contratos, contratosEmpenhos } = useData();
   const [isResolving, setIsResolving] = useState(false);
@@ -184,6 +186,7 @@ export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, que
               <DialogDescription className="mt-1 text-xs">
                 {queue ? `${queue.currentIndex + 1} de ${queue.items.length} documento(s)` : 'Preparando fila'}
               </DialogDescription>
+              {onTrocarDocumento ? <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onTrocarDocumento}>Gerar outro documento</Button> : null}
             </div>
             {processo ? (
               <div className="text-right">
