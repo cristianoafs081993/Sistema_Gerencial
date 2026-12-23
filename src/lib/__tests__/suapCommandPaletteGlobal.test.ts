@@ -2742,4 +2742,46 @@ describe('paleta global da extensao Suape', () => {
     expect(document.querySelector<HTMLInputElement>('.suape-cp-input')!.value).toBe('comprar ca');
     expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Comprar por ata de registro de preços');
   });
+
+  it('no SIAGES, mostra as buscas salvas dentro da paleta do site e refaz a busca ao clicar', async () => {
+    Object.defineProperty(window, 'location', { configurable: true, value: {
+      protocol: 'https:', hostname: 'www.siages.com.br', pathname: '/empenhos', href: 'https://www.siages.com.br/empenhos',
+    } });
+    localStorage.setItem('siages-palette-saved-searches', JSON.stringify([
+      { query: 'credito', scope: 'all', at: 1 }, { query: 'limpeza', scope: 'contratos', at: 1 },
+    ]));
+    installExtensionAuth();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.innerHTML = '<div><input cmdk-input=""><div cmdk-list=""></div></div>';
+    document.body.appendChild(dialog);
+    const nativeInput = dialog.querySelector('input')!;
+    const escapes: string[] = [];
+    nativeInput.addEventListener('keydown', (event) => escapes.push(event.key));
+
+    await waitFor(() => expect(document.getElementById('suape-native-saved-searches')).not.toBeNull());
+    const block = document.getElementById('suape-native-saved-searches')!;
+    const labels = () => Array.from(block.querySelectorAll('.suape-native-saved-open')).map((el) => el.textContent);
+    expect(block.nextElementSibling).toBe(dialog.querySelector('[cmdk-list]'));
+    expect(labels()).toEqual(['credito', 'limpeza (Contratos)']);
+
+    // Some enquanto há texto no campo e volta quando ele fica vazio.
+    fireEvent.input(nativeInput, { target: { value: 'empenho' } });
+    expect(block.hidden).toBe(true);
+    fireEvent.input(nativeInput, { target: { value: '' } });
+    expect(block.hidden).toBe(false);
+
+    fireEvent.click(block.querySelectorAll('.suape-native-saved-remove')[1]);
+    expect(labels()).toEqual(['credito']);
+    expect(JSON.parse(localStorage.getItem('siages-palette-saved-searches') || '[]')).toHaveLength(1);
+
+    fireEvent.click(block.querySelector('.suape-native-saved-open')!);
+    expect(escapes).toEqual(['Escape']);
+    await waitFor(() => expect(document.getElementById('suape-cp-overlay')).toHaveClass('suape-cp-visible'));
+    expect(document.querySelector<HTMLInputElement>('.suape-cp-input')!.value).toBe('credito');
+  });
 });

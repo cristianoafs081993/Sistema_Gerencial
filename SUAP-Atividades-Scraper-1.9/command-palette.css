@@ -1424,6 +1424,34 @@ button.suape-cp-sibling-item .suape-cp-entry-value {
   }
 }
 
+/* Buscas salvas dentro da paleta do site do SIAGES (1.9.158): cores do próprio site */
+#suape-native-saved-searches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-height: 104px;
+  overflow-y: auto;
+  padding: 10px 16px;
+  border-bottom: 1px solid hsl(var(--border, 214 32% 91%));
+  font-size: 12px;
+}
+#suape-native-saved-searches[hidden] { display: none; }
+.suape-native-saved-title { margin-right: 4px; color: hsl(var(--muted-foreground, 215 16% 40%)); font-weight: 700; }
+.suape-native-saved-item {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid hsl(var(--border, 214 32% 91%));
+  border-radius: 999px;
+  color: hsl(var(--foreground, 222 47% 11%));
+}
+.suape-native-saved-item:hover { background: hsl(var(--muted, 210 40% 96%)); }
+.suape-native-saved-item button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.suape-native-saved-open { min-width: 0; max-width: 260px; overflow: hidden; padding: 4px 2px 4px 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.suape-native-saved-item .suape-native-saved-remove { padding: 4px 9px 4px 5px; color: hsl(var(--muted-foreground, 215 16% 40%)); }
+.suape-native-saved-item .suape-native-saved-remove:hover { color: #dc2626; }
+
 /* Buscas salvas (1.9.138) */
 #suape-cp-save-search:disabled {
   opacity: 0.4 !important;
