@@ -6,6 +6,11 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Valor original de empenhos anulados (23/12/2026):
+- `empenhoAnulado.test.ts`: maior saldo da NE pelo historico, sem contar duas vezes anulacao e reforco; historico vazio ou que nao fecha em zero nao gera valor.
+- `transparenciaItensEmpenho.test.ts`: historico consultado pela UG informada, somando todos os itens.
+- `Empenhos.test.tsx`: NE zerada mostra o valor original e "Anulado em", mantendo "A liquidar" em zero; NE com valor nao consulta o Portal.
+
 Importacao SIAFI de empenhos gravada em lote (15/12/2026):
 - `siafiParser.test.ts` (**gravacao em lote**): 700 NEs (450 existentes, 250 novas) gravam com 4 consultas, 3 upserts e 2 inserts, sem PATCH por NE, mantendo colunas que o CSV nao traz (`descricao` vazia, `dimensao`, `componente_funcional`, `processo`); lote que falha volta a gravar uma a uma e conta erro so na NE com problema; NE repetida (numero resumido e numero com UG) e gravada depois do lote, sem duas linhas iguais no mesmo upsert.
 - `siafi-parser.test.ts` e `emailCsvIngestion.test.ts`: o cabecalho `NE CCor` repetido no meio do CSV SIAFI e ignorado, em vez de virar a NE "NE CCor".

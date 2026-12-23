@@ -665,4 +665,24 @@ describe('transparenciaService.getItensEmpenhoPortal', () => {
     const total = result.reduce((acc, it) => acc + it.valorAtual, 0);
     expect(total).toBeCloseTo(23480.3, 2);
   });
+
+  it('consulta o historico da NE anulada pela UG informada, somando os itens', async () => {
+    const { transparenciaService } = await import('@/services/transparencia');
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (!url.includes('pagina=1')) return { ok: true, json: async () => [] } as unknown as Response;
+      const rows = url.includes('/historico')
+        ? [
+            { data: '10/12/2026', operacao: 'ANULACAO', valorTotal: '245,00' },
+            { data: '09/12/2026', operacao: 'INCLUSAO', valorTotal: '245,00' },
+          ]
+        : [{ sequencial: 1 }, { sequencial: 2 }];
+      return { ok: true, json: async () => rows } as unknown as Response;
+    });
+
+    await expect(transparenciaService.getEmpenhoAnulado('2026NE000124', '158155'))
+      .resolves.toEqual({ valorOriginal: 490, dataAnulacao: '10/12/2026' });
+    expect(fetchMock.mock.calls.every(([url]) => String(url).includes('158155264352026NE000124'))).toBe(true);
+    expect(supabaseFromMock).not.toHaveBeenCalled();
+  });
 });
