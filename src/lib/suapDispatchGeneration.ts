@@ -1,4 +1,4 @@
-import { despachoCampusHtml, despachoFieldHtml, type DespachoFinalidadeModelo, type DespachoModelo, type DespachoVariables } from '@/lib/despachoModelo';
+import { despachoCampusHtml, despachoFieldHtml, despachoTextoHtml, type DespachoFinalidadeModelo, type DespachoModelo, type DespachoVariables } from '@/lib/despachoModelo';
 import type { ResolvedDocumentContext } from '@/lib/documentGeneration';
 import type { SuapProcesso } from '@/types';
 
@@ -242,5 +242,7 @@ export function buildManualDespachoHtml(fields: ManualDespachoFields, modelo?: D
   const assuntoHtml = field('assunto', assunto);
   const nextStepHtml = field('encaminhamento', nextStep);
   const fechoHtml = field('fecho', 'Atenciosamente,');
-  return `<div style="font-family: 'Times New Roman', Times, serif; font-size: 12pt; line-height: 1.5; text-align: justify; color: black;"><div>${destinatarioHtml}</div><div style="font-weight: bold; margin-top: 30px;">Assunto: ${assuntoHtml}</div><div style="text-indent: 2.5cm; margin-top: 30px; margin-bottom: 25px;">${body}</div><div style="margin-top: 25px;">${nextStepHtml}</div><div style="margin-top: 40px;">${fechoHtml}</div></div>`;
+  const textoHtml = despachoTextoHtml(modelo, fields.finalidade, variables)
+    ?? `<div style="text-indent: 2.5cm; margin-top: 30px; margin-bottom: 25px;">${body}</div><div style="margin-top: 25px;">${nextStepHtml}</div><div style="margin-top: 40px;">${fechoHtml}</div>`;
+  return `<div style="font-family: 'Times New Roman', Times, serif; font-size: 12pt; line-height: 1.5; text-align: justify; color: black;"><div>${destinatarioHtml}</div><div style="font-weight: bold; margin-top: 30px;">Assunto: ${assuntoHtml}</div>${textoHtml}</div>`;
 }
