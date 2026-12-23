@@ -298,6 +298,17 @@ export function pickRotationUasgs(
     .map((entry) => entry.codigo);
 }
 
+/**
+ * Fila de leitura dos saldos: item nunca lido primeiro, depois o de leitura mais antiga. Sem isso, uma ata
+ * grande lia sempre os primeiros itens e o fim da lista ficava parado.
+ */
+export function ordenarPorSaldoMaisAntigo<T extends { item_key: string }>(itens: T[], lidoEm: Map<string, string>): T[] {
+  return itens
+    .map((item, index) => ({ item, index, lido: Date.parse(lidoEm.get(item.item_key) ?? '') || 0 }))
+    .sort((a, b) => a.lido - b.lido || a.index - b.index)
+    .map((entry) => entry.item);
+}
+
 export type AtaCaronaItem = {
   chave: string;
   numeroAta: string;

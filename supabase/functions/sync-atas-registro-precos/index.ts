@@ -16,9 +16,11 @@ import {
   mapAtaRegistroPrecoItem,
   mapAtaRegistroPrecoUnidade,
   normalizeAtaUasg,
+  ordenarPorSaldoMaisAntigo,
   type AtaRegistroPrecoPayload,
   type AtaRegistroPrecoRaw,
 } from '../../../src/lib/atasRegistroPrecos.ts';
+import { criarRitmoConsultas, PrazoEsgotadoError } from '../../../src/lib/limiteConsultas.ts';
 
 const COMPRAS_DADOS_ABERTOS_BASE = 'https://dadosabertos.compras.gov.br';
 const DEFAULT_PAGE_SIZE = 10;
@@ -28,6 +30,12 @@ const CARONA_DEADLINE_MS = 40000;
 const DEFAULT_LOOKBACK_DAYS = 364;
 const PAGE_TIMEOUT_MS = 25000;
 const DETAIL_TIMEOUT_MS = 12000;
+/** Paginas de 10 custavam 27 consultas so para listar os itens da maior UASG. */
+const ITENS_PAGE_SIZE = 500;
+/** Ultima consulta comeca ate aqui; sobra tempo para ela terminar e para gravar antes do limite da function. */
+const SYNC_DEADLINE_MS = 105000;
+/** Rotacao: com tempo sobrando, rele saldos de outras UASGs lidos ha mais tempo que isto. */
+const SALDO_ANTIGO_MS = 6 * 60 * 60 * 1000;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -35,6 +43,8 @@ const corsHeaders = {
 };
 
 type SupabaseClient = ReturnType<typeof createClient>;
+type Ritmo = ReturnType<typeof criarRitmoConsultas>;
+type ItemSaldo = Pick<ReturnType<typeof mapAtaRegistroPrecoItem>, 'item_key' | 'ata_key' | 'numero_ata' | 'unidade_gerenciadora_codigo' | 'numero_item' | 'fornecedor_ni'>;
 
 type SyncRequest = {
   unidadeCodigo?: string;
@@ -224,7 +234,7 @@ async function upsertInChunks(supabase: SupabaseClient, table: string, rows: Rec
   return count;
 }
 
-async function collectComprasPages(path: string, params: Record<string, string>, timeoutMs = PAGE_TIMEOUT_MS) {
+async function collectComprasPages(ritmo: Ritmo, path: string, params: Record<string, string>, timeoutMs = PAGE_TIMEOUT_MS, pageSize = DEFAULT_PAGE_SIZE) {
   const collected: AtaRegistroPrecoRaw[] = [];
   let pagina = 1;
   let totalPaginas = 1;
@@ -233,9 +243,9 @@ async function collectComprasPages(path: string, params: Record<string, string>,
     const search = new URLSearchParams({
       ...params,
       pagina: String(pagina),
-      tamanhoPagina: String(DEFAULT_PAGE_SIZE),
+      tamanhoPagina: String(pageSize),
     });
-    const page = await fetchJson<ComprasPage>(`${COMPRAS_DADOS_ABERTOS_BASE}${path}?${search.toString()}`, timeoutMs);
+    const page = await ritmo(() => fetchJson<ComprasPage>(`${COMPRAS_DADOS_ABERTOS_BASE}${path}?${search.toString()}`, timeoutMs));
     const rows = page?.resultado ?? [];
     collected.push(...rows);
     totalPaginas = page?.totalPaginas ?? (page?.paginasRestantes ? pagina + page.paginasRestantes : pagina);
@@ -245,36 +255,36 @@ async function collectComprasPages(path: string, params: Record<string, string>,
   return collected;
 }
 
-async function fetchAtasGerenciadas(unidadeCodigo: string, dataInicial: string, dataFinal: string, numeroAta?: string | null) {
+async function fetchAtasGerenciadas(ritmo: Ritmo, unidadeCodigo: string, dataInicial: string, dataFinal: string, numeroAta?: string | null) {
   const params: Record<string, string> = {
     codigoUnidadeGerenciadora: unidadeCodigo,
     dataVigenciaInicialMin: dataInicial,
     dataVigenciaInicialMax: dataFinal,
   };
   if (numeroAta) params.numeroAtaRegistroPreco = numeroAta;
-  return collectComprasPages('/modulo-arp/1_consultarARP', params);
+  return collectComprasPages(ritmo, '/modulo-arp/1_consultarARP', params);
 }
 
-async function fetchAtaItems(unidadeGerenciadoraCodigo: string, dataInicial: string, dataFinal: string, numeroAta?: string | null) {
+async function fetchAtaItems(ritmo: Ritmo, unidadeGerenciadoraCodigo: string, dataInicial: string, dataFinal: string, numeroAta?: string | null) {
   const params: Record<string, string> = {
     codigoUnidadeGerenciadora: unidadeGerenciadoraCodigo,
     dataVigenciaInicialMin: dataInicial,
     dataVigenciaInicialMax: dataFinal,
   };
   if (numeroAta) params.numeroAtaRegistroPreco = numeroAta;
-  return collectComprasPages('/modulo-arp/2_consultarARPItem', params);
+  return collectComprasPages(ritmo, '/modulo-arp/2_consultarARPItem', params, PAGE_TIMEOUT_MS, ITENS_PAGE_SIZE);
 }
 
-async function fetchUnidadesItem(item: { numero_ata: string; unidade_gerenciadora_codigo: string; numero_item: string }) {
-  return collectComprasPages('/modulo-arp/3_consultarUnidadesItem', {
+async function fetchUnidadesItem(ritmo: Ritmo, item: { numero_ata: string; unidade_gerenciadora_codigo: string; numero_item: string }) {
+  return collectComprasPages(ritmo, '/modulo-arp/3_consultarUnidadesItem', {
     numeroAta: item.numero_ata,
     unidadeGerenciadora: item.unidade_gerenciadora_codigo,
     numeroItem: item.numero_item,
   }, DETAIL_TIMEOUT_MS);
 }
 
-async function fetchAdesoesItem(item: { numero_ata: string; unidade_gerenciadora_codigo: string; numero_item: string }, unidadeCodigo: string) {
-  return collectComprasPages('/modulo-arp/5_consultarAdesoesItem', {
+async function fetchAdesoesItem(ritmo: Ritmo, item: { numero_ata: string; unidade_gerenciadora_codigo: string; numero_item: string }, unidadeCodigo: string) {
+  return collectComprasPages(ritmo, '/modulo-arp/5_consultarAdesoesItem', {
     numeroAta: item.numero_ata,
     unidadeGerenciadora: item.unidade_gerenciadora_codigo,
     numeroItem: item.numero_item,
@@ -282,7 +292,41 @@ async function fetchAdesoesItem(item: { numero_ata: string; unidade_gerenciadora
   }, DETAIL_TIMEOUT_MS);
 }
 
+/** Le todas as paginas de uma consulta ao banco (o PostgREST devolve no maximo 1000 linhas por vez). */
+async function selectAll<T>(query: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await query(from, from + 999);
+    if (error) throw error;
+    const page = (data ?? []) as T[];
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
+}
+
+/** Itens das atas vigentes ja gravados e quando o saldo de cada um foi lido pela ultima vez. */
+async function loadSaldosGravados(supabase: SupabaseClient) {
+  const atas = await selectAll<{ ata_key: string }>((from, to) => supabase
+    .from('atas_registro_precos').select('ata_key').gte('data_vigencia_final', isoDateOnly(new Date())).order('ata_key').range(from, to));
+  const itens: ItemSaldo[] = [];
+  const lidoEm = new Map<string, string>();
+  for (const keys of chunk(atas.map((ata) => ata.ata_key), 50)) {
+    itens.push(...await selectAll<ItemSaldo>((from, to) => supabase
+      .from('atas_registro_precos_itens')
+      .select('item_key,ata_key,numero_ata,unidade_gerenciadora_codigo,numero_item,fornecedor_ni')
+      .in('ata_key', keys).order('item_key').range(from, to)));
+    const unidades = await selectAll<{ item_key: string; updated_at: string }>((from, to) => supabase
+      .from('atas_registro_precos_unidades').select('item_key,updated_at').in('ata_key', keys).order('unidade_item_key').range(from, to));
+    for (const { item_key, updated_at } of unidades) {
+      const anterior = lidoEm.get(item_key);
+      if (!anterior || updated_at > anterior) lidoEm.set(item_key, updated_at);
+    }
+  }
+  return { itens, lidoEm };
+}
+
 async function runSync(supabase: SupabaseClient, body: SyncRequest) {
+  const ritmo = criarRitmoConsultas({ prazo: Date.now() + SYNC_DEADLINE_MS });
   const defaults = defaultDateRange();
   const dataInicial = normalizeDateInput(body.dataInicial ?? defaults.dataInicial);
   const dataFinal = normalizeDateInput(body.dataFinal ?? defaults.dataFinal);
@@ -344,7 +388,7 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
       try {
         const rawAtas: AtaRegistroPrecoRaw[] = [];
         for (const window of windows) {
-          rawAtas.push(...await fetchAtasGerenciadas(unidadeCodigo, window.dataInicial, window.dataFinal, numeroAta));
+          rawAtas.push(...await fetchAtasGerenciadas(ritmo, unidadeCodigo, window.dataInicial, window.dataFinal, numeroAta));
         }
         for (const rawAta of rawAtas) {
           const ata = mapAtaRegistroPreco(rawAta);
@@ -359,12 +403,14 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
     }
 
     const atas = Array.from(atasByKey.values());
+    let itensPendentes = 0;
+    let saldosDeOutrasUasgs = 0;
     if (includeParticipantes || includeAdesoes) {
       await mapWithConcurrency(unidadeCodigos, async (unidadeCodigo) => {
         try {
           const rawItems: AtaRegistroPrecoRaw[] = [];
           for (const window of windows) {
-            rawItems.push(...await fetchAtaItems(unidadeCodigo, window.dataInicial, window.dataFinal, numeroAta));
+            rawItems.push(...await fetchAtaItems(ritmo, unidadeCodigo, window.dataInicial, window.dataFinal, numeroAta));
           }
           for (const rawItem of rawItems) {
             const raw = asRecord(rawItem);
@@ -399,24 +445,45 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
         }
       }, 3);
 
-      await mapWithConcurrency(Array.from(itemsByKey.values()), async (item) => {
+      // So muda a ordem da leitura: se a consulta ao banco falhar, segue a ordem da API.
+      const gravados = await loadSaldosGravados(supabase).catch((error) => {
+        errors.push({ scope: 'saldos-gravados', message: errorToMessage(error) });
+        return { itens: [] as ItemSaldo[], lidoEm: new Map<string, string>() };
+      });
+      const itensDaRodada = ordenarPorSaldoMaisAntigo<ItemSaldo>(Array.from(itemsByKey.values()), gravados.lidoEm);
+      const limiteAntigo = Date.now() - SALDO_ANTIGO_MS;
+      const itensDeOutras = body.mode === 'rotate'
+        ? ordenarPorSaldoMaisAntigo(gravados.itens.filter((item) => !itemsByKey.has(item.item_key)
+          && !unidadeCodigos.includes(item.unidade_gerenciadora_codigo)
+          && !(Date.parse(gravados.lidoEm.get(item.item_key) ?? '') > limiteAntigo)), gravados.lidoEm)
+        : [];
+      const outrasKeys = new Set(itensDeOutras.map((item) => item.item_key));
+
+      await mapWithConcurrency([...itensDaRodada, ...itensDeOutras], async (item) => {
+        const deOutraUasg = outrasKeys.has(item.item_key);
         if (includeParticipantes) {
           try {
-            const rawUnidades = await fetchUnidadesItem(item);
+            const rawUnidades = await fetchUnidadesItem(ritmo, item);
             for (const rawUnidade of rawUnidades) {
               if (!unidadePertenceAoFornecedor(rawUnidade, item.fornecedor_ni)) continue;
               const unidade = mapAtaRegistroPrecoUnidade(rawUnidade, item);
               unidadesByKey.set(unidade.unidade_item_key, unidade);
             }
+            if (deOutraUasg) saldosDeOutrasUasgs += 1;
           } catch (error) {
+            // Sem tempo nesta rodada: o item segue o mais antigo e abre a proxima. Nao e falha.
+            if (error instanceof PrazoEsgotadoError) {
+              if (!deOutraUasg) itensPendentes += 1;
+              return;
+            }
             errors.push({ scope: `${item.item_key}:unidades`, message: errorToMessage(error) });
           }
         }
 
-        if (includeAdesoes) {
+        if (includeAdesoes && !deOutraUasg) {
           for (const unidadeCodigo of adesaoUnidadeCodigos) {
             try {
-              const rawAdesoes = await fetchAdesoesItem(item, unidadeCodigo);
+              const rawAdesoes = await fetchAdesoesItem(ritmo, item, unidadeCodigo);
               for (const rawAdesao of rawAdesoes) {
                 const adesao = mapAtaRegistroPrecoAdesao(rawAdesao, item);
                 adesoesByKey.set(adesao.adesao_key, adesao);
@@ -468,6 +535,8 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
           apenasVigentes,
           windows,
           errors,
+          itensPendentes,
+          saldosDeOutrasUasgs,
           counts: {
             atas: atas.length,
             itens: itemsByKey.size,

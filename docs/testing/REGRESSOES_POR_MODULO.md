@@ -6,6 +6,10 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Saldos das atas sem atraso (23/12/2026):
+- `limiteConsultas.test.ts`: `429` do Compras.gov.br espera e repete a consulta; outros erros nao repetem; para no prazo sem consultar.
+- `atasRegistroPrecos.test.ts`: item nunca lido ou de saldo mais antigo e lido primeiro.
+
 Extensao: leitura automatica so em processo de pagamento (23/12/2026, 1.9.169):
 - `suapProcessClassifier.test.ts`: regras por tipo, assunto e documentos; os 539 tipos do SUAP conferidos com `docs/integrations/SUAP_TIPOS_PROCESSO.md`; fila das caixas nao reabre processo ignorado antes do prazo.
 - `suapProcessDocumentExtension.test.ts`: licitacao nao abre o iframe, mantem **Gerar documento** e libera a fila; empenho passa a ser lido quando a nota entra na pagina; **Refazer extracao** le o processo ignorado, vale nas proximas aberturas e nao duplica o pedido.
