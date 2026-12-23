@@ -109,7 +109,7 @@ function openPopup(
   };
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 afterEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   window.history.replaceState({}, '', '/');
@@ -119,12 +119,12 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-it('mostra uma seção por vez, sem item Conta na sidebar e começando em Atalhos de texto', async () => {
+it('mostra uma seção por vez, sem item Conta na sidebar e começando no Início', async () => {
   openPopup(user, { withPreferences: true });
   await waitFor(() => expect(element('extension-auth-user').hidden).toBe(false));
   expect(document.querySelector('.nav-item[data-section="account"]')).toBeNull();
-  expect(activeViews()).toEqual(['snippets']);
-  expect(navItem('snippets').getAttribute('aria-current')).toBe('page');
+  expect(activeViews()).toEqual(['inicio']);
+  expect(navItem('inicio').getAttribute('aria-current')).toBe('page');
   expect(element('extension-auth-user').dataset.state).toBe('connected');
   expect(element('extension-auth-avatar').textContent).toBe('U');
   expect(element('extension-auth-user-name').textContent).toBe('usuario');
@@ -133,28 +133,34 @@ it('mostra uma seção por vez, sem item Conta na sidebar e começando em Atalho
   navItem('process-panel').click();
   expect(activeViews()).toEqual(['process-panel']);
   expect(navItem('process-panel').getAttribute('aria-current')).toBe('page');
-  expect(navItem('snippets').hasAttribute('aria-current')).toBe(false);
+  expect(navItem('inicio').hasAttribute('aria-current')).toBe(false);
 });
 
-it('reabre a última seção escolhida e migra a chave antiga account para Atalhos de texto', async () => {
-  localStorage.setItem(SECTION_KEY, 'account');
+it('reabre a última seção escolhida e migra a chave antiga account para o Início', async () => {
+  sessionStorage.setItem(SECTION_KEY, 'account');
   openPopup(null);
-  expect(activeViews()).toEqual(['snippets']);
+  expect(activeViews()).toEqual(['inicio']);
   await waitFor(() => expect(element('extension-auth-form').hidden).toBe(false));
   expect(element('extension-auth-user').dataset.state).toBe('disconnected');
-  expect(activeViews()).toEqual(['snippets']);
+  expect(activeViews()).toEqual(['inicio']);
 });
 
-it('esconde o menu de sincronização para quem não é superadmin e cai em Atalhos de texto', async () => {
-  localStorage.setItem(SECTION_KEY, 'rds');
+it('começa no Início em uma aba nova, mesmo que a versão anterior tenha gravado outra seção', () => {
+  localStorage.setItem(SECTION_KEY, 'templates-uploads');
+  openPopup(user, { withPreferences: true });
+  expect(activeViews()).toEqual(['inicio']);
+});
+
+it('esconde o menu de sincronização para quem não é superadmin e cai no Início', async () => {
+  sessionStorage.setItem(SECTION_KEY, 'rds');
   openPopup(user);
   await waitFor(() => expect(element('extension-auth-user').hidden).toBe(false));
   expect(element('nav-sync-group').hidden).toBe(true);
-  expect(activeViews()).toEqual(['snippets']);
+  expect(activeViews()).toEqual(['inicio']);
 });
 
 it('restaura a seção de sincronização salva quando o superadmin é confirmado e sinaliza pendências no menu', async () => {
-  localStorage.setItem(SECTION_KEY, 'rds');
+  sessionStorage.setItem(SECTION_KEY, 'rds');
   openPopup(admin, { rdRunning: true });
   await waitFor(() => expect(activeViews()).toEqual(['rds']));
   expect(element('nav-sync-group').hidden).toBe(false);
@@ -162,7 +168,7 @@ it('restaura a seção de sincronização salva quando o superadmin é confirmad
   await waitFor(() => expect(document.querySelector('[data-nav-badge="rds"]')?.textContent).toBe('Coletando'));
 });
 
-it('volta para Atalhos de texto e fecha o menu do usuário ao sair estando numa seção de sincronização', async () => {
+it('volta para o Início e fecha o menu do usuário ao sair estando numa seção de sincronização', async () => {
   openPopup(admin);
   await waitFor(() => expect(element('nav-sync-group').hidden).toBe(false));
   navItem('plan').click();
@@ -172,16 +178,16 @@ it('volta para Atalhos de texto e fecha o menu do usuário ao sair estando numa 
   element('btn-extension-sign-out').click();
   expect(element('header-user-dropdown').hidden).toBe(true);
   expect(element('nav-sync-group').hidden).toBe(true);
-  expect(activeViews()).toEqual(['snippets']);
+  expect(activeViews()).toEqual(['inicio']);
   expect(document.querySelector('[data-nav-badge="process-box"]')?.hasAttribute('hidden')).toBe(true);
 });
 
 it('abre direto no preenchimento de favorecidos quando a aba é do SIAFI, sem trocar a seção salva', async () => {
-  localStorage.setItem(SECTION_KEY, 'snippets');
+  sessionStorage.setItem(SECTION_KEY, 'snippets');
   openPopup(user, { tabUrl: 'https://siafi.tesouro.gov.br/siafi2026/' });
   await waitFor(() => expect(activeViews()).toEqual(['siafi']));
   expect(navItem('siafi').hidden).toBe(false);
-  expect(localStorage.getItem(SECTION_KEY)).toBe('snippets');
+  expect(sessionStorage.getItem(SECTION_KEY)).toBe('snippets');
 });
 
 it('expande e recolhe os submenus de Modelos e preenchimentos e lembra o subitem ativo', () => {
@@ -199,7 +205,7 @@ it('expande e recolhe os submenus de Modelos e preenchimentos e lembra o subitem
   expect(activeViews()).toEqual(['templates-uploads']);
   expect(navItem('templates-uploads').getAttribute('aria-current')).toBe('page');
   expect(parent.classList.contains('is-parent-active')).toBe(true);
-  expect(localStorage.getItem(SECTION_KEY)).toBe('templates-uploads');
+  expect(sessionStorage.getItem(SECTION_KEY)).toBe('templates-uploads');
 
   parent.click();
   expect(parent.getAttribute('aria-expanded')).toBe('false');
@@ -208,7 +214,7 @@ it('expande e recolhe os submenus de Modelos e preenchimentos e lembra o subitem
 });
 
 it('reabre o submenu salvo e migra a chave antiga templates para Encaminhamentos', () => {
-  localStorage.setItem(SECTION_KEY, 'templates');
+  sessionStorage.setItem(SECTION_KEY, 'templates');
   openPopup(user, { withPreferences: true });
   expect(activeViews()).toEqual(['templates-forwards']);
   expect(element('nav-templates').getAttribute('aria-expanded')).toBe('true');
@@ -232,7 +238,7 @@ it('exibe cabeçalho igual ao sistema (sem filtro/busca, sem botão Fechar, sem 
   expect(element('header-user-dropdown').textContent).not.toContain('Sessão conectada');
   expect(element('workspace-header').querySelector('[aria-label*="busca" i], [aria-label*="filtro" i]')).toBeNull();
   expect(element('workspace-section-title').classList.contains('sr-only')).toBe(true);
-  expect(element('workspace-section-title').textContent).toBe('Atalhos de texto');
+  expect(element('workspace-section-title').textContent).toBe('Início');
 
   navItem('process-panel').click();
   expect(element('workspace-section-title').textContent).toBe('Painel do processo');
@@ -277,7 +283,7 @@ it('mostra botão de expandir no modo popup do SIAFI e abre aba cheia preservand
 });
 
 it('mantém a seção escolhida ao expandir de uma aba SIAFI sem perder Favorecidos SIAFI no menu', async () => {
-  localStorage.setItem(SECTION_KEY, 'account');
+  sessionStorage.setItem(SECTION_KEY, 'account');
   openPopup(user, {
     search: '?mode=full&sourceTabId=42&section=templates-forwards',
     withPreferences: true,
@@ -340,7 +346,7 @@ it('inicia todas as seções diretamente nos cards, sem view-header nem badge an
     );
     expect(firstVisibleChild).toBeDefined();
     expect(
-      firstVisibleChild!.classList.contains('panel') || ['command-list', 'flows-root'].includes(firstVisibleChild!.id),
+      firstVisibleChild!.classList.contains('panel') || ['command-list', 'flows-root', 'guide-root'].includes(firstVisibleChild!.id),
     ).toBe(true);
   }
 });

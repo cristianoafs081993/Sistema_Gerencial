@@ -319,8 +319,12 @@
     if (rootEl) return;
     rootEl = document.createElement('div');
     rootEl.id = ROOT_ID;
-    if (typeof chrome !== 'undefined' && chrome.runtime?.getManifest) {
-      rootEl.dataset.extensionVersion = chrome.runtime.getManifest().version;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime?.getManifest) {
+        rootEl.dataset.extensionVersion = chrome.runtime.getManifest().version;
+      }
+    } catch {
+      // Extensão atualizada com a página aberta: getManifest lança erro, mas as dicas não dependem dele.
     }
     rootEl.hidden = true;
     rootEl.innerHTML = `

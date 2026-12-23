@@ -353,4 +353,24 @@ describe('modo de atalhos mnemônicos da extensão Suape', () => {
 
     expect(Array.from(document.querySelectorAll('.suape-click-hint')).map((hint) => hint.textContent)).toEqual(['DE1', 'DE2']);
   });
+
+  it('abre em aba que já estava aberta quando a extensão foi atualizada', () => {
+    vi.stubGlobal('chrome', {
+      runtime: {
+        getManifest: () => {
+          throw new Error('Extension context invalidated.');
+        },
+      },
+    });
+    installGeometry();
+    document.body.innerHTML = '<button id="save">Salvar edital</button>';
+    setRect(document.getElementById('save')!, 20, 20);
+
+    window.eval(contentScript);
+    fireEvent.keyDown(document, { key: ';', code: 'Slash', ctrlKey: true });
+
+    const root = document.getElementById('suape-click-hints-root');
+    expect(root?.hidden).toBe(false);
+    expect(document.querySelector('.suape-click-hint')?.textContent).toBe('SE');
+  });
 });

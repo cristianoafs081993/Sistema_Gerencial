@@ -61,14 +61,16 @@ let siafiLists = [];
 let siafiBatchProgress = null;
 let siafiActiveTab = null;
 
-// Menu lateral: mostra uma seção por vez e reabre a última escolhida.
+// Menu lateral: mostra uma seção por vez. Cada aba nova começa no Início (guia de uso);
+// a seção escolhida vale só enquanto a aba estiver aberta (recarregar volta para ela).
 // A seção desejada só aparece quando está disponível (SIAFI aberto, superadmin);
-// até lá, o popup exibe Atalhos de texto.
+// até lá, o popup exibe o Início.
 const SECTION_STORAGE_KEY = 'siages-popup-section';
-const DEFAULT_SECTION = 'snippets';
-const SECTION_ALIASES = { templates: 'templates-forwards', account: 'snippets' };
+const DEFAULT_SECTION = 'inicio';
+const SECTION_ALIASES = { templates: 'templates-forwards', account: 'inicio' };
 const SETTINGS_WINDOW_SOURCE = 'siages-extension-settings';
 const SECTION_TITLES = {
+  inicio: 'Início',
   account: 'Sua conta',
   siafi: 'Favorecidos SIAFI',
   snippets: 'Atalhos de texto',
@@ -210,11 +212,11 @@ async function expandToFullTab() {
 }
 
 function readSavedSection() {
-  try { return localStorage.getItem(SECTION_STORAGE_KEY) || ''; } catch { return ''; }
+  try { return sessionStorage.getItem(SECTION_STORAGE_KEY) || ''; } catch { return ''; }
 }
 
 function saveSection(name) {
-  try { localStorage.setItem(SECTION_STORAGE_KEY, name); } catch { /* preferência opcional */ }
+  try { sessionStorage.setItem(SECTION_STORAGE_KEY, name); } catch { /* preferência opcional */ }
 }
 
 function setSubmenuExpanded(toggle, expanded) {

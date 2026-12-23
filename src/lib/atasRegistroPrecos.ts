@@ -316,6 +316,23 @@ export type AtaCaronaItem = {
   linkAtaPncp: string | null;
 };
 
+function normalizeTexto(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+/**
+ * Todas as palavras precisam aparecer na descricao, sem diferenca de acento ou maiusculas.
+ * A API quebra palavras no meio ("cade iras"), entao palavras longas tambem sao procuradas sem os espacos.
+ */
+export function descricaoContemTermos(descricao: string | null | undefined, termos: string[]) {
+  const texto = normalizeTexto(descricao ?? '');
+  const semEspacos = texto.replace(/\s+/g, '');
+  return termos
+    .map((termo) => normalizeTexto(termo).trim())
+    .filter(Boolean)
+    .every((termo) => texto.includes(termo) || (termo.length >= 5 && semEspacos.includes(termo)));
+}
+
 /** Item de ata de qualquer orgao (consulta por codigo CATMAT/CATSER), para a busca de adesao (carona). */
 export function mapAtaCaronaItem(raw: AtaRegistroPrecoRaw, today = isoDateOnly(new Date())): AtaCaronaItem | null {
   const row = asRecord(raw);

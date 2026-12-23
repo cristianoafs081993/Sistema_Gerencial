@@ -496,6 +496,7 @@
   let comprarPregoesSequence = 0;
   let comprarCarona = { key: '', status: 'idle', itens: [], codigos: [], error: '' };
   let comprarCaronaOpen = false;
+  const COMPRAR_CARONA_TIMEOUT_MS = 60000;
   // Blocos do comprar abertos com "Ver mais"; valem só para a busca atual (key).
   let comprarExpanded = { key: '', groups: new Set() };
   let comprarRequestSequence = 0;
@@ -3811,8 +3812,11 @@
 
   async function loadComprarCarona(term) {
     const key = comprarState.key;
-    if (comprarState.status !== 'success' || comprarCarona.key === key) return;
-    const codigos = /^\d{3,}$/.test(term) ? [term] : comprarCaronaCodes();
+    if (comprarState.status !== 'success' || (comprarCarona.key === key && comprarCarona.status !== 'error')) return;
+    const porCodigo = /^\d{3,}$/.test(term);
+    const codigos = porCodigo ? [term] : comprarCaronaCodes();
+    // Códigos genéricos (ex.: locação para eventos) cobrem itens diferentes: a descrição também precisa ter as palavras.
+    const termos = porCodigo ? [] : term.split(' ').filter(Boolean).slice(0, 5);
     if (!codigos.length) {
       comprarCarona = { key, status: 'success', itens: [], codigos: [], error: '' };
       renderResults();
@@ -3820,6 +3824,8 @@
     }
     comprarCarona = { key, status: 'loading', itens: [], codigos, error: '' };
     renderResults();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), COMPRAR_CARONA_TIMEOUT_MS);
     try {
       let token = SUPABASE_ANON_KEY;
       try {
@@ -3829,7 +3835,8 @@
       const response = await fetch(`${SUPABASE_URL}/functions/v1/sync-atas-registro-precos`, {
         method: 'POST',
         headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'carona', codigoItens: codigos, source: 'extensao-comprar' }),
+        body: JSON.stringify({ mode: 'carona', codigoItens: codigos, termos, source: 'extensao-comprar' }),
+        signal: controller.signal,
       });
       if (!response.ok) throw new Error(`Não foi possível consultar as atas de outros órgãos (${response.status}).`);
       const payload = await response.json();
@@ -3837,10 +3844,17 @@
       const ifrnUasgs = new Set(Object.keys(IFRN_CAMPUS_NAMES));
       const itens = (Array.isArray(payload?.itens) ? payload.itens : [])
         .filter((item) => !ifrnUasgs.has(String(item?.unidadeGerenciadoraCodigo || '').trim()));
-      comprarCarona = { key, status: 'success', itens, codigos, error: '' };
+      const parcial = Array.isArray(payload?.errors) && payload.errors.length > 0;
+      if (parcial && !itens.length) throw new Error('O Compras.gov não respondeu a consulta agora. Tente de novo em alguns instantes.');
+      comprarCarona = { key, status: 'success', itens, codigos, parcial, error: '' };
     } catch (error) {
       if (comprarCarona.key !== key) return;
-      comprarCarona = { key, status: 'error', itens: [], codigos, error: error?.message || 'Não foi possível consultar as atas de outros órgãos.' };
+      const message = error?.name === 'AbortError'
+        ? 'O Compras.gov demorou demais para responder. Tente de novo em alguns instantes.'
+        : error?.message || 'Não foi possível consultar as atas de outros órgãos.';
+      comprarCarona = { key, status: 'error', itens: [], codigos, error: message };
+    } finally {
+      clearTimeout(timeout);
     }
     renderResults();
   }
@@ -5075,6 +5089,9 @@
         html += `<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">${escapeHtml(carona.error)}</p>`;
       } else if (!carona.itens.length) {
         html += `<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">${carona.codigos.length ? 'Nenhuma ata vigente de outro órgão com esses itens.' : 'Os itens encontrados não têm código CATMAT/CATSER para buscar carona. Tente "comprar" com o código do item.'}</p>`;
+      }
+      if (carona.status === 'success' && carona.parcial && carona.itens.length) {
+        html += '<p class="suape-cp-empty-desc" style="padding: 4px 14px 10px;">O Compras.gov não devolveu tudo: pode haver outras atas.</p>';
       }
       const caronaItens = visibleComprarItems('carona', carona.itens);
       for (const item of caronaItens) {
@@ -6321,6 +6338,10 @@
       const rowId = data.row.id ?? data.row.numero ?? JSON.stringify(data.row).slice(0, 160);
       return `${result.type}:${data.id || ''}:${rowId}`;
     }
+    // O painel da carona muda quando o bloco abre e quando a consulta termina.
+    if (result.type === 'comprar_carona_toggle') {
+      return `${result.type}:${comprarState.key}:${comprarCaronaOpen}:${comprarCarona.key === comprarState.key ? comprarCarona.status : 'idle'}`;
+    }
     const id = data.pregao_key || data.linha_key || data.item_key || data.chave || data.numero || data.id || data.numeroAta || data.group || `${index}`;
     return `${result.type}:${id}`;
   }
@@ -6421,6 +6442,7 @@
       case 'comprar_ata': void openComprarAtaDetail(result.data); return;
       case 'comprar_carona': openComprarCaronaDetail(result.data); return;
       case 'comprar_pregao': void openComprarPregaoDetail(result.data); return;
+      case 'comprar_carona_toggle': renderComprarCaronaPreview(result.data.term); return;
       default: renderGenericPreview(result, index);
     }
   }
@@ -6671,6 +6693,71 @@
         <span class="suape-cp-entry-desc">${entry.saldoCampus !== null ? `Saldo do seu campus ${formatNumber(entry.saldoCampus)} • ` : ''}Saldo ${formatNumber(entry.saldoTotal)} em ${entry.unidades} unidade(s)</span>
       </button>
     `).join('')}`;
+  }
+
+  // Painel do modo ampliado para a linha do bloco 4: as atas encontradas ou a situação da consulta.
+  function renderComprarCaronaPreview(term) {
+    const view = beginDetailView('Carona em atas de outros órgãos');
+    const body = view.body;
+    const carona = comprarCarona;
+    if (comprarCaronaOpen && (carona.status === 'loading' || carona.status === 'idle')) {
+      setElementHtml(body, `
+        <div class="suape-cp-empty">
+          <div class="suape-cp-spinner"></div>
+          <p class="suape-cp-empty-title">Consultando o Compras.gov...</p>
+          <p class="suape-cp-empty-desc">As atas aparecem aqui quando a consulta terminar.</p>
+        </div>
+      `);
+      return;
+    }
+    if (comprarCaronaOpen && carona.status === 'success' && carona.itens.length) {
+      const itens = carona.itens.slice(0, COMPRAR_GROUP_LIMIT);
+      const total = carona.itens.length > itens.length ? `${itens.length} de ${carona.itens.length}` : `${itens.length}`;
+      setElementHtml(body, `
+        <p class="suape-cp-empty-desc" style="margin:0;">Atas vigentes, do menor preço para o maior. Clique numa delas para ver os detalhes.${carona.parcial ? ' O Compras.gov não devolveu tudo: pode haver outras.' : ''}</p>
+        <div class="suape-cp-group-header"><span class="suape-cp-group-title">Itens encontrados (${total})</span></div>
+        ${itens.map((item, i) => `
+          <button type="button" class="suape-cp-entry-card suape-cp-sibling-item" data-carona-index="${i}">
+            <span class="suape-cp-entry-top">
+              <span class="suape-cp-entry-title">${escapeHtml(comprarItemTitle(item))}</span>
+              <span class="suape-cp-entry-value">${formatCurrency(item.valorUnitario || 0)}</span>
+            </span>
+            <span class="suape-cp-entry-desc">${escapeHtml([
+              item.unidadeGerenciadoraNome || item.unidadeGerenciadoraCodigo || 'Órgão não informado',
+              `Ata ${item.numeroAta || '—'}`,
+              item.maximoAdesao ? `Adesão até ${formatNumber(item.maximoAdesao)}` : '',
+              item.dataVigenciaFinal ? `Vigente até ${formatDate(item.dataVigenciaFinal)}` : 'Vigente',
+            ].filter(Boolean).join(' • '))}</span>
+          </button>
+        `).join('')}
+      `);
+      body.querySelectorAll('[data-carona-index]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const item = itens[Number(button.dataset.caronaIndex)];
+          if (item) openComprarCaronaDetail(item);
+        });
+      });
+      return;
+    }
+    let message = 'Consulta o Compras.gov pelos códigos dos itens encontrados e mostra as atas vigentes de outros órgãos.';
+    let label = 'Mostrar atas';
+    if (comprarCaronaOpen && carona.status === 'error') {
+      message = carona.error;
+      label = 'Tentar de novo';
+    } else if (comprarCaronaOpen) {
+      message = carona.codigos.length
+        ? 'Nenhuma ata vigente de outro órgão com esses itens.'
+        : 'Os itens encontrados não têm código CATMAT/CATSER para buscar carona. Tente "comprar" com o código do item.';
+      label = '';
+    }
+    setElementHtml(body, `
+      <div class="suape-cp-info-card"><p class="suape-cp-entry-desc" style="margin:0;">${escapeHtml(message)}</p></div>
+      ${label ? `<div class="suape-cp-detail-links"><button type="button" class="suape-cp-detail-link-btn" data-carona-run="1">${label}</button></div>` : ''}
+    `);
+    body.querySelector('[data-carona-run]')?.addEventListener('click', () => {
+      if (comprarCaronaOpen) void loadComprarCarona(term);
+      else toggleComprarCarona(term);
+    });
   }
 
   function openComprarCaronaDetail(item) {
