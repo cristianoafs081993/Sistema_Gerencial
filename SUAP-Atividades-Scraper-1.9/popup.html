@@ -306,7 +306,7 @@
     .group-members label { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; padding: 4px 0; font-weight: 500; cursor: pointer; }
     .group-members input { flex: none; width: auto; margin: 0; accent-color: var(--primary); }
     /* Documento ou grupo aberto para edição: só o formulário aparece, sem as listas da tela. */
-    #templates-documents-panel:has(> .panel[id$="-editor"]:not([hidden])) > .panel:not([id$="-editor"]) { display: none; }
+    #templates-documents-panel.has-open-editor > .panel:not([id$="-editor"]) { display: none; }
     #templates-documents-panel > .panel[id$="-editor"] { margin-top: 0; }
     .editor-back { display: inline-flex; margin: 0 0 10px; }
     .document-lists > #document-list > .helper { margin: 0; padding: 10px 12px; }

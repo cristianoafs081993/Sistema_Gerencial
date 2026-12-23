@@ -3965,8 +3965,12 @@ async function removeDocumentGroup(id) {
   }
 }
 
-// Documento ou grupo abre em tela própria (as listas somem por CSS): o link do topo volta sem salvar.
-document.querySelectorAll('#templates-documents-panel > .panel[id$="-editor"]').forEach((editor) => {
+// Documento ou grupo abre em tela própria: a classe has-open-editor esconde as listas, e o link do topo volta sem salvar.
+const documentsPanel = document.getElementById('templates-documents-panel');
+const documentEditors = Array.from(documentsPanel?.querySelectorAll(':scope > .panel[id$="-editor"]') || []);
+const syncDocumentEditors = () => documentsPanel.classList.toggle('has-open-editor', documentEditors.some((editor) => !editor.hidden));
+documentEditors.forEach((editor) => {
+  new MutationObserver(syncDocumentEditors).observe(editor, { attributes: true, attributeFilter: ['hidden'] });
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'link-button editor-back';
