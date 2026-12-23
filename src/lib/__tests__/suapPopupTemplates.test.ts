@@ -695,6 +695,29 @@ it('edita o texto completo de um modelo de despacho com variáveis e volta ao pa
   await waitFor(() => expect(pafeMeta()?.startsWith('Padrão do SIAGES')).toBe(true));
 });
 
+it('trata os despachos de liquidação como documentos comuns num grupo editável e excluível', async () => {
+  const { stored } = openPopup();
+  await waitFor(() => expect(rowShortcuts('group-list')).toEqual(['despachosdel']));
+  // Sem bloco próprio: os despachos ficam na mesma lista dos outros documentos.
+  expect(document.getElementById('despacho-list-title')).toBeNull();
+  expect(element('despacho-list').parentElement).toBe(element('document-list').parentElement);
+  const groups = () => (stored() as unknown as { documentGroups: Array<{ id: string; nome: string; membros: string[] }> }).documentGroups;
+
+  clickLabel('Editar despachosdel');
+  const boxes = () => Array.from(document.querySelectorAll<HTMLInputElement>('#group-members input'));
+  expect(boxes().filter((box) => box.checked)).toHaveLength(7);
+  input('group-nome').value = 'Liquidação';
+  boxes().find((box) => box.value === 'despacho:moradia')!.checked = false;
+  fireEvent.submit(element('group-form'));
+  await waitFor(() => expect(groups()?.[0].nome).toBe('Liquidação'));
+  expect(groups()[0].membros).not.toContain('despacho:moradia');
+
+  clickLabel('Excluir despachosdel');
+  await waitFor(() => expect(groups()).toEqual([]));
+  await waitFor(() => expect(rowShortcuts('group-list')).toEqual([]));
+  expect(rowShortcuts('despacho-list')).toHaveLength(7);
+});
+
 it('mostra no editor os textos comuns salvos no formato anterior', async () => {
   openPopup({ stored: { despacho: { destinatario: 'À COFIN do Campus {campus}', fecho: 'Respeitosamente,' } } });
   await waitFor(() => expect(rowShortcuts('despacho-list')).toHaveLength(7));

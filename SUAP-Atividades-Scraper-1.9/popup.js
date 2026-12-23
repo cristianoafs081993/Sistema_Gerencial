@@ -3711,7 +3711,7 @@ function renderDespachoModels() {
     const corpo = preferencesApi.despachoTemplate(userPreferences, modelo.id).corpo.replace(/\s+/g, ' ');
     return createShortcutRow({
       shortcut: modelo.code,
-      name: modelo.label,
+      name: `Despacho de liquidação: ${modelo.label}`,
       meta: [
         customized ? 'Personalizado' : 'Padrão do SIAGES',
         userPreferences.despachoDocumentos?.[modelo.id]?.templateId ? `Modelo SUAP #${userPreferences.despachoDocumentos[modelo.id].templateId}` : '',

@@ -159,7 +159,7 @@ describe('despacho de liquidação como etapa de fluxo da extensão', () => {
     const prefs = api.SiagesUserPreferences.normalize({ despachoDocumentos: { servico: { templateId: '777', campos: [{ name: 'tipo', value: '10', text: 'Despacho' }] }, bogus: { templateId: '1' } } });
     expect(prefs.despachoDocumentos).toEqual({ servico: { templateId: '777', campos: [{ name: 'tipo', label: 'tipo', value: '10', text: 'Despacho' }] } });
     const docs = api.SiagesFlows.listLibrary(prefs).find((group) => group.id === 'doc')!.items.map((item) => item.ref);
-    expect(docs).toEqual(['despacho:servico', 'despacho:aquisicao', 'despacho:projeto', 'despacho:bolsa', 'despacho:transporte', 'despacho:pafe', 'despacho:moradia']);
+    expect(docs).toEqual(['grupo:despachosdel', 'despacho:servico', 'despacho:aquisicao', 'despacho:projeto', 'despacho:bolsa', 'despacho:transporte', 'despacho:pafe', 'despacho:moradia']);
     const flow = api.SiagesFlows.normalizeFlow({ id: 'liq', nome: 'Liquidação', gatilho: 'liqf', etapas: ['despacho:servico'], ativo: true });
     expect(api.SiagesFlows.validateFlow(flow, prefs)).toEqual([]);
   });
@@ -192,6 +192,25 @@ describe('despacho de liquidação como etapa de fluxo da extensão', () => {
     const flow = api.SiagesFlows.normalizeFlow({ id: 'liqg', nome: 'Liquidação (grupo)', gatilho: 'liqg', etapas: ['grupo:despachosdel', 'command:enc'], ativo: true });
     expect(api.SiagesFlows.validateFlow(flow, prefs)).toEqual([]);
     expect(api.SiagesFlows.validateFlow({ ...(flow as object), etapas: ['grupo:naoexiste'] }, prefs)).not.toEqual([]);
+  });
+
+  it('os despachos de liquidação começam num grupo comum, que o servidor muda ou exclui', () => {
+    type Group = { id: string; nome: string; membros: string[] };
+    const { normalize } = (globalThis as unknown as { SiagesUserPreferences: { normalize: (raw: unknown) => { version: number; documentGroups: Group[] } } }).SiagesUserPreferences;
+    const todos = ['servico', 'aquisicao', 'projeto', 'bolsa', 'transporte', 'pafe', 'moradia'].map((code) => `despacho:${code}`);
+    const inicial = { id: 'despachosdel', nome: 'Despachos de liquidação', membros: todos };
+    expect(normalize(null).documentGroups).toEqual([inicial]);
+    // Quem vem da versão 2 ganha o grupo ao lado dos seus, sem repetir um que já reúna todos.
+    const oficios = { id: 'oficios', nome: 'Ofícios', membros: ['despacho:pafe'] };
+    expect(normalize({ version: 2 }).documentGroups).toEqual([inicial]);
+    expect(normalize({ version: 2, documentGroups: [oficios] }).documentGroups).toEqual([oficios, inicial]);
+    const meu = { id: 'liquida', nome: 'Liquidação', membros: [...todos].reverse() };
+    expect(normalize({ version: 2, documentGroups: [meu] }).documentGroups).toEqual([meu]);
+    // Depois de gravado, renomear, tirar documentos ou excluir vale: o grupo não volta sozinho.
+    const { version } = normalize(null);
+    const mudado = { ...inicial, nome: 'Liquidação', membros: ['despacho:servico'] };
+    expect(normalize({ version, documentGroups: [mudado] }).documentGroups).toEqual([mudado]);
+    expect(normalize(normalize({ version, documentGroups: [] })).documentGroups).toEqual([]);
   });
 
   it('etapa de grupo: aceita a ação sem modelo fixo e a clonagem usa o documento modelo da finalidade escolhida', async () => {
