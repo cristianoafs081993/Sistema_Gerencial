@@ -1823,15 +1823,14 @@ function renderSnippets() {
   snippetList.replaceChildren(...keys.map((key) => {
     const item = document.createElement('div');
     item.className = 'snippet-item';
-    const text = document.createElement('div');
-    text.className = 'snippet-text';
     const trigger = document.createElement('span');
     trigger.className = 'snippet-trigger';
     trigger.textContent = key;
+    trigger.title = key;
     const expansion = document.createElement('span');
     expansion.className = 'snippet-expansion';
     expansion.textContent = snippets[key];
-    text.append(trigger, expansion);
+    expansion.title = snippets[key];
     const actions = document.createElement('div');
     actions.className = 'snippet-actions';
     const edit = document.createElement('button');
@@ -1847,7 +1846,7 @@ function renderSnippets() {
     remove.setAttribute('aria-label', `Remover ${key}`);
     remove.addEventListener('click', () => { void deleteSnippet(key); });
     actions.append(edit, remove);
-    item.append(text, actions);
+    item.append(trigger, expansion, actions);
     return item;
   }));
   if (!keys.length) {

@@ -103,3 +103,14 @@ it('atualiza a lista quando os atalhos chegam de outro perfil pelo SIAGES', asyn
   listeners.forEach((listener) => listener({ [KEY]: { newValue: { '/cn': 'Currais Novos', '/siafi': 'Texto do SIAFI' } } }, 'sync'));
   expect(triggers()).toEqual(['/cn', '/siafi']);
 });
+
+it('mantém gatilho, texto e ações na mesma linha, no formulário e na lista', async () => {
+  const longText = 'Lei nº 14.133, de 1º de abril de 2021\nLei de Licitações e Contratos Administrativos';
+  openPopup({ '/lei14133': longText });
+  await waitFor(() => expect(triggers()).toEqual(['/lei14133']));
+  expect(Array.from(items()[0].children).map((child) => child.className))
+    .toEqual(['snippet-trigger', 'snippet-expansion', 'snippet-actions']);
+  expect(items()[0].querySelector<HTMLElement>('.snippet-expansion')!.title).toBe(longText);
+  expect(Array.from(document.getElementById('snippet-form')!.children).map((child) => child.id))
+    .toEqual(['snippet-trigger', 'snippet-expansion', 'btn-snippet-cancel', 'btn-snippet-save']);
+});
