@@ -327,15 +327,21 @@
 
     /* Atalhos de texto */
     .snippet-form-grid { display: grid; grid-template-columns: 170px 1fr; gap: 0 12px; }
+    /* Atalho, texto e ações na mesma linha; o campo de texto só cresce quando o conteúdo não cabe. */
+    .snippet-form { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; }
+    .snippet-form input, .snippet-form textarea { min-width: 0; margin: 0; }
+    .snippet-form input { flex: 0 0 120px; width: 120px; }
+    .snippet-form textarea { flex: 1; min-height: 38px; max-height: 180px; resize: none; field-sizing: content; }
+    .snippet-form button { flex-shrink: 0; min-height: 38px; white-space: nowrap; }
     #snippet-message { margin: 10px 0 0; }
     #snippet-message:empty { display: none; }
     .snippet-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
     #snippet-search { max-width: 220px; margin: 0; }
-    .snippet-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+    .snippet-item { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
     .snippet-item:first-child { border-top: 0; }
-    .snippet-text { min-width: 0; }
     .snippet-trigger { display: inline-block; margin-bottom: 2px; padding: 0 7px; border-radius: 6px; background: var(--accent); color: var(--primary-strong); font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 12px; font-weight: 700; }
-    .snippet-expansion { display: block; color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
+    .snippet-item .snippet-trigger { justify-self: start; max-width: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .snippet-expansion { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
     .snippet-actions { display: flex; gap: 4px; flex-shrink: 0; }
     .snippet-actions button { width: 28px; min-height: 28px; padding: 0; }
     #snippet-list > .helper { margin: 10px 0 0; }
@@ -571,15 +577,11 @@
     <h2 id="snippets-title" class="sr-only">Atalhos de texto</h2>
     <div class="panel">
       <h3 id="snippet-form-title">Novo atalho</h3>
-      <form id="snippet-form" style="margin-top: 12px">
-        <div class="snippet-form-grid">
-          <label>Atalho<input id="snippet-trigger" placeholder="/exemplo" autocomplete="off"></label>
-          <label>Texto expandido<textarea id="snippet-expansion" placeholder="Texto completo..."></textarea></label>
-        </div>
-        <div class="actions actions-end">
-          <button id="btn-snippet-cancel" type="button" class="secondary" hidden>Cancelar edição</button>
-          <button id="btn-snippet-save" type="submit">Salvar atalho</button>
-        </div>
+      <form id="snippet-form" class="snippet-form">
+        <input id="snippet-trigger" placeholder="/exemplo" aria-label="Atalho" autocomplete="off">
+        <textarea id="snippet-expansion" rows="1" placeholder="Texto completo..." aria-label="Texto expandido"></textarea>
+        <button id="btn-snippet-cancel" type="button" class="secondary" hidden>Cancelar</button>
+        <button id="btn-snippet-save" type="submit">Salvar</button>
       </form>
       <p id="snippet-message" class="helper" role="status" aria-live="polite"></p>
     </div>
