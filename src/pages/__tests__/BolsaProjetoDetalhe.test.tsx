@@ -55,7 +55,7 @@ const { projeto, parcelas, servico } = vi.hoisted(() => {
   return { projeto, parcelas, servico };
 });
 
-vi.mock('@/services/bolsasService', () => ({ bolsasService: servico }));
+vi.mock('@/services/bolsasService', async (original) => ({ ...(await original<typeof import('@/services/bolsasService')>()), bolsasService: servico }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ userCampus: { nome: 'Campus Currais Novos' } }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -125,7 +125,15 @@ describe('BolsaProjetoDetalhe', () => {
     expect(screen.getByRole('button', { name: /Pedir documentos \(1\)/ })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: /Anexar no processo \(1\)/ }));
-    await waitFor(() => expect(servico.iniciarAnexacaoSuap).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), ['c1']));
+    const campo = await screen.findByLabelText('ID do processo no SUAP');
+    expect(campo).toHaveValue('');
+    expect(screen.getByRole('button', { name: /Anexar 1 parcela/ })).toBeDisabled();
+    fireEvent.change(campo, { target: { value: '23035.000999/2026-11' } });
+    expect(screen.getByRole('button', { name: /Anexar 1 parcela/ })).toBeDisabled();
+    fireEvent.change(campo, { target: { value: 'https://suap.ifrn.edu.br/processo_eletronico/processo/1234567/' } });
+    fireEvent.click(screen.getByRole('button', { name: /Anexar 1 parcela/ }));
+    await waitFor(() => expect(servico.iniciarAnexacaoSuap).toHaveBeenCalledWith('p1', 'https://suap.ifrn.edu.br/processo_eletronico/processo/1234567/', ['c1']));
+    await waitFor(() => expect(screen.queryByLabelText('ID do processo no SUAP')).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: 'Ver anexos' }));
     await waitFor(() => expect(servico.listarDocumentos).toHaveBeenCalledWith('c1'));
