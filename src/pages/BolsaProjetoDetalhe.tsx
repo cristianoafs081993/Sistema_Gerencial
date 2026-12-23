@@ -15,6 +15,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -37,7 +38,7 @@ import {
   type BolsaProjeto,
 } from '@/lib/bolsas';
 import { gerarDespachoOrientadorDirecao, type DespachoGerado } from '@/lib/bolsaDespachos';
-import { bolsasService } from '@/services/bolsasService';
+import { bolsasService, idDoProcessoSuap } from '@/services/bolsasService';
 
 export default function BolsaProjetoDetalhePage() {
   const { projetoId = '' } = useParams();
@@ -54,6 +55,7 @@ export default function BolsaProjetoDetalhePage() {
   const [parcelasSelecionadas, setParcelasSelecionadas] = useState<number[]>([]);
   const [abrindoParcela, setAbrindoParcela] = useState(false);
   const [anexando, setAnexando] = useState(false);
+  const [processoAnexar, setProcessoAnexar] = useState<string | null>(null);
   const [despachos, setDespachos] = useState<DespachoGerado[]>([]);
   const [documentosDe, setDocumentosDe] = useState<BolsaCompetencia | null>(null);
 
@@ -130,11 +132,11 @@ export default function BolsaProjetoDetalhePage() {
     ]);
   };
 
-  const anexarNoProcesso = async () => {
-    if (!projeto) return;
+  const anexarNoProcesso = async (processo: string) => {
     setAnexando(true);
     try {
-      const total = await bolsasService.iniciarAnexacaoSuap(projeto, competenciasSelecionadas.map((competencia) => competencia.id));
+      const total = await bolsasService.iniciarAnexacaoSuap(projetoId, processo, competenciasSelecionadas.map((competencia) => competencia.id));
+      setProcessoAnexar(null);
       toast.success(`${total} documento(s) na fila. A extensão abre o processo no SUAP com cada PDF já anexado.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível anexar no processo.');
@@ -353,9 +355,8 @@ export default function BolsaProjetoDetalhePage() {
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => void anexarNoProcesso()}
+                    onClick={() => setProcessoAnexar('')}
                     disabled={anexando || competenciasSelecionadas.length === 0}
-                    title={projeto.processo_suap ? undefined : 'Informe o processo do SUAP em Dados básicos.'}
                   >
                     {anexando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Paperclip className="mr-2 h-4 w-4" />}
                     Anexar no processo{competenciasSelecionadas.length ? ` (${competenciasSelecionadas.length})` : ''}
@@ -449,6 +450,38 @@ export default function BolsaProjetoDetalhePage() {
         <Link to="/bolsas" className="underline-offset-2 hover:underline">Voltar para os projetos</Link>
       </p>
 
+      <Dialog open={processoAnexar !== null} onOpenChange={(aberto) => !aberto && !anexando && setProcessoAnexar(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Anexar no processo</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(evento) => {
+              evento.preventDefault();
+              if (processoAnexar) void anexarNoProcesso(processoAnexar);
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="processo-anexar">ID do processo no SUAP</Label>
+              <Input
+                id="processo-anexar"
+                autoFocus
+                inputMode="numeric"
+                placeholder="Ex.: 1234567 (ou cole o endereço do processo)"
+                value={processoAnexar ?? ''}
+                onChange={(e) => setProcessoAnexar(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="submit" disabled={anexando || !idDoProcessoSuap(processoAnexar ?? '')}>
+                {anexando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Paperclip className="mr-2 h-4 w-4" />}
+                Anexar {competenciasSelecionadas.length} parcela(s)
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <BolsaDocumentosParcelaDialog competencia={documentosDe} onOpenChange={(aberto) => !aberto && setDocumentosDe(null)} />
       <BolsaDespachosDialog
         open={despachos.length > 0}
