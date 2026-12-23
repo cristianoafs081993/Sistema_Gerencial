@@ -79,20 +79,53 @@ describe('modelos de contrato da AGU', () => {
     expect(html.includes('meramente estimativo')).toBe(opcoes.sob_demanda === 'sim');
     expect(html.includes('Notificar os emitentes das garantias')).toBe(opcoes.garantia === 'com');
     if (opcoes.vigilancia) expect(html).toContain('Lei n.º 14.967/2024');
-    if (opcoes.postos === 'menos-de-25') expect(html).not.toContain('destinar 8% das vagas');
+    if (opcoes.postos === 'menos-de-25') expect(html).not.toContain('no mínimo, 8% das vagas');
   });
 
   it('lista os modelos da AGU antes do padrão do SIAGES', async () => {
     const agu = await modelosAguMinutaContrato();
     expect(agu.map((m) => m.nome)).toEqual([
-      'AGU – Compras (dez/2025)',
-      'AGU – Serviços sem dedicação exclusiva de mão de obra (dez/2025)',
-      'AGU – Serviços com dedicação exclusiva de mão de obra (dez/2025)',
-      'AGU – Obras e serviços de engenharia (dez/2025)',
+      'AGU – Compras (nov/2026)',
+      'AGU – Serviços sem dedicação exclusiva de mão de obra (nov/2026)',
+      'AGU – Serviços com dedicação exclusiva de mão de obra (nov/2026)',
+      'AGU – Obras e serviços de engenharia (nov/2026)',
     ]);
     const todos = await listarModelosMinutaContrato();
     expect(todos.slice(0, 4).map((m) => m.id)).toEqual(agu.map((m) => m.id));
     expect(todos.slice(4).map((m) => m.id)).toEqual(['m1', 'padrao']);
+  });
+});
+
+describe('modelos da AGU nov/2026', () => {
+  const textos = Object.entries(MINUTA_CONTRATO_AGU_TEXTOS);
+
+  it.each(textos)('%s traz as cláusulas novas e o signatário com CPF descaracterizado', (_id, texto) => {
+    expect(texto).toContain('vedação à opção ou à permanência no Simples Nacional');
+    expect(texto).toContain('O termo de extinção contratual e os documentos correlatos serão registrados no Sistema Contratos.gov.br');
+    expect(texto).toContain('Os termos aditivos, apostilamentos e demais registros relativos às alterações contratuais serão registrados no Sistema Contratos.gov.br');
+    expect(texto).toMatch(/~ \+ O registro, a disponibilização e a consulta de informações no Sistema Contratos\.gov\.br/);
+    expect(texto).toContain('representado pelo(a) {signatario_cargo}, {signatario_nome}, nomeado(a) pela {signatario_portaria}, inscrito(a) no CPF sob o nº {signatario_cpf}');
+    expect(texto).not.toContain('Matrícula Funcional');
+    expect(texto).toContain('Foro da Justiça Federal em {foro}, Seção Judiciária do Rio Grande do Norte');
+    expect(texto).toContain('A Administração terá o prazo de 1 (um) mês');
+    expect(texto).toContain('no prazo máximo de 1 (um) mês');
+    expect(texto).not.toContain('Manter preposto aceito pela Administração');
+    expect(texto).toContain('Gestão/unidade: 26435/{uasg}');
+  });
+
+  it('preenche quem assina e o foro a partir das variáveis', () => {
+    const html = renderMinutaContrato(MINUTA_CONTRATO_AGU_TEXTOS['agu-compras'], {
+      signatario_nome: 'Maria da Silva',
+      signatario_cargo: 'Diretora-Geral do Campus Currais Novos',
+      signatario_portaria: 'Portaria nº 1.234/2024-RE/IFRN, de 1º de março de 2024',
+      signatario_cpf: 'XXX.456.789-XX',
+      foro: 'Caicó',
+    }, [], { natureza: 'escopo', preco: 'total', garantia: 'sem', sob_demanda: 'nao' });
+    expect(html).toContain('representado pelo(a) Diretora-Geral do Campus Currais Novos, Maria da Silva, nomeado(a) pela Portaria nº 1.234/2024-RE/IFRN, de 1º de março de 2024, inscrito(a) no CPF sob o nº XXX.456.789-XX');
+    expect(html).toContain('Foro da Justiça Federal em Caicó');
+    expect(html).toContain('<p style="text-align:justify">Maria da Silva</p>');
+    // Sem cadastro, os campos ficam para preencher com o rótulo.
+    expect(renderMinutaContrato(MINUTA_CONTRATO_AGU_TEXTOS['agu-compras'], {})).toContain('[CPF de quem assina, com dígitos ocultos]');
   });
 });
 

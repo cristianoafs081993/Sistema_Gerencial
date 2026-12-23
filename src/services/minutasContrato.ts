@@ -10,7 +10,7 @@ import {
 } from '@/lib/minutaContrato';
 import { supabase } from '@/lib/supabase';
 import type { LicitacaoPncpRow } from '@/services/licitacoesPncp';
-import type { CampusCadastro } from '@/lib/campiCadastro';
+import { portariaDoSignatario, type CampusCadastro } from '@/lib/campiCadastro';
 import { cadastroDoCampus } from '@/services/campiCadastro';
 import { campusDaUasg, consultarCadastroCnpj } from '@/services/minutasAtaRegistroPrecos';
 
@@ -79,6 +79,15 @@ export function dadosMinutaContrato(pregao: LicitacaoPncpRow, fornecedor: Minuta
       cidade: campus.cidade,
       campusCnpj: campus.cnpj,
       campusEndereco: campus.endereco,
+      signatario: cadastroCampus
+        ? {
+            nome: cadastroCampus.signatarioNome,
+            cargo: cadastroCampus.signatarioCargo,
+            portaria: portariaDoSignatario(cadastroCampus),
+            cpf: cadastroCampus.signatarioCpf,
+          }
+        : null,
+      foro: cadastroCampus?.foroJusticaFederal ?? null,
     },
     fornecedor,
   };

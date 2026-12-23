@@ -1,6 +1,8 @@
 /**
  * Cadastro dos campi do IFRN (tabela `campi_cadastro`): CNPJ da filial e endereço na Receita,
  * usados nas minutas de contrato e de ata. O endereço é atualizado pela BrasilAPI no navegador.
+ * Também guarda quem assina os contratos pelo campus (com CPF descaracterizado, como pedem os
+ * modelos da AGU nov/2026) e a vara da Justiça Federal do foro.
  */
 export const IFRN_CNPJ_BASE = '10877412';
 /** Faixa de filiais consultada na atualização (a 0001 é a matriz, sede da Reitoria). */
@@ -22,6 +24,17 @@ export type CampusCadastro = {
   email: string | null;
   situacaoCadastral: string | null;
   atualizadoReceitaEm: string | null;
+  signatarioNome: string | null;
+  signatarioCargo: string | null;
+  /** Número da portaria de nomeação ("1.234/2024-RE/IFRN"). */
+  signatarioPortaria: string | null;
+  /** Datas no formato do banco (AAAA-MM-DD). */
+  signatarioPortariaData: string | null;
+  signatarioDouData: string | null;
+  /** Só a forma descaracterizada (XXX.456.789-XX). */
+  signatarioCpf: string | null;
+  /** Cidade da vara da Justiça Federal no RN ("Caicó"). */
+  foroJusticaFederal: string | null;
 };
 
 export type CampusCadastroRow = {
@@ -40,6 +53,13 @@ export type CampusCadastroRow = {
   email: string | null;
   situacao_cadastral: string | null;
   atualizado_receita_em: string | null;
+  signatario_nome?: string | null;
+  signatario_cargo?: string | null;
+  signatario_portaria?: string | null;
+  signatario_portaria_data?: string | null;
+  signatario_dou_data?: string | null;
+  signatario_cpf?: string | null;
+  foro_justica_federal?: string | null;
 };
 
 export function mapCampusCadastroRow(row: CampusCadastroRow): CampusCadastro {
@@ -59,7 +79,55 @@ export function mapCampusCadastroRow(row: CampusCadastroRow): CampusCadastro {
     email: row.email,
     situacaoCadastral: row.situacao_cadastral,
     atualizadoReceitaEm: row.atualizado_receita_em,
+    signatarioNome: row.signatario_nome ?? null,
+    signatarioCargo: row.signatario_cargo ?? null,
+    signatarioPortaria: row.signatario_portaria ?? null,
+    signatarioPortariaData: row.signatario_portaria_data ?? null,
+    signatarioDouData: row.signatario_dou_data ?? null,
+    signatarioCpf: row.signatario_cpf ?? null,
+    foroJusticaFederal: row.foro_justica_federal ?? null,
   };
+}
+
+// ---------------------------------------------------------------- quem assina e foro
+
+/**
+ * CPF descaracterizado para documentos públicos (Guia de Transparência Ativa da CGU, adotado pela AGU nos
+ * modelos nov/2026): oculta os três primeiros e os dois últimos dígitos ("XXX.456.789-XX").
+ * Aceita o CPF completo, só números ou já descaracterizado; sem os 6 dígitos do meio, null.
+ */
+export function cpfDescaracterizado(cpf: string | null | undefined) {
+  const texto = (cpf ?? '').trim();
+  if (!texto) return null;
+  const jaMascarado = /^X{3}\.?(\d{3})\.?(\d{3})-?X{2}$/i.exec(texto);
+  if (jaMascarado) return `XXX.${jaMascarado[1]}.${jaMascarado[2]}-XX`;
+  const digitos = texto.replace(/\D/g, '');
+  if (digitos.length !== 11) return null;
+  return `XXX.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-XX`;
+}
+
+const MESES_CADASTRO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+/** "2024-03-01" -> "1º de março de 2024". */
+export function dataIsoPorExtenso(iso: string | null | undefined) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
+  if (!m) return null;
+  const dia = Number(m[3]);
+  const mes = MESES_CADASTRO[Number(m[2]) - 1];
+  if (!mes || dia < 1 || dia > 31) return null;
+  return `${dia === 1 ? '1º' : dia} de ${mes} de ${m[1]}`;
+}
+
+/**
+ * Ato de nomeação para o preâmbulo: "Portaria nº 1.234/2024-RE/IFRN, de 1º de março de 2024, publicada no DOU
+ * de 5 de março de 2024". Sem o número da portaria, null (a minuta deixa o campo para preencher).
+ */
+export function portariaDoSignatario(c: Pick<CampusCadastro, 'signatarioPortaria' | 'signatarioPortariaData' | 'signatarioDouData'> | null | undefined) {
+  const numero = c?.signatarioPortaria?.trim().replace(/^portaria\s*(n[º°o.]*)?\s*/i, '');
+  if (!numero) return null;
+  const data = dataIsoPorExtenso(c?.signatarioPortariaData);
+  const dou = dataIsoPorExtenso(c?.signatarioDouData);
+  return [`Portaria nº ${numero}`, data ? `de ${data}` : null, dou ? `publicada no DOU de ${dou}` : null].filter(Boolean).join(', ');
 }
 
 /** CNPJ com dígitos verificadores a partir da raiz (8) e do número da filial. */

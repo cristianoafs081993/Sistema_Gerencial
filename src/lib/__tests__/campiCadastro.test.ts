@@ -7,7 +7,11 @@ import {
   cidadeCampus,
   cnpjDaFilial,
   cnpjsFiliaisIfrn,
+  cpfDescaracterizado,
+  dataIsoPorExtenso,
   enderecoCampus,
+  mapCampusCadastroRow,
+  portariaDoSignatario,
 } from '@/lib/campiCadastro';
 
 const updates: Array<{ valores: Record<string, unknown>; filtros: Array<[string, string, string]> }> = [];
@@ -123,5 +127,34 @@ describe('atualizarCampiPelaReceita', () => {
     expect(r.semFilial).toHaveLength(22);
     const gravacao = updates.find((u) => u.filtros.some(([op, col, v]) => op === 'eq' && col === 'codigo_uasg' && v === '158366'));
     expect(gravacao?.valores).toMatchObject({ cnpj: '10877412001130', logradouro: 'MANOEL LOPES FILHO', cep: '59380000', fonte: 'Receita Federal via BrasilAPI' });
+  });
+});
+
+describe('quem assina pelo campus', () => {
+  it('descaracteriza o CPF como pede o modelo da AGU nov/2026', () => {
+    expect(cpfDescaracterizado('123.456.789-09')).toBe('XXX.456.789-XX');
+    expect(cpfDescaracterizado('12345678909')).toBe('XXX.456.789-XX');
+    expect(cpfDescaracterizado('xxx.456.789-xx')).toBe('XXX.456.789-XX');
+    expect(cpfDescaracterizado('XXX456789XX')).toBe('XXX.456.789-XX');
+    expect(cpfDescaracterizado('1234')).toBeNull();
+    expect(cpfDescaracterizado('')).toBeNull();
+  });
+
+  it('escreve a portaria de nomeação por extenso para o preâmbulo', () => {
+    expect(dataIsoPorExtenso('2024-03-01')).toBe('1º de março de 2024');
+    expect(portariaDoSignatario({ signatarioPortaria: '1.234/2024-RE/IFRN', signatarioPortariaData: '2024-03-01', signatarioDouData: '2024-03-05' }))
+      .toBe('Portaria nº 1.234/2024-RE/IFRN, de 1º de março de 2024, publicada no DOU de 5 de março de 2024');
+    expect(portariaDoSignatario({ signatarioPortaria: 'Portaria nº 77/2025', signatarioPortariaData: null, signatarioDouData: null })).toBe('Portaria nº 77/2025');
+    expect(portariaDoSignatario({ signatarioPortaria: '  ', signatarioPortariaData: '2024-03-01', signatarioDouData: null })).toBeNull();
+  });
+
+  it('lê as colunas novas e aceita linha antiga sem elas', () => {
+    const base = {
+      codigo_uasg: '158366', nome: 'Campus Currais Novos', cnpj: null, nome_receita: null, logradouro: null, numero: null, complemento: null,
+      bairro: null, municipio: null, uf: null, cep: null, telefone: null, email: null, situacao_cadastral: null, atualizado_receita_em: null,
+    };
+    expect(mapCampusCadastroRow(base).signatarioNome).toBeNull();
+    const c = mapCampusCadastroRow({ ...base, signatario_nome: 'Maria', signatario_cpf: 'XXX.456.789-XX', foro_justica_federal: 'Caicó' });
+    expect([c.signatarioNome, c.signatarioCpf, c.foroJusticaFederal]).toEqual(['Maria', 'XXX.456.789-XX', 'Caicó']);
   });
 });
