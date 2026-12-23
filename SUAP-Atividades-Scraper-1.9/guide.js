@@ -77,11 +77,11 @@
           where: 'Na página de um processo do SUAP',
           steps: [
             ['Abra um processo. O painel do SIAGES aparece na página e lê os documentos.', image('painel-lendo')],
-            ['Em Resumo ficam beneficiário, documento e pagamento, dados bancários, retenções e empenhos.', image('painel-resumo')],
+            ['O painel mostra beneficiário, dados orçamentários, documento e pagamento, dados bancários e retenções.', image('painel-resumo')],
             ['Clique no ícone ao lado de um dado para copiar.', image('painel-copiar')],
-            ['Em Orçamentário, veja os dados de empenhos e contratos ligados ao processo.', image('painel-orcamentario')],
+            ['No bloco Orçamentário, veja os empenhos ligados ao processo e o saldo de cada um.', image('painel-orcamentario')],
           ],
-          tip: 'Em Painel do processo você escolhe quais blocos do Resumo quer ver.',
+          tip: 'Em Painel do processo você escolhe quais blocos quer ver.',
         },
         {
           id: 'colar', title: 'Colar dados do processo', hint: 'Levar CNPJ, valor e banco para outro sistema', shortcut: 'Alt V',
@@ -97,7 +97,7 @@
           id: 'encaminhar', title: 'Encaminhar com destino pronto', hint: 'Setor e despacho já preenchidos', shortcut: 'encdg', section: 'templates-forwards', sectionLabel: 'Abrir Encaminhamentos',
           where: 'Na paleta',
           steps: [
-            ['No menu lateral da extensão, clique em Automações e depois em Encaminhamentos.', image('menu-encaminhamentos')],
+            ['No menu lateral da extensão, clique em Automações, em Ações e na aba Encaminhamentos.', image('menu-encaminhamentos')],
             ['Clique em + e crie um atalho com o setor de destino e o texto do despacho.', image('config-encaminhamentos')],
             ['No SUAP, copie o número curto que a extensão mostra ao lado do processo.', page('SUAP', 'Caixa de processos', [['23035.000123.2026-11', '#498930']])],
             ['Abra a paleta e digite o atalho seguido desse número.', image('paleta-encdg')],
@@ -109,7 +109,7 @@
           id: 'upload', title: 'Anexar documentos', hint: 'Tipo, conferência e assunto já preenchidos', shortcut: 'up', section: 'templates-uploads', sectionLabel: 'Abrir Uploads',
           where: 'Na paleta ou no número do processo',
           steps: [
-            ['No menu lateral da extensão, clique em Automações e depois em Uploads.', image('menu-uploads')],
+            ['No menu lateral da extensão, clique em Automações, em Ações e na aba Uploads.', image('menu-uploads')],
             ['Clique em + e defina o tipo de documento, a conferência e o assunto de cada atalho.', image('config-uploads')],
             ['Na paleta, digite o atalho e o número curto do processo.', image('paleta-up')],
             ['Se preferir o mouse, segure Alt e clique no número curto do processo. Vale o primeiro atalho da lista.', keys('Alt', 'clique')],
@@ -117,17 +117,17 @@
           ],
         },
         {
-          id: 'documentos', title: 'Criar documentos por modelo', hint: 'Despachos e documentos com os dados do processo', section: 'templates-documents', sectionLabel: 'Abrir Modelos de documentos',
+          id: 'documentos', title: 'Criar documentos por modelo', hint: 'Despachos e documentos com os dados do processo', section: 'templates-documents', sectionLabel: 'Abrir Documentos',
           where: 'Na paleta ou no painel do processo',
           steps: [
             ['No SUAP, abra um documento que sirva de modelo.', page('SUAP', 'Documento eletrônico', [['Tipo', 'Despacho'], ['Assunto', 'Liquidação']])],
-            ['No menu lateral da extensão, clique em Automações e depois em Modelos de documentos.', image('menu-documentos')],
+            ['No menu lateral da extensão, clique em Automações, em Ações e na aba Documentos.', image('menu-documentos')],
             ['Clique em + e depois em Usar documento aberto.', image('config-documentos')],
             ['Escreva o assunto e o texto. Variáveis como {favorecido} e {valor} trazem os dados do processo.', image('config-documentos-texto')],
             ['Abra o processo e digite o atalho na paleta.', image('paleta-despliq')],
             ['O SUAP abre a cópia com o assunto preenchido. Revise e salve: em seguida a extensão coloca o texto no editor.', page('SUAP', 'Clonar documento', [['Assunto', 'Liquidação de Empresa Exemplo Ltda.']], 'Salvar')],
           ],
-          tip: 'Na mesma tela você reúne documentos em grupos e edita os despachos de liquidação e as minutas de contrato.',
+          tip: 'Na mesma tela você reúne documentos em grupos e edita os despachos de liquidação. As minutas de contrato ficam em Modelos do SIAGES, no menu lateral.',
         },
         {
           id: 'fluxos', title: 'Encadear ações em um fluxo', hint: 'Uma etapa abre a seguinte', section: 'templates-flows', sectionLabel: 'Abrir Fluxos',
@@ -410,7 +410,13 @@
   // ===== Aula =====
   function openSection(section) {
     if (section === 'gemini-key') document.getElementById('btn-open-gemini-key')?.click();
-    else document.querySelector(`.nav-item[data-section="${section}"]`)?.click();
+    else {
+      const item = document.querySelector(`.nav-item[data-section="${section}"]`);
+      if (item) { item.click(); return; }
+      // Encaminhamentos, documentos, uploads e comandos são abas da seção Ações.
+      document.querySelector('.nav-item[data-section="templates-actions"]')?.click();
+      document.querySelector(`.actions-tab[data-action-tab="${section.replace('templates-', '')}"]`)?.click();
+    }
   }
 
   function renderLesson(id) {

@@ -190,7 +190,7 @@ it('abre direto no preenchimento de favorecidos quando a aba é do SIAFI, sem tr
   expect(sessionStorage.getItem(SECTION_KEY)).toBe('snippets');
 });
 
-it('expande e recolhe os submenus de Modelos e preenchimentos e lembra o subitem ativo', () => {
+it('expande e recolhe os submenus de Automações (Fluxos e Ações) e lembra a aba ativa de Ações', () => {
   openPopup(user, { withPreferences: true });
   const parent = element('nav-templates');
   const submenu = element('nav-templates-submenu');
@@ -200,12 +200,22 @@ it('expande e recolhe os submenus de Modelos e preenchimentos e lembra o subitem
   parent.click();
   expect(parent.getAttribute('aria-expanded')).toBe('true');
   expect(submenu.hidden).toBe(false);
+  expect(Array.from(submenu.querySelectorAll('.nav-subitem .nav-text')).map((item) => item.textContent)).toEqual([
+    'Fluxos',
+    'Ações',
+  ]);
 
-  navItem('templates-uploads').click();
-  expect(activeViews()).toEqual(['templates-uploads']);
-  expect(navItem('templates-uploads').getAttribute('aria-current')).toBe('page');
+  navItem('templates-actions').click();
+  expect(activeViews()).toEqual(['templates-actions']);
+  expect(navItem('templates-actions').getAttribute('aria-current')).toBe('page');
   expect(parent.classList.contains('is-parent-active')).toBe(true);
-  expect(sessionStorage.getItem(SECTION_KEY)).toBe('templates-uploads');
+  expect(sessionStorage.getItem(SECTION_KEY)).toBe('templates-actions');
+
+  element('tab-actions-uploads').click();
+  expect(element('templates-uploads-panel').classList.contains('is-active')).toBe(true);
+  expect(element('templates-uploads-panel').hidden).toBe(false);
+  expect(element('templates-forwards-panel').classList.contains('is-active')).toBe(false);
+  expect(localStorage.getItem('siages-popup-actions-tab')).toBe('uploads');
 
   parent.click();
   expect(parent.getAttribute('aria-expanded')).toBe('false');
@@ -213,13 +223,21 @@ it('expande e recolhe os submenus de Modelos e preenchimentos e lembra o subitem
   expect(parent.classList.contains('is-parent-active')).toBe(true);
 });
 
-it('reabre o submenu salvo e migra a chave antiga templates para Encaminhamentos', () => {
+it('reabre a aba salva de Ações e migra chaves antigas (templates e templates-uploads)', () => {
   sessionStorage.setItem(SECTION_KEY, 'templates');
   openPopup(user, { withPreferences: true });
-  expect(activeViews()).toEqual(['templates-forwards']);
+  expect(activeViews()).toEqual(['templates-actions']);
   expect(element('nav-templates').getAttribute('aria-expanded')).toBe('true');
   expect(element('nav-templates-submenu').hidden).toBe(false);
-  expect(navItem('templates-forwards').getAttribute('aria-current')).toBe('page');
+  expect(navItem('templates-actions').getAttribute('aria-current')).toBe('page');
+  expect(element('templates-forwards-panel').classList.contains('is-active')).toBe(true);
+
+  localStorage.clear();
+  sessionStorage.setItem(SECTION_KEY, 'templates-uploads');
+  openPopup(user, { withPreferences: true });
+  expect(activeViews()).toEqual(['templates-actions']);
+  expect(element('templates-uploads-panel').classList.contains('is-active')).toBe(true);
+  expect(element('tab-actions-uploads').getAttribute('aria-selected')).toBe('true');
 });
 
 it('exibe cabeçalho igual ao sistema (sem filtro/busca, sem botão Fechar, sem Sessão conectada, com selo Extensão e menu do usuário)', async () => {
@@ -291,7 +309,8 @@ it('mantém a seção escolhida ao expandir de uma aba SIAFI sem perder Favoreci
   });
 
   await waitFor(() => expect(navItem('siafi').hidden).toBe(false));
-  expect(activeViews()).toEqual(['templates-forwards']);
+  expect(activeViews()).toEqual(['templates-actions']);
+  expect(element('templates-forwards-panel').classList.contains('is-active')).toBe(true);
 });
 
 it('atualiza o contexto da aba aberta sem perder o rascunho digitado e atualiza origem de captura', async () => {

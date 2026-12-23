@@ -137,7 +137,25 @@
     .panel { margin: 0; padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-xs); }
     .panel + .panel { margin-top: 12px; }
     .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .panel-heading-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
     .badge { padding: 2px 9px; border: 1px solid transparent; border-radius: 20px; background: var(--muted); color: var(--muted-foreground); font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .badge-info { border-color: #b9d4f1; background: var(--accent); color: var(--primary-strong); }
+
+    /* Abas internas da seção Ações */
+    .actions-tabs-panel { padding: 14px 16px; }
+    html[data-mode="full"] .actions-tabs-panel { padding: 16px 20px; }
+    .actions-tabs-intro { margin: 0 0 10px; }
+    .actions-tablist { display: flex; flex-wrap: wrap; gap: 6px; }
+    .actions-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); font-size: 12.5px; font-weight: 700; }
+    .actions-tab:hover { border-color: #b9d4f1; background: var(--background); color: var(--foreground); }
+    .actions-tab.is-active, .actions-tab[aria-selected="true"] { border-color: var(--primary); background: var(--accent); color: var(--primary-strong); }
+    .actions-tab-count { padding: 0 6px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 10.5px; font-weight: 700; line-height: 17px; }
+    .actions-tab.is-active .actions-tab-count, .actions-tab[aria-selected="true"] .actions-tab-count { background: var(--card); color: var(--primary-strong); }
+    .action-tabpanel { margin-top: 12px; }
+    html[data-mode="full"] .action-tabpanel { margin-top: 16px; }
+    .action-tabpanel:not(.is-active) { display: none; }
+    .actions-return-flow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 8px 12px; border: 1px solid #b9d4f1; border-radius: 9px; background: var(--accent); color: var(--primary-strong); font-size: 12px; font-weight: 600; }
+    .actions-return-flow .link-button { flex-shrink: 0; }
 
     /* Formulários e botões */
     label { display: block; margin-bottom: 12px; font-size: 12px; font-weight: 600; }
@@ -254,7 +272,10 @@
     .shortcut-row.is-editing { background: var(--accent); }
     .shortcut-row .snippet-trigger { justify-self: start; max-width: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .shortcut-name { overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-    .shortcut-meta { overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .shortcut-meta { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted-foreground); font-size: 12px; }
+    .shortcut-meta-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+    .flow-usage-pill { flex-shrink: 0; max-width: 180px; min-height: 20px; padding: 1px 8px; border: 1px solid #b9d4f1; border-radius: 999px; background: var(--accent); color: var(--primary-strong); font-size: 10.5px; font-weight: 700; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .flow-usage-pill:hover { border-color: var(--primary); background: #dcebfa; color: var(--primary-strong); }
     .row-actions { display: flex; gap: 2px; }
     .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; min-height: 30px; height: 30px; padding: 0; border: 1px solid transparent; background: transparent; color: var(--muted-foreground); }
     .icon-button:hover { background: var(--muted); color: var(--primary); }
@@ -309,6 +330,7 @@
     #templates-documents-panel.has-open-editor > .panel:not([id$="-editor"]) { display: none; }
     #templates-documents-panel > .panel[id$="-editor"] { margin-top: 0; }
     .editor-back { display: inline-flex; margin: 0 0 10px; }
+    #templates-actions-panel:has(> #templates-documents-panel.is-active.has-open-editor) > .actions-tabs-panel { display: none; }
     .document-lists > #document-list > .helper { margin: 0; padding: 10px 12px; }
     .document-lists > #despacho-list > .shortcut-row:first-child { border-top: 1px solid var(--border); }
     .variable-chip { min-height: 26px; padding: 2px 9px; border: 1px solid #b9d4f1; border-radius: 999px; background: var(--accent); color: var(--primary-strong); font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 11.5px; font-weight: 700; }
@@ -387,28 +409,20 @@
           <span class="nav-chevron" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
         </button>
         <div id="nav-templates-submenu" class="nav-submenu" hidden>
-          <button type="button" class="nav-item nav-subitem" id="nav-templates-forwards" data-section="templates-forwards">
-            <span class="nav-dot" aria-hidden="true"></span>
-            <span class="nav-text">Encaminhamentos</span>
-          </button>
-          <button type="button" class="nav-item nav-subitem" id="nav-templates-documents" data-section="templates-documents">
-            <span class="nav-dot" aria-hidden="true"></span>
-            <span class="nav-text">Modelos de documentos</span>
-          </button>
-          <button type="button" class="nav-item nav-subitem" id="nav-templates-uploads" data-section="templates-uploads">
-            <span class="nav-dot" aria-hidden="true"></span>
-            <span class="nav-text">Uploads</span>
-          </button>
-          <button type="button" class="nav-item nav-subitem" id="nav-templates-commands" data-section="templates-commands">
-            <span class="nav-dot" aria-hidden="true"></span>
-            <span class="nav-text">Comandos da paleta</span>
-          </button>
           <button type="button" class="nav-item nav-subitem" id="nav-templates-flows" data-section="templates-flows">
             <span class="nav-dot" aria-hidden="true"></span>
             <span class="nav-text">Fluxos</span>
           </button>
+          <button type="button" class="nav-item nav-subitem" id="nav-templates-actions" data-section="templates-actions">
+            <span class="nav-dot" aria-hidden="true"></span>
+            <span class="nav-text">Ações</span>
+          </button>
         </div>
       </div>
+      <button type="button" class="nav-item" id="nav-siages-models" data-section="siages-models">
+        <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/></svg></span>
+        <span class="nav-text">Modelos do SIAGES</span>
+      </button>
       <button type="button" class="nav-item" id="nav-process-panel" data-section="process-panel">
         <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18M7 8h4M7 12h4M7 16h4"/></svg></span>
         <span class="nav-text">Painel do processo</span>
@@ -594,85 +608,283 @@
     </div>
   </section>
 
-  <section class="view" id="templates-forwards-panel" data-section="templates-forwards" aria-labelledby="forward-list-title">
-    <div class="panel">
-      <div class="panel-heading">
-        <h3 id="forward-list-title">Atalhos de encaminhamento</h3>
-        <button id="btn-forward-new" type="button" class="icon-button add-button" title="Novo atalho de encaminhamento" aria-label="Novo atalho de encaminhamento"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <section class="view" id="templates-flows-panel" data-section="templates-flows" aria-labelledby="flows-title">
+    <h2 id="flows-title" class="sr-only">Fluxos</h2>
+    <div id="flows-root"></div>
+  </section>
+
+  <section class="view" id="templates-actions-panel" data-section="templates-actions" aria-labelledby="actions-title">
+    <h2 id="actions-title" class="sr-only">Ações</h2>
+    <div class="panel actions-tabs-panel">
+      <div id="actions-return-flow" class="actions-return-flow" hidden>
+        <span id="actions-return-flow-label">Você veio do editor de Fluxos.</span>
+        <button id="btn-actions-return-flow" type="button" class="link-button">Voltar ao fluxo</button>
       </div>
-      <div id="forward-list" class="shortcut-list" aria-labelledby="forward-list-title"></div>
-      <div class="undo-row">
-        <p id="forward-message" class="helper form-message" role="status" aria-live="polite"></p>
-        <button id="btn-forward-undo" type="button" class="link-button" hidden>Desfazer</button>
+      <p class="panel-description actions-tabs-intro">Peças reutilizáveis para acionar sozinhas na paleta (Ctrl+K) ou combinar dentro de um fluxo.</p>
+      <div class="actions-tablist" role="tablist" aria-label="Tipos de ação">
+        <button id="tab-actions-forwards" type="button" role="tab" class="actions-tab is-active" data-action-tab="forwards" aria-selected="true" aria-controls="templates-forwards-panel">
+          <span>Encaminhamentos</span>
+          <span class="actions-tab-count" data-action-count="forwards" hidden></span>
+        </button>
+        <button id="tab-actions-documents" type="button" role="tab" class="actions-tab" data-action-tab="documents" aria-selected="false" aria-controls="templates-documents-panel">
+          <span>Documentos</span>
+          <span class="actions-tab-count" data-action-count="documents" hidden></span>
+        </button>
+        <button id="tab-actions-uploads" type="button" role="tab" class="actions-tab" data-action-tab="uploads" aria-selected="false" aria-controls="templates-uploads-panel">
+          <span>Uploads</span>
+          <span class="actions-tab-count" data-action-count="uploads" hidden></span>
+        </button>
+        <button id="tab-actions-commands" type="button" role="tab" class="actions-tab" data-action-tab="commands" aria-selected="false" aria-controls="templates-commands-panel">
+          <span>Comandos</span>
+          <span class="actions-tab-count" data-action-count="commands" hidden></span>
+        </button>
       </div>
     </div>
 
-    <div class="panel" id="forward-editor" hidden>
-      <h3 id="forward-editor-title">Novo atalho de encaminhamento</h3>
-      <form id="forward-form" style="margin-top: 12px" novalidate>
-        <div class="snippet-form-grid">
-          <label>Atalho<input id="forward-shortcut" placeholder="encfin" autocomplete="off" spellcheck="false" maxlength="15"></label>
-          <label>Nome na paleta<input id="forward-title" placeholder="Encaminhar para o setor escolhido" maxlength="120"></label>
+    <div class="action-tabpanel is-active" id="templates-forwards-panel" role="tabpanel" data-action-panel="forwards" aria-labelledby="tab-actions-forwards">
+      <div class="panel">
+        <div class="panel-heading">
+          <h3 id="forward-list-title">Atalhos de encaminhamento</h3>
+          <button id="btn-forward-new" type="button" class="icon-button add-button" title="Novo atalho de encaminhamento" aria-label="Novo atalho de encaminhamento"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
-        <label class="sync-option forward-mode-option">
-          <input id="forward-sem-despacho" type="checkbox">
-          Encaminhar sem despacho (tramitação direta; campus e setor opcionais)
-        </label>
-        <label id="forward-despacho-field">Texto do despacho<textarea id="forward-despacho" placeholder="Ex.: Ao Diretor-Geral para autorização de pagamento" maxlength="2000"></textarea></label>
-        <fieldset class="destination">
-          <legend>Destino no SUAP</legend>
-          <div class="capture-row">
-            <p id="forward-catalog-status" role="status" aria-live="polite">Carregando listas do SUAP…</p>
-            <button id="btn-forward-refresh" type="button" class="secondary">Atualizar do SUAP</button>
+        <div id="forward-list" class="shortcut-list" aria-labelledby="forward-list-title"></div>
+        <div class="undo-row">
+          <p id="forward-message" class="helper form-message" role="status" aria-live="polite"></p>
+          <button id="btn-forward-undo" type="button" class="link-button" hidden>Desfazer</button>
+        </div>
+      </div>
+
+      <div class="panel" id="forward-editor" hidden>
+        <h3 id="forward-editor-title">Novo atalho de encaminhamento</h3>
+        <form id="forward-form" style="margin-top: 12px" novalidate>
+          <div class="snippet-form-grid">
+            <label>Atalho<input id="forward-shortcut" placeholder="encfin" autocomplete="off" spellcheck="false" maxlength="15"></label>
+            <label>Nome na paleta<input id="forward-title" placeholder="Encaminhar para o setor escolhido" maxlength="120"></label>
           </div>
-          <label>
-            Campus
-            <select id="forward-campus" aria-label="Campus">
-              <option value="">Escolha o campus</option>
-            </select>
+          <label class="sync-option forward-mode-option">
+            <input id="forward-sem-despacho" type="checkbox">
+            Encaminhar sem despacho (tramitação direta; campus e setor opcionais)
           </label>
-          <div class="setor-picker">
-            <label for="forward-setor-search">Setor</label>
-            <div class="combobox">
-              <input id="forward-setor-search" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="forward-setor-options" placeholder="Escolha ou pesquise o setor (ex.: DG, COFIN, DIAD)" autocomplete="off" spellcheck="false">
-              <span class="combobox-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
-              <ul id="forward-setor-options" class="combobox-list" role="listbox" aria-label="Setores" hidden></ul>
+          <label id="forward-despacho-field">Texto do despacho<textarea id="forward-despacho" placeholder="Ex.: Ao Diretor-Geral para autorização de pagamento" maxlength="2000"></textarea></label>
+          <fieldset class="destination">
+            <legend>Destino no SUAP</legend>
+            <div class="capture-row">
+              <p id="forward-catalog-status" role="status" aria-live="polite">Carregando listas do SUAP…</p>
+              <button id="btn-forward-refresh" type="button" class="secondary">Atualizar do SUAP</button>
             </div>
-            <select id="forward-setor" aria-label="Setor" hidden tabindex="-1">
-              <option value="">Escolha o setor</option>
-            </select>
+            <label>
+              Campus
+              <select id="forward-campus" aria-label="Campus">
+                <option value="">Escolha o campus</option>
+              </select>
+            </label>
+            <div class="setor-picker">
+              <label for="forward-setor-search">Setor</label>
+              <div class="combobox">
+                <input id="forward-setor-search" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="forward-setor-options" placeholder="Escolha ou pesquise o setor (ex.: DG, COFIN, DIAD)" autocomplete="off" spellcheck="false">
+                <span class="combobox-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+                <ul id="forward-setor-options" class="combobox-list" role="listbox" aria-label="Setores" hidden></ul>
+              </div>
+              <select id="forward-setor" aria-label="Setor" hidden tabindex="-1">
+                <option value="">Escolha o setor</option>
+              </select>
+            </div>
+            <label>
+              Perfil de quem encaminha
+              <select id="forward-papel" aria-label="Perfil de quem encaminha">
+                <option value="">Em branco (não preencher automaticamente)</option>
+              </select>
+            </label>
+          </fieldset>
+          <fieldset id="forward-chain-fieldset" class="destination chain-fieldset" hidden>
+            <legend>Fluxos</legend>
+            <div class="chain-flows-info"></div>
+          </fieldset>
+          <div class="actions actions-end">
+            <button id="btn-forward-cancel" type="button" class="secondary">Cancelar</button>
+            <button id="btn-forward-save" type="submit">Salvar atalho</button>
           </div>
-          <label>
-            Perfil de quem encaminha
-            <select id="forward-papel" aria-label="Perfil de quem encaminha">
-              <option value="">Em branco (não preencher automaticamente)</option>
-            </select>
-          </label>
-        </fieldset>
-        <fieldset id="forward-chain-fieldset" class="destination chain-fieldset">
-          <legend>Fluxo automático</legend>
-          <label class="sync-option chain-option">
-            <input id="forward-chain-enabled" type="checkbox">
-            Habilitar executar automaticamente a próxima ação do fluxo
-          </label>
-          <label id="forward-chain-target-field" class="chain-target-field" hidden>
-            Próxima automação encadeada
-            <select id="forward-chain-target" aria-label="Próxima automação encadeada">
-              <option value="">Escolha a próxima automação</option>
-            </select>
-          </label>
-          <p id="forward-chain-hint" class="helper chain-hint">Abre e preenche a próxima ação automaticamente após você concluir esta etapa (sem salvar nem confirmar por você).</p>
-        </fieldset>
-        <div class="actions actions-end">
-          <button id="btn-forward-cancel" type="button" class="secondary">Cancelar</button>
-          <button id="btn-forward-save" type="submit">Salvar atalho</button>
+          <p id="forward-form-message" class="helper form-message" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="action-tabpanel" id="templates-documents-panel" role="tabpanel" data-action-panel="documents" aria-labelledby="tab-actions-documents" hidden>
+      <div class="panel">
+        <div class="panel-heading">
+          <h3 id="document-list-title">Documentos</h3>
+          <button id="btn-document-new" type="button" class="icon-button add-button" title="Novo atalho de documento" aria-label="Novo atalho de documento"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
-        <p id="forward-form-message" class="helper form-message" role="status" aria-live="polite"></p>
-      </form>
+        <div class="shortcut-list document-lists" aria-labelledby="document-list-title">
+          <div id="document-list"></div>
+          <div id="despacho-list"></div>
+        </div>
+        <p id="despacho-message" class="helper form-message" role="status" aria-live="polite"></p>
+        <div class="undo-row">
+          <p id="document-message" class="helper form-message" role="status" aria-live="polite"></p>
+          <button id="btn-document-undo" type="button" class="link-button" hidden>Desfazer</button>
+        </div>
+      </div>
+
+      <div class="panel" id="document-editor" hidden>
+        <h3 id="document-editor-title">Novo atalho de documento</h3>
+        <form id="document-form" style="margin-top: 12px" novalidate>
+          <div class="snippet-form-grid">
+            <label>Atalho<input id="document-shortcut" placeholder="despliq" autocomplete="off" spellcheck="false" maxlength="15"></label>
+            <label>Nome na paleta<input id="document-title" placeholder="Despacho de liquidação" maxlength="120"></label>
+          </div>
+          <div class="template-field-row">
+            <label>ID do documento modelo no SUAP<input id="document-template-id" inputmode="numeric" placeholder="1026154" maxlength="20"></label>
+            <button id="btn-document-template-capture" type="button" class="secondary">Usar documento aberto</button>
+          </div>
+          <div id="document-variables" class="variable-bar" role="group" aria-label="Variáveis do texto"></div>
+          <p class="helper variable-help">As variáveis vêm do processo em que o documento é gerado ou, fora de um processo, do último processo aberto no SUAP. <code>**texto**</code> fica em negrito; um trecho entre <code>[[ ]]</code> some quando a variável dentro dele está vazia.</p>
+          <label>Assunto<input id="document-assunto" placeholder="Autorização para a Liquidação da Despesa" maxlength="200"></label>
+          <label>Texto<textarea id="document-texto" placeholder="Texto colocado no editor do SUAP. Deixe uma linha em branco entre os parágrafos." maxlength="3000"></textarea></label>
+          <fieldset id="document-suap-fields" class="destination">
+            <legend>Campos do SUAP</legend>
+            <p class="helper">Os campos e as opções vêm do formulário de clonagem do próprio SUAP, para o documento modelo acima. Deixe em branco o que o SUAP já preenche sozinho.</p>
+            <div id="document-fields-list" class="document-fields-list"></div>
+            <div class="actions">
+              <button id="btn-document-fields-load" type="button" class="secondary">Carregar campos do SUAP</button>
+            </div>
+            <p id="document-fields-message" class="helper form-message" role="status" aria-live="polite"></p>
+          </fieldset>
+          <fieldset id="document-chain-fieldset" class="destination chain-fieldset" hidden>
+            <legend>Fluxos</legend>
+            <div class="chain-flows-info"></div>
+          </fieldset>
+          <div class="actions actions-end">
+            <button id="btn-document-cancel" type="button" class="secondary">Cancelar</button>
+            <button id="btn-document-save" type="submit">Salvar atalho</button>
+          </div>
+          <p id="document-form-message" class="helper form-message" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+
+      <div class="panel" id="despacho-editor" hidden>
+        <h3 id="despacho-editor-title">Despacho de liquidação</h3>
+        <form id="despacho-form" style="margin-top: 12px" novalidate>
+          <div id="despacho-variables" class="variable-bar" role="group" aria-label="Variáveis do texto"></div>
+          <p class="helper variable-help">Clique numa variável para inserir no campo em edição. <code>**texto**</code> fica em negrito; um trecho entre <code>[[ ]]</code> some quando a variável dentro dele está vazia.</p>
+          <label>Destinatário<input id="despacho-destinatario" maxlength="300"></label>
+          <label>Assunto<input id="despacho-assunto" maxlength="200"></label>
+          <label>Texto<textarea id="despacho-texto" maxlength="3800"></textarea></label>
+          <fieldset class="destination">
+            <legend>Documento no SUAP (para usar em fluxos)</legend>
+            <p class="helper">Nos fluxos, este despacho é gerado pelo SIAGES e clonado a partir deste documento modelo do SUAP. Em branco, vale o modelo padrão do SIAGES.</p>
+            <div class="template-field-row">
+              <label>ID do documento modelo no SUAP<input id="despacho-template-id" inputmode="numeric" placeholder="1026154" maxlength="20"></label>
+              <button id="btn-despacho-template-capture" type="button" class="secondary">Usar documento aberto</button>
+            </div>
+            <div id="despacho-fields-list" class="document-fields-list"></div>
+            <div class="actions">
+              <button id="btn-despacho-fields-load" type="button" class="secondary">Carregar campos do SUAP</button>
+            </div>
+            <p id="despacho-fields-message" class="helper form-message" role="status" aria-live="polite"></p>
+          </fieldset>
+          <div class="actions actions-end">
+            <button id="btn-despacho-reset" type="button" class="secondary">Restaurar padrão</button>
+            <button id="btn-despacho-cancel" type="button" class="secondary">Cancelar</button>
+            <button id="btn-despacho-save" type="submit">Salvar modelo</button>
+          </div>
+          <p id="despacho-form-message" class="helper form-message" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-heading">
+          <div class="panel-heading-group">
+            <h3 id="group-list-title">Grupos de documentos</h3>
+            <span class="badge badge-info">Etapa de Fluxos</span>
+          </div>
+          <button id="btn-group-new" type="button" class="icon-button add-button" title="Novo grupo de documentos" aria-label="Novo grupo de documentos"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <p class="panel-description">Reúna documentos parecidos para oferecer uma escolha em uma única etapa de fluxo.</p>
+        <div id="group-list" class="shortcut-list" aria-labelledby="group-list-title"></div>
+        <p id="group-message" class="helper form-message" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="panel" id="group-editor" hidden>
+        <h3 id="group-editor-title">Novo grupo de documentos</h3>
+        <form id="group-form" style="margin-top: 12px" novalidate>
+          <label>Nome do grupo<input id="group-nome" placeholder="Ofícios da coordenação" maxlength="60"></label>
+          <p class="helper">O grupo vira uma etapa na biblioteca de Fluxos. Só com despachos do SIAGES, a etapa abre a tela de geração e você escolhe o modelo ali; com atalhos de documento, a faixa do fluxo mostra um botão por documento.</p>
+          <div id="group-members" class="group-members" role="group" aria-label="Documentos do grupo"></div>
+          <div class="actions actions-end">
+            <button id="btn-group-cancel" type="button" class="secondary">Cancelar</button>
+            <button id="btn-group-save" type="submit">Salvar grupo</button>
+          </div>
+          <p id="group-form-message" class="helper form-message" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="action-tabpanel" id="templates-uploads-panel" role="tabpanel" data-action-panel="uploads" aria-labelledby="tab-actions-uploads" hidden>
+      <div class="panel">
+        <div class="panel-heading">
+          <h3 id="upload-list-title">Atalhos de upload</h3>
+          <button id="btn-upload-new" type="button" class="icon-button add-button" title="Novo atalho de upload" aria-label="Novo atalho de upload"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <div id="upload-list" class="shortcut-list" aria-labelledby="upload-list-title"></div>
+        <div class="undo-row">
+          <p id="upload-message" class="helper form-message" role="status" aria-live="polite"></p>
+          <button id="btn-upload-undo" type="button" class="link-button" hidden>Desfazer</button>
+        </div>
+      </div>
+
+      <div class="panel" id="upload-editor" hidden>
+        <h3 id="upload-editor-title">Novo atalho de upload</h3>
+        <form id="upload-form" style="margin-top: 12px" novalidate>
+          <div class="snippet-form-grid">
+            <label>Atalho<input id="upload-shortcut" placeholder="upnf" autocomplete="off" spellcheck="false" maxlength="15"></label>
+            <label>Nome na paleta<input id="upload-title" placeholder="Upload de nota fiscal" maxlength="120"></label>
+          </div>
+          <div class="field-grid-3">
+            <label>Tipo de conferência<input id="upload-tipo-conferencia" placeholder="Cópia Simples" maxlength="120"></label>
+            <label>Tipo de documento<input id="upload-tipo-documento" placeholder="Liquidação" maxlength="120"></label>
+            <label>Assunto<input id="upload-assunto" placeholder="Liquidação" maxlength="120"></label>
+          </div>
+          <fieldset id="upload-chain-fieldset" class="destination chain-fieldset" hidden>
+            <legend>Fluxos</legend>
+            <div class="chain-flows-info"></div>
+          </fieldset>
+          <div class="actions actions-end">
+            <button id="btn-upload-cancel" type="button" class="secondary">Cancelar</button>
+            <button id="btn-upload-save" type="submit">Salvar atalho</button>
+          </div>
+          <p id="upload-form-message" class="helper form-message" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="action-tabpanel" id="templates-commands-panel" role="tabpanel" data-action-panel="commands" aria-labelledby="tab-actions-commands" hidden>
+      <h3 id="command-list-title" class="sr-only">Comandos da paleta</h3>
+      <div id="command-list" class="command-groups" aria-labelledby="command-list-title"></div>
+      <div class="undo-row">
+        <p id="command-message" class="helper form-message" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="panel" id="command-editor" hidden>
+        <h3 id="command-editor-title">Atalho do comando</h3>
+        <form id="command-form" style="margin-top: 12px" novalidate>
+          <label>Atalho<input id="command-shortcut" autocomplete="off" spellcheck="false" maxlength="15"></label>
+          <fieldset id="command-chain-fieldset" class="destination chain-fieldset" hidden>
+            <legend>Fluxos</legend>
+            <div class="chain-flows-info"></div>
+          </fieldset>
+          <div class="actions actions-end">
+            <button id="btn-command-cancel" type="button" class="secondary">Cancelar</button>
+            <button id="btn-command-save" type="submit">Salvar atalho</button>
+          </div>
+          <p id="command-form-message" class="helper form-message" role="status" aria-live="polite"></p>
+        </form>
+      </div>
     </div>
   </section>
 
-  <section class="view" id="templates-documents-panel" data-section="templates-documents" aria-labelledby="document-list-title">
+  <section class="view" id="siages-models-panel" data-section="siages-models" aria-labelledby="siages-models-title">
+    <h2 id="siages-models-title" class="sr-only">Modelos do SIAGES</h2>
     <div class="panel" id="minuta-panel">
       <div class="panel-heading">
         <h3 id="minuta-list-title">Minutas de contrato do SIAGES</h3>
@@ -705,219 +917,16 @@
         <p id="minuta-form-message" class="helper form-message" role="status" aria-live="polite"></p>
       </form>
     </div>
-
-    <div class="panel">
-      <div class="panel-heading">
-        <h3 id="document-list-title">Documentos</h3>
-        <button id="btn-document-new" type="button" class="icon-button add-button" title="Novo atalho de documento" aria-label="Novo atalho de documento"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-      </div>
-      <div class="shortcut-list document-lists" aria-labelledby="document-list-title">
-        <div id="document-list"></div>
-        <div id="despacho-list"></div>
-      </div>
-      <p id="despacho-message" class="helper form-message" role="status" aria-live="polite"></p>
-      <div class="undo-row">
-        <p id="document-message" class="helper form-message" role="status" aria-live="polite"></p>
-        <button id="btn-document-undo" type="button" class="link-button" hidden>Desfazer</button>
-      </div>
-    </div>
-
-    <div class="panel" id="despacho-editor" hidden>
-      <h3 id="despacho-editor-title">Despacho de liquidação</h3>
-      <form id="despacho-form" style="margin-top: 12px" novalidate>
-        <div id="despacho-variables" class="variable-bar" role="group" aria-label="Variáveis do texto"></div>
-        <p class="helper variable-help">Clique numa variável para inserir no campo em edição. <code>**texto**</code> fica em negrito; um trecho entre <code>[[ ]]</code> some quando a variável dentro dele está vazia.</p>
-        <label>Destinatário<input id="despacho-destinatario" maxlength="300"></label>
-        <label>Assunto<input id="despacho-assunto" maxlength="200"></label>
-        <label>Texto<textarea id="despacho-texto" maxlength="3800"></textarea></label>
-        <fieldset class="destination">
-          <legend>Documento no SUAP (para usar em fluxos)</legend>
-          <p class="helper">Nos fluxos, este despacho é gerado pelo SIAGES e clonado a partir deste documento modelo do SUAP. Em branco, vale o modelo padrão do SIAGES.</p>
-          <div class="template-field-row">
-            <label>ID do documento modelo no SUAP<input id="despacho-template-id" inputmode="numeric" placeholder="1026154" maxlength="20"></label>
-            <button id="btn-despacho-template-capture" type="button" class="secondary">Usar documento aberto</button>
-          </div>
-          <div id="despacho-fields-list" class="document-fields-list"></div>
-          <div class="actions">
-            <button id="btn-despacho-fields-load" type="button" class="secondary">Carregar campos do SUAP</button>
-          </div>
-          <p id="despacho-fields-message" class="helper form-message" role="status" aria-live="polite"></p>
-        </fieldset>
-        <div class="actions actions-end">
-          <button id="btn-despacho-reset" type="button" class="secondary">Restaurar padrão</button>
-          <button id="btn-despacho-cancel" type="button" class="secondary">Cancelar</button>
-          <button id="btn-despacho-save" type="submit">Salvar modelo</button>
-        </div>
-        <p id="despacho-form-message" class="helper form-message" role="status" aria-live="polite"></p>
-      </form>
-    </div>
-
-    <div class="panel">
-      <div class="panel-heading">
-        <h3 id="group-list-title">Grupos de documentos</h3>
-        <button id="btn-group-new" type="button" class="icon-button add-button" title="Novo grupo de documentos" aria-label="Novo grupo de documentos"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-      </div>
-      <div id="group-list" class="shortcut-list" aria-labelledby="group-list-title"></div>
-      <p id="group-message" class="helper form-message" role="status" aria-live="polite"></p>
-    </div>
-
-    <div class="panel" id="group-editor" hidden>
-      <h3 id="group-editor-title">Novo grupo de documentos</h3>
-      <form id="group-form" style="margin-top: 12px" novalidate>
-        <label>Nome do grupo<input id="group-nome" placeholder="Ofícios da coordenação" maxlength="60"></label>
-        <p class="helper">O grupo vira uma etapa na biblioteca de Fluxos. Só com despachos do SIAGES, a etapa abre a tela de geração e você escolhe o modelo ali; com atalhos de documento, a faixa do fluxo mostra um botão por documento.</p>
-        <div id="group-members" class="group-members" role="group" aria-label="Documentos do grupo"></div>
-        <div class="actions actions-end">
-          <button id="btn-group-cancel" type="button" class="secondary">Cancelar</button>
-          <button id="btn-group-save" type="submit">Salvar grupo</button>
-        </div>
-        <p id="group-form-message" class="helper form-message" role="status" aria-live="polite"></p>
-      </form>
-    </div>
-
-    <div class="panel" id="document-editor" hidden>
-      <h3 id="document-editor-title">Novo atalho de documento</h3>
-      <form id="document-form" style="margin-top: 12px" novalidate>
-        <div class="snippet-form-grid">
-          <label>Atalho<input id="document-shortcut" placeholder="despliq" autocomplete="off" spellcheck="false" maxlength="15"></label>
-          <label>Nome na paleta<input id="document-title" placeholder="Despacho de liquidação" maxlength="120"></label>
-        </div>
-        <div class="template-field-row">
-          <label>ID do documento modelo no SUAP<input id="document-template-id" inputmode="numeric" placeholder="1026154" maxlength="20"></label>
-          <button id="btn-document-template-capture" type="button" class="secondary">Usar documento aberto</button>
-        </div>
-        <div id="document-variables" class="variable-bar" role="group" aria-label="Variáveis do texto"></div>
-        <p class="helper variable-help">As variáveis vêm do processo em que o documento é gerado ou, fora de um processo, do último processo aberto no SUAP. <code>**texto**</code> fica em negrito; um trecho entre <code>[[ ]]</code> some quando a variável dentro dele está vazia.</p>
-        <label>Assunto<input id="document-assunto" placeholder="Autorização para a Liquidação da Despesa" maxlength="200"></label>
-        <label>Texto<textarea id="document-texto" placeholder="Texto colocado no editor do SUAP. Deixe uma linha em branco entre os parágrafos." maxlength="3000"></textarea></label>
-        <fieldset id="document-suap-fields" class="destination">
-          <legend>Campos do SUAP</legend>
-          <p class="helper">Os campos e as opções vêm do formulário de clonagem do próprio SUAP, para o documento modelo acima. Deixe em branco o que o SUAP já preenche sozinho.</p>
-          <div id="document-fields-list" class="document-fields-list"></div>
-          <div class="actions">
-            <button id="btn-document-fields-load" type="button" class="secondary">Carregar campos do SUAP</button>
-          </div>
-          <p id="document-fields-message" class="helper form-message" role="status" aria-live="polite"></p>
-        </fieldset>
-        <fieldset id="document-chain-fieldset" class="destination chain-fieldset">
-          <legend>Fluxo automático</legend>
-          <label class="sync-option chain-option">
-            <input id="document-chain-enabled" type="checkbox">
-            Habilitar executar automaticamente a próxima ação do fluxo
-          </label>
-          <label id="document-chain-target-field" class="chain-target-field" hidden>
-            Próxima automação encadeada
-            <select id="document-chain-target" aria-label="Próxima automação encadeada">
-              <option value="">Escolha a próxima automação</option>
-            </select>
-          </label>
-          <p id="document-chain-hint" class="helper chain-hint">Abre e preenche a próxima ação automaticamente após você concluir esta etapa (sem salvar nem confirmar por você).</p>
-        </fieldset>
-        <div class="actions actions-end">
-          <button id="btn-document-cancel" type="button" class="secondary">Cancelar</button>
-          <button id="btn-document-save" type="submit">Salvar atalho</button>
-        </div>
-        <p id="document-form-message" class="helper form-message" role="status" aria-live="polite"></p>
-      </form>
-    </div>
-
-  </section>
-
-  <section class="view" id="templates-uploads-panel" data-section="templates-uploads" aria-labelledby="upload-list-title">
-    <div class="panel">
-      <div class="panel-heading">
-        <h3 id="upload-list-title">Atalhos de upload</h3>
-        <button id="btn-upload-new" type="button" class="icon-button add-button" title="Novo atalho de upload" aria-label="Novo atalho de upload"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-      </div>
-      <div id="upload-list" class="shortcut-list" aria-labelledby="upload-list-title"></div>
-      <div class="undo-row">
-        <p id="upload-message" class="helper form-message" role="status" aria-live="polite"></p>
-        <button id="btn-upload-undo" type="button" class="link-button" hidden>Desfazer</button>
-      </div>
-    </div>
-
-    <div class="panel" id="upload-editor" hidden>
-      <h3 id="upload-editor-title">Novo atalho de upload</h3>
-      <form id="upload-form" style="margin-top: 12px" novalidate>
-        <div class="snippet-form-grid">
-          <label>Atalho<input id="upload-shortcut" placeholder="upnf" autocomplete="off" spellcheck="false" maxlength="15"></label>
-          <label>Nome na paleta<input id="upload-title" placeholder="Upload de nota fiscal" maxlength="120"></label>
-        </div>
-        <div class="field-grid-3">
-          <label>Tipo de conferência<input id="upload-tipo-conferencia" placeholder="Cópia Simples" maxlength="120"></label>
-          <label>Tipo de documento<input id="upload-tipo-documento" placeholder="Liquidação" maxlength="120"></label>
-          <label>Assunto<input id="upload-assunto" placeholder="Liquidação" maxlength="120"></label>
-        </div>
-        <fieldset id="upload-chain-fieldset" class="destination chain-fieldset">
-          <legend>Fluxo automático</legend>
-          <label class="sync-option chain-option">
-            <input id="upload-chain-enabled" type="checkbox">
-            Habilitar executar automaticamente a próxima ação do fluxo
-          </label>
-          <label id="upload-chain-target-field" class="chain-target-field" hidden>
-            Próxima automação encadeada
-            <select id="upload-chain-target" aria-label="Próxima automação encadeada">
-              <option value="">Escolha a próxima automação</option>
-            </select>
-          </label>
-          <p id="upload-chain-hint" class="helper chain-hint">Abre e preenche a próxima ação automaticamente após você concluir esta etapa (sem salvar nem confirmar por você).</p>
-        </fieldset>
-        <div class="actions actions-end">
-          <button id="btn-upload-cancel" type="button" class="secondary">Cancelar</button>
-          <button id="btn-upload-save" type="submit">Salvar atalho</button>
-        </div>
-        <p id="upload-form-message" class="helper form-message" role="status" aria-live="polite"></p>
-      </form>
-    </div>
-  </section>
-
-  <section class="view" id="templates-commands-panel" data-section="templates-commands" aria-labelledby="command-list-title">
-    <h2 id="command-list-title" class="sr-only">Comandos da paleta</h2>
-    <div id="command-list" class="command-groups" aria-labelledby="command-list-title"></div>
-    <div class="undo-row">
-      <p id="command-message" class="helper form-message" role="status" aria-live="polite"></p>
-    </div>
-
-    <div class="panel" id="command-editor" hidden>
-      <h3 id="command-editor-title">Atalho do comando</h3>
-      <form id="command-form" style="margin-top: 12px" novalidate>
-        <label>Atalho<input id="command-shortcut" autocomplete="off" spellcheck="false" maxlength="15"></label>
-        <fieldset id="command-chain-fieldset" class="destination chain-fieldset" hidden>
-          <legend>Fluxo automático</legend>
-          <label class="sync-option chain-option">
-            <input id="command-chain-enabled" type="checkbox">
-            Habilitar executar automaticamente a próxima ação do fluxo
-          </label>
-          <label id="command-chain-target-field" class="chain-target-field" hidden>
-            Próxima automação encadeada
-            <select id="command-chain-target" aria-label="Próxima automação encadeada">
-              <option value="">Escolha a próxima automação</option>
-            </select>
-          </label>
-          <p id="command-chain-hint" class="helper chain-hint">Abre e preenche a próxima ação automaticamente após você concluir esta etapa (sem salvar nem confirmar por você).</p>
-        </fieldset>
-        <div class="actions actions-end">
-          <button id="btn-command-cancel" type="button" class="secondary">Cancelar</button>
-          <button id="btn-command-save" type="submit">Salvar atalho</button>
-        </div>
-        <p id="command-form-message" class="helper form-message" role="status" aria-live="polite"></p>
-      </form>
-    </div>
-  </section>
-
-  <section class="view" id="templates-flows-panel" data-section="templates-flows" aria-labelledby="flows-title">
-    <h2 id="flows-title" class="sr-only">Fluxos</h2>
-    <div id="flows-root"></div>
   </section>
 
   <section class="view" id="process-panel-view" data-section="process-panel" aria-labelledby="process-panel-title">
     <h2 id="process-panel-title" class="sr-only">Painel do processo</h2>
     <div class="panel">
       <div class="panel-heading">
-        <h3 id="summary-blocks-title">Blocos da aba Resumo</h3>
+        <h3 id="summary-blocks-title">Blocos do painel</h3>
         <button id="btn-summary-blocks-all" type="button" class="secondary">Mostrar todos</button>
       </div>
-      <p class="panel-description">Desmarque o que não usa. Blocos sem dados no processo continuam fora do Resumo, mesmo marcados.</p>
+      <p class="panel-description">Desmarque o que não usa. Blocos sem dados no processo continuam fora do painel, mesmo marcados.</p>
       <fieldset id="summary-blocks" class="block-list" aria-labelledby="summary-blocks-title"></fieldset>
       <p id="summary-blocks-message" class="helper form-message" role="status" aria-live="polite"></p>
     </div>

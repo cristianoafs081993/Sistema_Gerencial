@@ -37,12 +37,12 @@
     doc: 'Documento', fwd: 'Encaminhamento', fwdd: 'Encaminhamento sem despacho', upload: 'Upload', suap: 'Comando no SUAP', siafi: 'Comando no SIAFI',
   };
   const LIBRARY_TABS = [
-    { id: 'fwd', label: 'Encaminhar' },
+    { id: 'fwd', label: 'Encaminhamentos' },
     { id: 'doc', label: 'Documentos' },
     { id: 'upload', label: 'Uploads' },
     { id: 'cmd', label: 'Comandos' },
   ];
-  const SECTION_BY_KIND = { forward: 'templates-forwards', document: 'templates-documents', upload: 'templates-uploads', command: 'templates-commands', despacho: 'templates-documents', grupo: 'templates-documents' };
+  const ACTION_TAB_BY_KIND = { forward: 'forwards', document: 'documents', upload: 'uploads', command: 'commands', despacho: 'documents', grupo: 'documents' };
   const LIST_BY_KIND = { forward: 'forward-list', document: 'document-list', upload: 'upload-list', command: 'command-list', despacho: 'despacho-list', grupo: 'group-list' };
   const NOTICE_KEY = 'siages-flows-migration-notice-seen';
 
@@ -765,36 +765,63 @@
       })
       : (query ? [el('p', { class: 'helper', text: 'Nenhuma ação encontrada.' })] : renderEmptyTab(group?.id));
 
+    const libActions = renderLibraryActions(group?.id);
     return el('aside', { class: 'fe-library', 'aria-label': 'Biblioteca de ações' }, [
       el('p', { class: 'fe-library-title', text: 'Biblioteca' }),
       tabs,
       search,
       el('div', { class: 'fe-lib-list' }, list),
+      libActions,
       el('p', { class: 'helper fe-lib-hint', text: 'Ações apagadas não combinam com o fim do caminho selecionado.' }),
     ]);
   }
 
-  // Aba vazia: diz o que entra nela e leva direto para criar o atalho.
-  const EMPTY_TABS = {
-    fwd: { text: 'Aqui entram os atalhos de encaminhamento.', section: 'templates-forwards', button: 'btn-forward-new', label: 'Criar atalho de encaminhamento' },
-    doc: { text: 'Aqui entram os atalhos de documento (ex.: despliq), que abrem um documento modelo do SUAP já preenchido. Os modelos de despacho e de minuta do SIAGES não são ações da paleta.', section: 'templates-documents', button: 'btn-document-new', label: 'Criar atalho de documento' },
-    upload: { text: 'Aqui entram os atalhos de upload.', section: 'templates-uploads', button: 'btn-upload-new', label: 'Criar atalho de upload' },
+  // Ações rápidas da biblioteca: "+ Novo" fica sempre visível para criar peças sem sair do contexto do fluxo.
+  const LIBRARY_ACTIONS = {
+    fwd: {
+      emptyText: 'Aqui entram os atalhos de encaminhamento.',
+      buttons: [{ tab: 'forwards', button: 'btn-forward-new', label: '+ Novo encaminhamento' }],
+    },
+    doc: {
+      emptyText: 'Aqui entram os atalhos de documento (ex.: despliq), os despachos de liquidação e os grupos de documentos.',
+      buttons: [
+        { tab: 'documents', button: 'btn-document-new', label: '+ Novo documento' },
+        { tab: 'documents', button: 'btn-group-new', label: '+ Novo grupo' },
+      ],
+    },
+    upload: {
+      emptyText: 'Aqui entram os atalhos de upload.',
+      buttons: [{ tab: 'uploads', button: 'btn-upload-new', label: '+ Novo upload' }],
+    },
+    cmd: {
+      emptyText: 'Nenhuma ação nesta aba.',
+      buttons: [{ tab: 'commands', button: null, label: 'Personalizar comandos' }],
+    },
   };
 
+  function openActionsFromFlow(tab, buttonId = null) {
+    const flowLabel = draft?.flow?.nome
+      ? `Editando ação para o fluxo "${draft.flow.nome}".`
+      : 'Você veio do editor de Fluxos.';
+    if (typeof globalThis.selectSection === 'function') {
+      globalThis.selectSection('templates-actions', { actionTab: tab, fromFlow: true, flowLabel });
+    }
+    if (buttonId) requestAnimationFrame(() => document.getElementById(buttonId)?.click());
+  }
+
   function renderEmptyTab(tabId) {
-    const info = EMPTY_TABS[tabId];
-    if (!info) return [el('p', { class: 'helper', text: 'Nenhuma ação nesta aba.' })];
-    return [
-      el('p', { class: 'helper', text: info.text }),
-      el('button', {
-        type: 'button',
-        class: 'link-button fe-empty-create',
-        onclick: () => {
-          if (typeof globalThis.selectSection === 'function') globalThis.selectSection(info.section);
-          requestAnimationFrame(() => document.getElementById(info.button)?.click());
-        },
-      }, [`+ ${info.label}`]),
-    ];
+    const info = LIBRARY_ACTIONS[tabId];
+    return [el('p', { class: 'helper', text: info?.emptyText || 'Nenhuma ação nesta aba.' })];
+  }
+
+  function renderLibraryActions(tabId) {
+    const buttons = LIBRARY_ACTIONS[tabId]?.buttons || [];
+    if (!buttons.length) return null;
+    return el('div', { class: 'fe-lib-actions' }, buttons.map((action) => el('button', {
+      type: 'button',
+      class: 'link-button fe-lib-create',
+      onclick: () => openActionsFromFlow(action.tab, action.button),
+    }, [action.label])));
   }
 
   function renderMoreOptions(flow) {
@@ -852,12 +879,13 @@
     closeEditor();
   }
 
-  // Abre o atalho da etapa na seção dele (Encaminhamentos, Documentos, Uploads).
+  // Abre o atalho da etapa na aba correspondente de Ações (Encaminhamentos, Documentos, Uploads, Comandos).
   function openShortcut(ref) {
     const parsed = prefsApi.parseActionRef(ref);
     if (!parsed) return;
-    const section = SECTION_BY_KIND[parsed.kind];
-    if (typeof globalThis.selectSection === 'function') globalThis.selectSection(section);
+    const tab = ACTION_TAB_BY_KIND[parsed.kind];
+    if (!tab) return;
+    openActionsFromFlow(tab);
     const shortcut = parsed.kind === 'command' ? prefsApi.commandShortcut(prefs, parsed.id) : parsed.id;
     requestAnimationFrame(() => {
       const row = document.querySelector(`#${LIST_BY_KIND[parsed.kind]} .shortcut-row[data-shortcut="${CSS.escape(shortcut)}"]`);

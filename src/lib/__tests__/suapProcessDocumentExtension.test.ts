@@ -118,8 +118,8 @@ describe('process-document 1.9', () => {
     window.sessionStorage.clear();
     Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
     localValues['siages-extension-session'] = { accessToken: 'access', refreshToken: 'refresh', expiresAt: Date.now() / 1000 + 3600 };
-    localValues['siages-toolkit-theme'] = 'dark';
     localValues['siages-toolkit-collapsed'] = false;
+    delete localValues['siages-toolkit-sections-collapsed'];
     syncValues['siages-snippets'] = { '/cn': 'Currais Novos' };
   });
 
@@ -177,7 +177,7 @@ describe('process-document 1.9', () => {
     });
   });
 
-  it('injeta uma unica vez no topo da lateral e cria as cinco abas', async () => {
+  it('injeta uma unica vez no topo da lateral sem cabecalho nem abas e com Gerar documento no topo', async () => {
     const api = loadProcessScript();
     await api.installToolkit();
     await api.installToolkit();
@@ -185,8 +185,10 @@ describe('process-document 1.9', () => {
     const root = document.getElementById('siages-suap-toolkit');
     expect(document.querySelectorAll('#siages-suap-toolkit')).toHaveLength(1);
     expect(document.getElementById('timeline')?.firstElementChild).toBe(root);
-    expect(root?.querySelectorAll('[role="tab"]')).toHaveLength(5);
-    expect(root?.querySelector('[data-tab="summary"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(root?.querySelector('.suape-header')).toBeNull();
+    expect(root?.querySelector('.suape-tabs')).toBeNull();
+    expect(root?.querySelectorAll('[role="tab"]')).toHaveLength(0);
+    expect(root?.querySelector('.suape-top-actions button[data-action="generate-document"]')).toHaveTextContent('Gerar documento');
     expect(root?.dataset.theme).toBe('dark');
   });
 
@@ -217,39 +219,86 @@ describe('process-document 1.9', () => {
     expect(asideRight?.firstElementChild).toBe(root);
   });
 
-  it('persiste recolhimento e troca de tema sem alterar o body do SUAP', async () => {
+  it('ignora a preferencia de tema antiga e nao altera o body do SUAP', async () => {
+    localValues['siages-toolkit-theme'] = 'light';
+    const originalBodyClass = document.body.className;
     const api = loadProcessScript();
     await api.installToolkit();
     const root = document.getElementById('siages-suap-toolkit')!;
-    const originalBodyClass = document.body.className;
 
-    (root.querySelector('[data-action="collapse"]') as HTMLButtonElement).click();
-    await api.toggleTheme();
-
-    await waitFor(() => expect(root.dataset.collapsed).toBe('true'));
-    expect(root.dataset.theme).toBe('light');
-    expect(localValues['siages-toolkit-collapsed']).toBe(true);
-    expect(localValues['siages-toolkit-theme']).toBe('light');
+    // Sem tema detectado, vale o modo escuro de reserva, não o "Claro" salvo.
+    expect(root.dataset.theme).toBe('dark');
+    delete localValues['siages-toolkit-theme'];
     expect(document.body.className).toBe(originalBodyClass);
   });
 
-  it('alterna o estado maximizado pelo botao do cabecalho e pela tecla Escape', async () => {
+  it('posiciona Gerar documento dentro de Beneficiario, injeta tambem na action-bar do SUAP e oculta Orcamentario sem saldo', async () => {
+    document.body.innerHTML = `
+      <main>
+        <div class="title-container">
+          <h2>Processo 23035.000001.2026-11</h2>
+          <div class="action-bar-container">
+            <ul class="action-bar">
+              <li><a href="#" class="btn primary">Encaminhar</a></li>
+            </ul>
+          </div>
+        </div>
+        <aside id="timeline"><div>Recebido por COFINC/CN</div></aside>
+      </main>
+    `;
     const api = loadProcessScript();
     await api.installToolkit();
+    await waitFor(() => expect(document.getElementById('siages-suap-finance-frame')).toBeTruthy());
+    const frame = document.getElementById('siages-suap-finance-frame') as HTMLIFrameElement;
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br', source: frame.contentWindow,
+      data: { source: 'siages', type: 'siages:suap-process-snapshot', version: 1, payload: {
+        fallback: { suapId: '321', processNumber: '23035.000001.2026-11' },
+        process: { suapId: '321', numProcesso: '23035.000001.2026-11', status: 'success', beneficiario: 'Fornecedor Alfa', cpfCnpj: '12345678000190', dadosCompletos: { val_nf: '1.250,00' } },
+      } },
+    }));
+    api.renderFinanceSummary(financeSummary());
+
     const root = document.getElementById('siages-suap-toolkit')!;
-    const maxBtn = root.querySelector('[data-action="maximize"]') as HTMLButtonElement;
+    expect(root.dataset.scanned).toBe('false');
 
-    maxBtn.click();
-    expect(root.dataset.maximized).toBe('true');
-    expect(maxBtn.getAttribute('aria-label')).toBe('Restaurar tamanho');
+    // Opção 1: botão dentro do card Beneficiário (sem botão solto fora dele)
+    const beneficiaryBody = document.getElementById('suape-sec-beneficiario-body')!;
+    expect(beneficiaryBody.querySelector('.suape-beneficiary-footer button[data-action="generate-document"]')).toHaveTextContent('Gerar documento');
+    expect(root.querySelector('.suape-top-actions')).toBeNull();
 
-    api.selectTab('shortcuts');
-    expect(root.querySelector('[data-tab="shortcuts"]')?.getAttribute('aria-selected')).toBe('true');
+    // Opção 2: botão nativo na action-bar do SUAP
+    const actionBarBtn = document.querySelector('ul.action-bar a[data-action="generate-document-actionbar"]') as HTMLAnchorElement;
+    expect(actionBarBtn).toBeTruthy();
+    expect(actionBarBtn.className).toBe('btn primary');
+    expect(actionBarBtn).toHaveTextContent('Gerar documento');
+    actionBarBtn.click();
+    expect(document.getElementById('siages-suap-dispatch-modal')).toBeTruthy();
+    api.closeModal();
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(root.dataset.maximized).toBe('false');
-    expect(maxBtn.getAttribute('aria-label')).toBe('Maximizar painel');
-    expect(root.querySelector('[data-tab="summary"]')?.getAttribute('aria-selected')).toBe('true');
+    const titles = Array.from(root.querySelectorAll('.suape-section-title')).map((el) => el.textContent);
+    expect(titles.slice(0, 3)).toEqual(['Beneficiário', 'Orçamentário', 'Documento e pagamento']);
+
+    const financePanel = document.getElementById('siages-suap-finance-panel')!;
+    // Cabeçalho usa <span> igual aos demais cards e não repete o nome do beneficiário já exibido acima
+    expect(financePanel.querySelector('.suape-section-header > span.suape-section-title')).toHaveTextContent('Orçamentário');
+    expect(financePanel).not.toHaveTextContent('Fornecedor Alfa');
+    expect(financePanel).toHaveTextContent('Filtrado pelo contrato 00040/2026');
+
+    const orcHeader = financePanel.querySelector('.suape-section-header') as HTMLButtonElement;
+    expect(orcHeader.getAttribute('aria-expanded')).toBe('true');
+    orcHeader.click();
+    expect(orcHeader.getAttribute('aria-expanded')).toBe('false');
+    expect(localValues['siages-toolkit-sections-collapsed']).toContain('suape-sec-orcamentario');
+
+    // Sem empenhos com saldo positivo, o bloco Orçamentário fica oculto
+    api.renderFinanceSummary({
+      status: 'ready',
+      beneficiario: { nome: 'Fornecedor Alfa' },
+      contrato: { numero: '00040/2026' },
+      empenhos: [{ numero: '2024NE000320', empenhado: 1000, saldo: 0, liquidacoes: [] }],
+    });
+    expect(document.getElementById('siages-suap-finance-panel')).toBeNull();
   });
 
   it('renderiza snapshot com copia individual e lista de empenhos', async () => {
@@ -750,6 +799,7 @@ describe('process-document 1.9', () => {
   });
 
   it('isola o formulario de login dos estilos globais do SUAP', async () => {
+    delete localValues['siages-extension-session'];
     const toolkitStyle = document.createElement('style');
     toolkitStyle.textContent = readFileSync(extensionFixturePath('process-toolkit.css'), 'utf8');
     document.head.appendChild(toolkitStyle);
@@ -758,7 +808,6 @@ describe('process-document 1.9', () => {
     document.head.appendChild(hostileStyle);
     const api = loadProcessScript();
     await api.installToolkit();
-    api.selectTab('settings');
 
     const form = document.querySelector('.suape-auth-form') as HTMLFormElement;
     const label = form.querySelector('label') as HTMLLabelElement;
@@ -776,39 +825,7 @@ describe('process-document 1.9', () => {
     toolkitStyle.remove();
   });
 
-  it('mantem atalhos, campos e titulos das abas alinhados contra estilos globais', async () => {
-    const toolkitStyle = document.createElement('style');
-    toolkitStyle.textContent = readFileSync(extensionFixturePath('process-toolkit.css'), 'utf8');
-    document.head.appendChild(toolkitStyle);
-    const hostileStyle = document.createElement('style');
-    hostileStyle.textContent = '#timeline form.suape-form label { float:left; position:absolute; width:50%; grid-area:label; writing-mode:vertical-rl } #timeline form.suape-form input, #timeline form.suape-form textarea { position:absolute; width:20%; grid-area:input; writing-mode:vertical-rl } #timeline .suape-snippet > * { grid-area:input; writing-mode:vertical-rl } #timeline .suape-tab { display:block; writing-mode:vertical-rl }';
-    document.head.appendChild(hostileStyle);
-    const api = loadProcessScript();
-    await api.installToolkit();
-    api.toggleMaximized();
-    api.selectTab('shortcuts');
-
-    const root = document.getElementById('siages-suap-toolkit')!;
-    const form = root.querySelector('[data-panel="shortcuts"] form') as HTMLFormElement;
-    const label = form.querySelector('label') as HTMLLabelElement;
-    const textarea = form.querySelector('textarea') as HTMLTextAreaElement;
-    const snippet = root.querySelector('.suape-snippet') as HTMLElement;
-    const expansion = root.querySelector('.suape-expansion') as HTMLElement;
-    const tab = root.querySelector('[data-tab="shortcuts"]') as HTMLButtonElement;
-
-    expect(getComputedStyle(label).position).toBe('static');
-    expect(getComputedStyle(label).gridArea).toBe('auto');
-    expect(getComputedStyle(textarea).position).toBe('static');
-    expect(getComputedStyle(textarea).gridArea).toBe('auto');
-    expect(getComputedStyle(snippet).display).toBe('grid');
-    expect(getComputedStyle(expansion).writingMode).toBe('horizontal-tb');
-    expect(getComputedStyle(tab).display).toBe('flex');
-    expect(getComputedStyle(tab).writingMode).toBe('horizontal-tb');
-    hostileStyle.remove();
-    toolkitStyle.remove();
-  });
-
-  it('autentica pelo formulario e persiste a sessao da extensao', async () => {
+  it('autentica pelo card de login, persiste a sessao e oculta o card apos conectar', async () => {
     delete localValues['siages-extension-session'];
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
@@ -816,9 +833,9 @@ describe('process-document 1.9', () => {
     }));
     const api = loadProcessScript();
     await api.installToolkit();
-    api.selectTab('settings');
 
     const form = document.querySelector('.suape-auth-form') as HTMLFormElement;
+    expect(form).toBeTruthy();
     (form.elements.namedItem('email') as HTMLInputElement).value = 'usuario@ifrn.edu.br';
     (form.elements.namedItem('password') as HTMLInputElement).value = 'senha-segura';
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -826,7 +843,7 @@ describe('process-document 1.9', () => {
     await waitFor(() => expect(localValues['siages-extension-session']).toMatchObject({
       accessToken: 'novo-access', refreshToken: 'novo-refresh',
     }));
-    await waitFor(() => expect(form.querySelector('[data-auth-message]')).toHaveTextContent('Sessão ativa.'));
+    await waitFor(() => expect(document.querySelector('[data-login-card]')).toBeNull());
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/auth/v1/token?grant_type=password'), expect.objectContaining({ method: 'POST' }));
   });
 
@@ -907,7 +924,7 @@ describe('process-document 1.9', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('alterna para o estado conectado com email e botao sair quando autenticado, e volta ao form ao sair', async () => {
+  it('oculta o card de login quando autenticado e volta a exibi-lo se a sessao for encerrada', async () => {
     const fakeToken = 'header.' + btoa(JSON.stringify({ email: 'gestor@siages.gov.br' })) + '.sig';
     localValues['siages-extension-session'] = {
       accessToken: fakeToken,
@@ -916,78 +933,38 @@ describe('process-document 1.9', () => {
     };
     const api = loadProcessScript();
     await api.installToolkit();
-    api.selectTab('settings');
 
-    const form = document.querySelector('.suape-auth-form') as HTMLFormElement;
-    expect(form).toBeTruthy();
+    expect(document.querySelector('[data-login-card]')).toBeNull();
 
-    await waitFor(() => expect(form.dataset.authenticated).toBe('true'));
+    delete localValues['siages-extension-session'];
+    const chromeApi = (window as typeof window & { chrome?: { storage: { onChanged: { addListener: ReturnType<typeof vi.fn> } } } }).chrome!;
+    const listeners = chromeApi.storage.onChanged.addListener.mock.calls.map(([listener]) => listener as (changes: object, area: string) => void);
+    listeners.forEach((listener) => listener({ 'siages-extension-session': { newValue: null } }, 'local'));
 
-    const connectedBox = form.querySelector('[data-auth-connected-box]') as HTMLElement;
-    const emailEl = form.querySelector('.suape-auth-user-email') as HTMLElement;
-    const signInBtn = form.querySelector('[data-signin]') as HTMLElement;
-    const signOutBtn = form.querySelector('[data-signout]') as HTMLButtonElement;
-    const emailField = form.querySelector('label[for="suape-auth-email"]') as HTMLElement;
-    const passwordField = form.querySelector('label[for="suape-auth-password"]') as HTMLElement;
-
-    expect(connectedBox.style.display).not.toBe('none');
-    expect(emailEl).toHaveTextContent('gestor@siages.gov.br');
-    expect(emailField.style.display).toBe('none');
-    expect(passwordField.style.display).toBe('none');
-    expect(signInBtn.style.display).toBe('none');
-    expect(signOutBtn.style.display).not.toBe('none');
-    expect(form.querySelector('[data-auth-message]')).toHaveTextContent('Sessão ativa');
-
-    signOutBtn.click();
-
-    await waitFor(() => expect(form.dataset.authenticated).toBe('false'));
-    expect(connectedBox.style.display).toBe('none');
-    expect(emailField.style.display).not.toBe('none');
-    expect(passwordField.style.display).not.toBe('none');
-    expect(signInBtn.style.display).not.toBe('none');
-    expect(signOutBtn.style.display).toBe('none');
-    expect(form.querySelector('[data-auth-message]')).toHaveTextContent('Sessão encerrada.');
+    await waitFor(() => expect(document.querySelector('[data-login-card]')).toBeTruthy());
+    expect(document.querySelector('.suape-auth-form input[name="email"]')).toBeTruthy();
   });
 
-  it('aplica margem e borda nos titulos de secao estaticos nas configuracoes', async () => {
+  it('aplica margem e borda no titulo estatico do card de login', async () => {
+    delete localValues['siages-extension-session'];
     const toolkitStyle = document.createElement('style');
     toolkitStyle.textContent = readFileSync(extensionFixturePath('process-toolkit.css'), 'utf8');
     document.head.appendChild(toolkitStyle);
 
     const api = loadProcessScript();
     await api.installToolkit();
-    api.selectTab('settings');
 
-    const sectionTitles = Array.from(document.querySelectorAll('#siages-suap-toolkit [data-panel="settings"] .suape-section > .suape-section-title')) as HTMLElement[];
-    expect(sectionTitles.length).toBeGreaterThanOrEqual(2);
-    expect(sectionTitles[0]).toHaveTextContent('Aparência');
-    expect(sectionTitles[1]).toHaveTextContent('Acesso ao SIAGES');
+    const sectionTitle = document.querySelector('#siages-suap-toolkit [data-login-card] > .suape-section-title') as HTMLElement;
+    expect(sectionTitle).toHaveTextContent('Acesso ao SIAGES');
 
-    const appearanceComputed = getComputedStyle(sectionTitles[0]);
-    expect(appearanceComputed.display).toBe('block');
-    expect(appearanceComputed.paddingTop).toBe('10px');
-    expect(appearanceComputed.paddingLeft).toBe('12px');
-    expect(appearanceComputed.paddingBottom).toBe('9px');
+    const titleComputed = getComputedStyle(sectionTitle);
+    expect(titleComputed.display).toBe('block');
+    expect(titleComputed.paddingTop).toBe('10px');
+    expect(titleComputed.paddingLeft).toBe('12px');
+    expect(titleComputed.paddingBottom).toBe('9px');
     expect(toolkitStyle.textContent).toContain('border-bottom: 1px solid var(--suape-border) !important;');
 
     toolkitStyle.remove();
-  });
-
-  it('posiciona os botoes de minimizar e maximizar na mesma linha do titulo SIAGES', async () => {
-    const api = loadProcessScript();
-    await api.installToolkit();
-
-    const root = document.getElementById('siages-suap-toolkit')!;
-    const brandRow = root.querySelector('.suape-brand-row')!;
-    expect(brandRow).toBeTruthy();
-
-    const title = brandRow.querySelector('.suape-brand-title');
-    expect(title).toHaveTextContent('SIAGES');
-
-    const actions = brandRow.querySelector('.suape-header-actions');
-    expect(actions).toBeTruthy();
-    expect(actions?.querySelector('[data-action="collapse"]')).toBeTruthy();
-    expect(actions?.querySelector('[data-action="maximize"]')).toBeTruthy();
   });
 
   it('permite colapsar e expandir secoes e caminho do processo persistindo o estado', async () => {
@@ -1314,7 +1291,39 @@ describe('process-document 1.9', () => {
     expect(localValues['siages-toolkit-collapsed']).toBe(false);
   });
 
-  it('renderiza apenas o botao na aba de IA do toolkit', async () => {
+  it('inicializa recolhida com barra compacta na tela de finalizacao de processo sem empurrar o formulario', async () => {
+    document.body.innerHTML = `
+      <main>
+        <div id="breadcrumbs">
+          <a href="/processo_eletronico/processo/505215/">Processo 23035.003263.2026-16</a>
+        </div>
+        <h2>Finalizar Processo 23035.003263.2026-16</h2>
+        <form><textarea name="justificativa">Solicitação atendida</textarea></form>
+      </main>
+    `;
+    window.history.replaceState(null, '', '/processo_eletronico/processo/finalizar/505215/');
+    delete (window as typeof window & Record<string, unknown>).__siagesSuapProcessDocument;
+
+    const api = loadProcessScript();
+    expect(api.getProcessId()).toBe('505215');
+
+    await api.installToolkit();
+
+    const root = document.getElementById('siages-suap-toolkit')!;
+    expect(root).toBeTruthy();
+    expect(root.dataset.scanned).toBe('true');
+    expect(root.dataset.collapsed).toBe('true');
+
+    const collapseButton = root.querySelector('[data-action="collapse"]') as HTMLButtonElement;
+    expect(collapseButton).toBeTruthy();
+    expect(collapseButton.textContent).toBe('+');
+
+    collapseButton.click();
+    expect(root.dataset.collapsed).toBe('false');
+    expect(localValues['siages-toolkit-collapsed']).toBe(false);
+  });
+
+  it('renderiza o botao Gerar documento no topo do painel sem aba de IA', async () => {
     document.body.innerHTML = `
       <main>
         <div id="breadcrumbs">
@@ -1327,15 +1336,14 @@ describe('process-document 1.9', () => {
 
     const api = loadProcessScript();
     await api.installToolkit();
-    api.selectTab('ai');
 
-    const aiPanel = document.querySelector('[data-panel="ai"]')!;
-    expect(aiPanel).toBeTruthy();
-    expect(aiPanel).not.toHaveTextContent('Gerador de documentos com IA');
-    expect(aiPanel).not.toHaveTextContent('Abra o gerador completo para revisar');
-    expect(aiPanel.querySelector('.suape-section')).toBeNull();
+    const topActions = document.querySelector('#siages-suap-toolkit .suape-top-actions')!;
+    expect(topActions).toBeTruthy();
+    expect(document.querySelector('[data-panel="ai"]')).toBeNull();
+    expect(topActions).not.toHaveTextContent('Gerador de documentos com IA');
+    expect(topActions).not.toHaveTextContent('Abra o gerador completo para revisar');
 
-    const button = aiPanel.querySelector('button') as HTMLButtonElement;
+    const button = topActions.querySelector('button[data-action="generate-document"]') as HTMLButtonElement;
     expect(button).toBeTruthy();
     expect(button.textContent).toBe('Gerar documento');
     expect(button.className).toContain('suape-button');
@@ -1484,9 +1492,10 @@ describe('process-document 1.9', () => {
         .find((section) => section.querySelector('.suape-section-title')?.textContent === 'Beneficiário');
       await waitFor(() => expect(beneficiarySection()).toHaveTextContent('PROFESSORA FICTICIA ORIENTADORA'));
 
-      // Lista ainda nao montada: mantem o extrator, com aviso.
+      // Lista ainda nao montada: mantem o extrator, sem aviso.
       frameMessage(frame, 'siages:suap-lc-status', { suapId: '505643', stage: 'reading', message: 'Lendo...' });
-      expect(beneficiarySection()).toHaveTextContent('Processo de bolsa: o beneficiário é o aluno.');
+      expect(beneficiarySection()).toHaveTextContent('PROFESSORA FICTICIA ORIENTADORA');
+      expect(beneficiarySection()).not.toHaveTextContent('Processo de bolsa: o beneficiário é o aluno.');
 
       frameMessage(frame, 'siages:suap-lc-status', {
         suapId: '505643', stage: 'ready', message: 'Lista de credores montada com 1 aluno(s).',

@@ -14,6 +14,10 @@ const rows = () => Array.from(root().querySelectorAll<HTMLButtonElement>('.guide
 const click = (selector: string) => root().querySelector<HTMLButtonElement>(selector)!.click();
 const activeStep = () => root().querySelector('.guide-step[aria-current="step"] .guide-step-number')?.textContent;
 
+// Encaminhamentos, documentos, uploads e comandos são abas da seção Ações, não itens do menu.
+const sectionTarget = (section: string) => document.querySelector<HTMLElement>(`.nav-item[data-section="${section}"]`)
+  ?? document.querySelector<HTMLElement>(`.actions-tab[data-action-tab="${section.replace('templates-', '')}"]`);
+
 function openGuide(reducedMotion = false) {
   document.body.innerHTML = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)![1];
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
@@ -47,7 +51,7 @@ it('toda aula abre, desenha cada passo e aponta para uma seção que existe', ()
     });
     if (lesson.section) {
       expect(lesson.sectionLabel).toBeTruthy();
-      expect(document.querySelector(lesson.section === 'gemini-key' ? '#btn-open-gemini-key' : `.nav-item[data-section="${lesson.section}"]`)).not.toBeNull();
+      expect(lesson.section === 'gemini-key' ? document.querySelector('#btn-open-gemini-key') : sectionTarget(lesson.section)).not.toBeNull();
     }
     click('.guide-back');
   }
@@ -103,13 +107,23 @@ it('para a animação ao abrir a configuração da aula', () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it('abre a aba de Ações quando a configuração da aula não é um item do menu', () => {
+  openGuide();
+  click('.guide-row[data-lesson="upload"]');
+  const opened: string[] = [];
+  document.querySelector('.nav-item[data-section="templates-actions"]')!.addEventListener('click', () => opened.push('acoes'));
+  document.querySelector('.actions-tab[data-action-tab="uploads"]')!.addEventListener('click', () => opened.push('uploads'));
+  click('.guide-actions .secondary');
+  expect(opened).toEqual(['acoes', 'uploads']);
+});
+
 it('as aulas de configuração começam pelo menu lateral, com os nomes que existem no menu', () => {
   const lessons = openGuide(true);
   for (const id of ['textos', 'encaminhar', 'upload', 'documentos', 'fluxos']) {
     const lesson = lessons.find((item) => item.id === id)!;
     const [text] = lesson.steps.find(([, scene]) => scene.src?.includes('/menu-'))!;
-    const target = document.querySelector(`.nav-item[data-section="${lesson.section}"] .nav-text`)!.textContent;
-    expect(text).toContain(target);
+    const target = sectionTarget(lesson.section!)!;
+    expect(text).toContain((target.querySelector('.nav-text') ?? target).textContent!.trim());
   }
 });
 
