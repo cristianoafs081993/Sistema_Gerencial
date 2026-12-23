@@ -155,11 +155,14 @@ describe('gatilho leve dos atalhos sob demanda (on-demand-shortcuts.js)', () => 
     expect(fireEvent.keyDown(document.body, { key: 'v', code: 'KeyV', altKey: true, ctrlKey: true })).toBe(true);
     expect(sendMessage).toHaveBeenCalledTimes(2);
 
-    // Extensão recarregada com a página aberta: o envio falha sem quebrar a página.
+    // Extensão recarregada com a página aberta: o envio falha sem quebrar a página e a pessoa é avisada.
     sendMessage.mockImplementation(() => {
       throw new Error('Extension context invalidated.');
     });
     expect(() => pressAltV()).not.toThrow();
+    const notice = document.getElementById('siages-stale-extension-notice');
+    expect(notice?.textContent).toContain('Recarregue esta página (F5)');
+    notice?.remove();
     sendMessage.mockImplementation((_message: unknown, callback: (response: unknown) => void) => callback({ ok: false }));
     pressAltV();
     expect(sendMessage).toHaveBeenCalledTimes(4);
