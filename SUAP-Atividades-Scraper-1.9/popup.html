@@ -71,7 +71,7 @@
     html[data-mode="full"] .shortcut-row { grid-template-columns: 104px minmax(0, 1.1fr) minmax(0, 1fr) auto; }
     html[data-mode="full"] #forward-despacho { min-height: 110px; }
     html[data-mode="full"] #document-texto { min-height: 170px; }
-    html[data-mode="full"] #despacho-corpo { min-height: 210px; }
+    html[data-mode="full"] #despacho-texto { min-height: 280px; }
     @media (max-width: 740px) {
       html[data-mode="full"] .shell { grid-template-columns: 210px minmax(0, 1fr); }
       html[data-mode="full"] .workspace-header { padding: 0 18px; }
@@ -321,11 +321,18 @@
     .combobox-option[aria-selected="true"] { font-weight: 700; }
     .combobox-empty { padding: 8px 10px; color: var(--muted-foreground); font-size: 12px; }
     .field-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 12px; }
-    #despacho-corpo { min-height: 150px; }
-    #despacho-encaminhamento { min-height: 72px; }
+    #despacho-texto { min-height: 210px; }
     .variable-bar { display: flex; flex-wrap: wrap; gap: 6px; }
     .group-members { display: grid; gap: 4px; margin: 6px 0 10px; }
-    .group-members label { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+    .group-members label { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; padding: 4px 0; font-weight: 500; cursor: pointer; }
+    .group-members input { flex: none; width: auto; margin: 0; accent-color: var(--primary); }
+    /* Documento ou grupo aberto para edição: só o formulário aparece, sem as listas da tela. */
+    #templates-documents-panel:has(> .panel[id$="-editor"]:not([hidden])) > .panel:not([id$="-editor"]) { display: none; }
+    #templates-documents-panel > .panel[id$="-editor"] { margin-top: 0; }
+    .editor-back { display: inline-flex; margin: 0 0 10px; }
+    #templates-actions-panel:has(> #templates-documents-panel.is-active > .panel[id$="-editor"]:not([hidden])) > .actions-tabs-panel { display: none; }
+    .document-lists > #document-list > .helper { margin: 0; padding: 10px 12px; }
+    .document-lists > #despacho-list > .shortcut-row:first-child { border-top: 1px solid var(--border); }
     .variable-chip { min-height: 26px; padding: 2px 9px; border: 1px solid #b9d4f1; border-radius: 999px; background: var(--accent); color: var(--primary-strong); font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 11.5px; font-weight: 700; }
     .variable-chip[draggable="true"] { cursor: grab; }
     .minuta-texto { min-height: 360px; font-family: 'IBM Plex Mono', Consolas, monospace; font-size: 12px; line-height: 1.5; }
@@ -695,10 +702,14 @@
     <div class="action-tabpanel" id="templates-documents-panel" role="tabpanel" data-action-panel="documents" aria-labelledby="tab-actions-documents" hidden>
       <div class="panel">
         <div class="panel-heading">
-          <h3 id="document-list-title">Atalhos de documento</h3>
+          <h3 id="document-list-title">Documentos</h3>
           <button id="btn-document-new" type="button" class="icon-button add-button" title="Novo atalho de documento" aria-label="Novo atalho de documento"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
-        <div id="document-list" class="shortcut-list" aria-labelledby="document-list-title"></div>
+        <div class="shortcut-list document-lists" aria-labelledby="document-list-title">
+          <div id="document-list"></div>
+          <div id="despacho-list"></div>
+        </div>
+        <p id="despacho-message" class="helper form-message" role="status" aria-live="polite"></p>
         <div class="undo-row">
           <p id="document-message" class="helper form-message" role="status" aria-live="polite"></p>
           <button id="btn-document-undo" type="button" class="link-button" hidden>Desfazer</button>
@@ -741,17 +752,6 @@
         </form>
       </div>
 
-      <div class="panel">
-        <div class="panel-heading">
-          <h3 id="despacho-list-title">Despachos de liquidação do SIAGES</h3>
-        </div>
-        <p class="panel-description">Usados na liquidação pelo SIAGES e disponíveis como etapa nos Fluxos.</p>
-        <div id="despacho-list" class="shortcut-list" aria-labelledby="despacho-list-title"></div>
-        <div class="undo-row">
-          <p id="despacho-message" class="helper form-message" role="status" aria-live="polite"></p>
-        </div>
-      </div>
-
       <div class="panel" id="despacho-editor" hidden>
         <h3 id="despacho-editor-title">Despacho de liquidação</h3>
         <form id="despacho-form" style="margin-top: 12px" novalidate>
@@ -759,9 +759,7 @@
           <p class="helper variable-help">Clique numa variável para inserir no campo em edição. <code>**texto**</code> fica em negrito; um trecho entre <code>[[ ]]</code> some quando a variável dentro dele está vazia.</p>
           <label>Destinatário<input id="despacho-destinatario" maxlength="300"></label>
           <label>Assunto<input id="despacho-assunto" maxlength="200"></label>
-          <label>Texto<textarea id="despacho-corpo" maxlength="2000"></textarea></label>
-          <label>Encaminhamento final<textarea id="despacho-encaminhamento" maxlength="1500"></textarea></label>
-          <label>Fecho<input id="despacho-fecho" maxlength="300"></label>
+          <label>Texto<textarea id="despacho-texto" maxlength="3800"></textarea></label>
           <fieldset class="destination">
             <legend>Documento no SUAP (para usar em fluxos)</legend>
             <p class="helper">Nos fluxos, este despacho é gerado pelo SIAGES e clonado a partir deste documento modelo do SUAP. Em branco, vale o modelo padrão do SIAGES.</p>
@@ -800,7 +798,7 @@
       <div class="panel" id="group-editor" hidden>
         <h3 id="group-editor-title">Novo grupo de documentos</h3>
         <form id="group-form" style="margin-top: 12px" novalidate>
-          <label>Nome do grupo<input id="group-nome" placeholder="Despachos de liquidação" maxlength="60"></label>
+          <label>Nome do grupo<input id="group-nome" placeholder="Ofícios da coordenação" maxlength="60"></label>
           <p class="helper">O grupo vira uma etapa na biblioteca de Fluxos. Só com despachos do SIAGES, a etapa abre a tela de geração e você escolhe o modelo ali; com atalhos de documento, a faixa do fluxo mostra um botão por documento.</p>
           <div id="group-members" class="group-members" role="group" aria-label="Documentos do grupo"></div>
           <div class="actions actions-end">
