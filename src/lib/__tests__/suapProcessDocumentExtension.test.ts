@@ -1492,9 +1492,10 @@ describe('process-document 1.9', () => {
         .find((section) => section.querySelector('.suape-section-title')?.textContent === 'Beneficiário');
       await waitFor(() => expect(beneficiarySection()).toHaveTextContent('PROFESSORA FICTICIA ORIENTADORA'));
 
-      // Lista ainda nao montada: mantem o extrator, com aviso.
+      // Lista ainda nao montada: mantem o extrator, sem aviso.
       frameMessage(frame, 'siages:suap-lc-status', { suapId: '505643', stage: 'reading', message: 'Lendo...' });
-      expect(beneficiarySection()).toHaveTextContent('Processo de bolsa: o beneficiário é o aluno.');
+      expect(beneficiarySection()).toHaveTextContent('PROFESSORA FICTICIA ORIENTADORA');
+      expect(beneficiarySection()).not.toHaveTextContent('Processo de bolsa: o beneficiário é o aluno.');
 
       frameMessage(frame, 'siages:suap-lc-status', {
         suapId: '505643', stage: 'ready', message: 'Lista de credores montada com 1 aluno(s).',

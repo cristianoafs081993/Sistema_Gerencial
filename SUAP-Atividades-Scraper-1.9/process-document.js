@@ -1163,7 +1163,6 @@
         } else {
           appendCopyRow(section, 'Nome', process.beneficiario);
           appendCopyRow(section, 'CPF/CNPJ', process.cpfCnpj, true, true);
-          if (lc) section.appendChild(createElement('p', 'suape-beneficiary-note', 'Processo de bolsa: o beneficiário é o aluno. Confira na Lista de credores.'));
         }
         if (section.children.length > 0) {
           const footer = createElement('div', 'suape-beneficiary-footer');

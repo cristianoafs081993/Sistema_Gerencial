@@ -77,9 +77,9 @@
           where: 'Na página de um processo do SUAP',
           steps: [
             ['Abra um processo. O painel do SIAGES aparece na página e lê os documentos.', image('painel-lendo')],
-            ['O painel mostra beneficiário, documento e pagamento, dados bancários, retenções e empenhos.', image('painel-resumo')],
+            ['O painel mostra beneficiário, dados orçamentários, documento e pagamento, dados bancários e retenções.', image('painel-resumo')],
             ['Clique no ícone ao lado de um dado para copiar.', image('painel-copiar')],
-            ['Em Orçamentário, veja os dados de empenhos e contratos ligados ao processo.', image('painel-orcamentario')],
+            ['No bloco Orçamentário, veja os empenhos ligados ao processo e o saldo de cada um.', image('painel-orcamentario')],
           ],
           tip: 'Em Painel do processo você escolhe quais blocos quer ver.',
         },
