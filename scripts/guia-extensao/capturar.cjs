@@ -81,9 +81,8 @@ const TABLES = {
 };
 
 /** Substitui as APIs do Chrome; roda dentro da página, antes dos scripts da extensão. */
-function installChrome({ session, processState, preferences, version, saved }) {
+function installChrome({ session, processState, preferences, version }) {
   localStorage.clear();
-  if (saved) localStorage.setItem('siages-palette-saved-searches', JSON.stringify(saved));
   const values = {
     local: { 'siages-extension-session': session, 'siages-toolkit-theme': 'light', ...processState },
     sync: { 'siages-snippets': { '/cn': 'Currais Novos', '/ifrn': 'Instituto Federal do Rio Grande do Norte' }, ...preferences },
@@ -196,7 +195,7 @@ aside{width:350px;background:#fff;border-radius:6px}input{width:90%;padding:8px;
 
   // ===== Paleta =====
   const palette = async (name, query, { url = 'https://suap.ifrn.edu.br/admin/', down = 0, press = '', size = SIZE, saved = null } = {}) => {
-    const page = await open(url, ['suap-theme.js', 'extension-auth-client.js', 'user-preferences.js', 'command-palette.js'], ['command-palette.css'], { processState: { siages_solrecfin_entries: SOLRECFIN }, saved });
+    const page = await open(url, ['suap-theme.js', 'extension-auth-client.js', 'user-preferences.js', 'command-palette.js'], ['command-palette.css'], { processState: { siages_solrecfin_entries: SOLRECFIN, 'siages-palette-saved-searches': saved } });
     await page.setViewportSize(size);
     await page.evaluate(() => { window.SiagesSiafiEvidence = { available: () => true, isRunning: () => false, start: async () => undefined }; });
     await page.keyboard.press('Control+k');
@@ -210,8 +209,7 @@ aside{width:350px;background:#fff;border-radius:6px}input{width:90%;padding:8px;
     await page.close();
   };
   const siafi = { url: 'https://siafi.tesouro.gov.br/siafi/editarDH' };
-  await palette('paleta-vazia', '');
-  await palette('paleta-ampliada', 'ne energia', { press: 'Shift+Enter', size: { width: 900, height: 610 } });
+  await palette('paleta-ampliada', 'ne energia', { press: 'Shift+Enter', size: { width: 1000, height: 677 } });
   await palette('paleta-salvar', 'comprar cadeira', { press: 'Control+s' });
   await palette('paleta-salvas', '', { saved: [{ query: 'comprar cadeira', scope: 'all' }, { query: 'ne energia', scope: 'all' }] });
   await palette('paleta-ne', 'ne energia');
@@ -242,6 +240,8 @@ aside{width:350px;background:#fff;border-radius:6px}input{width:90%;padding:8px;
   await settings.addInitScript(installChrome, { session: SESSION, preferences: PREFERENCES, version: VERSION });
   await settings.goto(`file://${path.join(EXT, 'popup.html')}?mode=popup`);
   await settings.waitForTimeout(800);
+  // A versão muda a cada publicação e deixaria as imagens com cara de antigas.
+  await settings.addStyleTag({ content: '.brand-version { visibility: hidden; }' });
   const go = async (section) => {
     const nav = `.nav-item[data-section="${section}"]`;
     const inTab = !(await settings.$(nav));
@@ -256,7 +256,7 @@ aside{width:350px;background:#fff;border-radius:6px}input{width:90%;padding:8px;
     const scroller = document.getElementById('popup-content');
     scroller.scrollTop = 0;
     document.documentElement.scrollTop = 0;
-    if (query) scroller.scrollTop = document.querySelector(query).getBoundingClientRect().top - scroller.getBoundingClientRect().top - 20;
+    if (query) scroller.scrollTop = document.querySelector(query).getBoundingClientRect().top - scroller.getBoundingClientRect().top - 44;
     // Sem o SUAP aberto não há de onde ler as listas; o aviso de falha não faz parte da tela normal.
     scroller.querySelectorAll('p, span, div').forEach((node) => { if (!node.children.length && node.textContent.trim() === 'Failed to fetch') node.textContent = ''; });
   }, selector);
@@ -295,7 +295,7 @@ aside{width:350px;background:#fff;border-radius:6px}input{width:90%;padding:8px;
   await formShot('config-documentos', { fields: { 'document-shortcut': 'despliq', 'document-title': 'Despacho de liquidação', 'document-template-id': '1026154' }, focus: '#document-form', target: '#btn-document-template-capture' });
   await formShot('config-documentos-texto', { fields: { 'document-assunto': 'Liquidação de {favorecido}', 'document-texto': 'Encaminho a nota de {valor} para pagamento.' }, focus: '#document-assunto' });
   await menuShot('menu-fluxos', 'templates-flows');
-  await formShot('config-fluxos', { focus: '#flows-root', target: '#flows-root .fe-card-new' });
+  await formShot('config-fluxos', { focus: '#flows-root' });
   await settings.click('#flows-root .fe-card [aria-label*="ditar"]');
   await settings.waitForTimeout(400);
   await formShot('config-fluxo-editor', { focus: '#flows-root' });

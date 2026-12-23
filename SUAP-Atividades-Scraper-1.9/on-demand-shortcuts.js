@@ -15,7 +15,26 @@
   window.__siagesOnDemandShortcutsLoaded = true;
 
   const SOURCE = 'siages-on-demand-shortcuts';
+  const NOTICE_ID = 'siages-stale-extension-notice';
   const pending = new Set();
+  let noticeTimer = null;
+
+  // Extensão atualizada com a página aberta: este script perde o contato com o background e não há
+  // como injetar o recurso. Avisa em vez de engolir a tecla em silêncio.
+  function showStaleNotice() {
+    let notice = document.getElementById(NOTICE_ID);
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.id = NOTICE_ID;
+      notice.setAttribute('role', 'status');
+      notice.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;max-width:calc(100vw - 32px);'
+        + 'padding:8px 12px;border-radius:8px;background:#0f172a;color:#fff;font:600 13px/1.4 "Segoe UI",Roboto,Arial,sans-serif;';
+      document.documentElement.appendChild(notice);
+    }
+    notice.textContent = 'A extensão SIAGES foi atualizada. Recarregue esta página (F5) para usar o atalho.';
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => notice.remove(), 6000);
+  }
 
   function featureForEvent(event) {
     const isClickHints = (event.ctrlKey || event.metaKey) && !event.altKey
@@ -40,7 +59,11 @@
     event.preventDefault();
     event.stopPropagation();
     // Tecla repetida enquanto a primeira injeção não terminou não pede outra.
-    if (pending.has(feature) || !globalThis.chrome?.runtime?.sendMessage) return;
+    if (pending.has(feature)) return;
+    if (!globalThis.chrome?.runtime?.sendMessage) {
+      showStaleNotice();
+      return;
+    }
     pending.add(feature);
     try {
       chrome.runtime.sendMessage({ source: SOURCE, type: 'load-feature', feature }, (response) => {
@@ -51,6 +74,7 @@
     } catch {
       // Contexto da extensão invalidado (extensão recarregada com a página aberta).
       pending.delete(feature);
+      showStaleNotice();
     }
   }
 

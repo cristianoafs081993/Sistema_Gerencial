@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { extensionFixturePath } from '@/test/extensionFixtures';
 
 const html = readFileSync(extensionFixturePath('popup.html'), 'utf8');
 const script = readFileSync(extensionFixturePath('guide.js'), 'utf8');
 
-type Scene = { type: string; parent?: string; child?: string; rows?: unknown[]; selected?: number };
+type Scene = { type: string; src?: string; rows?: unknown[]; selected?: number };
 type Lesson = { id: string; title: string; hint: string; where: string; section?: string; sectionLabel?: string; steps: Array<[string, Scene]> };
 type Guide = { GROUPS: Array<{ title: string; lessons: Lesson[] }> };
 
@@ -105,12 +105,17 @@ it('para a animação ao abrir a configuração da aula', () => {
 
 it('as aulas de configuração começam pelo menu lateral, com os nomes que existem no menu', () => {
   const lessons = openGuide(true);
-  const navLabels = Array.from(document.querySelectorAll('.nav-text')).map((node) => node.textContent);
   for (const id of ['textos', 'encaminhar', 'upload', 'documentos', 'fluxos']) {
     const lesson = lessons.find((item) => item.id === id)!;
-    const scene = lesson.steps.map(([, item]) => item).find((item) => item.type === 'nav')!;
+    const [text] = lesson.steps.find(([, scene]) => scene.src?.includes('/menu-'))!;
     const target = document.querySelector(`.nav-item[data-section="${lesson.section}"] .nav-text`)!.textContent;
-    expect(navLabels).toContain(scene.parent);
-    expect(scene.child || scene.parent).toBe(target);
+    expect(text).toContain(target);
   }
+});
+
+it('toda imagem usada existe no pacote e nenhuma fica sobrando', () => {
+  const used = openGuide(true).flatMap((lesson) => lesson.steps.map(([, scene]) => scene.src)).filter(Boolean) as string[];
+  expect(used.length).toBeGreaterThan(30);
+  const files = readdirSync(extensionFixturePath('guide-images')).map((name) => `guide-images/${name}`);
+  expect([...new Set(used)].sort()).toEqual(files.sort());
 });
