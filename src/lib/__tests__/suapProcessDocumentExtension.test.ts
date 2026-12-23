@@ -81,7 +81,7 @@ function authRuntime(chromeApi: { storage: { local: ReturnType<typeof storageAre
   };
 }
 
-function loadProcessScript({ withPreferences = false } = {}) {
+function loadProcessScript({ withPreferences = false, withClassifier = false } = {}) {
   const testWindow = window as typeof window & {
     __SIAGES_SUAP_PROCESS_TEST__?: boolean;
     __siagesSuapProcessDocument?: ExtensionApi;
@@ -95,6 +95,7 @@ function loadProcessScript({ withPreferences = false } = {}) {
   window.eval(readFileSync(extensionFixturePath('extension-auth-client.js'), 'utf8'));
   // No manifest, user-preferences.js vem antes do process-document.js.
   if (withPreferences) window.eval(readFileSync(extensionFixturePath('user-preferences.js'), 'utf8'));
+  if (withClassifier) window.eval(readFileSync(extensionFixturePath('process-classifier.js'), 'utf8'));
   window.eval(readFileSync(extensionFixturePath('process-document.js'), 'utf8'));
   if (!testWindow.__siagesSuapProcessDocument) throw new Error('Content script nao carregado.');
   return testWindow.__siagesSuapProcessDocument;
@@ -129,6 +130,7 @@ describe('process-document 1.9', () => {
     delete testWindow.__SIAGES_SUAP_PROCESS_TEST__;
     delete testWindow.__siagesSuapProcessDocument;
     delete testWindow.SiagesExtensionAuth;
+    delete testWindow.SiagesProcessClassifier;
     delete testWindow.chrome;
     document.body.innerHTML = '';
     vi.restoreAllMocks();
@@ -503,6 +505,7 @@ describe('process-document 1.9', () => {
     await api.installToolkit();
     expect(dd.querySelectorAll('.siages-page-copy')).toHaveLength(1);
 
+    await waitFor(() => expect(document.getElementById('siages-suap-finance-frame')).toBeTruthy());
     const frame = document.getElementById('siages-suap-finance-frame') as HTMLIFrameElement;
     window.dispatchEvent(new MessageEvent('message', {
       origin: 'https://www.siages.com.br', source: frame.contentWindow,
@@ -562,6 +565,7 @@ describe('process-document 1.9', () => {
     await api.installToolkit();
     expect(heading.querySelectorAll('.siages-page-copy')).toHaveLength(1);
 
+    await waitFor(() => expect(document.getElementById('siages-suap-finance-frame')).toBeTruthy());
     const frame = document.getElementById('siages-suap-finance-frame') as HTMLIFrameElement;
     window.dispatchEvent(new MessageEvent('message', {
       origin: 'https://www.siages.com.br', source: frame.contentWindow,
@@ -1351,6 +1355,106 @@ describe('process-document 1.9', () => {
 
     button.click();
     expect(document.getElementById('siages-suap-dispatch-modal')).toBeTruthy();
+  });
+
+  describe('leitura automatica so em processo de pagamento', () => {
+    const FRAME = 'siages-suap-finance-frame';
+    const DECISION = 'siages-process-decision:777';
+    const page = (tipo: string, assunto: string, documentos = '') => `<main><aside id="timeline"><div>Recebido por COFINC/CN</div></aside>
+      <p>Processo 23035.000777.2026-11</p>
+      <div class="list-item"><dt>Tipo</dt><dd>${tipo}</dd></div><div class="list-item"><dt>Assunto</dt><dd>${assunto}</dd></div>
+      <section id="documentos">${documentos}</section></main>`;
+    const doc = (id: number, type: string, title: string, subject = '') => `<div class="primary-info"><a href="https://suap.ifrn.edu.br/documento_eletronico/visualizar_documento/${id}/"><strong>${type}:</strong> ${title}</a><div>${subject}</div></div>`;
+    const statusMessages = () => {
+      const { runtime } = (window as unknown as { chrome: { runtime: { sendMessage: ReturnType<typeof vi.fn> } } }).chrome;
+      return runtime.sendMessage.mock.calls.map(([message]) => message).filter((message) => message.type === 'process-status');
+    };
+    const redoButton = () => document.querySelector<HTMLButtonElement>('#siages-suap-toolkit [data-action="redo-extraction"]')!;
+    const sentContext = () => {
+      const frame = document.getElementById(FRAME) as HTMLIFrameElement;
+      const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+      frame.dispatchEvent(new Event('load'));
+      return (post.mock.calls[0][0] as unknown as { payload: Record<string, unknown> }).payload;
+    };
+
+    beforeEach(() => { window.history.replaceState(null, '', '/processo_eletronico/processo/777/'); });
+    afterEach(() => { delete localValues[DECISION]; });
+
+    it('nao le licitacao, mantem Gerar documento e libera a fila da sincronizacao', async () => {
+      document.body.innerHTML = page('Licitação: Pregão Eletrônico', 'Aquisição e fornecimento de material de expediente');
+      const api = loadProcessScript({ withClassifier: true });
+      await api.installToolkit();
+      await waitFor(() => expect(localValues[DECISION]).toMatchObject({ skipped: true, kind: 'outros' }));
+      await waitFor(() => expect(statusMessages()).toHaveLength(1));
+
+      expect(document.getElementById(FRAME)).toBeNull();
+      const root = document.getElementById('siages-suap-toolkit')!;
+      expect(root.querySelector('[data-action="generate-document"]')).toHaveTextContent('Gerar documento');
+      expect(root).not.toHaveTextContent('Caminho do processo');
+      expect(root.querySelector('.suape-status')).toBeNull();
+      expect(statusMessages()).toEqual([expect.objectContaining({ payload: expect.objectContaining({ suapId: '777', status: 'ready' }) })]);
+      api.openModal();
+      expect(document.getElementById('siages-suap-dispatch-modal')).toBeTruthy();
+      api.closeModal();
+    });
+
+    it('Refazer extracao le o processo ignorado e a escolha vale nas proximas aberturas', async () => {
+      document.body.innerHTML = page('Licitação: Dispensa', 'Aquisição de material');
+      await loadProcessScript({ withClassifier: true }).installToolkit();
+      await waitFor(() => expect(localValues[DECISION]).toMatchObject({ skipped: true }));
+      await waitFor(() => expect(statusMessages()).toHaveLength(1));
+      expect(redoButton()).toHaveTextContent('Refazer extração');
+      expect(redoButton().disabled).toBe(false);
+      redoButton().click();
+      expect(redoButton().disabled).toBe(true);
+      await waitFor(() => expect(document.getElementById(FRAME)).toBeTruthy());
+      expect(sentContext()).toMatchObject({ suapId: '777', refazerExtracao: true });
+      expect(localValues[DECISION]).toMatchObject({ manual: true });
+
+      window.sessionStorage.clear();
+      document.body.innerHTML = page('Licitação: Dispensa', 'Aquisição de material');
+      await loadProcessScript({ withClassifier: true }).installToolkit();
+      await waitFor(() => expect(document.getElementById(FRAME)).toBeTruthy());
+      expect(sentContext()).not.toHaveProperty('refazerExtracao');
+    });
+
+    it('le pagamento sozinho e permite refazer depois de pronto, sem pedir duas vezes', async () => {
+      document.body.innerHTML = page('Administração: Pagamento', 'Pagamento da NF 10');
+      await loadProcessScript({ withClassifier: true }).installToolkit();
+      await waitFor(() => expect(document.getElementById(FRAME)).toBeTruthy());
+      expect(redoButton().disabled).toBe(true);
+      const first = document.getElementById(FRAME) as HTMLIFrameElement;
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://www.siages.com.br', source: first.contentWindow, data: { source: 'siages', type: 'siages:suap-process-sync-status', version: 1, payload: { stage: 'ready', message: '' } } }));
+      redoButton().click(); redoButton().click();
+      await waitFor(() => { const frame = document.getElementById(FRAME); expect(frame).toBeTruthy(); expect(frame).not.toBe(first); });
+      expect(document.querySelectorAll(`#${FRAME}`)).toHaveLength(1);
+      expect(sentContext()).toMatchObject({ refazerExtracao: true });
+    });
+
+    it('empenho espera e passa a ser lido quando a nota fiscal entra na pagina', async () => {
+      document.body.innerHTML = page('Contabilidade: autorização de empenho', 'Empenho para pagamento de bolsas', doc(1, 'Despacho', 'Despacho 1/2026'));
+      await loadProcessScript({ withClassifier: true }).installToolkit();
+      await waitFor(() => expect(localValues[DECISION]).toMatchObject({ skipped: true, kind: 'empenho' }));
+      expect(document.getElementById(FRAME)).toBeNull();
+      document.getElementById('documentos')!.insertAdjacentHTML('beforeend', doc(2, 'Nota Fiscal', 'NF 123'));
+      await waitFor(() => expect(document.getElementById(FRAME)).toBeTruthy());
+      expect(localValues[DECISION]).toBeUndefined();
+    });
+
+    it('usa o assunto do cartao do documento, porque o link do despacho so traz o numero', async () => {
+      document.body.innerHTML = page('Contabilidade: autorização de empenho', 'Empenho estimativo', doc(1, 'Ofício', 'Ofício 3/2026', 'Solicita empenho') + doc(2, 'Despacho', 'Despacho 9/2026', 'Despacho de liquidação'));
+      await loadProcessScript({ withClassifier: true }).installToolkit();
+      await waitFor(() => expect(document.getElementById(FRAME)).toBeTruthy());
+    });
+
+    it('na pagina de um documento respeita o que foi decidido no processo', async () => {
+      localValues[DECISION] = { skipped: true, kind: 'outros', at: Date.now() };
+      document.body.innerHTML = '<main><a href="/processo_eletronico/processo/777/">Processo 23035.000777.2026-11</a><p>Assunto: Pagamento de nota fiscal</p></main>';
+      window.history.replaceState(null, '', '/documento_eletronico/visualizar_documento/55/');
+      await loadProcessScript({ withClassifier: true }).installToolkit();
+      await waitFor(() => expect(statusMessages()).toHaveLength(1));
+      expect(document.getElementById(FRAME)).toBeNull();
+    });
   });
 
   describe('lista de credores automatica', () => {

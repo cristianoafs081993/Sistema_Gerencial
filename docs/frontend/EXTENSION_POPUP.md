@@ -71,6 +71,20 @@ Em **Painel do processo** nas configurações da extensão (`popup.html`) fica a
 - O bloco Beneficiário mostra só nome e CPF/CNPJ. O assunto saiu do Resumo porque já aparece nos **Dados gerais** do SUAP; ali a extensão insere um botão `⧉` (`.siages-page-copy`, estilo em `process-toolkit.css`) que copia o texto do `<dd>` do Assunto. O botão não entra no assunto lido pela extensão (`readDefinitionField` ignora o botão) e não é duplicado se o painel for reinstalado. Coberto em `suapProcessDocumentExtension.test.ts`.
 - O bloco Processo também saiu do Resumo: o número já está no título da página do SUAP (`<h2>Processo 23035...</h2>`), que ganha o mesmo botão `⧉` e copia só o número. O número e o botão ficam juntos num `<span class="siages-page-copy-inline">` sem quebra de linha, dentro do próprio texto do título, porque o cabeçalho do SUAP tem layout próprio (alterar o `<h2>` jogava o botão para baixo). Uma preferência antiga com o bloco `processo` oculto é descartada sem erro. Coberto em `suapProcessDocumentExtension.test.ts` e `suapUserPreferences.test.ts`.
 
+### Quais processos são lidos sozinhos (1.9.169)
+
+Só processos de liquidação e pagamento abrem o iframe do SIAGES ao entrar na página. Nos demais não há PDF, IA, consulta financeira nem **Caminho do processo**. A decisão fica em `process-classifier.js`, carregado antes de `process-document.js`, e usa o Tipo, o Assunto e o texto dos cartões de documento da página:
+
+- Tipo de empenho (autorização, reforço): não lê até aparecer nota fiscal, DANFE, fatura, termo de recebimento ou liquidação nos **documentos**; o assunto não conta. O painel reavalia quando a lista de documentos muda.
+- Tipo de pagamento: lê sempre.
+- Tipo que nunca é pagamento (licitação, ouvidoria, corregedoria, pessoal etc.): lê só com sinal forte (pagamento, nota, fatura ou liquidação). Em `Pessoal`, "pagamento" sozinho não basta, porque é folha.
+- Demais tipos: dependem de quem abriu o processo; qualquer sinal (bolsa, auxílio, diária, prestação de serviço, frequência etc.) faz ler.
+- Página sem Tipo nem Assunto (ex.: documento aberto direto): segue a decisão já guardada do processo; sem decisão, lê.
+
+Os 539 tipos do SUAP e o grupo de cada um estão em [SUAP_TIPOS_PROCESSO](../integrations/SUAP_TIPOS_PROCESSO.md).
+
+**Gerar documento** aparece em todos os processos. Com sessão ativa, **Refazer extração** fica logo abaixo: envia `refazerExtracao: true` no contexto do iframe, que baixa o PDF de novo, repete a IA mesmo com o processo pronto e atualiza financeiro e caminho. Fica desabilitado enquanto há leitura em andamento e não remonta a Lista de credores, que tem botão próprio. A decisão é guardada em `chrome.storage.local`, na chave `siages-process-decision:<suapId>`: `{ manual: true }` faz o processo ser lido sempre dali em diante; `{ skipped: true, kind, at }` evita que a sincronização das caixas o reabra (empenho é revisto a cada 20 horas, os demais a cada 7 dias).
+
 ### Valores revisados e mantidos fixos
 
 - Atalhos de texto padrão (`/cn`, `/atpub`, `/ifrn`, `/lei14133`): são só o ponto de partida e já são editáveis em **Atalhos de texto**.

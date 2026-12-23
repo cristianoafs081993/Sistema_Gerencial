@@ -78,6 +78,8 @@
 #siages-suap-toolkit[data-scanned="true"] .suape-panel { padding: 10px; background: var(--suape-bg); }
 .suape-panel[data-active="true"] { display: block; }
 .suape-top-actions { margin-bottom: 10px; }
+.suape-reextract { margin-top: 6px; }
+.suape-reextract:disabled { cursor: default; opacity: .6; }
 .suape-finance-mount:empty { display: none; }
 .suape-finance-body { padding: 10px; display: grid; gap: 8px; }
 .suape-finance-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--suape-muted); }

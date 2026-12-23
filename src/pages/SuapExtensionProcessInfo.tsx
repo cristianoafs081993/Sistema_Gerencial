@@ -514,15 +514,17 @@ export default function SuapExtensionProcessInfo() {
 
       await postProcessFlow(context, process, extensionClient);
       await publishFinance();
-      if (READY_STATUSES.has(process.status)) {
+      // Com uma extracao ja em andamento, apenas acompanha: nao abre outra.
+      const redo = Boolean(context.refazerExtracao) && !PROCESSING_STATUSES.has(process.status);
+      if (!redo && READY_STATUSES.has(process.status)) {
         postSyncStatus({ stage: 'ready', message: 'Dados do processo atualizados.' });
         return;
       }
-      if ((process.status.includes('fail') || process.status.includes('error')) && retryCount === 0) {
+      if ((process.status.includes('fail') || process.status.includes('error')) && retryCount === 0 && !redo) {
         throw new Error('A extracao anterior falhou. Use Tentar novamente para repetir o processamento.');
       }
 
-      if (!process.pdfUrl) {
+      if (redo || !process.pdfUrl) {
         postSyncStatus({ stage: 'requesting-pdf', message: 'Gerando o PDF no SUAP...' });
         const bytes = await waitForPdf(context, isActive);
         if (!active) return;
@@ -536,7 +538,7 @@ export default function SuapExtensionProcessInfo() {
           { suapId: context.suapId },
           tenantId,
           () => undefined,
-          { force: retryCount > 0 },
+          { force: retryCount > 0 || redo },
           extensionClient,
         );
         postSyncStatus({

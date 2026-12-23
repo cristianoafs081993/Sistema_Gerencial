@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.168');
+    expect(manifest.version).toBe('1.9.169');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -81,7 +81,7 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(planPattern.test('https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/?unidade_gestora=1&projeto=&etapa=&origem_recurso=&relatorioplanoatividade_form=Aguarde...')).toBe(true);
     expect(planPattern.test('https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/7/')).toBe(false);
     expect(plan.js).toEqual(['extension-auth-client.js', 'plan-summary.js']);
-    expect(process.js).toEqual(['extension-auth-client.js', 'user-preferences.js', 'invoice-dedupe.js', 'suap-theme.js', 'process-document.js']);
+    expect(process.js).toEqual(['extension-auth-client.js', 'user-preferences.js', 'invoice-dedupe.js', 'suap-theme.js', 'process-classifier.js', 'process-document.js']);
     expect(fs.existsSync(extensionFixturePath('suap-theme.js'))).toBe(true);
     expect(fs.readFileSync(extensionFixturePath('plan-summary.js'), 'utf8')).toContain('siages-plan-column-sort');
     expect(process.matches).not.toContain(plan.matches[0]);
