@@ -17,6 +17,7 @@ type ThemeTokens = {
   onPrimary: string;
   primarySoft: string;
   danger: string;
+  heading: string;
 };
 
 type DetectedTheme = {
