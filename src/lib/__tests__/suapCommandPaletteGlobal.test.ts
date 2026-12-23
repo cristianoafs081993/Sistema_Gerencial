@@ -239,7 +239,7 @@ describe('paleta global da extensao Suape', () => {
     await vi.advanceTimersByTimeAsync(0);
     await flushMicrotasks();
     const caronaRequest = requests.find(({ url }) => url.includes('/functions/v1/sync-atas-registro-precos'));
-    expect(JSON.parse(String(caronaRequest!.init!.body))).toMatchObject({ mode: 'carona', codigoItens: ['20460'] });
+    expect(JSON.parse(String(caronaRequest!.init!.body))).toMatchObject({ mode: 'carona', codigoItens: ['20460'], termos: ['cadeira', 'plas'] });
     await waitFor(() => expect(document.querySelector('.suape-cp-list')).toHaveTextContent('Órgão Teste'));
     // Atas de unidades do IFRN não se repetem como carona.
     expect(document.querySelector('.suape-cp-list')).not.toHaveTextContent('Cadeira do IFRN');
@@ -2555,6 +2555,60 @@ describe('paleta global da extensao Suape', () => {
     await settle();
     expect(document.getElementById('suape-cp-detail-overlay')).toHaveClass('suape-cp-visible');
     expect(document.querySelector('#suape-cp-detail-overlay .suape-cp-detail-body')).not.toHaveTextContent('Outros itens desta ata');
+  });
+
+  it('modo ampliado mostra no painel as atas de carona, com espera, erro e nova tentativa', async () => {
+    vi.useFakeTimers();
+    installExtensionAuth();
+    localStorage.setItem('siages-palette-expanded', '1');
+    let respond: (payload: unknown) => void = () => {};
+    let calls = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/functions/v1/sync-atas-registro-precos')) {
+        calls += 1;
+        const payload = await new Promise((resolve) => { respond = resolve; });
+        return { ok: true, status: 200, json: async () => payload };
+      }
+      if (url.includes('atas_registro_precos_itens_saldo')) {
+        return { ok: true, status: 200, json: async () => [{
+          item_key: 'item-a', ata_key: 'ata-a', numero_ata: '00001/2026', unidade_gerenciadora_codigo: '158369', numero_item: '1',
+          codigo_item: '20460', descricao_item: 'Cadeira plástica', valor_unitario: 6, unidade_codigo: '158369', tipo_unidade: 'GERENCIADORA', saldo_empenho: 5,
+        }] };
+      }
+      return new Promise(() => {});
+    }));
+    const settle = async () => { for (let i = 0; i < 3; i += 1) { await vi.advanceTimersByTimeAsync(250); await flushMicrotasks(); } };
+    window.eval(preferencesScript);
+    window.eval(contentScript);
+    fireEvent.input(openPalette(), { target: { value: 'comprar cadeira' } });
+    await vi.advanceTimersByTimeAsync(400);
+    await settle();
+    const preview = () => document.querySelector('.suape-cp-preview')!;
+    const toggle = () => document.querySelector('[data-comprar-toggle]')!;
+
+    fireEvent.mouseEnter(toggle());
+    fireEvent.click(toggle());
+    await settle();
+    expect(preview()).toHaveTextContent('Consultando o Compras.gov');
+    expect(preview()).not.toHaveTextContent('Este item não tem detalhes');
+
+    // Resposta só com falhas não vira "nenhuma ata": mostra o erro e deixa tentar de novo.
+    respond({ itens: [], errors: [{ scope: '20460', message: 'API 429' }] });
+    await settle();
+    expect(preview()).toHaveTextContent('não respondeu a consulta');
+    fireEvent.click(preview().querySelector('[data-carona-run]')!);
+    await settle();
+    expect(calls).toBe(2);
+    respond({ itens: [{ chave: 'x', numeroAta: '00010/2026', unidadeGerenciadoraCodigo: '999999', unidadeGerenciadoraNome: 'Órgão Teste', descricaoItem: 'Cadeira de teste', fornecedorNome: 'Fornecedor X', valorUnitario: 40 }], errors: [{ scope: 'y', message: 'API 429' }] });
+    await settle();
+    expect(preview()).toHaveTextContent('Itens encontrados (1)');
+    expect(preview()).toHaveTextContent('Órgão Teste');
+    expect(preview()).toHaveTextContent('não devolveu tudo');
+
+    fireEvent.click(preview().querySelector('[data-carona-index="0"]')!);
+    expect(document.querySelector('.suape-cp-preview-title')).toHaveTextContent('Carona: ata 00010/2026');
+    expect(preview()).toHaveTextContent('Fornecedor X');
   });
 
   it('comprar mostra os pregões do próprio campus sem registro de preços, com o resultado nos detalhes', async () => {

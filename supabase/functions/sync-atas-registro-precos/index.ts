@@ -5,6 +5,7 @@ import {
   asRecord,
   buildAtaKey,
   buildVigenciaWindows,
+  descricaoContemTermos,
   firstString,
   isAtaVigente,
   mapAtaCaronaItem,
@@ -21,6 +22,9 @@ import {
 
 const COMPRAS_DADOS_ABERTOS_BASE = 'https://dadosabertos.compras.gov.br';
 const DEFAULT_PAGE_SIZE = 10;
+/** Carona consulta o pais todo: com paginas de 10, um codigo generico passa de 50 chamadas e a API responde 429. */
+const CARONA_PAGE_SIZE = 500;
+const CARONA_DEADLINE_MS = 40000;
 const DEFAULT_LOOKBACK_DAYS = 364;
 const PAGE_TIMEOUT_MS = 25000;
 const DETAIL_TIMEOUT_MS = 12000;
@@ -54,6 +58,8 @@ type SyncRequest = {
   janelaDoisAnos?: boolean;
   /** Modo carona: codigos de item (CATMAT/CATSER). */
   codigoItens?: string[];
+  /** Modo carona: palavras que precisam aparecer na descricao (codigos genericos cobrem itens muito diferentes). */
+  termos?: string[];
 };
 
 type ComprasPage = {
@@ -504,12 +510,34 @@ async function runSync(supabase: SupabaseClient, body: SyncRequest) {
   }
 }
 
-async function fetchItensPorCodigo(codigoItem: string, dataInicial: string, dataFinal: string) {
-  return collectComprasPages('/modulo-arp/2_consultarARPItem', {
-    codigoItem,
-    dataVigenciaInicialMin: dataInicial,
-    dataVigenciaInicialMax: dataFinal,
-  });
+/** Entrega cada pagina assim que chega: se uma pagina seguinte falhar, o que ja veio continua valendo. */
+async function forEachItensPorCodigo(
+  codigoItem: string,
+  dataInicial: string,
+  dataFinal: string,
+  deadline: number,
+  onRows: (rows: AtaRegistroPrecoRaw[]) => void,
+) {
+  let pagina = 1;
+  let totalPaginas = 1;
+  do {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error('Tempo maximo da consulta de carona atingido.');
+    const search = new URLSearchParams({
+      codigoItem,
+      dataVigenciaInicialMin: dataInicial,
+      dataVigenciaInicialMax: dataFinal,
+      pagina: String(pagina),
+      tamanhoPagina: String(CARONA_PAGE_SIZE),
+    });
+    const page = await fetchJson<ComprasPage>(
+      `${COMPRAS_DADOS_ABERTOS_BASE}/modulo-arp/2_consultarARPItem?${search.toString()}`,
+      Math.min(PAGE_TIMEOUT_MS, remaining),
+    );
+    onRows(page?.resultado ?? []);
+    totalPaginas = page?.totalPaginas ?? (page?.paginasRestantes ? pagina + page.paginasRestantes : pagina);
+    pagina += 1;
+  } while (pagina <= totalPaginas);
 }
 
 async function runCarona(body: SyncRequest) {
@@ -518,18 +546,24 @@ async function runCarona(body: SyncRequest) {
     .filter(Boolean))).slice(0, 5);
   if (codigos.length === 0) throw new Error('Informe ao menos um codigo de item (CATMAT/CATSER).');
 
+  const termos = (Array.isArray(body.termos) ? body.termos : [])
+    .map((value) => String(value ?? '').trim())
+    .filter(Boolean)
+    .slice(0, 5);
+  const deadline = Date.now() + CARONA_DEADLINE_MS;
   const windows = buildVigenciaWindows(new Date(), 2);
   const errors: Array<{ scope: string; message: string }> = [];
   const byKey = new Map<string, ReturnType<typeof mapAtaCaronaItem>>();
 
   await mapWithConcurrency(codigos.flatMap((codigo) => windows.map((window) => ({ codigo, window }))), async ({ codigo, window }) => {
     try {
-      const rows = await fetchItensPorCodigo(codigo, window.dataInicial, window.dataFinal);
-      for (const row of rows) {
-        const item = mapAtaCaronaItem(row);
-        if (!item || !item.vigente) continue;
-        byKey.set(item.chave, item);
-      }
+      await forEachItensPorCodigo(codigo, window.dataInicial, window.dataFinal, deadline, (rows) => {
+        for (const row of rows) {
+          const item = mapAtaCaronaItem(row);
+          if (!item || !item.vigente || !descricaoContemTermos(item.descricaoItem, termos)) continue;
+          byKey.set(item.chave, item);
+        }
+      });
     } catch (error) {
       errors.push({ scope: `${codigo}:${window.dataInicial}`, message: errorToMessage(error) });
     }
