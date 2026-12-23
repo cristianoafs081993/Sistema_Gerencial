@@ -316,7 +316,6 @@ export type AtaCaronaItem = {
   linkAtaPncp: string | null;
 };
 
-/** Item de ata de qualquer orgao (consulta por codigo CATMAT/CATSER), para a busca de adesao (carona). */
 function normalizeTexto(value: string) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
@@ -334,6 +333,7 @@ export function descricaoContemTermos(descricao: string | null | undefined, term
     .every((termo) => texto.includes(termo) || (termo.length >= 5 && semEspacos.includes(termo)));
 }
 
+/** Item de ata de qualquer orgao (consulta por codigo CATMAT/CATSER), para a busca de adesao (carona). */
 export function mapAtaCaronaItem(raw: AtaRegistroPrecoRaw, today = isoDateOnly(new Date())): AtaCaronaItem | null {
   const row = asRecord(raw);
   if (row.itemExcluido === true) return null;
