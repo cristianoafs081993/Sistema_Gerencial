@@ -7339,6 +7339,90 @@
   };
   if (IS_SIAGES_PAGE) document.addEventListener('input', nativeSolrecfinInput);
 
+  // No SIAGES o Ctrl+K abre a paleta do site, que não conhece as buscas salvas da extensão: a faixa
+  // abaixo é colocada acima da lista do site enquanto o campo está vazio.
+  const NATIVE_SAVED_ID = 'suape-native-saved-searches';
+  let nativeSavedObserver = null;
+
+  function syncNativeSavedVisibility() {
+    const block = document.getElementById(NATIVE_SAVED_ID);
+    if (!block) return;
+    const input = block.closest('[role="dialog"]')?.querySelector('[cmdk-input]');
+    block.hidden = !savedSearchesCache.length || Boolean(input?.value.trim());
+  }
+
+  function openSavedSearchFromNative(entry, input) {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    clearTimeout(solrecfinNativeTimer);
+    solrecfinNativeTimer = setTimeout(() => {
+      openPalette();
+      restoreSavedSearch(entry);
+    }, 0);
+  }
+
+  function renderNativeSavedSearches(block, input) {
+    const title = document.createElement('span');
+    title.className = 'suape-native-saved-title';
+    title.textContent = 'Buscas salvas';
+    block.replaceChildren(title, ...savedSearchesCache.map((entry) => {
+      const item = document.createElement('span');
+      item.className = 'suape-native-saved-item';
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'suape-native-saved-open';
+      const scopeLabel = SAVED_SCOPE_LABELS[entry.scope] || '';
+      open.textContent = scopeLabel ? `${entry.query} (${scopeLabel})` : entry.query;
+      open.title = `Refazer a busca: ${entry.query}`;
+      open.addEventListener('click', () => openSavedSearchFromNative(entry, input));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'suape-native-saved-remove';
+      remove.textContent = '×';
+      remove.title = 'Tirar das buscas salvas';
+      remove.setAttribute('aria-label', `Tirar ${entry.query} das buscas salvas`);
+      remove.addEventListener('click', () => {
+        const key = savedSearchKey(entry);
+        savedSearchesCache = savedSearchesCache.filter((saved) => savedSearchKey(saved) !== key);
+        writePaletteStorage({ [SAVED_SEARCHES_STORAGE_KEY]: savedSearchesCache });
+        renderNativeSavedSearches(block, input);
+        input.focus();
+      });
+      item.append(open, remove);
+      return item;
+    }));
+    syncNativeSavedVisibility();
+  }
+
+  async function attachNativeSavedSearches(dialog) {
+    const input = dialog.querySelector('[cmdk-input]');
+    if (!input) return;
+    await loadSavedSearches();
+    const list = dialog.querySelector('[cmdk-list]');
+    if (commandPaletteDisposed || !list || !dialog.isConnected || dialog.querySelector(`#${NATIVE_SAVED_ID}`)) return;
+    const block = document.createElement('div');
+    block.id = NATIVE_SAVED_ID;
+    block.setAttribute('role', 'group');
+    block.setAttribute('aria-label', 'Buscas salvas');
+    // Sem isto, o Enter num botão da faixa abriria o item selecionado na lista do site.
+    block.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); });
+    list.before(block);
+    renderNativeSavedSearches(block, input);
+    // O "X" do site limpa o campo sem disparar o evento input.
+    dialog.addEventListener('click', () => setTimeout(syncNativeSavedVisibility, 0));
+  }
+
+  if (IS_SIAGES_PAGE) {
+    document.addEventListener('input', syncNativeSavedVisibility);
+    nativeSavedObserver = new MutationObserver((records) => {
+      records.forEach((record) => record.addedNodes.forEach((node) => {
+        if (node.nodeType !== 1) return;
+        const dialog = node.matches('[role="dialog"]') ? node : node.querySelector('[role="dialog"]');
+        if (dialog) void attachNativeSavedSearches(dialog);
+      }));
+    });
+    nativeSavedObserver.observe(document.body, { childList: true });
+  }
+
   function initProcessBoxIdBadges() {
     if (!IS_SUAP_PAGE || commandPaletteDisposed) return;
 
@@ -7668,6 +7752,9 @@
         document.removeEventListener('keydown', commandPaletteKeydown, true);
         window.removeEventListener('message', windowMessageListener);
         document.removeEventListener('input', nativeSolrecfinInput);
+        document.removeEventListener('input', syncNativeSavedVisibility);
+        nativeSavedObserver?.disconnect();
+        document.getElementById(NATIVE_SAVED_ID)?.remove();
         document.removeEventListener('DOMContentLoaded', initProcessBoxIdBadges);
         document.removeEventListener('DOMContentLoaded', openFromHash);
         document.removeEventListener('DOMContentLoaded', initSuapFlowDomListener);
