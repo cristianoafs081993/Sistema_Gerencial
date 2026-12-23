@@ -380,6 +380,12 @@
     bar.id = IMR_BAR_ID;
     bar.setAttribute('role', 'region');
     bar.setAttribute('aria-label', `Fila de anexação ${queueName()} SIAGES`);
+    const noticePalette = globalThis.SiagesSuapTheme?.getNoticeStyles
+      ? globalThis.SiagesSuapTheme.getNoticeStyles(tone, globalThis.SiagesSuapTheme.detectSuapTheme())
+      : (tone === 'error'
+        ? { bg: '#fef2f2', border: '#fca5a5', text: '#7f1d1d', muted: '#991b1b', badgeBg: '#fee2e2', badgeText: '#991b1b' }
+        : { bg: '#f0f7ff', border: '#93c5fd', text: '#0f172a', muted: '#334155', badgeBg: '#dbeafe', badgeText: '#1d4ed8' });
+
     Object.assign(bar.style, {
       position: 'fixed',
       zIndex: '2147483646',
@@ -388,9 +394,9 @@
       width: 'min(440px, calc(100vw - 32px))',
       padding: '14px 16px',
       borderRadius: '12px',
-      background: tone === 'error' ? '#fef2f2' : '#f0f7ff',
-      color: tone === 'error' ? '#7f1d1d' : '#0f172a',
-      border: tone === 'error' ? '1px solid #fca5a5' : '1px solid #93c5fd',
+      background: noticePalette.bg,
+      color: noticePalette.text,
+      border: `1px solid ${noticePalette.border}`,
       boxShadow: '0 16px 36px rgba(15, 23, 42, 0.22)',
       fontFamily: 'system-ui, -apple-system, sans-serif',
       fontSize: '13px',
@@ -418,8 +424,8 @@
       fontWeight: '700',
       padding: '2px 8px',
       borderRadius: '999px',
-      background: tone === 'error' ? '#fee2e2' : '#dbeafe',
-      color: tone === 'error' ? '#991b1b' : '#1d4ed8',
+      background: noticePalette.badgeBg,
+      color: noticePalette.badgeText,
     });
     header.appendChild(badge);
     bar.appendChild(header);
@@ -438,7 +444,7 @@
       msgEl.textContent = message;
       Object.assign(msgEl.style, {
         fontSize: '12px',
-        color: tone === 'error' ? '#991b1b' : '#334155',
+        color: noticePalette.muted,
         marginBottom: '10px',
       });
       bar.appendChild(msgEl);

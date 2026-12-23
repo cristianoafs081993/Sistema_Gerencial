@@ -66,19 +66,34 @@ let siafiActiveTab = null;
 // A seção desejada só aparece quando está disponível (SIAFI aberto, superadmin);
 // até lá, o popup exibe o Início.
 const SECTION_STORAGE_KEY = 'siages-popup-section';
+const ACTION_TAB_STORAGE_KEY = 'siages-popup-actions-tab';
 const DEFAULT_SECTION = 'inicio';
-const SECTION_ALIASES = { templates: 'templates-forwards', account: 'inicio' };
+const DEFAULT_ACTION_TAB = 'forwards';
+const ACTION_TABS = ['forwards', 'documents', 'uploads', 'commands'];
+const SECTION_TO_ACTION_TAB = {
+  templates: 'forwards',
+  'templates-forwards': 'forwards',
+  'templates-documents': 'documents',
+  'templates-uploads': 'uploads',
+  'templates-commands': 'commands',
+};
+const SECTION_ALIASES = {
+  templates: 'templates-actions',
+  'templates-forwards': 'templates-actions',
+  'templates-documents': 'templates-actions',
+  'templates-uploads': 'templates-actions',
+  'templates-commands': 'templates-actions',
+  account: 'inicio',
+};
 const SETTINGS_WINDOW_SOURCE = 'siages-extension-settings';
 const SECTION_TITLES = {
   inicio: 'Início',
   account: 'Sua conta',
   siafi: 'Favorecidos SIAFI',
   snippets: 'Atalhos de texto',
-  'templates-forwards': 'Encaminhamentos',
-  'templates-documents': 'Modelos de documentos',
-  'templates-uploads': 'Uploads',
-  'templates-commands': 'Comandos da paleta',
   'templates-flows': 'Fluxos',
+  'templates-actions': 'Ações',
+  'siages-models': 'Modelos do SIAGES',
   'process-panel': 'Painel do processo',
   'process-box': 'Caixas de processos',
   plan: 'Atividades — Plano 8',
@@ -88,6 +103,11 @@ const SECTION_TITLES = {
 const navItems = Array.from(document.querySelectorAll('.nav-item[data-section]'));
 const navSubmenuToggles = Array.from(document.querySelectorAll('.nav-parent[aria-controls]'));
 const sectionViews = Array.from(document.querySelectorAll('.view[data-section]'));
+const actionTabButtons = Array.from(document.querySelectorAll('.actions-tab[data-action-tab]'));
+const actionTabPanels = Array.from(document.querySelectorAll('.action-tabpanel[data-action-panel]'));
+const actionsReturnFlowEl = document.getElementById('actions-return-flow');
+const actionsReturnFlowLabel = document.getElementById('actions-return-flow-label');
+const btnActionsReturnFlow = document.getElementById('btn-actions-return-flow');
 const navSiafiItem = document.getElementById('nav-siafi');
 const navSyncGroup = document.getElementById('nav-sync-group');
 const navAccountPresence = document.getElementById('nav-account-presence');
@@ -102,6 +122,19 @@ function resolveSection(name) {
   return SECTION_ALIASES[name] || name;
 }
 
+function readSavedActionTab() {
+  try {
+    const saved = localStorage.getItem(ACTION_TAB_STORAGE_KEY) || '';
+    return ACTION_TABS.includes(saved) ? saved : '';
+  } catch {
+    return '';
+  }
+}
+
+function saveActionTab(tab) {
+  try { localStorage.setItem(ACTION_TAB_STORAGE_KEY, tab); } catch { /* preferência opcional */ }
+}
+
 function parseTabId(value) {
   if (value === null || value === undefined || value === '') return null;
   const parsed = Number(value);
@@ -113,11 +146,18 @@ const requestedMode = pageParams.get('mode');
 let viewMode = requestedMode === 'popup' ? 'popup' : requestedMode === 'full' ? 'full' : 'auto';
 let sourceTabId = parseTabId(pageParams.get('sourceTabId'));
 let sourceWindowId = parseTabId(pageParams.get('sourceWindowId'));
-let initialRequestedSection = resolveSection(pageParams.get('section') || '');
+const rawInitialSection = pageParams.get('section') || '';
+const rawSavedSection = readSavedSection();
+let initialRequestedSection = resolveSection(rawInitialSection);
+let activeActionTab = SECTION_TO_ACTION_TAB[rawInitialSection]
+  || SECTION_TO_ACTION_TAB[rawSavedSection]
+  || readSavedActionTab()
+  || DEFAULT_ACTION_TAB;
 
-let desiredSection = initialRequestedSection || resolveSection(readSavedSection()) || DEFAULT_SECTION;
+let desiredSection = initialRequestedSection || resolveSection(rawSavedSection) || DEFAULT_SECTION;
 if (initialRequestedSection && initialRequestedSection !== 'siafi') {
   saveSection(initialRequestedSection);
+  if (SECTION_TO_ACTION_TAB[rawInitialSection]) saveActionTab(SECTION_TO_ACTION_TAB[rawInitialSection]);
 }
 let visibleSection = null;
 let userSelectedSection = false;
@@ -179,11 +219,12 @@ async function getTargetTab() {
 
 async function expandToFullTab() {
   const activeTab = await getTargetTab();
+  const targetSection = visibleSection === 'templates-actions' ? `templates-${activeActionTab}` : visibleSection;
   const payload = {
     source: SETTINGS_WINDOW_SOURCE,
     type: 'open-full-tab',
     ...(Number.isInteger(activeTab?.id) ? { sourceTabId: activeTab.id } : {}),
-    ...(visibleSection ? { section: visibleSection } : {}),
+    ...(targetSection ? { section: targetSection } : {}),
   };
   if (typeof chrome?.runtime?.sendMessage === 'function') {
     try {
@@ -201,7 +242,7 @@ async function expandToFullTab() {
     const params = new URLSearchParams({ mode: 'full' });
     if (Number.isInteger(activeTab?.id)) params.set('sourceTabId', String(activeTab.id));
     if (Number.isInteger(activeTab?.windowId)) params.set('sourceWindowId', String(activeTab.windowId));
-    if (visibleSection) params.set('section', visibleSection);
+    if (targetSection) params.set('section', targetSection);
     try {
       await Promise.resolve(chrome.tabs.create({ url: `${baseUrl}?${params.toString()}`, active: true }));
     } catch {
@@ -230,9 +271,38 @@ function isSectionAvailable(name) {
   return Boolean(view && !view.closest('[hidden]'));
 }
 
+function renderActionTabs() {
+  actionTabButtons.forEach((button) => {
+    const active = button.dataset.actionTab === activeActionTab;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-selected', String(active));
+  });
+  actionTabPanels.forEach((panel) => {
+    const active = panel.dataset.actionPanel === activeActionTab;
+    panel.classList.toggle('is-active', active);
+    panel.hidden = !active;
+  });
+}
+
+function selectActionTab(tab, { remember = true } = {}) {
+  if (!ACTION_TABS.includes(tab)) return;
+  activeActionTab = tab;
+  if (remember) saveActionTab(tab);
+  renderActionTabs();
+}
+
+function setReturnToFlowNotice(visible, label = '') {
+  if (!actionsReturnFlowEl) return;
+  actionsReturnFlowEl.hidden = !visible;
+  if (actionsReturnFlowLabel) {
+    actionsReturnFlowLabel.textContent = label || 'Você veio do editor de Fluxos.';
+  }
+}
+
 function renderSection() {
   const name = isSectionAvailable(desiredSection) ? desiredSection : DEFAULT_SECTION;
   if (workspaceSectionTitle) workspaceSectionTitle.textContent = SECTION_TITLES[name] || 'SIAGES';
+  renderActionTabs();
   if (name === visibleSection) return;
   visibleSection = name;
   sectionViews.forEach((view) => view.classList.toggle('is-active', view.dataset.section === name));
@@ -248,15 +318,22 @@ function renderSection() {
     toggle.classList.toggle('is-parent-active', hasActiveChild);
     if (hasActiveChild) setSubmenuExpanded(toggle, true);
   });
+  if (name !== 'templates-actions') setReturnToFlowNotice(false);
   if (popupContent) popupContent.scrollTop = 0;
 }
 
-function selectSection(name, { remember = true } = {}) {
+function selectSection(name, { remember = true, actionTab = null, fromFlow = false, flowLabel = '' } = {}) {
   const resolved = resolveSection(name);
+  const mappedTab = actionTab || SECTION_TO_ACTION_TAB[name] || null;
+  if (mappedTab) selectActionTab(mappedTab, { remember });
   desiredSection = resolved;
   if (remember) saveSection(resolved);
+  setReturnToFlowNotice(Boolean(fromFlow && resolved === 'templates-actions'), flowLabel);
   renderSection();
 }
+
+globalThis.selectSection = selectSection;
+globalThis.selectActionTab = selectActionTab;
 
 function updateNavVisibility() {
   if (navSiafiItem) navSiafiItem.hidden = Boolean(siafiFavorecidosCard?.hidden ?? true);
@@ -304,6 +381,16 @@ navItems.forEach((item) => {
     userSelectedSection = true;
     selectSection(item.dataset.section);
   });
+});
+actionTabButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    selectActionTab(button.dataset.actionTab);
+    if (popupContent) popupContent.scrollTop = 0;
+  });
+});
+btnActionsReturnFlow?.addEventListener('click', () => {
+  setReturnToFlowNotice(false);
+  selectSection('templates-flows');
 });
 navSubmenuToggles.forEach((toggle) => {
   toggle.addEventListener('click', () => {
@@ -1935,7 +2022,7 @@ void initializeSnippets();
 // Modelos e preenchimentos: atalhos de encaminhamento, de upload e de documento da paleta, e
 // partes fixas do despacho de liquidação. Regras e padrões ficam em user-preferences.js.
 const preferencesApi = globalThis.SiagesUserPreferences || null;
-const templatesViews = ['templates-forwards-panel', 'templates-documents-panel', 'templates-uploads-panel', 'templates-commands-panel', 'templates-flows-panel']
+const templatesViews = ['templates-flows-panel', 'templates-actions-panel']
   .map((id) => document.getElementById(id))
   .filter(Boolean);
 const navTemplatesGroup = document.getElementById('nav-templates-group');
@@ -2699,11 +2786,15 @@ function createRowButton(kind, label, onClick) {
   return button;
 }
 
-function createShortcutRow({ shortcut, name, meta, editing, onEdit, onRemove, secondaryAction = null }) {
+function createShortcutRow({ shortcut, name, meta, flows = [], editing, onEdit, onRemove, secondaryAction = null }) {
+  const flowList = Array.isArray(flows) ? flows : [];
+  const usageLabel = flowList.length
+    ? (flowList.length === 1 ? `No fluxo "${flowList[0].nome}"` : `Em ${flowList.length} fluxos`)
+    : '';
   const row = document.createElement('div');
   row.className = `shortcut-row${editing ? ' is-editing' : ''}`;
   row.dataset.shortcut = shortcut;
-  row.title = `${shortcut} · ${name}${meta ? ` · ${meta}` : ''}`;
+  row.title = [shortcut, name, meta, usageLabel].filter(Boolean).join(' · ');
   const trigger = document.createElement('span');
   trigger.className = 'snippet-trigger';
   trigger.textContent = shortcut;
@@ -2713,8 +2804,27 @@ function createShortcutRow({ shortcut, name, meta, editing, onEdit, onRemove, se
   nameEl.title = name;
   const metaEl = document.createElement('span');
   metaEl.className = 'shortcut-meta';
-  metaEl.textContent = meta;
-  metaEl.title = meta;
+  if (meta) {
+    const metaTextEl = document.createElement('span');
+    metaTextEl.className = 'shortcut-meta-text';
+    metaTextEl.textContent = meta;
+    metaTextEl.title = meta;
+    metaEl.append(metaTextEl);
+  }
+  if (flowList.length) {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'flow-usage-pill';
+    pill.textContent = usageLabel;
+    pill.title = flowList.length === 1
+      ? `Abrir fluxo "${flowList[0].nome}"`
+      : `Usado nos fluxos: ${flowList.map((flow) => flow.nome).join(', ')}`;
+    pill.addEventListener('click', (event) => {
+      event.stopPropagation();
+      flowEditorApi()?.open?.(flowList.length === 1 ? flowList[0].id : null);
+    });
+    metaEl.append(pill);
+  }
   const actions = document.createElement('div');
   actions.className = 'row-actions';
   // Modelos fixos (despacho do SIAGES) trocam Excluir por Restaurar padrão.
@@ -2727,45 +2837,29 @@ function createShortcutRow({ shortcut, name, meta, editing, onEdit, onRemove, se
   return row;
 }
 
-// Lista de atalhos de um submenu: criar, editar (atalho e nome inclusive), excluir e desfazer.
-// O atalho é único entre as três listas (user-preferences.js valida contra todas).
-// Com o editor de fluxos, a linha do atalho mostra em quantos fluxos ele aparece (a próxima ação
-// agora mora no fluxo). Sem o editor, mostra o encadeamento antigo.
+// Lista de atalhos de uma aba de Ações: criar, editar (atalho e nome inclusive), excluir e desfazer.
+// O atalho é único entre as listas (user-preferences.js valida contra todas).
+// A linha e o formulário mostram em quais fluxos a ação aparece (encadeamento mora em Fluxos).
 const flowEditorApi = () => globalThis.SiagesFlowEditor || null;
 const FLOWS_MODE = Boolean(globalThis.SiagesFlows);
 
+function flowsForRef(sourceRef) {
+  return sourceRef ? (flowEditorApi()?.flowsUsing?.(sourceRef) || []) : [];
+}
+
 function describeFlowUsage(sourceRef) {
-  const flows = flowEditorApi()?.flowsUsing?.(sourceRef) || [];
+  const flows = flowsForRef(sourceRef);
   if (!flows.length) return '';
   return flows.length === 1 ? `No fluxo "${flows[0].nome}"` : `Em ${flows.length} fluxos`;
 }
 
-function appendNextActionMeta(metaText, nextAction, sourceRef = null) {
-  if (FLOWS_MODE) {
-    const usage = sourceRef ? describeFlowUsage(sourceRef) : '';
-    return usage ? (metaText ? `${metaText} · ${usage}` : usage) : metaText;
-  }
-  const nextRef = preferencesApi?.normalizeNextAction?.(nextAction);
-  if (!nextRef) return metaText;
-  const info = preferencesApi.describeActionRef(nextRef, userPreferences);
-  const nextLabel = `Próxima: ${info?.shortLabel || nextRef}`;
-  return metaText ? `${metaText} · ${nextLabel}` : nextLabel;
-}
-
 function createChainFieldController({ prefix, getSourceRef }) {
   const fieldsetEl = document.getElementById(`${prefix}-chain-fieldset`);
-  const enabledEl = document.getElementById(`${prefix}-chain-enabled`);
-  const targetFieldEl = document.getElementById(`${prefix}-chain-target-field`);
-  const targetEl = document.getElementById(`${prefix}-chain-target`);
-  // Com fluxos, o campo vira um resumo: em quais fluxos o atalho aparece e um atalho para a tela
-  // Fluxos. O encadeamento antigo gravado no atalho é preservado como está (read devolve o valor).
+  // Preserva eventual encadeamento antigo salvo no armazenamento sem exibir controles legados;
+  // exibe o resumo dos fluxos em que a ação participa com atalho direto para a tela Fluxos.
   let storedValue = '';
-  let flowsInfoEl = null;
-  if (FLOWS_MODE && fieldsetEl) {
-    fieldsetEl.querySelector('legend').textContent = 'Fluxos';
-    [enabledEl?.closest('label'), targetFieldEl, document.getElementById(`${prefix}-chain-hint`)].forEach((node) => { if (node) node.hidden = true; });
-    if (enabledEl) enabledEl.disabled = true;
-    if (targetEl) targetEl.disabled = true;
+  let flowsInfoEl = fieldsetEl?.querySelector('.chain-flows-info') || null;
+  if (fieldsetEl && !flowsInfoEl) {
     flowsInfoEl = document.createElement('div');
     flowsInfoEl.className = 'chain-flows-info';
     fieldsetEl.appendChild(flowsInfoEl);
@@ -2773,7 +2867,7 @@ function createChainFieldController({ prefix, getSourceRef }) {
 
   function renderFlowsInfo(sourceRef) {
     if (!flowsInfoEl) return;
-    const flows = sourceRef?.id ? (flowEditorApi()?.flowsUsing?.(sourceRef) || []) : [];
+    const flows = sourceRef?.id ? flowsForRef(sourceRef) : [];
     const text = document.createElement('span');
     text.textContent = flows.length
       ? `Aparece em ${flows.length === 1 ? '1 fluxo' : `${flows.length} fluxos`}: ${flows.map((flow) => flow.nome).join(', ')}.`
@@ -2786,89 +2880,27 @@ function createChainFieldController({ prefix, getSourceRef }) {
     flowsInfoEl.replaceChildren(text, open);
   }
 
-  function populate(sourceRef, selectedValue = '') {
-    if (!targetEl || !preferencesApi?.listChainTargetGroups) return;
-    const normalizedSelected = preferencesApi.normalizeNextAction(selectedValue);
-    const groups = preferencesApi.listChainTargetGroups(sourceRef, userPreferences);
-    const nodes = [];
-    const placeholder = document.createElement('option');
-    placeholder.value = '';
-    placeholder.textContent = groups.length ? 'Escolha a próxima automação' : 'Nenhuma outra automação compatível';
-    nodes.push(placeholder);
-    let foundSelected = false;
-    for (const group of groups) {
-      const optgroup = document.createElement('optgroup');
-      optgroup.label = group.label;
-      for (const entry of group.items) {
-        const option = document.createElement('option');
-        option.value = entry.ref;
-        option.textContent = entry.label;
-        if (entry.ref === normalizedSelected) foundSelected = true;
-        optgroup.appendChild(option);
-      }
-      nodes.push(optgroup);
-    }
-    targetEl.replaceChildren(...nodes);
-    targetEl.value = foundSelected ? normalizedSelected : '';
-  }
-
-  function syncVisibility() {
-    if (!enabledEl || !targetFieldEl || !targetEl) return;
-    const available = !fieldsetEl?.hidden;
-    enabledEl.disabled = !available;
-    const showTarget = available && enabledEl.checked;
-    targetFieldEl.hidden = !showTarget;
-    targetEl.disabled = !showTarget;
-  }
+  function populate() {}
 
   function fill(nextAction = '', { available = true, sourceRef = null } = {}) {
     storedValue = preferencesApi?.normalizeNextAction?.(nextAction) || '';
-    if (FLOWS_MODE) {
-      if (fieldsetEl) fieldsetEl.hidden = !available || !(sourceRef || getSourceRef?.())?.id;
-      renderFlowsInfo(sourceRef || getSourceRef?.());
-      return;
-    }
-    if (fieldsetEl) fieldsetEl.hidden = !available;
-    if (!available) {
-      if (enabledEl) enabledEl.checked = false;
-      if (targetEl) targetEl.value = '';
-      syncVisibility();
-      return;
-    }
-    const normalized = preferencesApi?.normalizeNextAction?.(nextAction) || '';
     const ref = sourceRef || getSourceRef?.();
-    populate(ref, normalized);
-    if (enabledEl) enabledEl.checked = Boolean(normalized);
-    syncVisibility();
+    if (fieldsetEl) fieldsetEl.hidden = !available || !ref?.id;
+    renderFlowsInfo(ref);
   }
 
   function read() {
-    if (FLOWS_MODE) return storedValue;
-    if (!isEnabled()) return '';
-    return preferencesApi?.normalizeNextAction?.(targetEl?.value) || '';
+    return storedValue;
   }
 
   function isEnabled() {
-    if (FLOWS_MODE) return false;
-    return Boolean(enabledEl && !fieldsetEl?.hidden && !enabledEl.disabled && enabledEl.checked);
+    return false;
   }
 
   function reset() {
     storedValue = '';
-    if (enabledEl) enabledEl.checked = false;
-    if (targetEl) targetEl.value = '';
-    syncVisibility();
+    if (fieldsetEl) fieldsetEl.hidden = true;
   }
-
-  enabledEl?.addEventListener('change', () => {
-    if (enabledEl.checked) {
-      populate(getSourceRef?.(), targetEl?.value || '');
-    }
-    syncVisibility();
-    if (enabledEl.checked && targetEl && !targetEl.value) {
-      targetEl.focus?.();
-    }
-  });
 
   return { populate, fill, read, isEnabled, reset };
 }
@@ -2885,7 +2917,8 @@ function createShortcutListController(config) {
     const rows = items().map((item, index) => createShortcutRow({
       shortcut: item.shortcut,
       name: config.title(item),
-      meta: appendNextActionMeta(config.meta(item, index), item.nextAction, { kind: config.kind, id: item.shortcut }),
+      meta: config.meta(item, index),
+      flows: flowsForRef({ kind: config.kind, id: item.shortcut }),
       editing: editorOpen && index === state.editingIndex,
       onEdit: () => open(index),
       onRemove: () => { void remove(index); },
@@ -3411,13 +3444,37 @@ const documentShortcutList = createShortcutListController({
 });
 
 // O editor de fluxos avisa quando os fluxos mudam: as linhas dos atalhos mostram o uso em fluxos.
-window.addEventListener('siages-flows-changed', () => { if (userPreferences) renderShortcutLists(); });
+window.addEventListener('siages-flows-changed', () => {
+  if (!userPreferences) return;
+  renderShortcutLists();
+  renderDespachoModels();
+  renderDocumentGroups();
+});
+
+function updateActionTabCounts() {
+  if (!userPreferences) return;
+  const counts = {
+    forwards: (userPreferences.forwardShortcuts || []).length,
+    documents: (userPreferences.documentShortcuts || []).length
+      + (preferencesApi?.DESPACHO_MODELOS?.length || 0)
+      + (userPreferences.documentGroups || []).length,
+    uploads: (userPreferences.uploadShortcuts || []).length,
+    commands: (preferencesApi?.PALETTE_COMMANDS || []).length,
+  };
+  for (const [tab, count] of Object.entries(counts)) {
+    const badge = document.querySelector(`[data-action-count="${tab}"]`);
+    if (!badge) continue;
+    badge.textContent = String(count);
+    badge.hidden = !count;
+  }
+}
 
 function renderShortcutLists() {
   forwardShortcutList.render();
   uploadShortcutList.render();
   documentShortcutList.render();
   renderPaletteCommands();
+  updateActionTabCounts();
 }
 
 // Comandos fixos da paleta (condh, solrecfin, enc...): uma linha por comando; só o atalho é configurável.
@@ -3446,7 +3503,8 @@ function renderPaletteCommands() {
     return createShortcutRow({
       shortcut,
       name: command.label,
-      meta: appendNextActionMeta(baseMeta, nextAction, { kind: 'command', id: command.id }),
+      meta: baseMeta,
+      flows: flowsForRef({ kind: 'command', id: command.id }),
       editing: editorOpen && commandEditing === command.id,
       onEdit: () => openCommandEditor(command.id),
       secondaryAction: {
@@ -3716,6 +3774,7 @@ function renderDespachoModels() {
         userPreferences.despachoDocumentos?.[modelo.id]?.templateId ? `Modelo SUAP #${userPreferences.despachoDocumentos[modelo.id].templateId}` : '',
         corpo,
       ].filter(Boolean).join(' · '),
+      flows: flowsForRef(`despacho:${modelo.code}`),
       editing: editorOpen && despachoEditing === modelo.id,
       onEdit: () => openDespachoEditor(modelo.id),
       secondaryAction: {
@@ -3885,16 +3944,19 @@ function renderDocumentGroups() {
     empty.className = 'helper';
     empty.textContent = 'Junte documentos parecidos num grupo para usá-los como uma só etapa de fluxo.';
     groupListEl.replaceChildren(empty);
+    updateActionTabCounts();
     return;
   }
   groupListEl.replaceChildren(...groups.map((group) => createShortcutRow({
     shortcut: group.id,
     name: group.nome,
-    meta: appendNextActionMeta(group.membros.map((ref) => preferencesApi.describeActionRef(ref, userPreferences)?.title || ref).join(' · '), null, `grupo:${group.id}`),
+    meta: group.membros.map((ref) => preferencesApi.describeActionRef(ref, userPreferences)?.title || ref).join(' · '),
+    flows: flowsForRef(`grupo:${group.id}`),
     editing: editorOpen && groupEditing === group.id,
     onEdit: () => openGroupEditor(group.id),
     onRemove: () => { void removeDocumentGroup(group.id); },
   })));
+  updateActionTabCounts();
 }
 
 function openGroupEditor(id = '') {
@@ -4456,7 +4518,13 @@ async function removeMinutaModel(id) {
   }
 }
 
-if (!minutaApi) document.getElementById('minuta-panel')?.setAttribute('hidden', '');
+const navSiagesModelsItem = document.getElementById('nav-siages-models');
+const siagesModelsPanel = document.getElementById('siages-models-panel');
+if (!minutaApi) {
+  navSiagesModelsItem?.setAttribute('hidden', '');
+  siagesModelsPanel?.setAttribute('hidden', '');
+  document.getElementById('minuta-panel')?.setAttribute('hidden', '');
+}
 document.getElementById('btn-minuta-new')?.addEventListener('click', () => openMinutaEditor(''));
 document.getElementById('btn-minuta-cancel')?.addEventListener('click', closeMinutaEditor);
 document.getElementById('btn-minuta-suap-capture')?.addEventListener('click', () => {

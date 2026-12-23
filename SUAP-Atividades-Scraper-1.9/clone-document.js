@@ -194,8 +194,14 @@
     notice.style.fontFamily = 'Arial, sans-serif';
     notice.style.fontSize = '13px';
     notice.style.lineHeight = '1.4';
-    notice.style.color = '#ffffff';
-    notice.style.background = type === 'error' ? '#b91c1c' : '#047857';
+    const noticePalette = globalThis.SiagesSuapTheme?.getNoticeStyles
+      ? globalThis.SiagesSuapTheme.getNoticeStyles(type === 'error' ? 'error' : 'info', globalThis.SiagesSuapTheme.detectSuapTheme())
+      : null;
+    notice.style.color = noticePalette?.accentText || '#ffffff';
+    notice.style.background = noticePalette?.accentBg || (type === 'error' ? '#b91c1c' : '#047857');
+    if (noticePalette?.border) {
+      notice.style.border = `1px solid ${noticePalette.border}`;
+    }
     document.body.appendChild(notice);
   }
 

@@ -115,6 +115,37 @@
   --suape-cp-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 
+#suape-cp-overlay[data-theme="high-contrast"],
+#suape-cp-detail-overlay[data-theme="high-contrast"] {
+  --suape-cp-bg: #000000;
+  --suape-cp-dialog-bg: #000000;
+  --suape-cp-header-bg: #000000;
+  --suape-cp-border: #ffff00;
+  --suape-cp-border-subtle: #ffff00;
+  --suape-cp-text: #ffffff;
+  --suape-cp-text-muted: #facc15;
+  --suape-cp-text-dim: #fde047;
+  --suape-cp-primary: #ffff00;
+  --suape-cp-primary-soft: rgba(255, 255, 0, 0.22);
+  --suape-cp-primary-border: #ffff00;
+  --suape-cp-chip-bg: #141414;
+  --suape-cp-chip-border: #ffff00;
+  --suape-cp-chip-text: #ffffff;
+  --suape-cp-chip-hover-bg: #262626;
+  --suape-cp-chip-active-bg: #ffff00;
+  --suape-cp-chip-active-text: #000000;
+  --suape-cp-screen-icon-bg: #141414;
+  --suape-cp-screen-icon-color: #ffff00;
+  --suape-cp-kbd-bg: #141414;
+  --suape-cp-kbd-border: #ffff00;
+  --suape-cp-kbd-text: #ffff00;
+  --suape-cp-footer-bg: #000000;
+  --suape-cp-item-hover: rgba(255, 255, 0, 0.2);
+  --suape-cp-item-selected: rgba(255, 255, 0, 0.24);
+  --suape-cp-item-selected-border: #ffff00;
+  --suape-cp-shadow: 0 0 0 2px #ffff00, 0 25px 50px -12px rgba(0, 0, 0, 0.85);
+}
+
 #suape-cp-overlay *,
 #suape-cp-detail-overlay * {
   box-sizing: border-box !important;

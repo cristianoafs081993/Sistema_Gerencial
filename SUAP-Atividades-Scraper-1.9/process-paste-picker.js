@@ -790,6 +790,10 @@
     overlayEl.setAttribute('role', 'dialog');
     overlayEl.setAttribute('aria-modal', 'true');
     overlayEl.setAttribute('aria-label', 'Colar dados do processo');
+    if (globalThis.SiagesSuapTheme?.isSuapHost?.()) {
+      const detectedTheme = globalThis.SiagesSuapTheme.detectSuapTheme();
+      globalThis.SiagesSuapTheme.applyToPastePicker(overlayEl, detectedTheme);
+    }
 
     const modalEl = document.createElement('div');
     modalEl.id = MODAL_ID;

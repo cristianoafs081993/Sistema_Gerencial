@@ -4056,35 +4056,78 @@
   } catch (_) {}
 
   const THEME_STORAGE_KEY = 'siages-palette-theme';
-  let currentPaletteTheme = 'light'; // 'light' | 'dark'
+  let currentPaletteTheme = IS_SUAP_PAGE ? 'auto' : 'light'; // 'auto' (no SUAP) | 'light' | 'dark'
+  let detectedSuapPaletteTheme = null;
+  let suapPaletteThemeWatcherDispose = null;
 
   try {
     const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-    if (savedTheme === 'light' || savedTheme === 'dark') {
+    if (savedTheme === 'light' || savedTheme === 'dark' || (IS_SUAP_PAGE && savedTheme === 'auto')) {
       currentPaletteTheme = savedTheme;
     }
   } catch (_) {}
 
-  function getEffectiveTheme() {
-    return currentPaletteTheme === 'dark' ? 'dark' : 'light';
+  function getSuapPaletteThemeApi() {
+    return IS_SUAP_PAGE ? (globalThis.SiagesSuapTheme || null) : null;
   }
 
-  function applyPaletteTheme(theme) {
-    currentPaletteTheme = theme;
+  function detectSuapPaletteTheme() {
+    const api = getSuapPaletteThemeApi();
+    if (!api?.detectSuapTheme) return null;
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch (_) {}
-
-    const effective = getEffectiveTheme();
-    if (overlayEl) {
-      overlayEl.dataset.theme = effective;
+      return api.detectSuapTheme();
+    } catch {
+      return null;
     }
-    if (detailOverlayEl) {
-      detailOverlayEl.dataset.theme = effective;
+  }
+
+  function getEffectiveTheme() {
+    if (currentPaletteTheme === 'dark' || currentPaletteTheme === 'light') {
+      return currentPaletteTheme;
+    }
+    if (IS_SUAP_PAGE && detectedSuapPaletteTheme?.detected) {
+      return detectedSuapPaletteTheme.mode;
+    }
+    return 'light';
+  }
+
+  function applyPaletteTheme(theme, options = {}) {
+    const normalized = theme === 'dark' || theme === 'light' || (IS_SUAP_PAGE && theme === 'auto')
+      ? theme
+      : (IS_SUAP_PAGE ? 'auto' : 'light');
+    currentPaletteTheme = normalized;
+    if (options.persist) {
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, normalized);
+      } catch (_) {}
     }
 
-    const iconHtml = effective === 'dark' ? ICONS.sun : ICONS.moon;
-    const titleText = effective === 'dark' ? 'Alternar para modo claro' : 'Alternar para modo escuro';
+    const api = getSuapPaletteThemeApi();
+    if (IS_SUAP_PAGE && api) {
+      detectedSuapPaletteTheme = detectSuapPaletteTheme();
+    }
+
+    const targets = [overlayEl, detailOverlayEl].filter(Boolean);
+    let effective = getEffectiveTheme();
+    if (IS_SUAP_PAGE && api?.applyToCommandPalette) {
+      effective = api.applyToCommandPalette(targets, detectedSuapPaletteTheme, { overrideMode: currentPaletteTheme });
+    } else {
+      targets.forEach((el) => {
+        el.dataset.theme = effective;
+        delete el.dataset.suapTheme;
+      });
+    }
+
+    const isDarkVisual = effective === 'dark' || effective === 'high-contrast';
+    const iconHtml = isDarkVisual ? ICONS.sun : ICONS.moon;
+    let titleText = isDarkVisual ? 'Alternar para modo claro' : 'Alternar para modo escuro';
+    if (IS_SUAP_PAGE) {
+      if (currentPaletteTheme === 'auto' && detectedSuapPaletteTheme?.detected) {
+        titleText = `Seguindo tema do SUAP (${detectedSuapPaletteTheme.label}) · Clique para alternar`;
+      } else if (currentPaletteTheme !== 'auto') {
+        titleText = `${currentPaletteTheme === 'dark' ? 'Modo escuro' : 'Modo claro'} manual · Clique para alternar`;
+      }
+    }
 
     const mainBtn = overlayEl?.querySelector('#suape-cp-theme-toggle');
     if (mainBtn) {
@@ -4101,9 +4144,37 @@
   }
 
   function togglePaletteTheme() {
+    if (IS_SUAP_PAGE && getSuapPaletteThemeApi()) {
+      const currentEffective = getEffectiveTheme();
+      const detectedMode = detectedSuapPaletteTheme?.detected ? detectedSuapPaletteTheme.mode : 'light';
+      const detectedIsDark = detectedMode === 'dark' || detectedMode === 'high-contrast';
+      if (currentPaletteTheme === 'auto') {
+        applyPaletteTheme(detectedIsDark ? 'light' : 'dark', { persist: true });
+        return;
+      }
+      if ((detectedIsDark && currentPaletteTheme === 'light') || (!detectedIsDark && currentPaletteTheme === 'dark')) {
+        applyPaletteTheme(currentEffective === 'dark' ? 'light' : 'dark', { persist: true });
+        return;
+      }
+      applyPaletteTheme('auto', { persist: true });
+      return;
+    }
     const current = getEffectiveTheme();
     const next = current === 'dark' ? 'light' : 'dark';
-    applyPaletteTheme(next);
+    applyPaletteTheme(next, { persist: true });
+  }
+
+  if (IS_SUAP_PAGE && getSuapPaletteThemeApi()?.watchSuapTheme) {
+    suapPaletteThemeWatcherDispose = getSuapPaletteThemeApi().watchSuapTheme((nextTheme) => {
+      detectedSuapPaletteTheme = nextTheme;
+      if (currentPaletteTheme === 'auto') {
+        applyPaletteTheme('auto', { persist: false });
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      suapPaletteThemeWatcherDispose?.();
+      suapPaletteThemeWatcherDispose = null;
+    });
   }
 
   // Create Palette DOM (Exact match with SIAGES UI)
@@ -7820,6 +7891,8 @@
       showReport: month => { createPaletteDOM(); openSolrecfinReport(month); },
       destroy: () => {
         commandPaletteDisposed = true;
+        suapPaletteThemeWatcherDispose?.();
+        suapPaletteThemeWatcherDispose = null;
         activeSuapFlow = null;
         pendingSiafiChain = null;
         clearInterval(siafiConfirmPollTimer);
