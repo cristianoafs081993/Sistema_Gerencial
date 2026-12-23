@@ -6,6 +6,7 @@ import {
   buildPncpAtaLink,
   buildVigenciaWindows,
   isAtaVigente,
+  descricaoContemTermos,
   mapAtaCaronaItem,
   mapAtaRegistroPreco,
   mapAtaRegistroPrecoAdesao,
@@ -209,6 +210,14 @@ describe('janelas, rodizio e carona', () => {
       linkAtaPncp: 'https://pncp.gov.br/app/atas/00394429000100/2025/3576/1',
     }));
     expect(mapAtaCaronaItem({ numeroAtaRegistroPreco: '1/2025', codigoUnidadeGerenciadora: '1', numeroItem: '1', itemExcluido: true })).toBeNull();
+  });
+
+  it('filtra a carona pelas palavras da busca, com acento e palavra quebrada pela API', () => {
+    expect(descricaoContemTermos('CADEIRAS PLÁSTICAS, cor branca', ['cadeira', 'plastica'])).toBe(true);
+    expect(descricaoContemTermos('desmontagem de cade iras empilháveis', ['cadeira'])).toBe(true);
+    expect(descricaoContemTermos('Locação de capa para mesas', ['cadeira'])).toBe(false);
+    expect(descricaoContemTermos('Papel para 4 usos', ['a4'])).toBe(false);
+    expect(descricaoContemTermos(null, [])).toBe(true);
   });
 
   it('monta link do PNCP a partir do numero de controle da ata', () => {
