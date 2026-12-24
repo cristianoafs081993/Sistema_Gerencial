@@ -64,6 +64,7 @@
     reextractRequested: false,
   };
   const LC_MAX_DOCUMENTS = 15;
+  const CHECKLIST_MAX_DOCUMENTS = 200;
   const LC_MAX_TEXT_CHARS = 500000;
   const LC_DOCUMENT_PRIORITY = /oficio|memorando|relacao|lista|planilha|folha|bolsa|bolsista|pagamento|requerimento/;
   let documentAnalysisObserver = null;
@@ -1994,8 +1995,8 @@
     const acao = sanitizeDespachoAcao(acaoArg); if (acao) context.payload.despachoAcao = acao;
     const overlay = document.createElement('div'); overlay.id = MODAL_ID; overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true'); Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483647', background: 'rgba(15,23,42,.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' });
     const modalPanel = document.createElement('div'); Object.assign(modalPanel.style, { position: 'relative', width: 'min(1240px,96vw)', height: 'min(920px,94vh)', overflow: 'hidden', borderRadius: '12px', background: '#fff' });
-    const frame = document.createElement('iframe'); frame.id = IFRAME_ID; frame.src = `${SIAGES_ORIGIN}/suap-extensao/despacho`; frame.title = 'Gerador de Despacho de Liquidação do SIAGES'; frame.allow = 'clipboard-read; clipboard-write'; Object.assign(frame.style, { width: '100%', height: '100%', border: '0' });
-    const receive = (event) => { if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-ready')) frame.contentWindow?.postMessage(context, SIAGES_ORIGIN); if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-close')) cleanup(); };
+    const frame = document.createElement('iframe'); frame.id = IFRAME_ID; frame.src = `${SIAGES_ORIGIN}/suap-extensao/despacho`; frame.title = 'Gerador de documentos do SIAGES'; frame.allow = 'clipboard-read; clipboard-write'; Object.assign(frame.style, { width: '100%', height: '100%', border: '0' });
+    const receive = (event) => { if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-ready')) frame.contentWindow?.postMessage(context, SIAGES_ORIGIN); if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-close')) cleanup(); void replyChecklistRequest(event, frame); };
     const cleanup = () => { window.removeEventListener('message', receive); closeModal(); }; frame.addEventListener('load', () => frame.contentWindow?.postMessage(context, SIAGES_ORIGIN)); window.addEventListener('message', receive); overlay.addEventListener('click', (event) => { if (event.target === overlay) cleanup(); }); modalPanel.append(frame); overlay.appendChild(modalPanel); document.body.appendChild(overlay);
   }
 
@@ -2034,7 +2035,7 @@
     if (parsed.body) walk(parsed.body);
     return out.replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
-  function collectLcDocumentSources() {
+  function collectDocumentSources() {
     const seen = new Set();
     const sources = [];
     document.querySelectorAll('a[href]').forEach((link) => {
@@ -2049,6 +2050,10 @@
       const scanned = /visualizar_documento_digitalizado/.test(url.pathname);
       sources.push({ ...source, title: title.slice(0, 500), type: type.slice(0, 200), kind: scanned ? 'pdf' : 'text' });
     });
+    return sources;
+  }
+  function collectLcDocumentSources() {
+    const sources = collectDocumentSources();
     const priority = (item) => (LC_DOCUMENT_PRIORITY.test(normalizeDocumentReviewText(`${item.type} ${item.title}`)) ? 0 : 1);
     return sources.sort((a, b) => priority(a) - priority(b)).slice(0, LC_MAX_DOCUMENTS);
   }
@@ -2069,6 +2074,26 @@
     } catch (error) {
       return { ...base, error: error instanceof Error ? error.message : 'Falha ao ler o documento.' };
     }
+  }
+  // Lista de verificacao (Gerar documento): a janela do SIAGES pede a relacao de documentos do processo e
+  // depois um documento por vez. So entrega o que esta na pagina deste processo.
+  async function replyChecklistRequest(event, frame) {
+    const reply = (type, payload, transfer = []) => frame.contentWindow?.postMessage({ source: 'siages-suap-extension', type, version: 1, payload: { suapId: getProcessId(), ...payload } }, SIAGES_ORIGIN, transfer);
+    const isList = isSiagesFrameMessage(event, frame, 'siages:suap-checklist-list-request');
+    if (!isList && !isSiagesFrameMessage(event, frame, 'siages:suap-checklist-document-request')) return;
+    if (event.data.payload?.suapId !== getProcessId()) return;
+    const sources = collectDocumentSources();
+    if (isList) {
+      reply('siages:suap-checklist-list-result', {
+        total: sources.length,
+        documents: sources.slice(0, CHECKLIST_MAX_DOCUMENTS).map((item) => ({ id: item.documentId, title: item.title, type: item.type, kind: item.kind })),
+      });
+      return;
+    }
+    const source = sources.find((item) => item.documentId === event.data.payload?.documentId);
+    if (!source) return;
+    const result = await readLcDocument(source);
+    reply('siages:suap-checklist-document-result', { document: result }, result.bytes ? [result.bytes] : []);
   }
   async function collectLcDocuments() {
     const documents = [];
