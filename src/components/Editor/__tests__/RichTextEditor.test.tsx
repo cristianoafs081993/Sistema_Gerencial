@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import RichTextEditor from '@/components/Editor/RichTextEditor';
 import { PENDING_FIELD_HIGHLIGHT_CLASS } from '@/lib/pendingFieldHighlight';
@@ -58,5 +58,32 @@ describe('RichTextEditor', () => {
     expect(screen.getByRole('button', { name: 'Negrito' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Centralizar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Desfazer' })).toBeInTheDocument();
+  });
+
+  it('mantem a tabela depois de editar quando permiteTabelas esta ligado', async () => {
+    const onChange = vi.fn();
+    render(<RichTextEditor content="<p>Itens</p><table><tbody><tr><td><p>Banco</p></td></tr></tbody></table>" onChange={onChange} permiteTabelas />);
+    await screen.findByText('Banco');
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Centralizar' }));
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const html = String(onChange.mock.calls.at(-1)?.[0]);
+    expect(html).toContain('text-align: center');
+    expect(html).toContain('<table');
+    expect(html).toContain('Banco');
+  });
+
+  it('avisa ja a primeira edicao quando o HTML recebido so muda de forma no editor', async () => {
+    const onChange = vi.fn();
+    render(<RichTextEditor content="<p><b>Clausula</b></p>" onChange={onChange} />);
+    await screen.findByText('Clausula');
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Centralizar' }));
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0]).toContain('<strong>Clausula</strong>');
   });
 });

@@ -166,7 +166,7 @@ aside{width:350px;background:#fff;border-radius:6px}input{width:90%;padding:8px;
 
   // ===== Painel do processo =====
   const panel = await open('https://suap.ifrn.edu.br/processo_eletronico/processo/498930/',
-    ['suap-theme.js', 'extension-auth-client.js', 'user-preferences.js', 'invoice-dedupe.js', 'process-document.js'], ['process-toolkit.css']);
+    ['suap-theme.js', 'extension-auth-client.js', 'user-preferences.js', 'invoice-dedupe.js', 'process-classifier.js', 'process-document.js'], ['process-toolkit.css']);
   await panel.waitForSelector('#siages-suap-finance-frame', { state: 'attached' });
   await shot(panel, 'painel-lendo');
   await panel.evaluate(({ process, finance }) => {

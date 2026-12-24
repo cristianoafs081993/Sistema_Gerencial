@@ -4056,35 +4056,78 @@
   } catch (_) {}
 
   const THEME_STORAGE_KEY = 'siages-palette-theme';
-  let currentPaletteTheme = 'light'; // 'light' | 'dark'
+  let currentPaletteTheme = IS_SUAP_PAGE ? 'auto' : 'light'; // 'auto' (no SUAP) | 'light' | 'dark'
+  let detectedSuapPaletteTheme = null;
+  let suapPaletteThemeWatcherDispose = null;
 
   try {
     const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-    if (savedTheme === 'light' || savedTheme === 'dark') {
+    if (savedTheme === 'light' || savedTheme === 'dark' || (IS_SUAP_PAGE && savedTheme === 'auto')) {
       currentPaletteTheme = savedTheme;
     }
   } catch (_) {}
 
-  function getEffectiveTheme() {
-    return currentPaletteTheme === 'dark' ? 'dark' : 'light';
+  function getSuapPaletteThemeApi() {
+    return IS_SUAP_PAGE ? (globalThis.SiagesSuapTheme || null) : null;
   }
 
-  function applyPaletteTheme(theme) {
-    currentPaletteTheme = theme;
+  function detectSuapPaletteTheme() {
+    const api = getSuapPaletteThemeApi();
+    if (!api?.detectSuapTheme) return null;
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch (_) {}
-
-    const effective = getEffectiveTheme();
-    if (overlayEl) {
-      overlayEl.dataset.theme = effective;
+      return api.detectSuapTheme();
+    } catch {
+      return null;
     }
-    if (detailOverlayEl) {
-      detailOverlayEl.dataset.theme = effective;
+  }
+
+  function getEffectiveTheme() {
+    if (currentPaletteTheme === 'dark' || currentPaletteTheme === 'light') {
+      return currentPaletteTheme;
+    }
+    if (IS_SUAP_PAGE && detectedSuapPaletteTheme?.detected) {
+      return detectedSuapPaletteTheme.mode;
+    }
+    return 'light';
+  }
+
+  function applyPaletteTheme(theme, options = {}) {
+    const normalized = theme === 'dark' || theme === 'light' || (IS_SUAP_PAGE && theme === 'auto')
+      ? theme
+      : (IS_SUAP_PAGE ? 'auto' : 'light');
+    currentPaletteTheme = normalized;
+    if (options.persist) {
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, normalized);
+      } catch (_) {}
     }
 
-    const iconHtml = effective === 'dark' ? ICONS.sun : ICONS.moon;
-    const titleText = effective === 'dark' ? 'Alternar para modo claro' : 'Alternar para modo escuro';
+    const api = getSuapPaletteThemeApi();
+    if (IS_SUAP_PAGE && api) {
+      detectedSuapPaletteTheme = detectSuapPaletteTheme();
+    }
+
+    const targets = [overlayEl, detailOverlayEl].filter(Boolean);
+    let effective = getEffectiveTheme();
+    if (IS_SUAP_PAGE && api?.applyToCommandPalette) {
+      effective = api.applyToCommandPalette(targets, detectedSuapPaletteTheme, { overrideMode: currentPaletteTheme });
+    } else {
+      targets.forEach((el) => {
+        el.dataset.theme = effective;
+        delete el.dataset.suapTheme;
+      });
+    }
+
+    const isDarkVisual = effective === 'dark' || effective === 'high-contrast';
+    const iconHtml = isDarkVisual ? ICONS.sun : ICONS.moon;
+    let titleText = isDarkVisual ? 'Alternar para modo claro' : 'Alternar para modo escuro';
+    if (IS_SUAP_PAGE) {
+      if (currentPaletteTheme === 'auto' && detectedSuapPaletteTheme?.detected) {
+        titleText = `Seguindo tema do SUAP (${detectedSuapPaletteTheme.label}) · Clique para alternar`;
+      } else if (currentPaletteTheme !== 'auto') {
+        titleText = `${currentPaletteTheme === 'dark' ? 'Modo escuro' : 'Modo claro'} manual · Clique para alternar`;
+      }
+    }
 
     const mainBtn = overlayEl?.querySelector('#suape-cp-theme-toggle');
     if (mainBtn) {
@@ -4101,9 +4144,37 @@
   }
 
   function togglePaletteTheme() {
+    if (IS_SUAP_PAGE && getSuapPaletteThemeApi()) {
+      const currentEffective = getEffectiveTheme();
+      const detectedMode = detectedSuapPaletteTheme?.detected ? detectedSuapPaletteTheme.mode : 'light';
+      const detectedIsDark = detectedMode === 'dark' || detectedMode === 'high-contrast';
+      if (currentPaletteTheme === 'auto') {
+        applyPaletteTheme(detectedIsDark ? 'light' : 'dark', { persist: true });
+        return;
+      }
+      if ((detectedIsDark && currentPaletteTheme === 'light') || (!detectedIsDark && currentPaletteTheme === 'dark')) {
+        applyPaletteTheme(currentEffective === 'dark' ? 'light' : 'dark', { persist: true });
+        return;
+      }
+      applyPaletteTheme('auto', { persist: true });
+      return;
+    }
     const current = getEffectiveTheme();
     const next = current === 'dark' ? 'light' : 'dark';
-    applyPaletteTheme(next);
+    applyPaletteTheme(next, { persist: true });
+  }
+
+  if (IS_SUAP_PAGE && getSuapPaletteThemeApi()?.watchSuapTheme) {
+    suapPaletteThemeWatcherDispose = getSuapPaletteThemeApi().watchSuapTheme((nextTheme) => {
+      detectedSuapPaletteTheme = nextTheme;
+      if (currentPaletteTheme === 'auto') {
+        applyPaletteTheme('auto', { persist: false });
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      suapPaletteThemeWatcherDispose?.();
+      suapPaletteThemeWatcherDispose = null;
+    });
   }
 
   // Create Palette DOM (Exact match with SIAGES UI)
@@ -7426,6 +7497,90 @@
   };
   if (IS_SIAGES_PAGE) document.addEventListener('input', nativeSolrecfinInput);
 
+  // No SIAGES o Ctrl+K abre a paleta do site, que não conhece as buscas salvas da extensão: a faixa
+  // abaixo é colocada acima da lista do site enquanto o campo está vazio.
+  const NATIVE_SAVED_ID = 'suape-native-saved-searches';
+  let nativeSavedObserver = null;
+
+  function syncNativeSavedVisibility() {
+    const block = document.getElementById(NATIVE_SAVED_ID);
+    if (!block) return;
+    const input = block.closest('[role="dialog"]')?.querySelector('[cmdk-input]');
+    block.hidden = !savedSearchesCache.length || Boolean(input?.value.trim());
+  }
+
+  function openSavedSearchFromNative(entry, input) {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    clearTimeout(solrecfinNativeTimer);
+    solrecfinNativeTimer = setTimeout(() => {
+      openPalette();
+      restoreSavedSearch(entry);
+    }, 0);
+  }
+
+  function renderNativeSavedSearches(block, input) {
+    const title = document.createElement('span');
+    title.className = 'suape-native-saved-title';
+    title.textContent = 'Buscas salvas';
+    block.replaceChildren(title, ...savedSearchesCache.map((entry) => {
+      const item = document.createElement('span');
+      item.className = 'suape-native-saved-item';
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'suape-native-saved-open';
+      const scopeLabel = SAVED_SCOPE_LABELS[entry.scope] || '';
+      open.textContent = scopeLabel ? `${entry.query} (${scopeLabel})` : entry.query;
+      open.title = `Refazer a busca: ${entry.query}`;
+      open.addEventListener('click', () => openSavedSearchFromNative(entry, input));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'suape-native-saved-remove';
+      remove.textContent = '×';
+      remove.title = 'Tirar das buscas salvas';
+      remove.setAttribute('aria-label', `Tirar ${entry.query} das buscas salvas`);
+      remove.addEventListener('click', () => {
+        const key = savedSearchKey(entry);
+        savedSearchesCache = savedSearchesCache.filter((saved) => savedSearchKey(saved) !== key);
+        writePaletteStorage({ [SAVED_SEARCHES_STORAGE_KEY]: savedSearchesCache });
+        renderNativeSavedSearches(block, input);
+        input.focus();
+      });
+      item.append(open, remove);
+      return item;
+    }));
+    syncNativeSavedVisibility();
+  }
+
+  async function attachNativeSavedSearches(dialog) {
+    const input = dialog.querySelector('[cmdk-input]');
+    if (!input) return;
+    await loadSavedSearches();
+    const list = dialog.querySelector('[cmdk-list]');
+    if (commandPaletteDisposed || !list || !dialog.isConnected || dialog.querySelector(`#${NATIVE_SAVED_ID}`)) return;
+    const block = document.createElement('div');
+    block.id = NATIVE_SAVED_ID;
+    block.setAttribute('role', 'group');
+    block.setAttribute('aria-label', 'Buscas salvas');
+    // Sem isto, o Enter num botão da faixa abriria o item selecionado na lista do site.
+    block.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); });
+    list.before(block);
+    renderNativeSavedSearches(block, input);
+    // O "X" do site limpa o campo sem disparar o evento input.
+    dialog.addEventListener('click', () => setTimeout(syncNativeSavedVisibility, 0));
+  }
+
+  if (IS_SIAGES_PAGE) {
+    document.addEventListener('input', syncNativeSavedVisibility);
+    nativeSavedObserver = new MutationObserver((records) => {
+      records.forEach((record) => record.addedNodes.forEach((node) => {
+        if (node.nodeType !== 1) return;
+        const dialog = node.matches('[role="dialog"]') ? node : node.querySelector('[role="dialog"]');
+        if (dialog) void attachNativeSavedSearches(dialog);
+      }));
+    });
+    nativeSavedObserver.observe(document.body, { childList: true });
+  }
+
   function initProcessBoxIdBadges() {
     if (!IS_SUAP_PAGE || commandPaletteDisposed) return;
 
@@ -7736,6 +7891,8 @@
       showReport: month => { createPaletteDOM(); openSolrecfinReport(month); },
       destroy: () => {
         commandPaletteDisposed = true;
+        suapPaletteThemeWatcherDispose?.();
+        suapPaletteThemeWatcherDispose = null;
         activeSuapFlow = null;
         pendingSiafiChain = null;
         clearInterval(siafiConfirmPollTimer);
@@ -7755,6 +7912,9 @@
         document.removeEventListener('keydown', commandPaletteKeydown, true);
         window.removeEventListener('message', windowMessageListener);
         document.removeEventListener('input', nativeSolrecfinInput);
+        document.removeEventListener('input', syncNativeSavedVisibility);
+        nativeSavedObserver?.disconnect();
+        document.getElementById(NATIVE_SAVED_ID)?.remove();
         document.removeEventListener('DOMContentLoaded', initProcessBoxIdBadges);
         document.removeEventListener('DOMContentLoaded', openFromHash);
         document.removeEventListener('DOMContentLoaded', initSuapFlowDomListener);

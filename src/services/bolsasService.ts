@@ -59,6 +59,14 @@ export type CompetenciaParaAvaliar = BolsaCompetencia & {
   projeto: Pick<BolsaProjeto, 'id' | 'titulo' | 'tipo' | 'orientador_nome'> | null;
 };
 
+/** ID do processo no SUAP: só dígitos, ou extraído de um endereço como .../processo_eletronico/processo/123456/. */
+export function idDoProcessoSuap(valor: string): string {
+  const texto = valor.trim();
+  const daUrl = texto.match(/\/processo(?:_eletronico\/(?:processo|visualizar_processo|documento_upload))?\/(\d{1,20})\b/)?.[1];
+  if (daUrl) return daUrl;
+  return /^\d{1,20}$/.test(texto) ? texto : '';
+}
+
 export const bolsasService = {
   // ---------------- projetos
   /** O banco já limita ao campus do usuário; o filtro aqui alinha o superadmin ao campus escolhido. */
@@ -302,10 +310,9 @@ export const bolsasService = {
    * Põe na fila da extensão os PDFs aprovados das parcelas e pede que ela abra o upload do processo
    * no SUAP com cada arquivo já anexado (mesmo caminho do IMR). Devolve quantos documentos entraram.
    */
-  async iniciarAnexacaoSuap(projeto: Pick<BolsaProjeto, 'id' | 'processo_suap'>, competenciaIds: string[]): Promise<number> {
-    const processo = projeto.processo_suap.trim();
-    const chave = processo.replace(/\D/g, '');
-    if (chave.length !== 17) throw new Error('Informe o processo do SUAP do projeto em Dados básicos.');
+  async iniciarAnexacaoSuap(projetoId: string, idProcessoSuap: string, competenciaIds: string[]): Promise<number> {
+    const suapId = idDoProcessoSuap(idProcessoSuap);
+    if (!suapId) throw new Error('Informe o ID do processo no SUAP (o número que aparece no endereço da página do processo).');
     if (!competenciaIds.length) throw new Error('Marque parcelas que já tenham documentos.');
     const { data, error } = await supabase
       .from('bolsa_competencia_documentos')
@@ -321,11 +328,10 @@ export const bolsasService = {
     const { data: lote, error: erroLote } = await supabase
       .from('bolsa_suap_upload_batches')
       .insert({
-        projeto_id: projeto.id,
+        projeto_id: projetoId,
         competencia_ids: competenciaIds,
         document_ids: documentos.map((doc) => doc.id),
-        suap_processo_numero: processo,
-        suap_processo_key: chave,
+        suap_processo_id: suapId,
       })
       .select('id')
       .single();

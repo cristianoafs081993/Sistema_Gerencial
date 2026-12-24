@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.166');
+    expect(manifest.version).toBe('1.9.170');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -34,7 +34,7 @@ describe('pacote da extensao Suape 1.9', () => {
 
     expect(uploadDoc).toMatchObject({
       matches: ['https://suap.ifrn.edu.br/processo_eletronico/documento_upload/*'],
-      js: ['upload-document.js'],
+      js: ['suap-theme.js', 'upload-document.js'],
       run_at: 'document_idle',
     });
     const select2Bridge = manifest.content_scripts.find((entry: { js: string[] }) => entry.js.includes('select2-bridge-main.js'));
@@ -81,7 +81,8 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(planPattern.test('https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/8/?unidade_gestora=1&projeto=&etapa=&origem_recurso=&relatorioplanoatividade_form=Aguarde...')).toBe(true);
     expect(planPattern.test('https://suap.ifrn.edu.br/plan_estrategico/plano_concluido/7/')).toBe(false);
     expect(plan.js).toEqual(['extension-auth-client.js', 'plan-summary.js']);
-    expect(process.js).toEqual(['extension-auth-client.js', 'user-preferences.js', 'invoice-dedupe.js', 'process-document.js']);
+    expect(process.js).toEqual(['extension-auth-client.js', 'user-preferences.js', 'invoice-dedupe.js', 'suap-theme.js', 'process-classifier.js', 'process-document.js']);
+    expect(fs.existsSync(extensionFixturePath('suap-theme.js'))).toBe(true);
     expect(fs.readFileSync(extensionFixturePath('plan-summary.js'), 'utf8')).toContain('siages-plan-column-sort');
     expect(process.matches).not.toContain(plan.matches[0]);
     expect(comprasnet).toMatchObject({
@@ -93,7 +94,7 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(suapCommandPalette).toMatchObject({
       matches: ['https://suap.ifrn.edu.br/*'],
       css: ['command-palette.css'],
-      js: ['extension-auth-client.js', 'user-preferences.js', 'command-palette.js'],
+      js: ['extension-auth-client.js', 'user-preferences.js', 'suap-theme.js', 'command-palette.js'],
       run_at: 'document_idle',
       all_frames: true,
     });
@@ -385,7 +386,7 @@ describe('pacote da extensao Suape 1.9', () => {
         'https://cnetmobile.estaleiro.serpro.gov.br/*',
       ],
       css: ['process-paste-picker.css'],
-      js: ['invoice-dedupe.js', 'process-paste-picker.js'],
+      js: ['invoice-dedupe.js', 'suap-theme.js', 'process-paste-picker.js'],
       run_at: 'document_idle',
       all_frames: true,
     });

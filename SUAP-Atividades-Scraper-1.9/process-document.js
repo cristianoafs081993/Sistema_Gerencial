@@ -11,7 +11,6 @@
   const FINANCE_PANEL_ID = 'siages-suap-finance-panel';
   const SIAGES_ORIGIN = 'https://www.siages.com.br';
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1ucWh3eXJ6aGd5a2pseXlxb2RkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyNzk4NjIsImV4cCI6MjA4NTg1NTg2Mn0.g9h5nF0l8yKG-yjQRI8i_mq084IzKTrH64F2FpreVIg';
-  const THEME_KEY = 'siages-toolkit-theme';
   const COLLAPSED_KEY = 'siages-toolkit-collapsed';
   const SECTIONS_COLLAPSED_KEY = 'siages-toolkit-sections-collapsed';
   const SNIPPETS_KEY = 'siages-snippets';
@@ -27,12 +26,24 @@
   const PROCESS_STATE_KEY_PREFIX = 'siages-process-state:';
   const PROCESS_MAPPING_KEY_PREFIX = 'siages-process-mapping:';
   const PROCESS_STEP_KEY_PREFIX = 'siages-process-step:';
+  // { manual: true } quando o usuário pediu "Refazer extração"; { skipped: true, kind, at } quando o processo
+  // não é de pagamento. O background.js lê a mesma chave para não reabrir o processo a cada sincronização.
+  const PROCESS_DECISION_KEY_PREFIX = 'siages-process-decision:';
   const DOCUMENT_REVIEW_MAX_BYTES = 20 * 1024 * 1024;
   const DOCUMENT_VIEWER_PATH = /^\/documento_eletronico\/visualizar_documento(?:_digitalizado)?\/(\d+)\/?$/;
   const SCANNED_DOCUMENT_PATH = /^\/documento_eletronico\/visualizar_documento_digitalizado\/\d+\/?$/;
+  const MAIN_PROCESS_VIEW_PATH = /^\/processo_eletronico\/(?:processo|visualizar_processo)\/\d+\/?$/;
+  const PROCESS_ACTION_SUBPAGE_PATH = /^\/processo_eletronico\/processo\/[a-z_]+\/\d+\/?$/i;
 
   function isScannedDocumentPage() {
     return SCANNED_DOCUMENT_PATH.test(location.pathname);
+  }
+  function isCompactCollapsiblePage(host = null) {
+    if (isScannedDocumentPage() || PROCESS_ACTION_SUBPAGE_PATH.test(location.pathname)) return true;
+    if (!MAIN_PROCESS_VIEW_PATH.test(location.pathname) && host?.matches?.('main, #content, .content, #main, [role="main"], body')) {
+      return true;
+    }
+    return false;
   }
   const DEFAULT_SNIPPETS = {
     '/ifrn': 'Instituto Federal de Educação, Ciência e Tecnologia do Rio Grande do Norte',
@@ -41,19 +52,24 @@
     '/atpub': 'Atenciosamente, servidor público do IFRN – Campus Currais Novos',
   };
   const state = {
-    activeTab: 'summary', theme: 'dark', collapsed: false, maximized: false, snapshot: null,
+    activeTab: 'summary', theme: 'dark', detectedSuapTheme: null, collapsed: false, maximized: false, snapshot: null,
     syncStatus: { stage: 'checking', message: 'Preparando a consulta do processo...' },
-    financeSummary: null, hasFinanceSummary: false, flow: null, selectedMappingId: '', manualStepNodeId: '', mappings: [], customMappings: [], snippets: { ...DEFAULT_SNIPPETS }, editingKey: null,
+    financeSummary: null, hasFinanceSummary: false, financeEmptyMessage: '', financeLoadingMessage: '',
+    flow: null, selectedMappingId: '', manualStepNodeId: '', mappings: [], customMappings: [], snippets: { ...DEFAULT_SNIPPETS }, editingKey: null,
     collapsedSections: new Set(),
     authSession: null,
     lcStatus: null,
     beneficiaryDocs: null,
+    processSkipped: false,
+    reextractRequested: false,
   };
   const LC_MAX_DOCUMENTS = 15;
+  const CHECKLIST_MAX_DOCUMENTS = 200;
   const LC_MAX_TEXT_CHARS = 500000;
   const LC_DOCUMENT_PRIORITY = /oficio|memorando|relacao|lista|planilha|folha|bolsa|bolsista|pagamento|requerimento/;
   let documentAnalysisObserver = null;
   let documentAnalysisCleanup = null;
+  let suapThemeWatcherDispose = null;
 
   function cleanText(value) { return value ? String(value).replace(/\s+/g, ' ').trim() : ''; }
   function normalizeDocumentReviewText(value) {
@@ -762,6 +778,7 @@
         },
         ...(session ? { extensionSession: { accessToken: session.accessToken, ...(session.expiresAt ? { expiresAt: session.expiresAt } : {}), ...(session.campusUasg ? { campusUasg: session.campusUasg } : (state.campusUasg ? { campusUasg: state.campusUasg } : {})) } } : {}),
         ...(despachoModelo ? { despachoModelo } : {}),
+        ...(state.reextractRequested ? { refazerExtracao: true } : {}),
       },
     };
   }
@@ -822,64 +839,89 @@
     return document.querySelector('main, #content, .content, #main, [role="main"]') || document.body;
   }
 
-  function buildShell() {
+  function buildShell(compactCollapsible = isCompactCollapsiblePage()) {
     const root = document.createElement('section');
     root.id = ROOT_ID;
     root.dataset.theme = state.theme;
-    root.dataset.collapsed = String(state.collapsed);
-    root.dataset.maximized = String(state.maximized);
-    root.setAttribute('aria-label', 'Suape - ferramentas do processo');
+    root.dataset.scanned = String(compactCollapsible);
+    root.dataset.collapsed = String(compactCollapsible ? state.collapsed : false);
+    root.dataset.maximized = 'false';
+    root.setAttribute('aria-label', 'SIAGES - ferramentas do processo');
     const collapseLabel = state.collapsed ? 'Expandir painel' : 'Minimizar painel';
     const collapseIcon = state.collapsed ? '+' : '−';
-    root.innerHTML = `
-      <div class="suape-shell">
+    const scannedHeaderHtml = compactCollapsible
+      ? `
         <header class="suape-header">
           <div class="suape-brand">
             <div class="suape-brand-row">
               <strong class="suape-brand-title">SIAGES</strong>
               <div class="suape-header-actions">
                 <button type="button" class="suape-icon-button" data-action="collapse" aria-label="${collapseLabel}" title="${collapseLabel}">${collapseIcon}</button>
-                <button type="button" class="suape-icon-button" data-action="maximize" aria-label="Maximizar painel" title="Maximizar painel">⛶</button>
               </div>
             </div>
-            <small class="suape-brand-subtitle">Sistema Integrado de Administração e Gestão Estratégica</small>
           </div>
-        </header>
-        <nav class="suape-tabs" role="tablist" aria-label="Ferramentas">
-          <button class="suape-tab" role="tab" data-tab="summary" aria-selected="true">Resumo</button>
-          <button class="suape-tab" role="tab" data-tab="finance" aria-selected="false">Orçamentário</button>
-          <button class="suape-tab" role="tab" data-tab="shortcuts" aria-selected="false">Atalhos</button>
-          <button class="suape-tab" role="tab" data-tab="ai" aria-selected="false">IA</button>
-          <button class="suape-tab" role="tab" data-tab="settings" aria-selected="false">Config.</button>
-        </nav>
+        </header>`
+      : '';
+    root.innerHTML = `
+      <div class="suape-shell">${scannedHeaderHtml}
         <div class="suape-panels">
           <section class="suape-panel" data-panel="summary" data-active="true"></section>
-          <section class="suape-panel" data-panel="finance" data-active="false"></section>
-          <section class="suape-panel" data-panel="shortcuts" data-active="false"></section>
-          <section class="suape-panel" data-panel="ai" data-active="false"></section>
-          <section class="suape-panel" data-panel="settings" data-active="false"></section>
         </div>
       </div>`;
-    root.querySelector('[data-action="collapse"]').addEventListener('click', toggleCollapsed);
-    root.querySelector('[data-action="maximize"]').addEventListener('click', toggleMaximized);
-    root.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => selectTab(button.dataset.tab)));
+    root.querySelector('[data-action="collapse"]')?.addEventListener('click', toggleCollapsed);
     return root;
   }
   function selectTab(tab) {
-    state.activeTab = tab;
+    state.activeTab = tab || 'summary';
     const root = document.getElementById(ROOT_ID);
-    root?.querySelectorAll('[data-tab]').forEach((button) => button.setAttribute('aria-selected', String(button.dataset.tab === tab)));
-    root?.querySelectorAll('[data-panel]').forEach((panel) => { panel.dataset.active = String(panel.dataset.panel === tab); });
+    const panelEl = root?.querySelector('[data-panel="summary"]');
+    if (panelEl) panelEl.dataset.active = 'true';
     persistProcessState();
   }
-  async function toggleTheme() {
-    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  function getSuapThemeApi() {
+    return globalThis.SiagesSuapTheme || null;
+  }
+  function detectCurrentSuapTheme(hostEl = null) {
+    const api = getSuapThemeApi();
+    if (!api?.detectSuapTheme) return null;
+    try {
+      return api.detectSuapTheme({ hostEl });
+    } catch {
+      return null;
+    }
+  }
+  function getThemedTargets(extraTargets = []) {
+    const targets = [];
     const root = document.getElementById(ROOT_ID);
-    if (root) root.dataset.theme = state.theme;
-    document.querySelectorAll('.siages-suap-document-ai-slot').forEach((slot) => { slot.dataset.theme = state.theme; });
-    await storageSet('local', { [THEME_KEY]: state.theme });
-    if (state.snapshot) renderSummary(state.snapshot);
-    if (window.__siagesLatestFinanceSummary) renderFinanceSummary(window.__siagesLatestFinanceSummary);
+    if (root) targets.push(root);
+    document.querySelectorAll('.siages-suap-document-ai-slot').forEach((slot) => targets.push(slot));
+    const bdocsModal = document.getElementById(BENEFICIARY_DOCS_MODAL_ID);
+    if (bdocsModal) targets.push(bdocsModal);
+    extraTargets.forEach((el) => { if (el && !targets.includes(el)) targets.push(el); });
+    return targets;
+  }
+  // O painel sempre segue o tema do SUAP; o modo escuro só vale quando o tema não é detectado.
+  function applyToolkitTheme(extraTargets = [], hostEl = null) {
+    const api = getSuapThemeApi();
+    state.detectedSuapTheme = detectCurrentSuapTheme(hostEl);
+    const targets = getThemedTargets(extraTargets);
+    if (api?.applyToToolkit) {
+      const overrideMode = state.detectedSuapTheme?.detected ? 'auto' : 'dark';
+      state.theme = api.applyToToolkit(targets, state.detectedSuapTheme, { overrideMode });
+      return state.theme;
+    }
+    state.theme = 'dark';
+    targets.forEach((el) => {
+      el.dataset.theme = state.theme;
+      delete el.dataset.suapTheme;
+    });
+    return state.theme;
+  }
+  function getModalSurfaceBackground() {
+    if (state.detectedSuapTheme?.detected && state.detectedSuapTheme.tokens?.surface) {
+      return state.detectedSuapTheme.tokens.surface;
+    }
+    return state.theme === 'light' ? '#ffffff' : '#18181b';
   }
   async function toggleCollapsed() {
     state.collapsed = !state.collapsed;
@@ -901,7 +943,7 @@
         maxButton.setAttribute('title', state.maximized ? 'Restaurar tamanho' : 'Maximizar painel');
       }
     }
-    if (!isScannedDocumentPage()) {
+    if (root?.dataset.scanned !== 'true' && !isCompactCollapsiblePage()) {
       await storageSet('local', { [COLLAPSED_KEY]: state.collapsed });
     }
   }
@@ -1034,10 +1076,84 @@
     });
     return notes;
   }
+  async function triggerGenerateDocument() {
+    if (!window.__suapeFlowChain?.groupDespachoAcao) { openModal(); return; }
+    let acao = null;
+    try { acao = await window.__suapeFlowChain?.groupDespachoAcao?.(getProcessId()); } catch { acao = null; }
+    openModal(acao || undefined);
+  }
+
+  function createGenerateDocumentButton() {
+    const button = createElement('button', 'suape-button suape-full', 'Gerar documento');
+    button.type = 'button';
+    button.dataset.action = 'generate-document';
+    // Se um fluxo ligado começa por "Despachos de liquidação (grupo)", o gerador já leva a próxima etapa dele.
+    button.addEventListener('click', () => { void triggerGenerateDocument(); });
+    return button;
+  }
+
+  function isSyncRunning() {
+    return !state.processSkipped && !['ready', 'error'].includes(state.syncStatus.stage);
+  }
+  function createReextractButton() {
+    const button = createElement('button', 'suape-button suape-button-secondary suape-full suape-reextract', 'Refazer extração');
+    button.type = 'button';
+    button.dataset.action = 'redo-extraction';
+    button.disabled = isSyncRunning();
+    button.addEventListener('click', () => { void requestReextraction(); });
+    return button;
+  }
+  function appendProcessActions(container) {
+    container.appendChild(createGenerateDocumentButton());
+    if (state.authSession?.accessToken) container.appendChild(createReextractButton());
+  }
+
+  function installActionBarGenerateButton() {
+    if (!getProcessId() || !MAIN_PROCESS_VIEW_PATH.test(location.pathname)) return;
+    if (document.querySelector('[data-siages-action-bar-generate]')) return;
+    const actionBar = document.querySelector('.action-bar-container ul.action-bar, ul.action-bar');
+    if (!actionBar) return;
+    const li = document.createElement('li');
+    li.className = 'siages-action-bar-item';
+    li.dataset.siagesActionBarGenerate = 'true';
+    const link = document.createElement('a');
+    link.href = '#';
+    link.className = 'btn primary';
+    link.setAttribute('role', 'button');
+    link.dataset.action = 'generate-document-actionbar';
+    const tokens = state.detectedSuapTheme?.tokens;
+    if (tokens?.primaryStrong) {
+      link.style.backgroundColor = tokens.primaryStrong;
+      link.style.borderColor = tokens.primaryStrong;
+      if (tokens.onPrimary) link.style.color = tokens.onPrimary;
+    }
+    const icon = document.createElement('span');
+    icon.className = 'fas fa-file-alt';
+    icon.setAttribute('aria-hidden', 'true');
+    link.append(icon, document.createTextNode(' Gerar documento'));
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      void triggerGenerateDocument();
+    });
+    li.appendChild(link);
+    actionBar.appendChild(li);
+  }
+
   function renderSummary(snapshot = state.snapshot) {
     const container = panel('summary'); if (!container) return;
-    container.innerHTML = ''; renderSyncStatus(container);
+    container.innerHTML = '';
+
+    const isAuthenticated = Boolean(state.authSession?.accessToken);
+    if (!isAuthenticated) {
+      renderLoginCard(container);
+    }
+
+    renderSyncStatus(container);
     const process = snapshot?.process;
+    const financeMount = createElement('div', 'suape-finance-mount');
+    financeMount.dataset.financeMount = 'true';
+    let generateButtonPlaced = false;
+    let financeInserted = false;
     // O número do processo é copiado no título da própria página do SUAP (installProcessTitleCopyButton).
     if (process) {
       const full = process.dadosCompletos || {}; const bank = full.dados_bancarios || {}; const taxes = full.retencoes_tributarias || {};
@@ -1065,17 +1181,28 @@
           appendCopyRow(section, 'Aluno', lcAluno.nome);
           appendCopyRow(section, 'CPF', lcAluno.cpf, true, true);
           if (!lcAluno.cpf) section.appendChild(createElement('p', 'suape-beneficiary-note', 'CPF do aluno não encontrado: confira na Lista de credores.'));
-          return;
-        }
-        if (lcVariosAlunos) {
+        } else if (lcVariosAlunos) {
           appendCopyRow(section, 'Alunos', `${lc.found} alunos (ver Lista de credores)`);
-          return;
+        } else {
+          appendCopyRow(section, 'Nome', process.beneficiario);
+          appendCopyRow(section, 'CPF/CNPJ', process.cpfCnpj, true, true);
         }
-        appendCopyRow(section, 'Nome', process.beneficiario);
-        appendCopyRow(section, 'CPF/CNPJ', process.cpfCnpj, true, true);
-        if (lc) section.appendChild(createElement('p', 'suape-beneficiary-note', 'Processo de bolsa: o beneficiário é o aluno. Confira na Lista de credores.'));
+        if (section.children.length > 0) {
+          const footer = createElement('div', 'suape-beneficiary-footer');
+          appendProcessActions(footer);
+          section.appendChild(footer);
+          generateButtonPlaced = true;
+        }
         // O assunto já aparece nos "Dados gerais" do SUAP, que ganham o botão de copiar (installPageCopyButtons).
       });
+      if (!generateButtonPlaced) {
+        const topActions = createElement('div', 'suape-top-actions');
+        appendProcessActions(topActions);
+        container.appendChild(topActions);
+        generateButtonPlaced = true;
+      }
+      container.appendChild(financeMount);
+      financeInserted = true;
       // As RPs/NPs são buscadas pelo CPF/CNPJ do extrator geral: em bolsa só valem se forem do próprio aluno.
       const docsDigits = String(state.beneficiaryDocs?.cpfCnpj || '').replace(/\D/g, '');
       const lcAlunoDigits = String(lcAluno?.cpf || '').replace(/\D/g, '');
@@ -1114,6 +1241,13 @@
         appendCopyRow(section, 'Análise', workflow.analiseLiquidacao?.resumo);
       });
     }
+    if (!generateButtonPlaced) {
+      const topActions = createElement('div', 'suape-top-actions');
+      appendProcessActions(topActions);
+      container.appendChild(topActions);
+    }
+    if (!financeInserted) container.appendChild(financeMount);
+    renderFinanceInto(financeMount);
     if (isSummaryBlockVisible('caminho-processo')) renderProcessFlow(container);
     if (isSummaryBlockVisible('lista-credores')) renderLcCard(container);
   }
@@ -1309,79 +1443,170 @@
   }
 
   function getThemeColors() {
-    return state.theme === 'dark'
-      ? { panelBg: '#17212f', panelBorder: '#314156', panelText: '#eef4f8', mutedText: '#9aabbc', heading: '#a7f3d0', chipBg: 'rgba(16,185,129,.18)', chipText: '#a7f3d0', metricBg: '#101722', metricBorder: '#314156', itemBg: '#17212f', accent: '#34d399' }
-      : { panelBg: '#fff', panelBorder: '#bbf7d0', panelText: '#0f172a', mutedText: '#475569', heading: '#065f46', chipBg: '#ecfdf5', chipText: '#047857', metricBg: '#f8fafc', metricBorder: '#e2e8f0', itemBg: '#fff', accent: '#047857' };
+    return {
+      panelBg: 'var(--suape-surface)',
+      panelBorder: 'var(--suape-border)',
+      panelText: 'var(--suape-text)',
+      mutedText: 'var(--suape-muted)',
+      heading: 'var(--suape-primary)',
+      chipBg: 'var(--suape-chip-bg, var(--suape-primary-soft))',
+      chipText: 'var(--suape-chip-text, var(--suape-primary))',
+      metricBg: 'var(--suape-bg)',
+      metricBorder: 'var(--suape-border)',
+      itemBg: 'var(--suape-surface)',
+      accent: 'var(--suape-primary)',
+    };
   }
-  function ensureFinancePanel() {
+  function getFinanceMount() {
+    return document.getElementById(ROOT_ID)?.querySelector('[data-finance-mount]') || panel('summary');
+  }
+  function ensureFinancePanel(mountEl = null) {
+    const mount = mountEl || getFinanceMount();
     let finance = document.getElementById(FINANCE_PANEL_ID);
-    if (!finance) { finance = document.createElement('section'); finance.id = FINANCE_PANEL_ID; finance.setAttribute('aria-live', 'polite'); panel('finance')?.appendChild(finance); }
+    if (!finance) {
+      finance = document.createElement('section');
+      finance.id = FINANCE_PANEL_ID;
+      finance.setAttribute('aria-live', 'polite');
+      mount?.appendChild(finance);
+    } else if (mount && finance.parentElement !== mount) {
+      mount.appendChild(finance);
+    }
     return finance;
   }
   function removeFinancePanel() { document.getElementById(FINANCE_PANEL_ID)?.remove(); }
-  function renderFinanceLoading(message) {
-    const finance = ensureFinancePanel(); finance.innerHTML = '';
-    const wrapper = createElement('div', 'suape-status', message || 'Consultando empenhos no SIAGES...'); wrapper.dataset.stage = 'checking'; finance.appendChild(wrapper);
+  function buildCollapsibleFinanceSection(title, populateBody) {
+    const sectionId = 'suape-sec-orcamentario';
+    const isCollapsed = isSectionCollapsed(sectionId);
+    const section = createElement('section', 'suape-section');
+    if (isCollapsed) section.classList.add('suape-section-collapsed');
+
+    const headerBtn = createElement('button', 'suape-section-header');
+    headerBtn.type = 'button';
+    headerBtn.setAttribute('aria-expanded', String(!isCollapsed));
+    headerBtn.setAttribute('aria-controls', `${sectionId}-body`);
+    headerBtn.appendChild(createElement('span', 'suape-section-title', title));
+    const chevron = createElement('span', 'suape-section-chevron', isCollapsed ? '▸' : '▾');
+    headerBtn.appendChild(chevron);
+
+    const body = createElement('div', 'suape-section-body');
+    body.id = `${sectionId}-body`;
+    if (isCollapsed) body.style.display = 'none';
+    populateBody(body);
+
+    headerBtn.addEventListener('click', () => {
+      const nextCollapsed = !section.classList.contains('suape-section-collapsed');
+      section.classList.toggle('suape-section-collapsed', nextCollapsed);
+      body.style.display = nextCollapsed ? 'none' : '';
+      headerBtn.setAttribute('aria-expanded', String(!nextCollapsed));
+      chevron.textContent = nextCollapsed ? '▸' : '▾';
+      toggleSectionCollapsed(sectionId, nextCollapsed);
+    });
+
+    section.append(headerBtn, body);
+    return section;
+  }
+  function renderFinanceInto(mountEl = null) {
+    const mount = mountEl || getFinanceMount();
+    if (!mount) return;
+    if (!isSummaryBlockVisible('orcamentario')) {
+      mount.innerHTML = '';
+      return;
+    }
+    if (state.financeSummary) {
+      const summary = state.financeSummary;
+      if (summary.status === 'missing-process' || summary.status === 'missing-beneficiary' || summary.status === 'empty') {
+        mount.innerHTML = '';
+        return;
+      }
+      const positiveCommitments = (summary.empenhos || []).filter((commitment) => Number(commitment.saldo) > 0);
+      if (!positiveCommitments.length) {
+        mount.innerHTML = '';
+        return;
+      }
+      const colors = getThemeColors();
+      const finance = ensureFinancePanel(mount);
+      finance.innerHTML = '';
+      const hasBeneficiaryCard = Boolean(document.getElementById('suape-sec-beneficiario-body'));
+      const section = buildCollapsibleFinanceSection('Orçamentário', (body) => {
+        const content = createElement('div', 'suape-finance-body');
+        const meta = createElement('div', 'suape-finance-meta');
+        if (!hasBeneficiaryCard) {
+          const beneficiary = createElement('span', '', summary.beneficiario?.nome || summary.beneficiario?.documento || 'Beneficiário identificado');
+          Object.assign(beneficiary.style, { color: colors.panelText, fontWeight: '600' });
+          meta.append(beneficiary);
+        }
+        if (summary.contrato?.numero) {
+          const chip = createElement('span', '', `Filtrado pelo contrato ${summary.contrato.numero}`);
+          Object.assign(chip.style, { display: 'inline-block', padding: '2px 7px', borderRadius: '999px', background: colors.chipBg, color: colors.chipText, fontSize: '10.5px', fontWeight: '700' });
+          meta.appendChild(chip);
+        }
+        if (meta.childNodes.length) content.appendChild(meta);
+        const list = createElement('div', 'suape-finance-list');
+        positiveCommitments.forEach((commitment) => {
+          const item = document.createElement('article'); Object.assign(item.style, { border: `1px solid ${colors.metricBorder}`, borderRadius: '9px', padding: '9px', background: colors.itemBg });
+          const number = createElement('strong', '', commitment.numero || 'Empenho sem \u00famero');
+          const balance = createElement('span', '', `Saldo ${formatCurrency(commitment.saldo)}`); Object.assign(balance.style, { color: colors.accent, fontWeight: '700' });
+          const toggle = document.createElement('button'); toggle.type = 'button'; toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', `Exibir liquida\u00e7\u00f5es de ${commitment.numero || 'empenho'}`);
+          Object.assign(toggle.style, { display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: '8px', border: '0', padding: '0', background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left' }); toggle.append(number, balance); item.appendChild(toggle);
+          const values = createElement('div', '', `Empenhado ${formatCurrency(commitment.empenhado)} \u00b7 Saldo ${formatCurrency(commitment.saldo)}`); Object.assign(values.style, { marginTop: '5px', color: colors.mutedText, fontSize: '11px' }); item.appendChild(values);
+          if ((commitment.liquidacoes || []).length) {
+            const liquidations = document.createElement('div'); liquidations.className = 'suape-liquidations'; Object.assign(liquidations.style, { marginTop: '9px', display: 'none', gap: '5px' }); liquidations.setAttribute('aria-hidden', 'true'); liquidations.appendChild(createElement('strong', '', 'Liquida\u00e7\u00f5es em cache'));
+            commitment.liquidacoes.forEach((liquidation) => {
+              const row = document.createElement('div'); Object.assign(row.style, { border: `1px solid ${colors.metricBorder}`, borderRadius: '7px', padding: '7px', background: colors.metricBg, fontSize: '11px' });
+              row.append(createElement('strong', '', liquidation.numero || 'NF sem \u00famero'), createElement('div', '', [formatDate(liquidation.data), liquidation.situacao].filter(Boolean).join(' - ')), createElement('div', '', liquidation.valor != null ? formatCurrency(liquidation.valor) : '-')); liquidations.appendChild(row);
+            });
+            item.appendChild(liquidations);
+            toggle.addEventListener('click', () => {
+              const expanded = toggle.getAttribute('aria-expanded') === 'true';
+              toggle.setAttribute('aria-expanded', String(!expanded)); liquidations.setAttribute('aria-hidden', String(expanded)); liquidations.style.display = expanded ? 'none' : 'grid';
+            });
+          }
+          list.appendChild(item);
+        });
+        content.appendChild(list);
+        body.appendChild(content);
+      });
+      finance.appendChild(section);
+      return;
+    }
+    if (state.financeEmptyMessage) {
+      const finance = ensureFinancePanel(mount);
+      finance.innerHTML = '';
+      finance.appendChild(buildCollapsibleFinanceSection('Orçamentário', (body) => {
+        body.appendChild(createElement('div', 'suape-empty', state.financeEmptyMessage));
+      }));
+      return;
+    }
+    mount.innerHTML = '';
+  }
+  function renderFinanceLoading() {
+    state.financeEmptyMessage = '';
   }
   function renderFinanceEmpty(message) {
-    const finance = ensureFinancePanel(); finance.innerHTML = '';
-    const section = createElement('section', 'suape-section'); section.append(createElement('h3', 'suape-section-title', 'SIAGES - Empenhos'), createElement('div', 'suape-empty', message)); finance.appendChild(section);
+    state.financeLoadingMessage = '';
+    state.financeEmptyMessage = message || '';
+    renderFinanceInto();
   }
   function renderFinanceSummary(summary) {
     state.financeSummary = summary;
     state.hasFinanceSummary = true;
+    state.financeLoadingMessage = '';
+    state.financeEmptyMessage = summary?.status === 'empty'
+      ? (summary.escopoContrato ? 'Nenhum empenho do beneficiário foi encontrado para o contrato deste processo.' : 'Nenhum empenho foi encontrado para o beneficiário identificado neste processo.')
+      : '';
     window.__siagesLatestFinanceSummary = summary;
     persistProcessState();
     if (!summary || summary.status === 'missing-process' || summary.status === 'missing-beneficiary') { removeFinancePanel(); persistProcessState(); return; }
-    if (summary.status === 'empty') { renderFinanceEmpty(summary.escopoContrato ? 'Nenhum empenho do beneficiário foi encontrado para o contrato deste processo.' : 'Nenhum empenho foi encontrado para o beneficiário identificado neste processo.'); return; }
-    const colors = getThemeColors(); const finance = ensureFinancePanel(); finance.innerHTML = '';
-    const wrapper = createElement('section', 'suape-section'); Object.assign(wrapper.style, { background: colors.panelBg, color: colors.panelText, borderColor: colors.panelBorder });
-    const header = document.createElement('div'); Object.assign(header.style, { padding: '12px', borderBottom: `1px solid ${colors.metricBorder}` });
-    const beneficiary = createElement('span', '', summary.beneficiario?.nome || summary.beneficiario?.documento || 'Beneficiário identificado'); Object.assign(beneficiary.style, { display: 'block', marginTop: '4px', color: colors.panelText }); header.append(beneficiary);
-    if (summary.contrato?.numero) { const chip = createElement('span', '', `Filtrado pelo contrato ${summary.contrato.numero}`); Object.assign(chip.style, { display: 'inline-block', marginTop: '7px', padding: '3px 7px', borderRadius: '999px', background: colors.chipBg, color: colors.chipText, fontSize: '11px', fontWeight: '700' }); header.appendChild(chip); }
-    const list = document.createElement('div'); Object.assign(list.style, { padding: '0 12px 12px', display: 'grid', gap: '8px' });
-    (summary.empenhos || []).filter((commitment) => Number(commitment.saldo) > 0).forEach((commitment) => {
-      const item = document.createElement('article'); Object.assign(item.style, { border: `1px solid ${colors.metricBorder}`, borderRadius: '9px', padding: '9px', background: colors.itemBg });
-      const number = createElement('strong', '', commitment.numero || 'Empenho sem \u00famero');
-      const balance = createElement('span', '', `Saldo ${formatCurrency(commitment.saldo)}`); Object.assign(balance.style, { color: colors.accent, fontWeight: '700' });
-      const toggle = document.createElement('button'); toggle.type = 'button'; toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', `Exibir liquida\u00e7\u00f5es de ${commitment.numero || 'empenho'}`);
-      Object.assign(toggle.style, { display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: '8px', border: '0', padding: '0', background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left' }); toggle.append(number, balance); item.appendChild(toggle);
-      const values = createElement('div', '', `Empenhado ${formatCurrency(commitment.empenhado)} \u00b7 Saldo ${formatCurrency(commitment.saldo)}`); Object.assign(values.style, { marginTop: '5px', color: colors.mutedText, fontSize: '11px' }); item.appendChild(values);
-      if ((commitment.liquidacoes || []).length) {
-        const liquidations = document.createElement('div'); liquidations.className = 'suape-liquidations'; Object.assign(liquidations.style, { marginTop: '9px', display: 'none', gap: '5px' }); liquidations.setAttribute('aria-hidden', 'true'); liquidations.appendChild(createElement('strong', '', 'Liquida\u00e7\u00f5es em cache'));
-        commitment.liquidacoes.forEach((liquidation) => {
-          const row = document.createElement('div'); Object.assign(row.style, { border: `1px solid ${colors.metricBorder}`, borderRadius: '7px', padding: '7px', background: colors.metricBg, fontSize: '11px' });
-          row.append(createElement('strong', '', liquidation.numero || 'NF sem \u00famero'), createElement('div', '', [formatDate(liquidation.data), liquidation.situacao].filter(Boolean).join(' - ')), createElement('div', '', liquidation.valor != null ? formatCurrency(liquidation.valor) : '-')); liquidations.appendChild(row);
-        });
-        item.appendChild(liquidations);
-        toggle.addEventListener('click', () => {
-          const expanded = toggle.getAttribute('aria-expanded') === 'true';
-          toggle.setAttribute('aria-expanded', String(!expanded)); liquidations.setAttribute('aria-hidden', String(expanded)); liquidations.style.display = expanded ? 'none' : 'grid';
-        });
-      }
-      list.appendChild(item);
-    });
-    wrapper.append(header, list); finance.appendChild(wrapper);
+    renderFinanceInto();
     persistProcessState();
   }
 
   function renderAiPanel() {
-    const container = panel('ai');
-    if (!container) return;
-    container.innerHTML = '';
-    const button = createElement('button', 'suape-button suape-full', 'Gerar documento');
-    button.type = 'button';
-    // Se um fluxo ligado começa por "Despachos de liquidação (grupo)", o gerador já leva a próxima etapa dele.
-    button.addEventListener('click', async () => {
-      if (!window.__suapeFlowChain?.groupDespachoAcao) { openModal(); return; }
-      let acao = null;
-      try { acao = await window.__suapeFlowChain?.groupDespachoAcao?.(getProcessId()); } catch { acao = null; }
-      openModal(acao || undefined);
-    });
-    container.appendChild(button);
+    // O botão "Gerar documento" fica fixo no topo do painel único (renderSummary).
   }
   function renderShortcuts(filter = '') {
-    const container = panel('shortcuts'); container.innerHTML = '';
+    const container = panel('shortcuts'); if (!container) return;
+    container.innerHTML = '';
     const help = createElement('p', 'suape-help', 'Digite um atalho seguido de espaço em qualquer campo de texto. Com a conta SIAGES conectada, os atalhos são compartilhados entre os perfis do Chrome.'); container.appendChild(help);
     const form = createElement('form', 'suape-form'); form.innerHTML = '<label>Atalho<input class="suape-input" name="trigger" placeholder="/exemplo" autocomplete="off"></label><label>Texto expandido<textarea class="suape-input" name="expansion" placeholder="Texto completo..."></textarea></label><div class="suape-form-actions"><button class="suape-button" type="submit">Salvar atalho</button><button class="suape-button suape-button-secondary" type="button" data-cancel hidden>Cancelar</button></div><div class="suape-help" data-form-message aria-live="polite"></div>';
     if (state.editingKey) { form.elements.trigger.value = state.editingKey; form.elements.expansion.value = state.snippets[state.editingKey]; form.querySelector('[data-cancel]').hidden = false; }
@@ -1464,52 +1689,30 @@
     });
   }
 
-  function renderSettings() {
-    const container = panel('settings'); container.innerHTML = '';
-    const themeSection = createElement('section', 'suape-section'); themeSection.appendChild(createElement('h3', 'suape-section-title', 'Aparência'));
-    const themeBody = createElement('div', 'suape-form'); themeBody.style.padding = '11px'; const themeButton = createElement('button', 'suape-button suape-button-secondary suape-full', state.theme === 'dark' ? 'Usar modo claro' : 'Usar modo escuro'); themeButton.type = 'button'; themeButton.addEventListener('click', async () => { await toggleTheme(); renderSettings(); }); themeBody.appendChild(themeButton); themeSection.appendChild(themeBody); container.appendChild(themeSection);
-    const authSection = createElement('section', 'suape-section'); authSection.appendChild(createElement('h3', 'suape-section-title', 'Acesso ao SIAGES'));
+  function renderLoginCard(container) {
+    if (!container) return;
+    const authSection = createElement('section', 'suape-section suape-login-card');
+    authSection.dataset.loginCard = 'true';
+    authSection.appendChild(createElement('h3', 'suape-section-title', 'Acesso ao SIAGES'));
     const form = createElement('form', 'suape-form suape-auth-form'); form.noValidate = true; form.style.padding = '11px'; form.dataset.authenticated = 'false';
     form.innerHTML = [
-      '<div class="suape-auth-user-box" data-auth-connected-box style="display:none !important;"><span class="suape-auth-user-label">Usuário conectado</span><strong class="suape-auth-user-email"></strong></div>',
-      '<label for="suape-auth-campus" data-auth-campus-box style="display:none !important;"><span>Campus vinculado (UASG)</span><select id="suape-auth-campus" class="suape-input" name="campus_uasg" data-auth-campus aria-label="Campus vinculado (UASG)"><option value="158366">158366 — Currais Novos</option><option value="158155">158155 — Reitoria</option><option value="158371">158371 — Apodi</option><option value="158370">158370 — Caicó</option><option value="154839">154839 — Canguaretama</option><option value="154838">154838 — Ceará-Mirim</option><option value="158367">158367 — Ipanguaçu</option><option value="158373">158373 — João Câmara</option><option value="158887">158887 — Lajes</option><option value="158375">158375 — Macau</option><option value="158365">158365 — Mossoró</option><option value="158369">158369 — Natal - Central</option><option value="152711">152711 — Natal - Cidade Alta</option><option value="158368">158368 — Natal - Zona Norte</option><option value="152757">152757 — Nova Cruz</option><option value="158882">158882 — Parelhas</option><option value="152756">152756 — Parnamirim</option><option value="158374">158374 — Pau dos Ferros</option><option value="158372">158372 — Santa Cruz</option><option value="154582">154582 — São Gonçalo do Amarante</option><option value="158897">158897 — São Miguel</option><option value="154840">154840 — São Paulo do Potengi</option><option value="158896">158896 — Touros</option><option value="158898">158898 — Umarizal</option></select></label>',
       '<label for="suape-auth-email" data-auth-field><span>E-mail cadastrado no SIAGES</span><input id="suape-auth-email" class="suape-input" name="email" type="text" inputmode="email" autocomplete="username" placeholder="nome@dominio.com" required></label>',
       '<label for="suape-auth-password" data-auth-field><span>Senha do SIAGES</span><input id="suape-auth-password" class="suape-input" name="password" type="password" autocomplete="current-password" required></label>',
-      '<div class="suape-auth-actions"><button class="suape-button suape-full" type="submit" data-signin>Entrar</button><button class="suape-button suape-button-secondary suape-full" type="button" data-signout style="display:none !important;">Sair</button></div>',
-      '<div class="suape-help suape-auth-message" data-auth-message aria-live="polite">Use seu e-mail e senha cadastrados no SIAGES, não a matrícula e senha do SUAP.</div>'
+      '<div class="suape-auth-actions"><button class="suape-button suape-full" type="submit" data-signin>Entrar</button></div>',
+      '<div class="suape-help suape-auth-message" data-auth-message aria-live="polite">Entre com seu e-mail e senha do SIAGES para consultar e sincronizar processos.</div>'
     ].join('');
     isolateAuthFormLayout(form);
     form.addEventListener('submit', signIn);
-    form.querySelector('[data-signout]').addEventListener('click', signOut);
-    form.querySelector('[data-auth-campus]')?.addEventListener('change', async (event) => {
-      const select = event.currentTarget;
-      const message = form.querySelector('[data-auth-message]');
-      select.disabled = true;
-      try {
-        if (!globalThis.SiagesExtensionAuth?.setCampus) throw new Error('O serviço de autenticação da extensão não está disponível.');
-        const saved = await globalThis.SiagesExtensionAuth.setCampus(select.value);
-        state.campusUasg = saved || select.value;
-        select.value = state.campusUasg;
-        if (message) {
-          message.dataset.state = 'success';
-          message.textContent = `Campus vinculado atualizado (${select.selectedOptions?.[0]?.textContent || state.campusUasg}).`;
-        }
-        restartBridge();
-      } catch (error) {
-        if (message) {
-          message.dataset.state = 'error';
-          message.textContent = formatAuthError(error);
-        }
-      } finally {
-        select.disabled = false;
-      }
-    });
     authSection.appendChild(form);
     container.appendChild(authSection);
-    void updateAuthStatus(form);
+  }
+
+  function renderSettings() {
+    // Configurações (conta e blocos) ficam centralizadas no painel de configurações da extensão (popup.html).
   }
 
   async function updateAuthStatus(form, givenSession = null, customMessage = null) {
+    if (!form) return;
     const requestId = String(Number(form.dataset.authStatusRequest || 0) + 1);
     form.dataset.authStatusRequest = requestId;
     let session = givenSession;
@@ -1526,43 +1729,15 @@
     updateSuperAdminState(session);
     form.dataset.authenticated = isAuthenticated ? 'true' : 'false';
 
-    const connectedBox = form.querySelector('[data-auth-connected-box]');
-    if (connectedBox) {
-      connectedBox.style.setProperty('display', isAuthenticated ? 'grid' : 'none', 'important');
-      const emailEl = connectedBox.querySelector('.suape-auth-user-email');
-      if (emailEl) {
-        emailEl.textContent = extractEmailFromSession(session) || 'Usuário autenticado';
-      }
+    if (isAuthenticated) {
+      renderSummary();
+      return;
     }
-    const campusBox = form.querySelector('[data-auth-campus-box]');
-    const campusSelect = form.querySelector('[data-auth-campus]');
-    if (campusBox) {
-      campusBox.style.setProperty('display', isAuthenticated ? 'grid' : 'none', 'important');
-    }
-    if (campusSelect) {
-      campusSelect.value = session?.campusUasg || state.campusUasg || '158366';
-    }
-    if (isAuthenticated && typeof globalThis.SiagesExtensionAuth?.getCampus === 'function') {
-      void globalThis.SiagesExtensionAuth.getCampus().then((campusUasg) => {
-        if (form.dataset.authStatusRequest !== requestId || !campusUasg) return;
-        state.campusUasg = campusUasg;
-        if (campusSelect) campusSelect.value = campusUasg;
-      }).catch(() => undefined);
-    }
-    form.querySelectorAll('[data-auth-field]').forEach((field) => {
-      field.style.setProperty('display', isAuthenticated ? 'none' : 'grid', 'important');
-    });
-    const signInBtn = form.querySelector('[data-signin]');
-    if (signInBtn) signInBtn.style.setProperty('display', isAuthenticated ? 'none' : 'block', 'important');
-    const signOutBtn = form.querySelector('[data-signout]');
-    if (signOutBtn) signOutBtn.style.setProperty('display', isAuthenticated ? 'block' : 'none', 'important');
 
     const message = form.querySelector('[data-auth-message]');
     if (message) {
-      message.dataset.state = isAuthenticated ? 'success' : '';
-      message.textContent = customMessage || (isAuthenticated
-        ? 'Sessão ativa. Os dados usam as permissões do seu usuário.'
-        : 'Entre para consultar e sincronizar processos.');
+      message.dataset.state = '';
+      message.textContent = customMessage || 'Entre com seu e-mail e senha do SIAGES para consultar e sincronizar processos.';
     }
   }
 
@@ -1619,7 +1794,7 @@
     const slot = document.createElement('span');
     slot.className = 'siages-suap-document-ai-slot';
     slot.dataset.siagesSuapDocumentAiId = source.documentId;
-    slot.dataset.theme = state.theme;
+    applyToolkitTheme([slot]);
     slot.setAttribute('data-document-type', documentType);
 
     const analyzeButton = document.createElement('button');
@@ -1670,7 +1845,7 @@
       if (!reviewType) return;
       createDocumentReviewSlot(anchor, source, reviewType, title || documentType);
     });
-    document.querySelectorAll('.siages-suap-document-ai-slot').forEach((slot) => { slot.dataset.theme = state.theme; });
+    applyToolkitTheme();
   }
 
   function installDocumentAnalysis() {
@@ -1680,7 +1855,7 @@
     documentAnalysisObserver = new MutationObserver(() => {
       if (queued) return;
       queued = true;
-      window.setTimeout(() => { queued = false; scanDocumentCards(); }, 0);
+      window.setTimeout(() => { queued = false; scanDocumentCards(); recheckSkippedProcess(); }, 0);
     });
     documentAnalysisObserver.observe(document.body, { childList: true, subtree: true });
   }
@@ -1688,6 +1863,8 @@
   function disposeDocumentAnalysis() {
     documentAnalysisObserver?.disconnect();
     documentAnalysisObserver = null;
+    suapThemeWatcherDispose?.();
+    suapThemeWatcherDispose = null;
     closeDocumentAnalysisModal();
   }
 
@@ -1727,7 +1904,7 @@
     overlay.setAttribute('aria-label', `Análise de ${documentReviewLabel(documentInfo.documentType)}`);
     Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483647', background: 'rgba(15,23,42,.68)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' });
     const modalPanel = document.createElement('div');
-    Object.assign(modalPanel.style, { position: 'relative', width: 'min(1120px,96vw)', height: 'min(880px,94vh)', overflow: 'hidden', borderRadius: '12px', background: '#18181b', boxShadow: '0 25px 50px -12px rgba(0,0,0,.55)' });
+    Object.assign(modalPanel.style, { position: 'relative', width: 'min(1120px,96vw)', height: 'min(880px,94vh)', overflow: 'hidden', borderRadius: '12px', background: getModalSurfaceBackground(), boxShadow: '0 25px 50px -12px rgba(0,0,0,.55)' });
     const frame = document.createElement('iframe');
     frame.id = DOCUMENT_ANALYSIS_IFRAME_ID;
     frame.src = `${SIAGES_ORIGIN}/suap-extensao/documento-analise`;
@@ -1818,8 +1995,8 @@
     const acao = sanitizeDespachoAcao(acaoArg); if (acao) context.payload.despachoAcao = acao;
     const overlay = document.createElement('div'); overlay.id = MODAL_ID; overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true'); Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483647', background: 'rgba(15,23,42,.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' });
     const modalPanel = document.createElement('div'); Object.assign(modalPanel.style, { position: 'relative', width: 'min(1240px,96vw)', height: 'min(920px,94vh)', overflow: 'hidden', borderRadius: '12px', background: '#fff' });
-    const frame = document.createElement('iframe'); frame.id = IFRAME_ID; frame.src = `${SIAGES_ORIGIN}/suap-extensao/despacho`; frame.title = 'Gerador de Despacho de Liquidação do SIAGES'; frame.allow = 'clipboard-read; clipboard-write'; Object.assign(frame.style, { width: '100%', height: '100%', border: '0' });
-    const receive = (event) => { if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-ready')) frame.contentWindow?.postMessage(context, SIAGES_ORIGIN); if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-close')) cleanup(); };
+    const frame = document.createElement('iframe'); frame.id = IFRAME_ID; frame.src = `${SIAGES_ORIGIN}/suap-extensao/despacho`; frame.title = 'Gerador de documentos do SIAGES'; frame.allow = 'clipboard-read; clipboard-write'; Object.assign(frame.style, { width: '100%', height: '100%', border: '0' });
+    const receive = (event) => { if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-ready')) frame.contentWindow?.postMessage(context, SIAGES_ORIGIN); if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-close')) cleanup(); void replyChecklistRequest(event, frame); };
     const cleanup = () => { window.removeEventListener('message', receive); closeModal(); }; frame.addEventListener('load', () => frame.contentWindow?.postMessage(context, SIAGES_ORIGIN)); window.addEventListener('message', receive); overlay.addEventListener('click', (event) => { if (event.target === overlay) cleanup(); }); modalPanel.append(frame); overlay.appendChild(modalPanel); document.body.appendChild(overlay);
   }
 
@@ -1858,7 +2035,7 @@
     if (parsed.body) walk(parsed.body);
     return out.replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
-  function collectLcDocumentSources() {
+  function collectDocumentSources() {
     const seen = new Set();
     const sources = [];
     document.querySelectorAll('a[href]').forEach((link) => {
@@ -1873,6 +2050,10 @@
       const scanned = /visualizar_documento_digitalizado/.test(url.pathname);
       sources.push({ ...source, title: title.slice(0, 500), type: type.slice(0, 200), kind: scanned ? 'pdf' : 'text' });
     });
+    return sources;
+  }
+  function collectLcDocumentSources() {
+    const sources = collectDocumentSources();
     const priority = (item) => (LC_DOCUMENT_PRIORITY.test(normalizeDocumentReviewText(`${item.type} ${item.title}`)) ? 0 : 1);
     return sources.sort((a, b) => priority(a) - priority(b)).slice(0, LC_MAX_DOCUMENTS);
   }
@@ -1893,6 +2074,26 @@
     } catch (error) {
       return { ...base, error: error instanceof Error ? error.message : 'Falha ao ler o documento.' };
     }
+  }
+  // Lista de verificacao (Gerar documento): a janela do SIAGES pede a relacao de documentos do processo e
+  // depois um documento por vez. So entrega o que esta na pagina deste processo.
+  async function replyChecklistRequest(event, frame) {
+    const reply = (type, payload, transfer = []) => frame.contentWindow?.postMessage({ source: 'siages-suap-extension', type, version: 1, payload: { suapId: getProcessId(), ...payload } }, SIAGES_ORIGIN, transfer);
+    const isList = isSiagesFrameMessage(event, frame, 'siages:suap-checklist-list-request');
+    if (!isList && !isSiagesFrameMessage(event, frame, 'siages:suap-checklist-document-request')) return;
+    if (event.data.payload?.suapId !== getProcessId()) return;
+    const sources = collectDocumentSources();
+    if (isList) {
+      reply('siages:suap-checklist-list-result', {
+        total: sources.length,
+        documents: sources.slice(0, CHECKLIST_MAX_DOCUMENTS).map((item) => ({ id: item.documentId, title: item.title, type: item.type, kind: item.kind })),
+      });
+      return;
+    }
+    const source = sources.find((item) => item.documentId === event.data.payload?.documentId);
+    if (!source) return;
+    const result = await readLcDocument(source);
+    reply('siages:suap-checklist-document-result', { document: result }, result.bytes ? [result.bytes] : []);
   }
   async function collectLcDocuments() {
     const documents = [];
@@ -1988,7 +2189,7 @@
       suapId,
       processNumber: getProcessNumber() || '',
       mode,
-      theme: state.theme || 'dark',
+      theme: state.theme === 'light' ? 'light' : 'dark',
       ...(listId ? { listId } : {}),
       ...(nome ? { nome } : {}),
       extensionSession: session?.accessToken ? { accessToken: session.accessToken } : null,
@@ -2005,7 +2206,7 @@
     overlay.setAttribute('aria-modal', 'true');
     Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483647', background: 'rgba(15,23,42,.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' });
     const modalPanel = document.createElement('div');
-    Object.assign(modalPanel.style, { position: 'relative', width: 'min(960px,96vw)', height: 'min(860px,94vh)', overflow: 'hidden', borderRadius: '12px', background: state.theme === 'light' ? '#ffffff' : '#18181b', boxShadow: '0 25px 50px -12px rgba(0,0,0,.55)' });
+    Object.assign(modalPanel.style, { position: 'relative', width: 'min(960px,96vw)', height: 'min(860px,94vh)', overflow: 'hidden', borderRadius: '12px', background: getModalSurfaceBackground(), boxShadow: '0 25px 50px -12px rgba(0,0,0,.55)' });
     const frame = document.createElement('iframe');
     frame.id = LC_IFRAME_ID;
     frame.src = `${SIAGES_ORIGIN}/suap-extensao/lc`;
@@ -2155,7 +2356,7 @@
 
     const overlay = createElement('div', 'suape-bdocs-modal-overlay');
     overlay.id = BENEFICIARY_DOCS_MODAL_ID;
-    overlay.dataset.theme = state.theme || 'dark';
+    applyToolkitTheme([overlay]);
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'RPs e NPs do beneficiário');
@@ -2291,7 +2492,95 @@
   }
 
   function retrySync() { const frame = document.getElementById(BRIDGE_FRAME_ID); const suapId = getProcessId(); if (frame?.contentWindow && suapId) frame.contentWindow.postMessage({ source: 'siages-suap-extension', type: 'siages:suap-process-retry', version: 1, payload: { suapId } }, SIAGES_ORIGIN); }
-  function restartBridge() { document.getElementById(BRIDGE_FRAME_ID)?.remove(); openProcessBridge(); }
+  function restartBridge() { document.getElementById(BRIDGE_FRAME_ID)?.remove(); void startProcessSync(); }
+
+  // --- Só processos de liquidação e pagamento são lidos sozinhos (process-classifier.js) ---
+  function getProcessDecisionKey(suapId = getProcessId()) { return suapId ? `${PROCESS_DECISION_KEY_PREFIX}${suapId}` : ''; }
+  /**
+   * Texto de cada documento do processo. Em ofícios e despachos o link só traz o número; o assunto fica ao
+   * lado, no mesmo cartão, então sobe até o maior bloco curto que ainda fala de um único documento.
+   */
+  function collectDocumentTexts() {
+    const texts = new Map();
+    document.querySelectorAll('a[href*="/documento_eletronico/visualizar_documento"]').forEach((link) => {
+      const source = getDocumentSource(link);
+      if (!source || texts.has(source.documentId) || link.closest(`#${ROOT_ID}`)) return;
+      let block = link;
+      for (let level = 0; level < 4 && block.parentElement && block.parentElement !== document.body; level += 1) {
+        const parent = block.parentElement;
+        const others = Array.from(parent.querySelectorAll('a[href*="/documento_eletronico/visualizar_documento"]'))
+          .some((other) => { const item = getDocumentSource(other); return item && item.documentId !== source.documentId; });
+        if (others || parent.querySelector(`#${ROOT_ID}, dt`) || cleanText(parent.textContent).length > 400) break;
+        block = parent;
+      }
+      texts.set(source.documentId, cleanText(block.textContent));
+    });
+    return Array.from(texts.values());
+  }
+  async function decideProcessRun() {
+    const classifier = globalThis.SiagesProcessClassifier;
+    const key = getProcessDecisionKey();
+    const stored = await storageGet('local', key, null);
+    if (stored?.manual || state.reextractRequested || !classifier) return true;
+    const page = extractProcessDataFromPage();
+    // Fora da página do processo não há Tipo nem a lista de documentos: vale o que foi decidido lá.
+    if (!page.tipoProcesso && !MAIN_PROCESS_VIEW_PATH.test(location.pathname)) return !stored?.skipped;
+    const result = classifier.classify({ tipo: page.tipoProcesso, assunto: page.assunto, documentos: collectDocumentTexts() });
+    if (result.kind === 'desconhecido') return !stored?.skipped;
+    if (result.run) {
+      if (stored) await storageRemove('local', key);
+      return true;
+    }
+    await storageSet('local', { [key]: { skipped: true, kind: result.kind, at: Date.now() } });
+    return false;
+  }
+  function applySkippedProcess() {
+    state.processSkipped = true;
+    state.flow = null; state.mappings = [];
+    state.syncStatus = { stage: 'ready', message: '' };
+    persistProcessState();
+    renderSummary();
+    // A sincronização das caixas espera este aviso para fechar a aba e seguir a fila.
+    try {
+      chrome.runtime.sendMessage({
+        source: 'siages-extension-process-box-sync', type: 'process-status',
+        payload: { ...state.syncStatus, suapId: getProcessId(), status: 'ready' },
+      }, () => void chrome.runtime.lastError);
+    } catch { /* A extensão pode ter sido atualizada enquanto a aba estava aberta. */ }
+  }
+  async function startProcessSync() {
+    if (!getProcessId() || document.getElementById(BRIDGE_FRAME_ID)) return;
+    const run = await decideProcessRun().catch(() => true);
+    if (!run && !state.reextractRequested) { applySkippedProcess(); return; }
+    state.processSkipped = false;
+    openProcessBridge();
+  }
+  let lastSkippedDocuments = '';
+  /** Processo de empenho reaproveitado: passa a ser lido quando a nota ou o recebimento aparece na página. */
+  function recheckSkippedProcess() {
+    if (!state.processSkipped) return;
+    const documents = collectDocumentTexts().join('\n');
+    if (documents === lastSkippedDocuments) return;
+    lastSkippedDocuments = documents;
+    void decideProcessRun().then((run) => {
+      if (!run || !state.processSkipped) return;
+      state.syncStatus = { stage: 'checking', message: 'Preparando a consulta do processo...' };
+      state.processSkipped = false;
+      openProcessBridge();
+    }).catch(() => undefined);
+  }
+  /** Refaz tudo (PDF, IA, financeiro e caminho), inclusive em processo que a extensão não leria sozinha. */
+  async function requestReextraction() {
+    const key = getProcessDecisionKey();
+    if (!key || state.reextractRequested || isSyncRunning()) return;
+    state.reextractRequested = true;
+    state.processSkipped = false;
+    state.syncStatus = { stage: 'checking', message: 'Refazendo a extração do processo...' };
+    renderSummary();
+    await storageSet('local', { [key]: { manual: true, at: Date.now() } });
+    document.getElementById(BRIDGE_FRAME_ID)?.remove();
+    openProcessBridge();
+  }
   function openProcessBridge() {
     if (!getProcessId() || document.getElementById(BRIDGE_FRAME_ID)) return;
     if (!state.hasFinanceSummary) renderFinanceLoading();
@@ -2303,6 +2592,8 @@
         if (isSiagesFrameMessage(event, frame, 'siages:suap-process-snapshot')) { state.snapshot = event.data.payload; persistProcessState(); renderSummary(); return; }
         if (isSiagesFrameMessage(event, frame, 'siages:suap-process-sync-status')) {
           state.syncStatus = event.data.payload;
+          // O pedido já foi atendido (ou falhou e o iframe o repete em "Tentar novamente").
+          if (['queued', 'processing', 'ready', 'error'].includes(state.syncStatus.stage)) state.reextractRequested = false;
           persistProcessState();
           renderSummary();
           if (state.syncStatus.stage === 'error' && !state.hasFinanceSummary) renderFinanceEmpty(state.syncStatus.message);
@@ -2368,11 +2659,11 @@
         }
       };
       frame.addEventListener('load', postContext); window.addEventListener('message', receive); document.body.appendChild(frame);
-    }).catch((error) => { state.syncStatus = { stage: 'error', message: error instanceof Error ? error.message : 'Não foi possível autenticar.', retryable: false }; renderSummary(); renderFinanceEmpty(state.syncStatus.message); });
+    }).catch((error) => { state.reextractRequested = false; state.syncStatus = { stage: 'error', message: error instanceof Error ? error.message : 'Não foi possível autenticar.', retryable: false }; renderSummary(); renderFinanceEmpty(state.syncStatus.message); });
   }
 
   function fitToolkitToHost(host, root) {
-    if (!host || !root) return;
+    if (!host || !root || root.dataset.scanned !== 'true') return;
     let target = host;
     let style = window.getComputedStyle(target);
     let pt = parseFloat(style.paddingTop) || 0;
@@ -2412,8 +2703,7 @@
   async function installToolkit() {
     if (!getProcessId() || document.getElementById(ROOT_ID)) return;
     const processMappingKey = getProcessMappingKey();
-    const [theme, collapsed, storedSnippets, selectedMappingId, storedCollapsedSections, storedPreferences, storedPolicy, initialSession] = await Promise.all([
-      storageGet('local', THEME_KEY, 'dark'),
+    const [collapsed, storedSnippets, selectedMappingId, storedCollapsedSections, storedPreferences, storedPolicy, initialSession] = await Promise.all([
       storageGet('local', COLLAPSED_KEY, false),
       storageGet('sync', SNIPPETS_KEY, null),
       storageGet('local', processMappingKey, ''),
@@ -2422,14 +2712,18 @@
       storageGet('local', SUMMARY_BLOCKS_POLICY_KEY, null),
       globalThis.SiagesExtensionAuth?.getSession ? globalThis.SiagesExtensionAuth.getSession().catch(() => null) : null,
     ]);
-    // Antes do primeiro desenho, para os blocos ocultos não piscarem no Resumo.
+    // Antes do primeiro desenho, para os blocos ocultos e o card de login não piscarem.
+    state.authSession = initialSession?.accessToken ? initialSession : null;
     updateSuperAdminState(initialSession);
     applyUserPreferences(storedPreferences);
     applySummaryBlocksPolicy(storedPolicy);
     refreshSummaryBlocksPolicy();
     const hasPersistedProcessState = await restorePersistedProcessState();
-    state.theme = theme === 'light' ? 'light' : 'dark';
-    state.collapsed = isScannedDocumentPage() ? true : Boolean(collapsed);
+    const host = findToolkitHost();
+    const compactCollapsible = isCompactCollapsiblePage(host);
+    state.detectedSuapTheme = detectCurrentSuapTheme(host);
+    state.theme = state.detectedSuapTheme?.detected ? state.detectedSuapTheme.mode : 'dark';
+    state.collapsed = compactCollapsible ? true : Boolean(collapsed);
     state.selectedMappingId = typeof selectedMappingId === 'string' ? selectedMappingId : '';
     state.snippets = storedSnippets && Object.keys(storedSnippets).length ? storedSnippets : { ...DEFAULT_SNIPPETS };
     if (Array.isArray(storedCollapsedSections) && storedCollapsedSections.length && !state.collapsedSections?.size) {
@@ -2444,12 +2738,21 @@
       applyStepOverrideToSummary(state.flow.summary, state.manualStepNodeId);
     }
     if (!storedSnippets) await storageSet('sync', { [SNIPPETS_KEY]: state.snippets });
-    const root = buildShell(); isolateTabTitles(root); const host = findToolkitHost(); host.prepend(root); fitToolkitToHost(host, root);
+    const root = buildShell(compactCollapsible); isolateTabTitles(root); host.prepend(root); fitToolkitToHost(host, root);
+    applyToolkitTheme([root], host);
+    suapThemeWatcherDispose?.();
+    suapThemeWatcherDispose = getSuapThemeApi()?.watchSuapTheme?.((nextTheme) => {
+      state.detectedSuapTheme = nextTheme;
+      applyToolkitTheme([], host);
+      renderSettings();
+    }, { hostEl: host }) || null;
     renderSummary(hasPersistedProcessState ? state.snapshot : { process: null, fallback: { suapId: getProcessId(), processNumber: getProcessNumber(), processUrl: getProcessUrl() } });
     renderShortcuts(); renderAiPanel(); renderSettings();
     if (state.hasFinanceSummary) renderFinanceSummary(state.financeSummary);
-    selectTab(state.activeTab || 'summary'); installDocumentAnalysis(); openProcessBridge(); syncProcessToRegistry();
+    selectTab(state.activeTab || 'summary'); installDocumentAnalysis(); syncProcessToRegistry();
     installPageCopyButtons();
+    installActionBarGenerateButton();
+    await startProcessSync();
   }
   window.addEventListener('pagehide', persistProcessState);
   globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => { if (area === 'sync' && changes[SNIPPETS_KEY]) { state.snippets = changes[SNIPPETS_KEY].newValue || { ...DEFAULT_SNIPPETS }; renderShortcuts(); } });
@@ -2459,10 +2762,20 @@
       applySummaryBlocksPolicy(changes[SUMMARY_BLOCKS_POLICY_KEY].newValue);
     }
     if (area === 'local' && changes?.['siages-extension-session']) {
+      const applySessionChange = (session) => {
+        const nextSession = session?.accessToken ? session : null;
+        const authChanged = Boolean(nextSession) !== Boolean(state.authSession?.accessToken);
+        state.authSession = nextSession;
+        updateSuperAdminState(nextSession);
+        if (authChanged && document.getElementById(ROOT_ID)) {
+          renderSummary();
+          if (nextSession) restartBridge();
+        }
+      };
       if (globalThis.SiagesExtensionAuth?.getSession) {
-        void globalThis.SiagesExtensionAuth.getSession().then(updateSuperAdminState).catch(() => updateSuperAdminState(null));
+        void globalThis.SiagesExtensionAuth.getSession().then(applySessionChange).catch(() => applySessionChange(null));
       } else {
-        updateSuperAdminState(changes['siages-extension-session'].newValue);
+        applySessionChange(changes['siages-extension-session'].newValue);
       }
     }
     const change = userPreferencesApi && area === 'sync' ? changes?.[userPreferencesApi.STORAGE_KEY] : null;
@@ -2485,7 +2798,7 @@
     }
     return undefined;
   });
-  window.__siagesSuapProcessDocument = { isScannedDocumentPage, getProcessId, getProcessNumber, buildContext, parseProcessRoute, installToolkit, installButton: installToolkit, installFinancePanel: openProcessBridge, openFinanceBridge: openProcessBridge, renderFinanceSummary, renderAiPanel, openModal, closeModal, consumeDespachoHash, openBeneficiaryDocsModal, closeBeneficiaryDocsModal, openDocumentAnalysisModal, closeDocumentAnalysisModal, scanDocumentCards, installDocumentAnalysis, disposeDocumentAnalysis, classifyDocumentForAnalysis, downloadProcessPdfFromSuap, htmlToBlockText, collectLcDocumentSources, collectLcDocuments, parseAlunoPage, fetchAlunosByMatricula, readDefinitionField, renderLcCard, requestLcRebuild, normalizeSnippetKey, selectTab, retrySync, toggleTheme, toggleMaximized, toggleCollapsed, syncProcessToRegistry };
+  window.__siagesSuapProcessDocument = { isScannedDocumentPage, getProcessId, getProcessNumber, buildContext, parseProcessRoute, installToolkit, installButton: installToolkit, installFinancePanel: openProcessBridge, openFinanceBridge: openProcessBridge, renderFinanceSummary, renderAiPanel, openModal, closeModal, consumeDespachoHash, openBeneficiaryDocsModal, closeBeneficiaryDocsModal, openDocumentAnalysisModal, closeDocumentAnalysisModal, scanDocumentCards, installDocumentAnalysis, disposeDocumentAnalysis, classifyDocumentForAnalysis, downloadProcessPdfFromSuap, htmlToBlockText, collectLcDocumentSources, collectLcDocuments, parseAlunoPage, fetchAlunosByMatricula, readDefinitionField, renderLcCard, requestLcRebuild, normalizeSnippetKey, selectTab, retrySync, requestReextraction, collectDocumentTexts, applyToolkitTheme, toggleMaximized, toggleCollapsed, syncProcessToRegistry };
   if (!window.__SIAGES_SUAP_PROCESS_TEST__) {
     void Promise.resolve(installToolkit()).then(() => {
       const acao = consumeDespachoHash();

@@ -14,6 +14,8 @@ export type SuapExtensionProcessContext = {
   assunto?: string;
   /** Campo "Tipo" dos dados gerais do SUAP (ex.: "Ensino: Pagamento de Bolsa"). */
   tipoProcesso?: string;
+  /** "Refazer extração": baixa o PDF de novo e repete a IA mesmo com o processo já extraído. */
+  refazerExtracao?: boolean;
   beneficiario?: string;
   cpfCnpj?: string;
   caixa?: string;
@@ -637,6 +639,7 @@ export function isValidSuapExtensionProcessContext(value: unknown): value is Sua
     (payload.processNumber !== undefined && typeof payload.processNumber !== 'string') ||
     (payload.assunto !== undefined && typeof payload.assunto !== 'string') ||
     (payload.tipoProcesso !== undefined && typeof payload.tipoProcesso !== 'string') ||
+    (payload.refazerExtracao !== undefined && typeof payload.refazerExtracao !== 'boolean') ||
     (payload.beneficiario !== undefined && typeof payload.beneficiario !== 'string') ||
     (payload.cpfCnpj !== undefined && typeof payload.cpfCnpj !== 'string') ||
     (payload.caixa !== undefined && typeof payload.caixa !== 'string') ||
@@ -675,7 +678,7 @@ export function getSuapExtensionProcessContext(event: MessageEvent, expectedSour
     return null;
   }
 
-  const { suapId, processUrl, processNumber, assunto, tipoProcesso, beneficiario, cpfCnpj, caixa, extensionSession, route } = event.data.payload;
+  const { suapId, processUrl, processNumber, assunto, tipoProcesso, beneficiario, cpfCnpj, caixa, extensionSession, route, refazerExtracao } = event.data.payload;
   const despachoModelo = sanitizeDespachoModelo((event.data.payload as { despachoModelo?: unknown }).despachoModelo);
   const despachoAcao = sanitizeDespachoAcao((event.data.payload as { despachoAcao?: unknown }).despachoAcao);
   return {
@@ -695,6 +698,7 @@ export function getSuapExtensionProcessContext(event: MessageEvent, expectedSour
       },
     } : {}),
     ...(route ? { route } : {}),
+    ...(refazerExtracao ? { refazerExtracao: true } : {}),
     ...(despachoModelo ? { despachoModelo } : {}),
     ...(despachoAcao ? { despachoAcao } : {}),
   };

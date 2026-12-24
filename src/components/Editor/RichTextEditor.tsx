@@ -4,6 +4,10 @@ import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import Underline from '@tiptap/extension-underline';
 import TextAlign from '@tiptap/extension-text-align';
+import { Table } from '@tiptap/extension-table';
+import { TableCell } from '@tiptap/extension-table-cell';
+import { TableHeader } from '@tiptap/extension-table-header';
+import { TableRow } from '@tiptap/extension-table-row';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { 
@@ -33,6 +37,8 @@ interface RichTextEditorProps {
   placeholder?: string;
   highlightPendingFields?: boolean;
   highlightBracketPlaceholders?: boolean;
+  /** Mantém as tabelas do conteúdo ao editar. Sem isso, a primeira edição descarta a tabela. */
+  permiteTabelas?: boolean;
   contentClassName?: string;
   /** Content rendered on the left side of the toolbar (e.g. back button, template name) */
   toolbarLeft?: ReactNode;
@@ -106,11 +112,11 @@ export default function RichTextEditor({
   placeholder,
   highlightPendingFields = false,
   highlightBracketPlaceholders = false,
+  permiteTabelas = false,
   contentClassName,
   toolbarLeft,
   toolbarRight,
 }: RichTextEditorProps) {
-  const isSyncingExternally = useRef(false);
   const editorShellRef = useRef<HTMLDivElement | null>(null);
   const editor = useEditor({
     extensions: [
@@ -119,17 +125,14 @@ export default function RichTextEditor({
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Placeholder.configure({ placeholder: placeholder || 'Comece a digitar...' }),
       PendingFieldHighlight.configure({ enabled: highlightPendingFields, includeBracketPlaceholders: highlightBracketPlaceholders }),
+      ...(permiteTabelas ? [Table, TableRow, TableHeader, TableCell] : []),
     ],
     content,
     onUpdate: ({ editor }) => {
-      if (isSyncingExternally.current) {
-        isSyncingExternally.current = false;
-        return;
-      }
       if (editor.isDestroyed) return;
       onChange(editor.getHTML());
     },
-  }, [highlightBracketPlaceholders, highlightPendingFields]);
+  }, [highlightBracketPlaceholders, highlightPendingFields, permiteTabelas]);
 
   const applyPendingFieldDomHighlight = useCallback(() => {
     if (!highlightPendingFields) return;
@@ -143,8 +146,8 @@ export default function RichTextEditor({
     if (!editor || editor.isDestroyed) return;
     const current = editor.getHTML();
     if (content !== current) {
-      isSyncingExternally.current = true;
-      editor.commands.setContent(content || '<p></p>', false);
+      // Sem emitUpdate, trocar o conteúdo por fora não conta como edição da pessoa.
+      editor.commands.setContent(content || '<p></p>', { emitUpdate: false });
     }
     applyPendingFieldDomHighlight();
   }, [applyPendingFieldDomHighlight, content, editor]);
@@ -223,7 +226,7 @@ export default function RichTextEditor({
       {/* Editor Content */}
       <EditorContent
         editor={editor}
-        className={cn("prose prose-sm dark:prose-invert max-w-none flex-1 px-6 py-5 focus:outline-none min-h-[380px] [&_.tiptap]:outline-none [&_.tiptap]:min-h-[380px]", contentClassName)}
+        className={cn("prose prose-sm dark:prose-invert max-w-none flex-1 px-6 py-5 focus:outline-none min-h-[380px] [&_.tiptap]:outline-none [&_.tiptap]:min-h-[380px]", permiteTabelas && '[&_td]:border [&_td]:border-border [&_td]:p-1.5 [&_th]:border [&_th]:border-border [&_th]:p-1.5', contentClassName)}
       />
     </div>
   );

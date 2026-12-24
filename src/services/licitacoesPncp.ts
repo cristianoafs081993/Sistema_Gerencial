@@ -7,6 +7,7 @@ import {
   buildComprasGovCompraKey,
   buildPncpCompraUrl,
 } from '@/lib/licitacoesPncp';
+import { variantesNumeroPregao } from '@/lib/pregaoNumero';
 
 const SYNC_FUNCTION_UNAVAILABLE_MESSAGE = [
   'Nao foi possivel acessar a Edge Function sync-licitacoes-pncp.',
@@ -747,6 +748,42 @@ export const licitacoesPncpService = {
     if (error) throw error;
     const row = data?.[0] as { numero_controle_pncp: string; srp: boolean | null; modalidade_nome: string | null } | undefined;
     return row ? { numeroControlePncp: row.numero_controle_pncp, srp: Boolean(row.srp), modalidadeNome: row.modalidade_nome } : null;
+  },
+
+  /**
+   * Pregões da UASG com o número informado, para gerar ata e contrato. Primeiro o número exato; sem ele,
+   * o equivalente do Compras.gov (90014 para 14), que a tela mostra para a pessoa confirmar.
+   */
+  async buscarPregoesPorNumero({ uasg, numero, ano }: { uasg: string; numero: string; ano: string }): Promise<LicitacaoPncpRow[]> {
+    const { exatas, equivalentes } = variantesNumeroPregao(numero);
+    const { data, error } = await supabase
+      .from('licitacoes_pncp')
+      .select(LICITACOES_SELECT)
+      .eq('uasg_codigo', uasg)
+      .eq('ano_compra', Number(ano))
+      .in('numero_compra', [...exatas, ...equivalentes])
+      .ilike('modalidade_nome', 'Preg%')
+      .limit(10);
+    if (error) throw error;
+    const rows = (data ?? []).map((row) => mapLicitacaoPncpRow(row as unknown as DbLicitacaoRow));
+    const iguais = rows.filter((row) => exatas.includes(row.numeroCompra ?? ''));
+    return iguais.length ? iguais : rows;
+  },
+
+  /** Pregões cujo processo é o informado (com barra ou ponto antes do ano). */
+  async buscarPregoesDoProcesso(processo: string): Promise<LicitacaoPncpRow[]> {
+    const d = processo.replace(/\D/g, '');
+    if (d.length !== 17) return [];
+    const inicio = `${d.slice(0, 5)}.${d.slice(5, 11)}`;
+    const fim = `${d.slice(11, 15)}-${d.slice(15)}`;
+    const { data, error } = await supabase
+      .from('licitacoes_pncp')
+      .select(LICITACOES_SELECT)
+      .in('processo', [`${inicio}.${fim}`, `${inicio}/${fim}`, d])
+      .ilike('modalidade_nome', 'Preg%')
+      .limit(10);
+    if (error) throw error;
+    return (data ?? []).map((row) => mapLicitacaoPncpRow(row as unknown as DbLicitacaoRow));
   },
 
   async listPregoes(params: PregoesListParams): Promise<LicitacoesPncpListResult> {

@@ -1,0 +1,562 @@
+# Tipos de processo do SUAP
+
+Lista dos 539 tipos do campo "Tipo de Processo" do SUAP em 23/12/2026 e o grupo que a extensão dá a cada um em `process-classifier.js`. As regras completas estão em [EXTENSION_POPUP](../frontend/EXTENSION_POPUP.md#quais-processos-são-lidos-sozinhos-19169). O teste `suapProcessClassifier.test.ts` lê este arquivo: ao mudar um grupo, altere os dois.
+
+## Pagamento (`pagamento`): 14
+
+Lidos sempre, pelo próprio tipo.
+
+- Ensino: Pagamento de Bolsa
+- Extensão: Pagamento de Bolsa
+- Fatura de Pagamento
+- Finanças: Execução Financeira
+- Gestão de Contrato: Pagamento Direto a Terceiros
+- Gestão de Contrato: Processo de Pagamento
+- Infraestrutura: Abastecimento de Água e Esgoto
+- Infraestrutura: Fornecimento de Energia Elétrica
+- Notificação para pagamento de multa.
+- Pagamento de Auxílio-Transporte
+- Pagamento de bolsa do Programa de Apoio à Formação Estudantil
+- Pesquisa: Pagamento de Bolsa
+- Solicita pagamento de diárias e inscrição.
+- Solicita pagamento de taxa de inscrição
+
+## Empenho (`empenho`): 3
+
+Esperam o documento de pagamento aparecer no processo.
+
+- Contabilidade: autorização de empenho
+- Contabilidade: reforço de empenho
+- Reforço no Empenho de Ressarcimento de bagagens
+
+## Depende (`depende`): 40
+
+O tipo não decide: vale o sinal no tipo, no assunto ou nos documentos (bolsa, auxílio, diária, nota fiscal etc.).
+
+- Acordo de Cooperação
+- Apresentar prestação de contas
+- Auxílio Financeiro para Participação de Estudante em Eventos
+- Auxílio-moradia
+- Convênios/Ajustes: Acompanhamento da Execução
+- Convênios/Ajustes: Formalização/Alteração com Repasse
+- Convênios/Ajustes: Formalização/Alteração sem Repasse
+- Cooperação Técnica
+- Emissão de diárias
+- Emissão de diárias e passagens
+- Emissão de passagens
+- Ensino: Bolsa Permanência
+- Ensino: Realização de Aula Externa
+- Ensino: Requerimento de Aluno
+- Finanças: Reembolso/Ressarcimento
+- Gestão de Contrato: Acompanhamento da Execução
+- Infraestrutura: Apoio de Engenharia Civil
+- Nota Técnica
+- Notificação
+- Ofício
+- Ofício CONIF
+- Ofício DPU
+- Ofício IDEMA
+- Ofício IFCE
+- Ofício MPF/RN
+- Relações Internacionais: Composição de Delegação - com ônus
+- Relações Internacionais: Composição de Delegação - ônus limitado
+- Relações Internacionais: Composição de Delegação - sem ônus
+- Relações Internacionais: Cooperação Internacional
+- Requerimento
+- Ressarcimento de bagagem.
+- Segurança Institucional: Serviço de Vigilância
+- Solicita diárias e passagens aérea
+- Solicita diárias e veículo oficial
+- Solicitar diárias.
+- Solicitar passagens.
+- Suprimento de Fundos: Concessão e Prestação de Contas
+- Suprimento de Fundos: Solicitação de Despesa
+- Viagem: Exterior - Prestação de Contas
+- Viagem: No País - Prestação de Contas
+
+## Outros assuntos (`outros`): 482
+
+Não são lidos, salvo sinal forte de pagamento no assunto ou nos documentos.
+
+- Acesso à Informação: Demanda do e-SIC
+- Acompanhamento diário das atividades remotas
+- Acompanhamento Legislativo: Câmara dos Deputados
+- Acompanhamento Legislativo: Congresso Nacional
+- Acompanhamento Legislativo: Estadual/Distrital
+- Acompanhamento Legislativo: Municipal
+- Acompanhamento Legislativo: Senado Federal
+- Alteração de Carga Horária
+- Análise da potabilidade da água.
+- Arrecadação: Cobrança
+- Arrecadação: Cumprimento de Ação Judicial
+- Arrecadação: Encaminhamento para Dívida Ativa
+- Arrecadação: Normatização Interna
+- Arrecadação: Notificação/Comunicado
+- Arrecadação: Parcelamento Administrativo
+- Arrecadação: Receita
+- Arrecadação: Regularização de Indébitos
+- Arrecadação: Restituição/Compensação
+- Arrecadação: Subsidiar Ação Judicial
+- Auto de Infração
+- Avaliação da capacidade laborativa por recomendação superior
+- Calendário acadêmico
+- Cessão de espaço
+- Cessão de tecnologia
+- Comissão de transição
+- Comunicação: Evento Institucional Público Externo
+- Comunicação: Evento Institucional Público Interno
+- Comunicação externa via e-mail
+- Comunicação: Pedido de Apoio Institucional
+- Comunicação: Publicidade Institucional
+- Comunicação: Publicidade Legal
+- Comunica viagem ao exterior
+- Consulta à PROJU
+- Contabilidade: Análise Contábil
+- Contabilidade: Conformidade de Gestão
+- Contabilidade: Contratos e Garantias
+- Contabilidade: DIRF
+- Contabilidade: Encerramento do Exercício
+- Contabilidade: Fechamento Contábil - Estoque
+- Contabilidade: Fechamento Contábil Patrimonial
+- Contabilidade: Manuais
+- Contabilidade: Normatização Interna
+- Contabilidade: Prestação de Contas
+- Convite de servidores.
+- Convocação para reunião.
+- Corregedoria: Análise Prescricional de Processo
+- Corregedoria: Avaliação para Estabilidade
+- Corregedoria: Correição
+- Corregedoria: Investigação Preliminar
+- Corregedoria: Procedimento Geral
+- Corregedoria: Processo Administrativo Disciplinar
+- Corregedoria: recondução de comissão
+- Corregedoria: Sindicância Investigativa
+- Corregedoria: Sindicância Punitiva
+- Declaração de carga horária
+- Defesa Escrita
+- Demanda Externa: Cidadão (Pessoa Física)
+- Demanda Externa: Deputado Estadual/Distrital
+- Demanda Externa: Deputado Federal
+- Demanda Externa: Judiciário
+- Demanda Externa: Ministério Público Estadual
+- Demanda Externa: Ministério Público Federal
+- Demanda Externa: Orgãos Governamentais Estaduais
+- Demanda Externa: Orgãos Governamentais Federais
+- Demanda Externa: Orgãos Governamentais Municipais
+- Demanda Externa: Outras Entidades Privadas
+- Demanda Externa: Outros Orgãos Públicos
+- Demanda Externa: Senador
+- Demanda Externa: Vereador/Câmara Municipal
+- Designação de representante legal
+- Dispensa de Comissão
+- Doação de Equipamento
+- Doação de equipamento de informática
+- Eleição: Candidatura ao Cargo de Diretor-Geral
+- Eleição: Candidatura ao cargo de Reitor
+- Eleição: Denúncia
+- Eleição: Requerimento
+- Emissão de portaria
+- Ensino: Ajuste de Diário
+- Ensino: Aprovação/Adequação de PPC/PAF
+- Ensino: Emissão de Diploma
+- Ensino: Medidas Disciplinares
+- Ensino: Processo Seletivo
+- Ensino: Transferência de alunos
+- Ética: Análise de Conflito de Interesse
+- Ética: Processo de Apuração Ética
+- Extensão: Submissão de Projeto
+- Finanças: Normatização Interna
+- Função de Apoio à Gestão
+- Gestão da Informação: Arrecadação
+- Gestão da Informação: Avaliação/Destinação de Documentos
+- Gestão da Informação: Cadastro de Usuário Externo no SEI
+- Gestão da Informação: Controle de Malote
+- Gestão da Informação: Credenciamento de Segurança
+- Gestão da Informação: Gestão Documental
+- Gestão da Informação: Normatização Interna
+- Gestão da Informação: Reconstituição Documental
+- Gestão da Informação: Rol Anual de Informações Classificadas
+- Gestão da Informação: Segurança da Informação e Comunicações
+- Gestão de Contrato: Acréscimo Contratual
+- Gestão de Contrato: Alterações Contratuais Conjuntas
+- Gestão de Contrato: Aplicação de Sanção Contratual
+- Gestão de Contrato: Consulta à Procuradoria/Conjur
+- Gestão de Contrato: Execução de Garantia
+- Gestão de Contrato: Outras Alterações Contratuais não Relacionadas
+- Gestão de Contrato: Prorrogação Contratual
+- Gestão de Contrato: Reajuste ou Repactuação Contratual
+- Gestão de Contrato: Rescisão Contratual
+- Gestão de Contrato: Revisão Contratual
+- Gestão de Contrato: Supressão Contratual
+- Gestão de Processos: Mapeamento e Modelagem
+- Gestão de Projetos: Planejamento e Execução
+- Gestão de TI: CITI
+- Gestão e Controle: Coordenação - Demandas Externas
+- Gestão e Controle: Coordenação - Demandas Internas
+- Gestão e Controle: Demandas de Órgãos de Controle
+- Gestão e Controle: Executar Auditoria Interna
+- Inclusão de Retribuição por Titulação
+- Indicação de representante para grupo de trabalho.
+- Inquérito Civil
+- Interrupção de Férias
+- Jornada de turnos corridos
+- Justificativa de ausência
+- Licitação: Adesão a SRP - Sistema de Registro de Preços - Não Participante
+- Licitação: Aplicação de Sanção decorrente de Procedimento Licitatório
+- Licitação: Chamada Pública
+- Licitação: Concorrência
+- Licitação: Concorrência - SRP - Sistema de Registro de Preço
+- Licitação: Concurso
+- Licitação: Consulta
+- Licitação: Dispensa obras e serviços de engenharia ou manutenção veículos - Acima de R$ 130.984,20 (valor 2026)
+- Licitação: Dispensa obras e serviços de engenharia ou manutenção veículos - Até R$ 130.984,20 (valor 2026)
+- Licitação: Dispensa - serviços e compras - Acima de R$ 65.492,11 (valor 2026)
+- Licitação: Dispensa - serviços e compras - Até R$ 65.492,11 (valor 2026)
+- Licitação: Inexigibilidade
+- Licitação: Leilão
+- Licitação: Participação em IRP - Intenção de Registro de Preços - Participante
+- Licitação: Plano de Contratações Anual - PCA
+- Licitação: Pregão Eletrônico
+- Licitação: Pregão Eletrônico - SRP - Sistema de Registro de Preço
+- Licitação: Pregão Presencial
+- Localização de Exercício
+- Material: Desfazimento de Material de Consumo
+- Material: Desfazimento de Material Permanente
+- Material: Inventário de Material de Consumo
+- Material: Inventário de Material Permanente
+- Material: Movimentação de Material de Consumo
+- Material: Movimentação de Material Permanente
+- Nomeação de banca/comissão
+- Orçamento: Acompanhamento de Despesa Mensal
+- Orçamento: Contingenciamento
+- Orçamento: Créditos Adicionais
+- Orçamento: Descentralização de Créditos
+- Orçamento: Manuais
+- Orçamento: Programação Orçamentária
+- Orçamento: remanejamento de recurso orçamentário
+- Ouvidoria: Agradecimento ao Órgão
+- Ouvidoria: Comunicação
+- Ouvidoria: Crítica à atuação do Órgão
+- Ouvidoria: Denúncia.
+- Ouvidoria: Denúncia contra a atuação do Órgão
+- Ouvidoria: Elogio à atuação do Órgão
+- Ouvidoria: Pedido de Informação
+- Ouvidoria: Reclamação
+- Ouvidoria: Reclamação à atuação do Órgão
+- Ouvidoria: Reclamação de aluno.
+- Ouvidoria: Solicitação
+- Ouvidoria: Sugestão
+- Patrimônio: Cobrança de Acervo Bibliográfico
+- Patrimônio: Gestão de Acervo Bibliográfico
+- Patrimônio: Gestão de Bens Imóveis e Móveis
+- Pesquisa: Grupos de Pesquisa
+- Pesquisa: Pós-Graduação: Submissão de Proposta de Curso de Pós-Graduação stricto sensu no IFRN
+- Pesquisa: Requerimento para registro de propriedade intelectual
+- Pesquisa: Solicitação de Apoio a Incubadora Tecnológica
+- Pesquisa: Submissão de artigo para tradução
+- Pesquisa: Submissão de Projeto
+- Pesquisa: Submissão de proposta em Edital
+- Pesquisa: Submissão de proposta para participação em evento.
+- Pessoal: Abono Permanência - Revisão
+- Pessoal: Adicional de Insalubridade
+- Pessoal: Adicional de Periculosidade
+- Pessoal: Adicional Noturno
+- Pessoal: Adicional por Atividade Penosa
+- Pessoal: Adicional por Serviço Extraordinário
+- Pessoal: Adicional por Tempo de Serviço
+- Pessoal: Admissão de Professor Efetivo
+- Pessoal: Admissão de Técnico Administrativo
+- Pessoal: Afastamento do País
+- Pessoal: Afastamento para Atividade Desportiva
+- Pessoal: Afastamento para Curso de Formação
+- Pessoal: Afastamento para Depor
+- Pessoal: Afastamento para Exercer Mandato Eletivo
+- Pessoal: Afastamento para Pós-Graduação
+- Pessoal: Afastamento para Serviço Eleitoral (TRE)
+- Pessoal: Afastamento para Servir como Jurado
+- Pessoal: Afastamento para servir em Organismo Internacional
+- Pessoal: Ajuda de Custo com Mudança de Domicílio
+- Pessoal: Alteração de Dados Cadastrais/Funcionais/Pessoais
+- Pessoal: Alteração de Jornada de Trabalho
+- Pessoal: Aposentadoria - Concessão
+- Pessoal: Aposentadoria - Contagem Tempo de Serviço
+- Pessoal: Aposentadoria - Pensão Temporária
+- Pessoal: Aposentadoria - Pensão Vitalícia
+- Pessoal: Aposentadoria - Revisão
+- Pessoal: Apresentação de Certificado de Curso
+- Pessoal: Assentamento Funcional do Servidor
+- Pessoal: Auditoria
+- Pessoal: Ausência em razão de Casamento
+- Pessoal: Ausência para Alistamento Eleitoral
+- Pessoal: Ausência para Doação de Sangue
+- Pessoal: Ausência por Falecimento de Familiar
+- Pessoal: Auxílio Acidente
+- Pessoal: Auxílio Alimentação/Refeição
+- Pessoal: Auxílio Assistência Pré-Escolar/Creche
+- Pessoal: Auxílio Doença
+- Pessoal: Auxílio Funeral
+- Pessoal: Auxílio Moradia
+- Pessoal: Auxílio Natalidade
+- Pessoal: Auxílio Reclusão
+- Pessoal: Auxílio-Transporte
+- Pessoal: Avaliação de Desempenho Individual
+- Pessoal: Avaliação de Desempenho Institucional
+- Pessoal: Avaliação de Estágio Probatório
+- Pessoal: Averbação de Tempo de Contribuição
+- Pessoal: Bolsa de Estudo de Idioma Estrangeiro
+- Pessoal: Bolsa de Pós-Graduação
+- Pessoal: Cadastro de Dependente no Imposto de Renda
+- Pessoal: Cessão de Servidor para outro Órgão
+- Pessoal: CIPA
+- Pessoal: Coleta de Imagem de Assinatura
+- Pessoal: Conceder abono de permanência
+- Pessoal: Concurso Público - Exames Admissionais
+- Pessoal: Concurso Público - Organização
+- Pessoal: Concurso Público - Provas e Títulos
+- Pessoal: Contratação de Professor Substituto
+- Pessoal: Contratação de Professor Visitante
+- Pessoal: Controle de Frequência/Abono de Falta
+- Pessoal: Controle de Frequência/Cumprir Hora Extra
+- Pessoal: Controle de Frequência/Folha de Ponto
+- Pessoal: convocação de candidato
+- Pessoal: Curso de Pós-Graduação
+- Pessoal: Curso no Exterior - com ônus
+- Pessoal: Curso no Exterior - ônus limitado
+- Pessoal: Curso no Exterior - sem ônus
+- Pessoal: Curso Promovido pela própria Instituição
+- Pessoal: Curso Promovido por outra Instituição
+- Pessoal: Delegação de Competência
+- Pessoal: Desconto da Contribuição para o INSS
+- Pessoal: Desconto de Contribuição Associativa
+- Pessoal: Desconto de Contribuição Sindical
+- Pessoal: Desconto de Empréstimo Consignado
+- Pessoal: Desconto de Pensão Alimentícia
+- Pessoal: Desconto do IRPF Retido na Fonte
+- Pessoal: Emissão de Certidões e Declarações
+- Pessoal: Emissão de Procuração
+- Pessoal: Encargo Patronal - Contribuição para INSS
+- Pessoal: Estágio - Contratação de Estagiário
+- Pessoal: Estágio de Servidor no Brasil
+- Pessoal: Estágio de Servidor no Exterior
+- Pessoal: Estágio - Dossiê do Estagiário
+- Pessoal: Estágio - Planejamento/Organização Geral
+- Pessoal: Estágio - Termo Aditivo de Estágio
+- Pessoal: Exclusão de Dependente
+- Pessoal: Exoneração de Cargo Efetivo
+- Pessoal: Falecimento de Servidor
+- Pessoal: Férias - Alteração
+- Pessoal: Férias - Cancelamento
+- Pessoal: Férias - Interrupção
+- Pessoal: Férias - Solicitação
+- Pessoal: Ficha Financeira
+- Pessoal: Folha de Pagamento
+- Pessoal: Gratificação de Desempenho
+- Pessoal: Gratificação Natalina (Décimo Terceiro)
+- Pessoal: Gratificação por Encargo - Curso/Concurso
+- Pessoal: Horário de Expediente - Definição
+- Pessoal: Horário de Expediente - Escala de Plantão
+- Pessoal: Horário Especial - Familiar Deficiente
+- Pessoal: Horário Especial - Instrutor de Curso
+- Pessoal: Horário Especial - Servidor Deficiente
+- Pessoal: Horário Especial - Servidor Estudante
+- Pessoal: Incentivo à Qualificação
+- Pessoal: Inclusão de Dependente
+- Pessoal: Indenização de Transporte (meio próprio)
+- Pessoal: Liberação de servidor
+- Pessoal: Licença Adotante
+- Pessoal: Licença Gestante
+- Pessoal: Licença para Atividade Política
+- Pessoal: Licença para Capacitação
+- Pessoal: Licença para Mandato Classista
+- Pessoal: Licença para Serviço Militar
+- Pessoal: Licença para Tratamento da Própria Saúde
+- Pessoal: Licença para Tratar de Interesses Particulares
+- Pessoal: Licença Paternidade
+- Pessoal: Licença por Acidente em Serviço
+- Pessoal: Licença por Afastamento do Cônjuge
+- Pessoal: Licença por Doença em Pessoa da Família
+- Pessoal: Licença por Doença Profissional
+- Pessoal: Licença Prêmio por Assiduidade
+- Pessoal: Licenças por Aborto/Natimorto
+- Pessoal: Movimentação de Servidor
+- Pessoal: Movimento Reivindicatório
+- Pessoal: Negociação Sindical
+- Pessoal: Negociação Sindical e Acordo Coletivo
+- Pessoal: Nomeação/Exoneração de Cargo Comissionado e Designação/Dispensa de Substituto
+- Pessoal: Normatização Interna
+- Pessoal: Ocupação de Imóvel Funcional
+- Pessoal: Orientações e Diretrizes Gerais
+- Pessoal: Pagamento de Exercício Anterior
+- Pessoal: Pagamento de Provento
+- Pessoal: Pagamento de Remuneração
+- Pessoal: Pagamento de substituição de chefia
+- Pessoal: Penalidade Advertência
+- Pessoal: Penalidade Cassação de Aposentadoria
+- Pessoal: Penalidade Demissão de Cargo Efetivo
+- Pessoal: Penalidade Destituição Cargo em Comissão
+- Pessoal: Penalidade Disponibilidade
+- Pessoal: Penalidade Suspensão
+- Pessoal: Pensão por Morte de Servidor
+- Pessoal: Planejamento da Força de Trabalho
+- Pessoal: Plano de Capacitação
+- Pessoal: Plano de Compensação Individual de Atividades
+- Pessoal: Prêmios de Reconhecimento
+- Pessoal: Prevenção de Acidentes no Trabalho
+- Pessoal: Progressão e Promoção (Quadro Efetivo)
+- Pessoal: Progressão e Promoção (Quadro Específico)
+- Pessoal: Provimento - Nomeação para Cargo Efetivo
+- Pessoal: Provimento - Nomeação para Cargo em Comissão
+- Pessoal: Provimento - por Aproveitamento
+- Pessoal: Provimento - por Readaptação
+- Pessoal: Provimento - por Recondução
+- Pessoal: Provimento - por Reintegração
+- Pessoal: Provimento - por Reversão
+- Pessoal: recadastramento de Pessoal
+- Pessoal: Redistribuição
+- Pessoal: Relação com Conselho Profissional
+- Pessoal: Remoção a Pedido com Mudança de Sede
+- Pessoal: Remoção a Pedido - Concurso Interno
+- Pessoal: Remoção a Pedido para Acompanhar Cônjuge
+- Pessoal: Remoção a Pedido por Motivo de Saúde
+- Pessoal: Remoção a Pedido sem Mudança de Sede
+- Pessoal: Remoção de Ofício com Mudança de Sede
+- Pessoal: Remoção de Ofício sem Mudança de Sede
+- Pessoal: Requisição de Servidor Externo
+- Pessoal: Requisição de Servidor Interno
+- Pessoal: Ressarcimento ao Erário
+- Pessoal: Restruturação de Cargos e Funções
+- Pessoal: Retribuição por Cargo em Comissão
+- Pessoal: Retribuição Por Titulação
+- Pessoal: Salário-Família
+- Pessoal: Saúde - Atestado de Comparecimento
+- Pessoal: Saúde - Auxílio-Saúde GEAP
+- Pessoal: Saúde - Cadastro de Dependente Estudante no Auxílio-Saúde
+- Pessoal: Saúde e Qualidade de Vida no Trabalho
+- Pessoal: Saúde - Exclusão de Auxílio-Saúde
+- Pessoal: Saúde - Inspeção Periódica
+- Pessoal: Saúde - Lançamento Mensal do Auxílio-Saúde no SIAPE
+- Pessoal: Saúde - Pagamento de Auxílio-Saúde
+- Pessoal: Saúde - Pagamento de Retroativo
+- Pessoal: Saúde - Plano de Saúde
+- Pessoal: Saúde - Prontuário Médico
+- Pessoal: Saúde - Ressarcimento ao Erário
+- Pessoal: Saúde - Solicitação de Auxílio-Saúde
+- Pessoal: Subsidiar Ação Judicial
+- Pessoal: Tornar sem Efeito Nomeação
+- Pessoal: Vacância - Posse em Cargo Inacumulável
+- Planejamento Estratégico: Acompanhamento do Plano Operacional
+- Planejamento Estratégico: Elaboração do Plano Estratégico
+- Planejamento Estratégico: Elaboração do Plano Operacional
+- Planejamento Estratégico: Gestão de Risco
+- Planejamento Estratégico: Gestão do Plano Estratégico
+- Planejamento Estratégico: Inteligência Estratégica
+- Processo Administrativo de Responsabilização
+- Processo Reservado à Área-Meio 319
+- Processo Reservado à Área-Meio 320
+- Processo Reservado à Área-Meio 321
+- Processo Reservado à Área-Meio 322
+- Processo Reservado à Área-Meio 323
+- Processo Reservado à Área-Meio 324
+- Processo Reservado à Área-Meio 325
+- Processo Reservado à Área-Meio 326
+- Processo Reservado à Área-Meio 327
+- Processo Reservado à Área-Meio 328
+- Processo Reservado à Área-Meio 329
+- Processo Reservado à Área-Meio 330
+- Processo Reservado à Área-Meio 331
+- Processo Reservado à Área-Meio 332
+- Processo Reservado à Área-Meio 333
+- Processo Reservado à Área-Meio 334
+- Processo Reservado à Área-Meio 335
+- Processo Reservado à Área-Meio 336
+- Processo Reservado à Área-Meio 337
+- Processo Reservado à Área-Meio 338
+- Processo Reservado à Área-Meio 339
+- Processo Reservado à Área-Meio 340
+- Processo Reservado à Área-Meio 341
+- Processo Reservado à Área-Meio 342
+- Processo Reservado à Área-Meio 343
+- Processo Reservado à Área-Meio 344
+- Processo Reservado à Área-Meio 345
+- Processo Reservado à Área-Meio 346
+- Processo Reservado à Área-Meio 347
+- Processo Reservado à Área-Meio 348
+- Processo Reservado à Área-Meio 349
+- Processo Reservado à Área-Meio 350
+- Processo Reservado à Área-Meio 351
+- Processo Reservado à Área-Meio 352
+- Processo Reservado à Área-Meio 353
+- Processo Reservado à Área-Meio 354
+- Processo Reservado à Área-Meio 355
+- Processo Reservado à Área-Meio 356
+- Processo Reservado à Área-Meio 357
+- Processo Reservado à Área-Meio 358
+- Processo Reservado à Área-Meio 359
+- Processo Reservado à Área-Meio 360
+- Processo Reservado à Área-Meio 361
+- Processo Reservado à Área-Meio 362
+- Processo Reservado à Área-Meio 363
+- Processo Reservado à Área-Meio 364
+- Processo Reservado à Área-Meio 365
+- Processo Reservado à Área-Meio 366
+- Processo Reservado à Área-Meio 367
+- Processo Reservado à Área-Meio 368
+- Processo Reservado à Área-Meio 369
+- Processo Reservado à Área-Meio 370
+- Processo Reservado à Área-Meio 371
+- Processo Reservado à Área-Meio 372
+- Processo Reservado à Área-Meio 373
+- Processo Reservado à Área-Meio 374
+- Processo Reservado à Área-Meio 375
+- Processo Reservado à Área-Meio 376
+- Processo Reservado à Área-Meio 377
+- Processo Reservado à Área-Meio 378
+- Processo Reservado à Área-Meio 379
+- Processo Reservado à Área-Meio 380
+- Processo Reservado à Área-Meio 381
+- Processo Reservado à Área-Meio 382
+- Processo Reservado à Área-Meio 383
+- Processo Reservado à Área-Meio 384
+- Processo Reservado à Área-Meio 385
+- Processo Reservado à Área-Meio 386
+- Processo Reservado à Área-Meio 387
+- Processo Reservado à Área-Meio 388
+- Processo Reservado à Área-Meio 389
+- Processo Reservado à Área-Meio 390
+- Processo Reservado à Área-Meio 391
+- Processo Reservado à Área-Meio 392
+- Processo Reservado à Área-Meio 393
+- Processo Reservado à Área-Meio 394
+- Programa de Gestão (PGD)
+- Prorrogação de prazo de portaria
+- Prorrogar a requisição de servidor.
+- Prorrogar prazo de apresentação de documentos
+- Qualidade de Vida no Trabalho e Promoção à Saúde
+- Recurso Administrativo
+- Regimento Interno
+- Relatório de Atividades da Ouvidoria
+- Requisita informação
+- Segurança do Trabalho - Parecer
+- Segurança do Trabalho - Recomendações Técnicas
+- Segurança do Trabalho - Relatório
+- Segurança Institucional: Automação e Controle Predial
+- Segurança Institucional: Controle de Acesso/Garagem
+- Segurança Institucional: Controle de Acesso/Portaria
+- Segurança Institucional: Prevenção contra Incêndio
+- Segurança Institucional: Projeto contra Incêndio
+- Solicita autorização para funcionamento de curso
+- Solicitação de equipamentos de informática
+- Solicitação de veículo oficial
+- Solicita cessão de sala com computadores
+- Solicita cessão do auditório.
+- Solicita documentação
+- Solicita informação
+- Solicita substituto para ouvidoria
+- Substituição de chefia
+- Substituição de fiscal de contrato
+- Substituição de membro de comissão
+- substituição ouvidoria
+- Sugestão de Melhoria
+- Suspensão de Pensão Alimentícia
+- Trilhas de Auditoria
+- Viagem: Publicação de Boletim

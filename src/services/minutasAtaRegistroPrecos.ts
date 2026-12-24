@@ -9,6 +9,7 @@ import {
   sugerirNumerosAta,
   type MinutaAtaCadastroFornecedor,
   type MinutaAtaDados,
+  type MinutaAtaFornecedor,
   type MinutaAtaItemFonte,
 } from '@/lib/ataRegistroPrecosMinuta';
 import { cidadeCampus, enderecoCampus, portariaDoSignatario, type CampusCadastro } from '@/lib/campiCadastro';
@@ -74,28 +75,30 @@ export function podeGerarMinutasAta(pregao: Pick<LicitacaoPncpRow, 'srp'>, itens
   return Boolean(pregao.srp) && itens.some((item) => item.resultados.length > 0);
 }
 
-/**
- * Gera uma minuta por fornecedor vencedor. Um fornecedor: devolve o .docx; vários: um .zip.
- * Nada é gravado no banco.
- */
-export async function gerarMinutasAtaDoPregao(pregao: LicitacaoPncpRow, itens: MinutaAtaItemFonte[]): Promise<MinutasGeradas> {
+export type MinutaAtaArquivo = { nome: string; bytes: Uint8Array; dados: MinutaAtaDados };
+
+/** Fornecedores vencedores do pregão, cada um com seus itens homologados (uma ata para cada). */
+export function fornecedoresDaAta(pregao: LicitacaoPncpRow, itens: MinutaAtaItemFonte[]): MinutaAtaFornecedor[] {
+  return agruparItensPorFornecedor(itens, extrairCatmatPorItem(pregao.rawData));
+}
+
+/** O .docx da ata de cada fornecedor informado, com números de ata em sequência. Nada é gravado no banco. */
+export async function montarMinutasAta(pregao: LicitacaoPncpRow, selecionados: MinutaAtaFornecedor[]): Promise<MinutaAtaArquivo[]> {
   if (!pregao.uasgCodigo) throw new Error('Pregão sem UASG.');
-  const fornecedores = agruparItensPorFornecedor(itens, extrairCatmatPorItem(pregao.rawData));
-  if (!fornecedores.length) throw new Error('O pregão ainda não tem itens com vencedor.');
+  if (!selecionados.length) throw new Error('O pregão ainda não tem itens com vencedor.');
 
   // A ata é numerada no ano em que é assinada, não no ano do pregão.
   const anoAta = new Date().getFullYear();
   const [modelo, existentes, cadastros, cadastroCampus] = await Promise.all([
     carregarModelo(),
     numerosAtaDaUasg(pregao.uasgCodigo, anoAta),
-    Promise.all(fornecedores.map((f) => consultarCadastroCnpj(f.ni))),
+    Promise.all(selecionados.map((f) => consultarCadastroCnpj(f.ni))),
     cadastroDoCampus(pregao.uasgCodigo),
   ]);
-  fornecedores.forEach((f, i) => { f.cadastro = cadastros[i]; });
-  const numeros = sugerirNumerosAta(existentes, anoAta, fornecedores.length);
+  const numeros = sugerirNumerosAta(existentes, anoAta, selecionados.length);
   const campus = campusDaUasg(pregao, cadastroCampus);
 
-  const arquivos = fornecedores.map((fornecedor, i) => {
+  return selecionados.map((fornecedor, i) => {
     const dados: MinutaAtaDados = {
       pregao: {
         numeroControlePncp: pregao.numeroControlePncp,
@@ -117,11 +120,19 @@ export async function gerarMinutasAtaDoPregao(pregao: LicitacaoPncpRow, itens: M
             }
           : null,
       },
-      fornecedor,
+      fornecedor: { ...fornecedor, cadastro: cadastros[i] },
       numeroAta: numeros[i],
     };
     return { nome: nomeArquivoMinuta(dados), bytes: gerarMinutaAtaDocx(modelo, dados), dados };
   });
+}
+
+/**
+ * Gera uma minuta por fornecedor vencedor. Um fornecedor: devolve o .docx; vários: um .zip.
+ * Nada é gravado no banco.
+ */
+export async function gerarMinutasAtaDoPregao(pregao: LicitacaoPncpRow, itens: MinutaAtaItemFonte[]): Promise<MinutasGeradas> {
+  const arquivos = await montarMinutasAta(pregao, fornecedoresDaAta(pregao, itens));
 
   const minutas = arquivos.map(({ dados }) => ({
     fornecedor: dados.fornecedor.nome,

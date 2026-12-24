@@ -185,6 +185,41 @@ describe('SuapExtensionProcessInfo', () => {
     postMessage.mockRestore();
   });
 
+  it('Refazer extração baixa o PDF de novo e repete a IA mesmo com o processo pronto', async () => {
+    vi.mocked(suapProcessFinanceService.getSummaryBySuapId).mockResolvedValue({ status: 'empty', escopoContrato: false, contrato: null, totais: null, empenhos: [] });
+    vi.mocked(suapScraperService.runAiExtractionForProcess).mockResolvedValue({ queued: true, status: 'queued_extraction' });
+    const bytes = new ArrayBuffer(4);
+    const postMessage = vi.spyOn(window.parent, 'postMessage').mockImplementation(((message: { type?: string }) => {
+      if (message?.type !== 'siages:suap-process-pdf-request') return;
+      queueMicrotask(() => window.dispatchEvent(new MessageEvent('message', {
+        origin: SUAP_EXTENSION_ORIGIN, source: window.parent,
+        data: { source: 'siages-suap-extension', type: 'siages:suap-process-pdf-result', version: 1, payload: { suapId: '987', bytes } },
+      })));
+    }) as typeof window.parent.postMessage);
+
+    render(<SuapExtensionProcessInfo />);
+    await sendContext({ ...processContext, payload: { ...processContext.payload, refazerExtracao: true } } as typeof processContext);
+
+    await waitFor(() => expect(suapScraperService.runAiExtractionForProcess).toHaveBeenCalledWith(
+      { suapId: '987' }, 'user-1', expect.any(Function), { force: true }, extensionClient,
+    ));
+    expect(suapScraperService.storePdfBytesForProcess).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(suapProcessFinanceService.getSummaryBySuapId).toHaveBeenCalledTimes(2));
+    expect(suapScraperService.runAiExtractionForProcess).toHaveBeenCalledTimes(1);
+    postMessage.mockRestore();
+  });
+
+  it('sem o pedido, processo pronto não gera PDF nem chama a IA', async () => {
+    vi.mocked(suapProcessFinanceService.getSummaryBySuapId).mockResolvedValue({ status: 'empty', escopoContrato: false, contrato: null, totais: null, empenhos: [] });
+    const postMessage = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => undefined);
+    render(<SuapExtensionProcessInfo />);
+    await sendContext();
+    await waitFor(() => expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ payload: { stage: 'ready', message: 'Dados do processo atualizados.' } }), SUAP_EXTENSION_ORIGIN));
+    expect(suapScraperService.storePdfBytesForProcess).not.toHaveBeenCalled();
+    expect(suapScraperService.runAiExtractionForProcess).not.toHaveBeenCalled();
+    postMessage.mockRestore();
+  });
+
   it('cadastra um processo ausente antes de publicar os dados', async () => {
     vi.mocked(suapProcessosService.getBySuapId)
       .mockResolvedValueOnce(null)

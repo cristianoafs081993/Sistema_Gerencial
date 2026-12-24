@@ -29,6 +29,11 @@ vi.mock('@/services/requisicoesCompra', () => ({
   },
 }));
 
+const mockedGetEmpenhoAnulado = vi.hoisted(() => vi.fn());
+vi.mock('@/services/transparencia', () => ({
+  transparenciaService: { getEmpenhoAnulado: mockedGetEmpenhoAnulado },
+}));
+
 vi.mock('@/components/HeaderParts', () => ({
   HeaderActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
@@ -339,5 +344,25 @@ describe('Empenhos', () => {
         empenho: expect.objectContaining({ numero: '2026NE000001' }),
       }),
     );
+  });
+
+  it('mostra o valor original e a data da NE anulada, consultando pela UG emitente', async () => {
+    mockedGetEmpenhoAnulado.mockResolvedValue({ valorOriginal: 1900, dataAnulacao: '11/11/2026' });
+    mockedUseData.mockReturnValue({
+      ...mockedUseData(),
+      empenhos: [
+        createEmpenho({ id: 'anulada', numero: '2026NE000104', campusUasg: '158366', valor: 0 }),
+        createEmpenho({ id: 'normal', numero: '2026NE000105', campusUasg: '158366', valor: 250 }),
+      ],
+    } as never);
+
+    renderEmpenhos();
+
+    expect((await screen.findAllByText('Anulado em 11/11/2026')).length).toBeGreaterThan(0);
+    const linha = screen.getAllByText('2026NE000104').map((el) => el.closest('tr')).find(Boolean)!;
+    expect(linha.textContent).toMatch(/1\.900,00/);
+    expect(linha.textContent).toMatch(/R\$\s0,00/);
+    expect(mockedGetEmpenhoAnulado).toHaveBeenCalledTimes(1);
+    expect(mockedGetEmpenhoAnulado).toHaveBeenCalledWith('2026NE000104', '158366');
   });
 });

@@ -39,6 +39,7 @@ export interface OperacaoEmpenho {
 
 export interface Empenho {
   id: string;
+  campusUasg?: string;
   numero: string;
   descricao: string;
   valor: number;

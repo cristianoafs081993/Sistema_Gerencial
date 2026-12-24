@@ -12,6 +12,7 @@ import {
   mapAtaRegistroPrecoAdesao,
   mapAtaRegistroPrecoItem,
   mapAtaRegistroPrecoUnidade,
+  ordenarPorSaldoMaisAntigo,
   pickRotationUasgs,
   unidadePertenceAoFornecedor,
 } from '@/lib/atasRegistroPrecos';
@@ -210,6 +211,12 @@ describe('janelas, rodizio e carona', () => {
       linkAtaPncp: 'https://pncp.gov.br/app/atas/00394429000100/2025/3576/1',
     }));
     expect(mapAtaCaronaItem({ numeroAtaRegistroPreco: '1/2025', codigoUnidadeGerenciadora: '1', numeroItem: '1', itemExcluido: true })).toBeNull();
+  });
+
+  it('le primeiro os itens nunca lidos e depois os de saldo mais antigo', () => {
+    const itens = ['a', 'b', 'c', 'd'].map((item_key) => ({ item_key }));
+    const lidoEm = new Map([['a', '2026-12-23T16:00:00+00:00'], ['b', '2026-12-02T04:31:31.5+00:00'], ['d', '2026-12-17T06:00:00Z']]);
+    expect(ordenarPorSaldoMaisAntigo(itens, lidoEm).map((item) => item.item_key)).toEqual(['c', 'b', 'd', 'a']);
   });
 
   it('filtra a carona pelas palavras da busca, com acento e palavra quebrada pela API', () => {

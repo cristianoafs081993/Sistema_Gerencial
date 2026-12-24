@@ -752,6 +752,7 @@ Observacao:
 - quando `numeroAta` e enviado com `includeDetalhes=true`, a function nao chama novamente `/modulo-arp/1_consultarARP`; ela usa a ata ja materializada no drawer como contexto e consulta diretamente os endpoints de itens/detalhes para evitar falhas JPA no endpoint de listagem
 - `apenasVigentes=true` descarta atas com vigencia final no passado (e atas/itens marcados como excluidos) antes de buscar itens e unidades; `janelaDoisAnos=true` consulta duas janelas de vigencia inicial de 365 dias (limite da API) para cobrir atas prorrogadas
 - `mode: "rotate"` (usado pelo cron `sync-atas-registro-precos-rotativo`, a cada 30 minutos) escolhe a UASG IFRN com sincronizacao `rotate` mais antiga nos ultimos 3 dias (`batchSize`, padrao 1, maximo 5) e roda com `includeParticipantes`, `apenasVigentes` e `janelaDoisAnos`; o ciclo completo das UASGs IFRN leva cerca de 11 horas
+- saldos por item (`/modulo-arp/3_consultarUnidadesItem`, uma consulta por item): as consultas saem espacadas e, no `429` por segundo do Compras.gov.br, esperam o tempo pedido e repetem (`src/lib/limiteConsultas.ts`); os itens nunca lidos ou de leitura mais antiga vao primeiro (`ordenarPorSaldoMaisAntigo`). A rodada para de consultar aos 105 s; o que nao coube vai em `details.itensPendentes` (nao conta como falha) e abre a rodada seguinte. No `rotate`, o tempo que sobra rele saldos de outras UASGs com mais de 6 horas (`details.saldosDeOutrasUasgs`)
 - `mode: "carona"` com `codigoItens` (ate 5 codigos CATMAT/CATSER) consulta `/modulo-arp/2_consultarARPItem` por `codigoItem` em todo o pais, devolve ate 200 itens de atas vigentes ordenados pelo menor valor unitario e nao grava nada no banco; usa paginas de 500 e limite total de 40 segundos, aproveita as paginas ja recebidas quando uma seguinte falha (a falha vai em `errors`) e aceita `termos` (ate 5 palavras que precisam aparecer na descricao, aplicadas antes do corte de 200)
 - o botao "Sincronizar agora" da tela envia a UASG do campus selecionado com `includeParticipantes`, `apenasVigentes` e `janelaDoisAnos`
 
@@ -946,6 +947,18 @@ IA de reserva da montagem automática da Lista de Credores pela extensão (1.9.9
 - Matrícula no lugar do CPF (1.9.94): o prompt pede `matricula` e permite aluno sem CPF; `cpf` deixou de ser obrigatório no `responseSchema`. Número só com dígitos (10 a 15) que não é CPF válido vira `matricula`, com `cpf: ''`; a montagem da LC busca o CPF no cadastro do aluno no SUAP. O prompt também manda ignorar professores orientadores e coordenadores.
 - Não persiste nada. O log registra só contagens (provedor, tipo, encontrados, descartados), nunca CPF ou conta.
 - Após alterações: `supabase functions deploy extrair-bolsistas-documento`.
+
+## gerar-lista-verificacao
+
+Localiza, no texto dos documentos de um processo, os itens da lista de verificação da AGU (Gerar documento, no SUAP).
+
+- Local: [gerar-lista-verificacao/index.ts](../../supabase/functions/gerar-lista-verificacao/index.ts); prompt, limites e `responseSchema` em [_shared/lista_verificacao.ts](../../supabase/functions/_shared/lista_verificacao.ts).
+- Chamador: [listaVerificacao.ts](../../src/services/listaVerificacao.ts), na janela `/suap-extensao/despacho`, com a sessão do usuário. `verify_jwt = false`; o token é validado no handler.
+- Entrada: `itens` (até 80, `{ id, secao, texto }`, lidos do `.docx` da AGU) e `documentos` (texto com `### D1 | tipo | título` e `[D1 p. 2]`, até 500 mil caracteres). Processo maior vai em mais de uma chamada, em sequência.
+- Saída: `contexto` (registro de preços, objeto, continuidade) e `itens` com `localizado` ou `duvida`, sempre com documento, página e trecho literal. A IA não responde "N/A" e não avalia mérito; **as citações são conferidas no navegador**, não aqui.
+- Chave do Gemini do usuário (`GEMINI_KEY_REQUIRED`). Modelo em `GEMINI_LISTA_VERIFICACAO_MODEL`, padrão `gemini-2.5-flash`. `429` volta com `LIMITE_POR_MINUTO` (a tela espera um minuto e repete, até 2 vezes) ou `COTA_DIARIA`.
+- Não grava nada; o log tem só contagens.
+- Após alterações: `supabase functions deploy gerar-lista-verificacao`.
 
 ## gerar-etp-comprasnet
 

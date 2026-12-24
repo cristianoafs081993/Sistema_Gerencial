@@ -115,6 +115,37 @@
   --suape-cp-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 
+#suape-cp-overlay[data-theme="high-contrast"],
+#suape-cp-detail-overlay[data-theme="high-contrast"] {
+  --suape-cp-bg: #000000;
+  --suape-cp-dialog-bg: #000000;
+  --suape-cp-header-bg: #000000;
+  --suape-cp-border: #ffff00;
+  --suape-cp-border-subtle: #ffff00;
+  --suape-cp-text: #ffffff;
+  --suape-cp-text-muted: #facc15;
+  --suape-cp-text-dim: #fde047;
+  --suape-cp-primary: #ffff00;
+  --suape-cp-primary-soft: rgba(255, 255, 0, 0.22);
+  --suape-cp-primary-border: #ffff00;
+  --suape-cp-chip-bg: #141414;
+  --suape-cp-chip-border: #ffff00;
+  --suape-cp-chip-text: #ffffff;
+  --suape-cp-chip-hover-bg: #262626;
+  --suape-cp-chip-active-bg: #ffff00;
+  --suape-cp-chip-active-text: #000000;
+  --suape-cp-screen-icon-bg: #141414;
+  --suape-cp-screen-icon-color: #ffff00;
+  --suape-cp-kbd-bg: #141414;
+  --suape-cp-kbd-border: #ffff00;
+  --suape-cp-kbd-text: #ffff00;
+  --suape-cp-footer-bg: #000000;
+  --suape-cp-item-hover: rgba(255, 255, 0, 0.2);
+  --suape-cp-item-selected: rgba(255, 255, 0, 0.24);
+  --suape-cp-item-selected-border: #ffff00;
+  --suape-cp-shadow: 0 0 0 2px #ffff00, 0 25px 50px -12px rgba(0, 0, 0, 0.85);
+}
+
 #suape-cp-overlay *,
 #suape-cp-detail-overlay * {
   box-sizing: border-box !important;
@@ -1392,6 +1423,34 @@ button.suape-cp-sibling-item .suape-cp-entry-value {
     border-bottom: 1px solid var(--suape-cp-border-subtle) !important;
   }
 }
+
+/* Buscas salvas dentro da paleta do site do SIAGES (1.9.158): cores do próprio site */
+#suape-native-saved-searches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-height: 104px;
+  overflow-y: auto;
+  padding: 10px 16px;
+  border-bottom: 1px solid hsl(var(--border, 214 32% 91%));
+  font-size: 12px;
+}
+#suape-native-saved-searches[hidden] { display: none; }
+.suape-native-saved-title { margin-right: 4px; color: hsl(var(--muted-foreground, 215 16% 40%)); font-weight: 700; }
+.suape-native-saved-item {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid hsl(var(--border, 214 32% 91%));
+  border-radius: 999px;
+  color: hsl(var(--foreground, 222 47% 11%));
+}
+.suape-native-saved-item:hover { background: hsl(var(--muted, 210 40% 96%)); }
+.suape-native-saved-item button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.suape-native-saved-open { min-width: 0; max-width: 260px; overflow: hidden; padding: 4px 2px 4px 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.suape-native-saved-item .suape-native-saved-remove { padding: 4px 9px 4px 5px; color: hsl(var(--muted-foreground, 215 16% 40%)); }
+.suape-native-saved-item .suape-native-saved-remove:hover { color: #dc2626; }
 
 /* Buscas salvas (1.9.138) */
 #suape-cp-save-search:disabled {
