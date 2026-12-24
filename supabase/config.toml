@@ -89,6 +89,9 @@ verify_jwt = false
 [functions.extrair-bolsistas-documento]
 verify_jwt = false
 
+[functions.gerar-lista-verificacao]
+verify_jwt = false
+
 [functions.sync-contratos-pncp-documentos]
 verify_jwt = true
 

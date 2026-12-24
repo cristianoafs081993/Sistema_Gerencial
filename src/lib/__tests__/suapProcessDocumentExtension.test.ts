@@ -1536,6 +1536,25 @@ describe('process-document 1.9', () => {
       expect(transfer).toHaveLength(1);
     });
 
+    it('entrega a relacao e um documento por vez a janela Gerar documento, so deste processo', async () => {
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.includes('/conteudo_documento/1169322/') ? new Response('<p>Despacho</p>') : new Response('', { status: 404 }))));
+      const api = loadProcessScript();
+      api.openModal();
+      const frame = document.getElementById('siages-suap-dispatch-frame') as HTMLIFrameElement;
+      const framePost = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+      const recebidas = (tipo: string) => framePost.mock.calls.map(([m]) => m as { type?: string; payload: Record<string, unknown> }).filter((m) => m.type === tipo);
+
+      frameMessage(frame, 'siages:suap-checklist-list-request', { suapId: '999' });
+      frameMessage(frame, 'siages:suap-checklist-list-request', { suapId: '505643' });
+      await waitFor(() => expect(recebidas('siages:suap-checklist-list-result')).toHaveLength(1));
+      expect(recebidas('siages:suap-checklist-list-result')[0].payload).toMatchObject({ total: 3, documents: expect.arrayContaining([{ id: '1169322', title: 'Despacho 526/2026 - DIAD/DG/CN/RE/IFRN', type: 'Despacho', kind: 'text' }]) });
+
+      frameMessage(frame, 'siages:suap-checklist-document-request', { suapId: '505643', documentId: '777' });
+      frameMessage(frame, 'siages:suap-checklist-document-request', { suapId: '505643', documentId: '1169322' });
+      await waitFor(() => expect(recebidas('siages:suap-checklist-document-result')).toHaveLength(1));
+      expect(recebidas('siages:suap-checklist-document-result')[0].payload).toMatchObject({ document: { id: '1169322', text: 'Despacho' } });
+    });
+
     // Processo 507612: o servidor informou a matricula do aluno no lugar do CPF.
     const alunoPage = `<html><head><title>Aluna Ficticia Bolsista (20251030480001) - SUAP</title></head><body>
       <h2>Aluna Ficticia Bolsista (20251030480001)</h2>
