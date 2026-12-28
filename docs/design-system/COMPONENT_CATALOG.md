@@ -36,7 +36,7 @@ Container padrão para seções com título, descrição, ações, rodapé opcio
 
 Arquivo: `src/components/design-system/FilterPanel.tsx`
 
-Area padronizada de filtros. Deve ser usada antes de tabelas e consultas operacionais. Suporta slot de rodapé opcional (`footer`) e `title={null}` para omitir o cabeçalho do card quando os próprios campos já identificam a busca. No celular (< 640px) o título padrão "Filtros" é ocultado e o espaçamento interno cai para 12px; títulos personalizados e `actions` continuam visíveis. Em telas de listagem, coloque a busca em largura total e agrupe os selects e o botão de filtros avançados em duas colunas no celular.
+Area padronizada de filtros. Deve ser usada antes de tabelas e consultas operacionais. Suporta slot de rodapé opcional (`footer`) e não tem título por padrão: os próprios campos já identificam a busca, então não use a palavra "Filtros" como título. Informe `title` só quando ele disser algo específico (ex.: "Período"). Sem título nem `actions`, o cabeçalho não é renderizado e, no celular (< 640px), o espaçamento interno cai para 12px. Em telas de listagem, coloque a busca em largura total e agrupe os selects e o botão de filtros avançados em duas colunas no celular.
 
 ### `ActiveFilterChips`
 
