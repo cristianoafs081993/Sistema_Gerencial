@@ -1188,15 +1188,15 @@
     return links;
   }
 
-  // Nota casada com o instrumento de cobrança do Contratos.gov.br (process-pdf-worker): avisa a origem e onde a
+  // Nota casada com o instrumento de cobrança do Contratos.gov.br (process-pdf-worker): avisa só onde a
   // leitura do PDF discorda do que o fiscal lançou.
   function contratosNotes(block) {
     if (!block || typeof block !== 'object' || block.fonte !== 'contratos.gov.br') return [];
-    const notes = ['Fornecedor, nota, valor e empenho vieram do Contratos.gov.br.'];
+    const notes = [];
     const labels = { cpf_cnpj: 'CNPJ', valor: 'valor', notas: 'nota', inss: 'INSS', optante_simples: 'Simples Nacional' };
     (Array.isArray(block.divergencias) ? block.divergencias : []).forEach((item) => {
       const label = labels[item?.campo];
-      if (label) notes.push(`Confira o ${label}: no Contratos está ${cleanText(item.contratos) || '-'}, na leitura do PDF ${cleanText(item.ia) || '-'}.`);
+      if (label) notes.push(`Confira ${item.campo === 'notas' ? 'a' : 'o'} ${label}: no Contratos está ${cleanText(item.contratos) || '-'}, na leitura do PDF ${cleanText(item.ia) || '-'}.`);
     });
     (Array.isArray(block.numeros_corrigidos_pela_chave) ? block.numeros_corrigidos_pela_chave : []).forEach((item) => {
       notes.push(`No Contratos a nota foi lançada como ${cleanText(item?.lancado) || '-'}; vale ${cleanText(item?.chave) || '-'}, da chave de acesso.`);
@@ -1858,10 +1858,10 @@
         positiveCommitments.forEach((commitment) => {
           const item = document.createElement('article'); Object.assign(item.style, { border: `1px solid ${colors.metricBorder}`, borderRadius: '9px', padding: '9px', background: colors.itemBg });
           const number = createElement('strong', '', commitment.numero || 'Empenho sem \u00famero');
-          const balance = createElement('span', '', `Saldo ${formatCurrency(commitment.saldo)}`); Object.assign(balance.style, { color: colors.accent, fontWeight: '700' });
-          const toggle = document.createElement('button'); toggle.type = 'button'; toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', `Exibir liquida\u00e7\u00f5es de ${commitment.numero || 'empenho'}`);
+          const balance = createElement('span', '', formatCurrency(commitment.saldo)); balance.title = 'Saldo do empenho'; Object.assign(balance.style, { color: colors.accent, fontWeight: '700', whiteSpace: 'nowrap' });
+          const toggle = document.createElement('button'); toggle.type = 'button'; toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', `Exibir liquida\u00e7\u00f5es de ${commitment.numero || 'empenho'}, saldo ${formatCurrency(commitment.saldo)}`);
           Object.assign(toggle.style, { display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: '8px', border: '0', padding: '0', background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left' }); toggle.append(number, balance); item.appendChild(toggle);
-          const values = createElement('div', '', `Empenhado ${formatCurrency(commitment.empenhado)} \u00b7 Saldo ${formatCurrency(commitment.saldo)}`); Object.assign(values.style, { marginTop: '5px', color: colors.mutedText, fontSize: '11px' }); item.appendChild(values);
+          const values = createElement('div', '', `Empenhado ${formatCurrency(commitment.empenhado)}`); Object.assign(values.style, { marginTop: '5px', color: colors.mutedText, fontSize: '11px' }); item.appendChild(values);
           if ((commitment.liquidacoes || []).length) {
             const liquidations = document.createElement('div'); liquidations.className = 'suape-liquidations'; Object.assign(liquidations.style, { marginTop: '9px', display: 'none', gap: '5px' }); liquidations.setAttribute('aria-hidden', 'true'); liquidations.appendChild(createElement('strong', '', 'Liquida\u00e7\u00f5es em cache'));
             commitment.liquidacoes.forEach((liquidation) => {
@@ -2701,7 +2701,7 @@
   }
 
   // --- RPs / NPs do beneficiario (preview curto no card + modal completo) ------------------------
-  const BENEFICIARY_DOCS_PREVIEW_LIMIT = 4;
+  const BENEFICIARY_DOCS_PREVIEW_LIMIT = 2;
   let beneficiaryDocsModalState = { query: '', filter: 'all', loadingMore: false, refresh: null };
 
   function isBeneficiaryDocPending(item) {

@@ -337,7 +337,7 @@ describe('process-document 1.9', () => {
     expect(summary?.querySelectorAll('.suape-copy').length).toBeGreaterThan(8);
   });
 
-  it('avisa quando a nota veio do Contratos.gov.br e onde a leitura do PDF discorda', async () => {
+  it('avisa onde a leitura do PDF discorda do Contratos.gov.br, sem o aviso de origem', async () => {
     const api = loadProcessScript();
     await api.installToolkit();
     await waitFor(() => expect(document.getElementById('siages-suap-finance-frame')).toBeTruthy());
@@ -352,7 +352,7 @@ describe('process-document 1.9', () => {
           empenhos: ['2026NE000083'],
           contratos_instrumento_cobranca: {
             fonte: 'contratos.gov.br',
-            divergencias: [{ campo: 'valor', contratos: '4.100,00', ia: '4.010,00' }],
+            divergencias: [{ campo: 'valor', contratos: '4.100,00', ia: '4.010,00' }, { campo: 'notas', contratos: '421', ia: '521' }],
             numeros_corrigidos_pela_chave: [{ lancado: '3.396', chave: '6396' }],
           },
         } },
@@ -360,8 +360,9 @@ describe('process-document 1.9', () => {
     }));
 
     const summary = document.querySelector('[data-panel="summary"]');
-    expect(summary).toHaveTextContent('Fornecedor, nota, valor e empenho vieram do Contratos.gov.br.');
+    expect(summary).not.toHaveTextContent('Fornecedor, nota, valor e empenho vieram do Contratos.gov.br.');
     expect(summary).toHaveTextContent('Confira o valor: no Contratos está 4.100,00, na leitura do PDF 4.010,00.');
+    expect(summary).toHaveTextContent('Confira a nota: no Contratos está 421, na leitura do PDF 521.');
     expect(summary).toHaveTextContent('No Contratos a nota foi lançada como 3.396; vale 6396, da chave de acesso.');
     expect(summary).toHaveTextContent('2026NE000083');
   });
@@ -772,6 +773,9 @@ describe('process-document 1.9', () => {
     // Os cards de totais (Empenhado / Saldo) nao sao exibidos no topo da aba.
     expect(finance?.querySelector('section.suape-section')?.children).toHaveLength(2);
     expect(finance).toHaveTextContent('2026NE000001');
+    // O saldo fica na linha do empenho, sem a palavra "Saldo" e sem repetir na linha do empenhado.
+    expect(finance?.querySelector('article button')?.textContent?.replace(/\s/g, ' ')).toBe('2026NE000001R$ 700,00');
+    expect(finance?.querySelector('article')).not.toHaveTextContent(/saldo/i);
     expect(finance).not.toHaveTextContent('2024NE000320');
     expect(finance).not.toHaveTextContent('2024NE000321');
   });
@@ -1955,8 +1959,7 @@ describe('process-document 1.9', () => {
 
     const rpsSection = summaryPanel?.querySelectorAll('.suape-section')[rpsIdx];
     const previewCodes = [...(rpsSection?.querySelectorAll('.suape-bdocs-code') ?? [])].map((el) => el.textContent);
-    expect(previewCodes).toHaveLength(4);
-    expect(previewCodes[0]).toBe('2026RP000099');
+    expect(previewCodes).toEqual(['2026RP000099', '2026NP000010']);
 
     const openAllBtn = [...(rpsSection?.querySelectorAll('button') ?? [])].find((btn) => btn.textContent?.includes('Ver todas (6)'));
     expect(openAllBtn).toBeTruthy();
