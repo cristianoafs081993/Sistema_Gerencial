@@ -19,7 +19,10 @@
   const userPreferencesApi = globalThis.SiagesUserPreferences || null;
   const SUMMARY_BLOCKS_POLICY_KEY = userPreferencesApi?.SUMMARY_BLOCKS_POLICY_KEY || 'siages-summary-blocks-policy';
   const SUMMARY_BLOCKS_POLICY_SOURCE = 'siages-extension-summary-blocks-policy';
+  const CUSTOM_DESPACHO_MODELS_KEY = 'siages-despacho-custom-models';
+  const MAX_CUSTOM_DESPACHO_MODELS = 15;
   let despachoModelo = null;
+  let customDespachoModels = [];
   let hiddenSummaryBlocks = new Set();
   let policyHiddenSummaryBlocks = new Set();
   let isSuperAdminUser = false;
@@ -778,6 +781,7 @@
         },
         ...(session ? { extensionSession: { accessToken: session.accessToken, ...(session.expiresAt ? { expiresAt: session.expiresAt } : {}), ...(session.campusUasg ? { campusUasg: session.campusUasg } : (state.campusUasg ? { campusUasg: state.campusUasg } : {})) } } : {}),
         ...(despachoModelo ? { despachoModelo } : {}),
+        ...(customDespachoModels.length ? { despachoCustomModelos: customDespachoModels } : {}),
         ...(state.reextractRequested ? { refazerExtracao: true } : {}),
       },
     };
@@ -1299,6 +1303,147 @@
     renderFinanceInto(financeMount);
     if (isSummaryBlockVisible('caminho-processo')) renderProcessFlow(container);
     if (isSummaryBlockVisible('lista-credores')) renderLcCard(container);
+  }
+
+  function normalizeCustomDespachoModels(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of raw) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const id = typeof item.id === 'string' ? item.id.trim() : '';
+      const nome = typeof item.nome === 'string' ? item.nome.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+      const destinatario = typeof item.destinatario === 'string' ? item.destinatario.trim().slice(0, 300) : '';
+      const assunto = typeof item.assunto === 'string' ? item.assunto.trim().slice(0, 200) : '';
+      const texto = typeof item.texto === 'string' ? item.texto.trim().slice(0, 3800) : '';
+      if (!id || !/^[a-z0-9][a-z0-9_-]{0,59}$/i.test(id) || seen.has(id) || !nome || !texto) continue;
+      seen.add(id);
+      out.push({ id, nome, destinatario, assunto, texto });
+      if (out.length >= MAX_CUSTOM_DESPACHO_MODELS) break;
+    }
+    return out;
+  }
+
+  async function loadCustomDespachoModels() {
+    const syncRaw = await storageGet('sync', CUSTOM_DESPACHO_MODELS_KEY, null);
+    if (Array.isArray(syncRaw)) {
+      customDespachoModels = normalizeCustomDespachoModels(syncRaw);
+      return customDespachoModels;
+    }
+    const localRaw = await storageGet('local', CUSTOM_DESPACHO_MODELS_KEY, null);
+    customDespachoModels = normalizeCustomDespachoModels(localRaw);
+    return customDespachoModels;
+  }
+
+  async function persistCustomDespachoModels(models) {
+    const normalized = normalizeCustomDespachoModels(models);
+    const bytes = typeof TextEncoder === 'function'
+      ? new TextEncoder().encode(JSON.stringify(normalized)).length
+      : JSON.stringify(normalized).length * 2;
+    if (bytes <= 7800 && globalThis.chrome?.storage?.sync?.set) {
+      await storageSet('sync', { [CUSTOM_DESPACHO_MODELS_KEY]: normalized });
+    } else {
+      await storageSet('local', { [CUSTOM_DESPACHO_MODELS_KEY]: normalized });
+    }
+    customDespachoModels = normalized;
+    return normalized;
+  }
+
+  async function replyDispatchModelSave(event, frame) {
+    if (!isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-model-save')) return;
+    const payload = event.data?.payload || {};
+    const requestId = typeof payload.requestId === 'string' ? payload.requestId : '';
+    if (!requestId) return;
+    const reply = (body) => frame.contentWindow?.postMessage({
+      source: 'siages-suap-extension',
+      type: 'siages:suap-dispatch-model-result',
+      version: 1,
+      payload: { requestId, ...body },
+    }, SIAGES_ORIGIN);
+
+    try {
+      const action = payload.action;
+      const prefKey = userPreferencesApi?.STORAGE_KEY || 'siages-user-preferences';
+
+      if (action === 'save-builtin' || action === 'restore-builtin') {
+        const finalidade = typeof payload.finalidade === 'string' ? payload.finalidade : '';
+        const allowed = userPreferencesApi?.DESPACHO_MODELO_IDS || ['servico', 'aquisicao', 'projeto', 'bolsa-sem-projeto', 'auxilio-transporte', 'pafe', 'auxilio-moradia'];
+        if (!allowed.includes(finalidade)) throw new Error('Finalidade de despacho inválida.');
+
+        const currentRaw = await storageGet('sync', prefKey, null);
+        const currentPrefs = userPreferencesApi ? userPreferencesApi.normalize(currentRaw) : (currentRaw && typeof currentRaw === 'object' ? { ...currentRaw } : {});
+        const nextDespachoModelos = { ...(currentPrefs.despachoModelos || {}) };
+
+        if (action === 'save-builtin') {
+          const tpl = payload.template || {};
+          nextDespachoModelos[finalidade] = {
+            destinatario: typeof tpl.destinatario === 'string' ? tpl.destinatario.trim().slice(0, 300) : '',
+            assunto: typeof tpl.assunto === 'string' ? tpl.assunto.trim().slice(0, 200) : '',
+            texto: typeof tpl.texto === 'string' ? tpl.texto.trim().slice(0, 3800) : '',
+          };
+        } else {
+          const legacy = Object.entries(currentPrefs.despacho || {}).filter(([, value]) => value);
+          if (legacy.length && userPreferencesApi?.defaultDespachoTemplate) {
+            const defaults = userPreferencesApi.defaultDespachoTemplate(finalidade);
+            nextDespachoModelos[finalidade] = Object.fromEntries(legacy.map(([field]) => [field, defaults[field]]));
+          } else {
+            delete nextDespachoModelos[finalidade];
+          }
+        }
+
+        const nextPrefs = { ...currentPrefs, despachoModelos: nextDespachoModelos };
+        if (userPreferencesApi?.save && globalThis.chrome?.storage?.sync) {
+          const saved = await userPreferencesApi.save(nextPrefs, globalThis.chrome.storage.sync);
+          applyUserPreferences(saved);
+        } else {
+          await storageSet('sync', { [prefKey]: nextPrefs });
+          despachoModelo = Object.keys(nextDespachoModelos).length ? { modelos: nextDespachoModelos } : null;
+        }
+        reply({ ok: true, ...(despachoModelo ? { despachoModelo } : {}), customModels: customDespachoModels });
+        return;
+      }
+
+      if (action === 'save-custom') {
+        await loadCustomDespachoModels();
+        const raw = payload.model || {};
+        const nome = typeof raw.nome === 'string' ? raw.nome.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+        const texto = typeof raw.texto === 'string' ? raw.texto.trim().slice(0, 3800) : '';
+        if (!nome) throw new Error('Dê um nome ao modelo.');
+        if (!texto) throw new Error('Escreva o texto do modelo.');
+        const id = typeof raw.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,59}$/i.test(raw.id.trim())
+          ? raw.id.trim()
+          : `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const savedModel = {
+          id,
+          nome,
+          destinatario: typeof raw.destinatario === 'string' ? raw.destinatario.trim().slice(0, 300) : '',
+          assunto: typeof raw.assunto === 'string' ? raw.assunto.trim().slice(0, 200) : '',
+          texto,
+        };
+        const exists = customDespachoModels.some((item) => item.id === id);
+        if (!exists && customDespachoModels.length >= MAX_CUSTOM_DESPACHO_MODELS) {
+          throw new Error(`Limite de ${MAX_CUSTOM_DESPACHO_MODELS} modelos personalizados atingido.`);
+        }
+        const nextList = exists
+          ? customDespachoModels.map((item) => (item.id === id ? savedModel : item))
+          : [...customDespachoModels, savedModel];
+        const persisted = await persistCustomDespachoModels(nextList);
+        reply({ ok: true, ...(despachoModelo ? { despachoModelo } : {}), customModels: persisted, savedModel });
+        return;
+      }
+
+      if (action === 'delete-custom') {
+        await loadCustomDespachoModels();
+        const id = typeof payload.id === 'string' ? payload.id.trim() : '';
+        const persisted = await persistCustomDespachoModels(customDespachoModels.filter((item) => item.id !== id));
+        reply({ ok: true, ...(despachoModelo ? { despachoModelo } : {}), customModels: persisted });
+        return;
+      }
+
+      throw new Error('Ação de modelo desconhecida.');
+    } catch (error) {
+      reply({ ok: false, error: error instanceof Error ? error.message : 'Não foi possível salvar o modelo.' });
+    }
   }
 
   function applyUserPreferences(raw) {
@@ -2052,19 +2197,20 @@
     };
     let latestContext = applyModalContext(initialContext);
     let closed = false;
-    const sessionPromise = globalThis.SiagesExtensionAuth?.getSession
-      ? Promise.resolve(globalThis.SiagesExtensionAuth.getSession())
-        .then((session) => {
-          if (closed) return null;
-          if (session?.accessToken) {
-            state.authSession = session;
-            const refreshed = buildContext(session);
-            if (refreshed) latestContext = applyModalContext(refreshed);
-          }
-          return latestContext;
-        })
-        .catch(() => latestContext)
-      : Promise.resolve(latestContext);
+    const sessionPromise = Promise.all([
+      globalThis.SiagesExtensionAuth?.getSession
+        ? Promise.resolve(globalThis.SiagesExtensionAuth.getSession()).catch(() => null)
+        : Promise.resolve(null),
+      loadCustomDespachoModels().catch(() => customDespachoModels),
+    ])
+      .then(([session]) => {
+        if (closed) return null;
+        if (session?.accessToken) state.authSession = session;
+        const refreshed = buildContext(state.authSession?.accessToken ? state.authSession : undefined);
+        if (refreshed) latestContext = applyModalContext(refreshed);
+        return latestContext;
+      })
+      .catch(() => latestContext);
     const postContext = () => {
       void sessionPromise.then((ctx) => {
         if (!closed && ctx) frame.contentWindow?.postMessage(ctx, SIAGES_ORIGIN);
@@ -2124,6 +2270,7 @@
         applyModalSize(event.data?.payload?.size === 'full' ? 'full' : 'compact', event.data?.payload?.height);
       }
       if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-close')) cleanup();
+      void replyDispatchModelSave(event, frame);
       void replyChecklistRequest(event, frame);
     };
     const cleanup = () => { closed = true; window.removeEventListener('message', receive); closeModal(); };
@@ -2846,6 +2993,7 @@
       userPreferencesApi ? storageGet('sync', userPreferencesApi.STORAGE_KEY, null) : null,
       storageGet('local', SUMMARY_BLOCKS_POLICY_KEY, null),
       globalThis.SiagesExtensionAuth?.getSession ? globalThis.SiagesExtensionAuth.getSession().catch(() => null) : null,
+      loadCustomDespachoModels().catch(() => []),
     ]);
     // Antes do primeiro desenho, para os blocos ocultos e o card de login não piscarem.
     state.authSession = initialSession?.accessToken ? initialSession : null;

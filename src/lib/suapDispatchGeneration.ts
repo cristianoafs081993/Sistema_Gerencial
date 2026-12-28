@@ -7,6 +7,8 @@ export type DespachoFinalidade = 'servico' | 'aquisicao' | 'projeto' | 'bolsa-se
 
 export type ManualDespachoFields = {
   finalidade: DespachoFinalidade;
+  /** ID de um modelo personalizado criado pelo usuário (sobrescreve a finalidade padrão ao gerar). */
+  customModelId?: string;
   processo: string;
   favorecido: string;
   descricao: string;

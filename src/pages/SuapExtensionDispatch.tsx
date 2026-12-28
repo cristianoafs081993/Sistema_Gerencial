@@ -8,16 +8,20 @@ import { SuapDocumentGeneratorDialog } from '@/components/suap/SuapDocumentGener
 import { Button } from '@/components/ui/button';
 import { ExtensionAuthOverlay, useAuth } from '@/contexts/AuthContext';
 import { DataProvider } from '@/contexts/DataContext';
-import type { DespachoModelo } from '@/lib/despachoModelo';
+import type { DespachoCustomModelo, DespachoEditableTemplate, DespachoFinalidadeModelo, DespachoModelo } from '@/lib/despachoModelo';
 import { authenticateExtensionAccessToken, setExtensionAccessToken } from '@/lib/extensionSupabase';
 import { getIfrnCampus } from '@/lib/ifrnCampuses';
 import {
+  getSuapExtensionDispatchModelResult,
   getSuapExtensionDispatchThemeUpdate,
   getSuapExtensionProcessContext,
   SUAP_EXTENSION_DISPATCH_CLOSE_MESSAGE,
+  SUAP_EXTENSION_DISPATCH_MODEL_SAVE_TYPE,
   SUAP_EXTENSION_DISPATCH_READY_MESSAGE,
   SUAP_EXTENSION_DISPATCH_RESIZE_TYPE,
   SUAP_EXTENSION_ORIGIN,
+  type SuapExtensionDispatchModelResult,
+  type SuapExtensionDispatchModelSavePayload,
   type SuapExtensionProcessContext,
   type SuapExtensionTheme,
 } from '@/lib/suapExtensionDispatch';
@@ -56,6 +60,33 @@ function postMessageToSuapParent(message: unknown) {
   }
 }
 
+function requestExtensionModelSave(payload: SuapExtensionDispatchModelSavePayload): Promise<SuapExtensionDispatchModelResult> {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('message', onMessage);
+    };
+    const onMessage = (event: MessageEvent) => {
+      const result = getSuapExtensionDispatchModelResult(event, window.parent, payload.requestId);
+      if (!result) return;
+      cleanup();
+      if (!result.ok) reject(new Error(result.error || 'Não foi possível salvar o modelo na extensão.'));
+      else resolve(result);
+    };
+    const timer = window.setTimeout(() => {
+      cleanup();
+      reject(new Error('A extensão não respondeu ao salvar o modelo. Atualize a extensão para a versão 1.9.173 e recarregue o SUAP.'));
+    }, 8000);
+    window.addEventListener('message', onMessage);
+    postMessageToSuapParent({
+      source: 'siages',
+      type: SUAP_EXTENSION_DISPATCH_MODEL_SAVE_TYPE,
+      version: 1,
+      payload,
+    });
+  });
+}
+
 export default function SuapExtensionDispatch() {
   const { user, userCampus, isLoading: isAuthLoading } = useAuth();
   const webUserId = user?.id ?? null;
@@ -63,6 +94,8 @@ export default function SuapExtensionDispatch() {
   webCampusRef.current = userCampus;
 
   const [context, setContext] = useState<SuapExtensionProcessContext | null>(null);
+  const [savedDespachoModelo, setSavedDespachoModelo] = useState<Omit<DespachoModelo, 'campus'> | undefined>(undefined);
+  const [customModels, setCustomModels] = useState<DespachoCustomModelo[]>([]);
   const [suapTheme, setSuapTheme] = useState<SuapExtensionTheme | null>(() => {
     const initialMode = parseSuapThemeModeFromSearch(window.location.search);
     return initialMode ? { mode: initialMode } : null;
@@ -73,11 +106,11 @@ export default function SuapExtensionDispatch() {
   const [escolha, setEscolha] = useState<TipoDocumento | 'escolher' | null>(null);
 
   const effectiveCampus = authState.status === 'authenticated' ? authState.campus : userCampus;
-  // Campus vinculado à conta + textos personalizados no popup da extensão.
+  // Campus vinculado à conta + textos personalizados no popup da extensão ou editados nesta tela.
   const campusNome = effectiveCampus?.nome;
   const despachoModelo = useMemo<DespachoModelo>(
-    () => ({ ...(campusNome ? { campus: campusNome } : {}), ...context?.despachoModelo }),
-    [campusNome, context?.despachoModelo],
+    () => ({ ...(campusNome ? { campus: campusNome } : {}), ...(savedDespachoModelo ?? context?.despachoModelo) }),
+    [campusNome, context?.despachoModelo, savedDespachoModelo],
   );
 
   // Limpa o token efêmero em memória ao encerrar o iframe.
@@ -112,6 +145,8 @@ export default function SuapExtensionDispatch() {
       if (!nextContext) return;
       stopReadySignal();
       if (nextContext.suapTheme) setSuapTheme(nextContext.suapTheme);
+      setSavedDespachoModelo(nextContext.despachoModelo);
+      setCustomModels(nextContext.despachoCustomModelos ?? []);
       setContext((current) => {
         if (current && current.suapId !== nextContext.suapId) setError(null);
         return nextContext;
@@ -218,6 +253,33 @@ export default function SuapExtensionDispatch() {
   }, [authenticatedUserId, extensionClient, processNumber, suapId]);
 
   const fechar = () => postMessageToSuapParent(SUAP_EXTENSION_DISPATCH_CLOSE_MESSAGE);
+  const nextRequestId = () => `mdl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+  const handleSaveBuiltInModel = async (finalidade: DespachoFinalidadeModelo, template: DespachoEditableTemplate) => {
+    const result = await requestExtensionModelSave({ requestId: nextRequestId(), action: 'save-builtin', finalidade, template });
+    setSavedDespachoModelo(result.despachoModelo);
+    if (result.customModels) setCustomModels(result.customModels);
+    return { ...(campusNome ? { campus: campusNome } : {}), ...result.despachoModelo };
+  };
+
+  const handleRestoreBuiltInModel = async (finalidade: DespachoFinalidadeModelo) => {
+    const result = await requestExtensionModelSave({ requestId: nextRequestId(), action: 'restore-builtin', finalidade });
+    setSavedDespachoModelo(result.despachoModelo);
+    if (result.customModels) setCustomModels(result.customModels);
+    return { ...(campusNome ? { campus: campusNome } : {}), ...result.despachoModelo };
+  };
+
+  const handleSaveCustomModel = async (model: Omit<DespachoCustomModelo, 'id'> & { id?: string }) => {
+    const result = await requestExtensionModelSave({ requestId: nextRequestId(), action: 'save-custom', model });
+    if (result.customModels) setCustomModels(result.customModels);
+    if (!result.savedModel) throw new Error('A extensão não retornou o modelo salvo.');
+    return result.savedModel;
+  };
+
+  const handleDeleteCustomModel = async (id: string) => {
+    const result = await requestExtensionModelSave({ requestId: nextRequestId(), action: 'delete-custom', id });
+    if (result.customModels) setCustomModels(result.customModels);
+  };
 
   // Etapa de fluxo ou processo já extraído pela IA: é liquidação, então abre direto no despacho.
   const tipo = escolha ?? (context?.despachoAcao || (dispatch?.processo && isAiAssistedDispatch(dispatch.processo)) ? 'despacho' : 'escolher');
@@ -320,6 +382,11 @@ export default function SuapExtensionDispatch() {
           queue={dispatch.queue}
           onQueueChange={(queue) => setDispatch((current) => current ? { ...current, queue } : current)}
           despachoModelo={despachoModelo}
+          customModels={customModels}
+          onSaveBuiltInModel={handleSaveBuiltInModel}
+          onRestoreBuiltInModel={handleRestoreBuiltInModel}
+          onSaveCustomModel={handleSaveCustomModel}
+          onDeleteCustomModel={handleDeleteCustomModel}
           acao={context.despachoAcao}
         />
       )}

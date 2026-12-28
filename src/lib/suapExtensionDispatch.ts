@@ -1,5 +1,5 @@
 import type { SuapPlanSummary } from '@/services/suapPlanSummary';
-import { DESPACHO_FINALIDADES, DESPACHO_TEMPLATE_FIELDS, type DespachoFinalidadeModelo, type DespachoModelo } from '@/lib/despachoModelo';
+import { DESPACHO_FINALIDADES, DESPACHO_TEMPLATE_FIELDS, type DespachoCustomModelo, type DespachoFinalidadeModelo, type DespachoModelo } from '@/lib/despachoModelo';
 import type { SuapCloneField } from '@/lib/suapCloneAutomation';
 import type { SuapDocumentReviewType } from '@/lib/suapDocumentReview';
 import type { SuapProcesso } from '@/types';
@@ -44,6 +44,8 @@ export type SuapExtensionProcessContext = {
   customMappings?: ProcessMappingRecord[];
   /** Textos do despacho de liquidação personalizados pelo servidor no popup da extensão. */
   despachoModelo?: Omit<DespachoModelo, 'campus'>;
+  /** Novos modelos de despacho criados pelo servidor e sincronizados pela extensão. */
+  despachoCustomModelos?: DespachoCustomModelo[];
   /** Etapa de fluxo da extensão: modelo escolhido, documento modelo do SUAP, campos e a próxima etapa. */
   despachoAcao?: SuapExtensionDespachoAcao;
   /** Tema visual ativo no SUAP para harmonizar o modal do iframe. */
@@ -165,6 +167,28 @@ export function sanitizeDespachoModelo(value: unknown): SuapExtensionProcessCont
   return Object.keys(modelo).length ? modelo : undefined;
 }
 
+const CUSTOM_MODEL_ID_RE = /^[a-z0-9][a-z0-9_-]{0,59}$/i;
+
+export function sanitizeDespachoCustomModelos(value: unknown): DespachoCustomModelo[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const models: DespachoCustomModelo[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const raw = item as Record<string, unknown>;
+    const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    const nome = typeof raw.nome === 'string' ? raw.nome.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    const destinatario = typeof raw.destinatario === 'string' ? raw.destinatario.trim().slice(0, 300) : '';
+    const assunto = typeof raw.assunto === 'string' ? raw.assunto.trim().slice(0, 200) : '';
+    const texto = typeof raw.texto === 'string' ? raw.texto.trim().slice(0, 3800) : '';
+    if (!id || !CUSTOM_MODEL_ID_RE.test(id) || seen.has(id) || !nome || !texto) continue;
+    seen.add(id);
+    models.push({ id, nome, destinatario, assunto, texto });
+    if (models.length >= 15) break;
+  }
+  return models;
+}
+
 export type SuapExtensionProcessContextMessage = {
   source: 'siages-suap-extension';
   type: 'siages:suap-process-context';
@@ -206,6 +230,60 @@ export const SUAP_EXTENSION_DISPATCH_CLOSE_MESSAGE = {
 
 export const SUAP_EXTENSION_DISPATCH_RESIZE_TYPE = 'siages:suap-dispatch-resize' as const;
 export const SUAP_EXTENSION_DISPATCH_THEME_TYPE = 'siages:suap-dispatch-theme' as const;
+export const SUAP_EXTENSION_DISPATCH_MODEL_SAVE_TYPE = 'siages:suap-dispatch-model-save' as const;
+export const SUAP_EXTENSION_DISPATCH_MODEL_RESULT_TYPE = 'siages:suap-dispatch-model-result' as const;
+
+export type SuapExtensionDispatchModelSavePayload =
+  | { requestId: string; action: 'save-builtin'; finalidade: DespachoFinalidadeModelo; template: { destinatario: string; assunto: string; texto: string } }
+  | { requestId: string; action: 'restore-builtin'; finalidade: DespachoFinalidadeModelo }
+  | { requestId: string; action: 'save-custom'; model: { id?: string; nome: string; destinatario: string; assunto: string; texto: string } }
+  | { requestId: string; action: 'delete-custom'; id: string };
+
+export type SuapExtensionDispatchModelResult = {
+  requestId: string;
+  ok: boolean;
+  despachoModelo?: Omit<DespachoModelo, 'campus'>;
+  customModels?: DespachoCustomModelo[];
+  savedModel?: DespachoCustomModelo;
+  error?: string;
+};
+
+export function getSuapExtensionDispatchModelResult(
+  event: MessageEvent,
+  expectedSource: WindowProxy | null,
+  expectedRequestId: string,
+): SuapExtensionDispatchModelResult | null {
+  if (event.origin !== SUAP_EXTENSION_ORIGIN || event.source !== expectedSource) return null;
+  const message = event.data as { source?: unknown; type?: unknown; version?: unknown; payload?: Record<string, unknown> } | null;
+  if (
+    !message ||
+    message.source !== 'siages-suap-extension' ||
+    message.type !== SUAP_EXTENSION_DISPATCH_MODEL_RESULT_TYPE ||
+    message.version !== 1 ||
+    !message.payload ||
+    typeof message.payload !== 'object' ||
+    message.payload.requestId !== expectedRequestId
+  ) {
+    return null;
+  }
+  const ok = message.payload.ok === true;
+  const despachoModelo = sanitizeDespachoModelo(message.payload.despachoModelo);
+  const customModels = Array.isArray(message.payload.customModels)
+    ? sanitizeDespachoCustomModelos(message.payload.customModels)
+    : undefined;
+  const savedModel = message.payload.savedModel
+    ? sanitizeDespachoCustomModelos([message.payload.savedModel])[0]
+    : undefined;
+  const error = typeof message.payload.error === 'string' ? message.payload.error : undefined;
+  return {
+    requestId: expectedRequestId,
+    ok,
+    ...(despachoModelo ? { despachoModelo } : {}),
+    ...(customModels ? { customModels } : {}),
+    ...(savedModel ? { savedModel } : {}),
+    ...(error ? { error } : {}),
+  };
+}
 
 export function getSuapExtensionDispatchThemeUpdate(
   event: MessageEvent,
@@ -737,6 +815,7 @@ export function getSuapExtensionProcessContext(event: MessageEvent, expectedSour
 
   const { suapId, processUrl, processNumber, assunto, tipoProcesso, beneficiario, cpfCnpj, caixa, extensionSession, route, refazerExtracao } = event.data.payload;
   const despachoModelo = sanitizeDespachoModelo((event.data.payload as { despachoModelo?: unknown }).despachoModelo);
+  const despachoCustomModelos = sanitizeDespachoCustomModelos((event.data.payload as { despachoCustomModelos?: unknown }).despachoCustomModelos);
   const despachoAcao = sanitizeDespachoAcao((event.data.payload as { despachoAcao?: unknown }).despachoAcao);
   const suapTheme = sanitizeSuapExtensionTheme((event.data.payload as { suapTheme?: unknown }).suapTheme);
   return {
@@ -758,6 +837,7 @@ export function getSuapExtensionProcessContext(event: MessageEvent, expectedSour
     ...(route ? { route } : {}),
     ...(refazerExtracao ? { refazerExtracao: true } : {}),
     ...(despachoModelo ? { despachoModelo } : {}),
+    ...(despachoCustomModelos.length ? { despachoCustomModelos } : {}),
     ...(despachoAcao ? { despachoAcao } : {}),
     ...(suapTheme ? { suapTheme } : {}),
   };

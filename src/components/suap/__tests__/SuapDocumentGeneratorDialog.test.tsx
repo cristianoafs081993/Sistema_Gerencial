@@ -239,4 +239,74 @@ describe('SuapDocumentGeneratorDialog', () => {
     const closeBtn = screen.getByRole('button', { name: 'Fechar' });
     expect(screen.getByTestId('toolbar-right')).toContainElement(closeBtn);
   });
+
+  it('permite editar o modelo selecionado e criar/excluir novo modelo diretamente da tela', async () => {
+    const onSaveBuiltInModel = vi.fn(async (finalidade, template) => ({
+      campus: 'Currais Novos',
+      modelos: { [finalidade]: template },
+    }));
+    const onSaveCustomModel = vi.fn(async (model) => ({
+      id: model.id || 'custom-diarias',
+      ...model,
+    }));
+    const onDeleteCustomModel = vi.fn(async () => undefined);
+
+    function ModelHarness() {
+      const [queue, setQueue] = useState<DispatchQueueState | null>(() => createDispatchQueue([processoCompleto]));
+      const [customModels, setCustomModels] = useState<Array<{ id: string; nome: string; destinatario: string; assunto: string; texto: string }>>([]);
+      return (
+        <SuapDocumentGeneratorDialog
+          open
+          embedded
+          onOpenChange={vi.fn()}
+          processos={[processoCompleto]}
+          queue={queue}
+          onQueueChange={setQueue}
+          customModels={customModels}
+          onSaveBuiltInModel={onSaveBuiltInModel}
+          onSaveCustomModel={async (model) => {
+            const saved = await onSaveCustomModel(model);
+            setCustomModels((current) => [...current.filter((item) => item.id !== saved.id), saved]);
+            return saved;
+          }}
+          onDeleteCustomModel={async (id) => {
+            await onDeleteCustomModel(id);
+            setCustomModels((current) => current.filter((item) => item.id !== id));
+          }}
+        />
+      );
+    }
+
+    render(<ModelHarness />);
+    await screen.findByLabelText('Previa editavel do despacho');
+
+    // 1. Editar modelo padrão selecionado (Serviço)
+    fireEvent.click(screen.getByRole('button', { name: /Editar/i }));
+    const textoInput = screen.getByLabelText('Texto do despacho');
+    fireEvent.change(textoInput, { target: { value: 'Texto personalizado para {favorecido} no valor de {valor}.' } });
+    fireEvent.click(screen.getByRole('button', { name: /Salvar modelo/i }));
+
+    await waitFor(() => expect(onSaveBuiltInModel).toHaveBeenCalledWith('servico', expect.objectContaining({
+      texto: 'Texto personalizado para {favorecido} no valor de {valor}.',
+    })));
+    await waitFor(() => expect(screen.getByLabelText('Previa editavel do despacho')).toHaveTextContent('Texto personalizado para FORNECEDOR TESTE'));
+
+    // 2. Criar novo modelo personalizado
+    fireEvent.click(screen.getByRole('button', { name: /Novo/i }));
+    fireEvent.change(screen.getByLabelText('Nome do modelo'), { target: { value: 'Despacho de diárias' } });
+    fireEvent.change(screen.getByLabelText('Assunto'), { target: { value: 'Concessão de diárias' } });
+    fireEvent.change(screen.getByLabelText('Texto do despacho'), { target: { value: 'Autorizo diárias para {favorecido}.\n\nAtenciosamente,' } });
+    fireEvent.click(screen.getByRole('button', { name: /Salvar modelo/i }));
+
+    await waitFor(() => expect(onSaveCustomModel).toHaveBeenCalledWith(expect.objectContaining({
+      nome: 'Despacho de diárias',
+      assunto: 'Concessão de diárias',
+    })));
+    await waitFor(() => expect(screen.getByLabelText('Previa editavel do despacho')).toHaveTextContent('Autorizo diárias para FORNECEDOR TESTE'));
+
+    // 3. Reabrir o modelo personalizado e excluir
+    fireEvent.click(screen.getByRole('button', { name: /Editar/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Excluir/i }));
+    await waitFor(() => expect(onDeleteCustomModel).toHaveBeenCalledWith('custom-diarias'));
+  });
 });

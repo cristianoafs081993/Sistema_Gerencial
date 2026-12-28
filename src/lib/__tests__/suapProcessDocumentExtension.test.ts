@@ -869,6 +869,99 @@ describe('process-document 1.9', () => {
     api.closeModal();
   });
 
+  it('salva edicao de modelo padrao e cria/exclui modelo personalizado enviados pelo iframe', async () => {
+    const api = loadProcessScript({ withPreferences: true });
+    await api.installToolkit();
+    api.openModal();
+
+    const frame = document.getElementById('siages-suap-dispatch-frame') as HTMLIFrameElement;
+    const framePost = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: {
+        source: 'siages',
+        type: 'siages:suap-dispatch-model-save',
+        version: 1,
+        payload: {
+          requestId: 'req-1',
+          action: 'save-builtin',
+          finalidade: 'servico',
+          template: {
+            destinatario: 'À DIAD do Campus {campus}',
+            assunto: 'Liquidação personalizada',
+            texto: 'Autorizo o serviço {objeto} de {favorecido}.',
+          },
+        },
+      },
+    }));
+
+    await waitFor(() => expect(framePost).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'siages:suap-dispatch-model-result',
+        payload: expect.objectContaining({ requestId: 'req-1', ok: true }),
+      }),
+      'https://www.siages.com.br',
+    ));
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: {
+        source: 'siages',
+        type: 'siages:suap-dispatch-model-save',
+        version: 1,
+        payload: {
+          requestId: 'req-2',
+          action: 'save-custom',
+          model: {
+            nome: 'Despacho de diárias',
+            destinatario: 'À COFINC',
+            assunto: 'Diárias',
+            texto: 'Autorizo diárias para {favorecido}.',
+          },
+        },
+      },
+    }));
+
+    await waitFor(() => expect(framePost).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'siages:suap-dispatch-model-result',
+        payload: expect.objectContaining({
+          requestId: 'req-2',
+          ok: true,
+          savedModel: expect.objectContaining({ nome: 'Despacho de diárias' }),
+        }),
+      }),
+      'https://www.siages.com.br',
+    ));
+
+    const savedId = (framePost.mock.calls.find(([m]) => (m as { payload?: { requestId?: string } })?.payload?.requestId === 'req-2')?.[0] as { payload: { savedModel: { id: string } } }).payload.savedModel.id;
+    expect(Array.isArray(syncValues['siages-despacho-custom-models'])).toBe(true);
+    expect((syncValues['siages-despacho-custom-models'] as Array<{ id: string }>)[0].id).toBe(savedId);
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: {
+        source: 'siages',
+        type: 'siages:suap-dispatch-model-save',
+        version: 1,
+        payload: { requestId: 'req-3', action: 'delete-custom', id: savedId },
+      },
+    }));
+
+    await waitFor(() => expect(framePost).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'siages:suap-dispatch-model-result',
+        payload: expect.objectContaining({ requestId: 'req-3', ok: true, customModels: [] }),
+      }),
+      'https://www.siages.com.br',
+    ));
+    api.closeModal();
+  });
+
   it('nao injeta o toolkit fora de uma rota de processo', async () => {
     window.history.replaceState(null, '', '/plan_estrategico/plano_concluido/8/');
     const api = loadProcessScript();

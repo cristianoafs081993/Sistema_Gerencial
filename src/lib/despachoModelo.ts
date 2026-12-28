@@ -24,6 +24,30 @@ export const DESPACHO_FINALIDADES = [
 
 export type DespachoFinalidadeModelo = (typeof DESPACHO_FINALIDADES)[number];
 
+export const DESPACHO_FINALIDADE_LABELS: Record<DespachoFinalidadeModelo, string> = {
+  servico: 'Serviço',
+  aquisicao: 'Aquisição',
+  projeto: 'Projeto',
+  'bolsa-sem-projeto': 'Bolsa sem projeto',
+  'auxilio-transporte': 'Auxílio-transporte',
+  pafe: 'PAFE',
+  'auxilio-moradia': 'Auxílio-moradia',
+};
+
+export type DespachoCustomModelo = {
+  id: string;
+  nome: string;
+  destinatario: string;
+  assunto: string;
+  texto: string;
+};
+
+export type DespachoEditableTemplate = {
+  destinatario: string;
+  assunto: string;
+  texto: string;
+};
+
 export const DESPACHO_TEMPLATE_FIELDS = ['destinatario', 'assunto', 'corpo', 'encaminhamento', 'fecho'] as const;
 
 export type DespachoTemplateField = (typeof DESPACHO_TEMPLATE_FIELDS)[number];
@@ -183,4 +207,64 @@ export function despachoTextoHtml(modelo: DespachoModelo | undefined, finalidade
 export function despachoModeloHtml(modelo: DespachoModelo | undefined, field: DespachoModeloTexto, fallbackHtml: string) {
   const value = modelo?.[field]?.trim();
   return value ? renderDespachoModeloText(value, resolveDespachoCampus(modelo)) : fallbackHtml;
+}
+
+/** Texto completo atual de um modelo padrão (juntando personalizações salvas e padrão do SIAGES). */
+export function resolveBuiltInDespachoTemplate(
+  modelo: DespachoModelo | undefined,
+  finalidade: DespachoFinalidadeModelo,
+): DespachoEditableTemplate {
+  const defaults = DESPACHO_TEMPLATE_DEFAULTS[finalidade];
+  const override = modelo?.modelos?.[finalidade];
+  const destinatario = override?.destinatario?.trim() || modelo?.destinatario?.trim() || defaults.destinatario;
+  const assunto = override?.assunto?.trim() || modelo?.assunto?.trim() || defaults.assunto;
+  const texto = override?.texto?.trim() || [
+    override?.corpo?.trim() || defaults.corpo,
+    override?.encaminhamento?.trim() || modelo?.encaminhamento?.trim() || defaults.encaminhamento,
+    override?.fecho?.trim() || modelo?.fecho?.trim() || defaults.fecho,
+  ].filter(Boolean).join('\n\n');
+  return { destinatario, assunto, texto };
+}
+
+export function isBuiltInDespachoCustomized(
+  modelo: DespachoModelo | undefined,
+  finalidade: DespachoFinalidadeModelo,
+): boolean {
+  const override = modelo?.modelos?.[finalidade];
+  return Boolean(
+    (override && Object.values(override).some((v) => typeof v === 'string' && v.trim())) ||
+    modelo?.destinatario?.trim() ||
+    modelo?.assunto?.trim() ||
+    modelo?.encaminhamento?.trim() ||
+    modelo?.fecho?.trim(),
+  );
+}
+
+/** Renderiza um modelo de despacho personalizado (criado pelo usuário) no formato oficial do SUAP. */
+export function buildCustomDespachoHtml(
+  template: Pick<DespachoCustomModelo, 'destinatario' | 'assunto' | 'texto'>,
+  variables: DespachoVariables,
+  campus?: string,
+): string {
+  const resolvedVars: DespachoVariables = {
+    ...variables,
+    campus: campus?.trim() || variables.campus?.trim() || DEFAULT_DESPACHO_CAMPUS,
+  };
+  const destinatarioHtml = renderDespachoTemplate(
+    template.destinatario.trim() || COMMON_DEFAULTS.destinatario,
+    resolvedVars,
+  );
+  const assuntoHtml = renderDespachoTemplate(
+    template.assunto.trim() || COMMON_DEFAULTS.assunto,
+    resolvedVars,
+  );
+  const paragraphs = renderDespachoTemplate(template.texto, resolvedVars)
+    .split(/(?:\s*<br>\s*){2,}/)
+    .filter((paragraph) => paragraph.trim());
+  const textoHtml = paragraphs.map((paragraph, index) => {
+    if (index === 0) return `<div style="text-indent: 2.5cm; margin-top: 30px; margin-bottom: 25px;">${paragraph}</div>`;
+    return `<div style="margin-top: ${index === paragraphs.length - 1 ? 40 : 25}px;">${paragraph}</div>`;
+  }).join('');
+
+  return `<div style="font-family: 'Times New Roman', Times, serif; font-size: 12pt; line-height: 1.5; text-align: justify; color: black;"><div>${destinatarioHtml}</div><div style="font-weight: bold; margin-top: 30px;">Assunto: ${assuntoHtml}</div>${textoHtml}</div>`;
 }

@@ -438,7 +438,7 @@ Ver [cenários e validação remota](../ops/PNCP_CONTRACT_SYNC.md).
 
 - A pontuação, acentuação gráfica e crases dos templates de despacho manual em `suapDispatchGeneration.ts` e do diálogo `SuapDocumentGeneratorDialog.tsx` devem permanecer corretas em português culto (`Despacho de Liquidação`, `À Coordenação de Finanças e Contratos`, `Autorização para Liquidação da Despesa`, `prestação de serviços`, `recebimento do objeto adquirido`, `Direção-Geral`, etc.).
 - Os marcadores de pendência nos modelos manuais devem utilizar acentuação (`[valor da liquidação]`, `[objeto do serviço]`, `[objeto da aquisição]`, `[número do processo]`, `[número do edital]`).
-- A suite `src/lib/__tests__/suapDispatchGeneration.test.ts`, o teste de componente `src/components/suap/__tests__/SuapDocumentGeneratorDialog.test.tsx` (título "Despacho de Liquidação" na lateral esquerda sem barra superior nem "Outro documento", modo embutido sem modal duplicado e tokens semânticos) e o teste estrutural em `src/services/__tests__/suapProcessPdfAiConfig.test.ts` validam essas strings e títulos.
+- A suite `src/lib/__tests__/suapDispatchGeneration.test.ts`, o teste de componente `src/components/suap/__tests__/SuapDocumentGeneratorDialog.test.tsx` (título "Despacho de Liquidação" na lateral esquerda sem barra superior nem "Outro documento", modo embutido sem modal duplicado, tokens semânticos e edição/criação/exclusão de modelos de despacho diretamente na tela) e o teste estrutural em `src/services/__tests__/suapProcessPdfAiConfig.test.ts` validam essas strings e títulos.
 - Validação de encoding contra mojibake via `src/__tests__/encoding.test.ts`.
 
 ## Extensão SUAP - Painel do Processo e Configurações
