@@ -42,7 +42,7 @@ export function FilterPanel({
           </div>
         </CardHeader>
       ) : null}
-      <CardContent className={cn('filter-content', !hasHeader && 'pt-3.5 max-sm:p-3', contentClassName)}>
+      <CardContent className={cn('filter-content', !hasHeader && 'pt-6 max-sm:p-3', contentClassName)}>
         {children}
         {footer ? <div className="mt-3 pt-3 border-t border-border/50">{footer}</div> : null}
       </CardContent>
