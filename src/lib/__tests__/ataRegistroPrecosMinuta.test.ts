@@ -121,6 +121,34 @@ describe('ataRegistroPrecosMinuta', () => {
     expect(com).not.toContain('[CNPJ da filial do campus]');
   });
 
+  it('usa quem assina pelo campus e a redação nov/2026 (CPF descaracterizado e vigência)', () => {
+    const [fornecedor] = agruparItensPorFornecedor(ITENS);
+    const sem = textoDocumento(gerarMinutaAtaDocx(MODELO, { pregao: PREGAO, fornecedor, numeroAta: '00003/2026' }));
+    expect(sem).toContain('neste ato representado(a) pelo(a) [cargo e nome, ex.: Diretor(a)-Geral], nomeado(a) pela Portaria nº [nº], de [data], publicada no DOU de [data], inscrito no CPF sob o n.º [CPF com dígitos ocultos, ex.: XXX.456.789-XX]');
+    expect(sem).not.toContain('Matrícula');
+    expect(sem).toContain('A vigência da Ata de Registro de Preços será de 1 (um) ano');
+    expect(sem).toContain('desde que formalizada na vigência inicial da ata, por meio de termo aditivo, e comprovada a vantajosidade do preço registrado.');
+    expect(sem).not.toContain('A validade da Ata de Registro de Preços');
+    expect(sem).toContain('[nome do(a) Diretor(a)-Geral] — representante legal do órgão gerenciador');
+
+    const com = textoDocumento(gerarMinutaAtaDocx(MODELO, {
+      pregao: {
+        ...PREGAO,
+        signatario: {
+          nome: 'Maria da Silva',
+          cargo: 'Diretora-Geral do Campus Currais Novos',
+          portaria: 'Portaria nº 1.234/2024-RE/IFRN, de 1º de março de 2024, publicada no DOU de 5 de março de 2024',
+          cpf: 'XXX.456.789-XX',
+        },
+      },
+      fornecedor,
+      numeroAta: '00003/2026',
+    }));
+    expect(com).toContain('neste ato representado(a) pelo(a) Diretora-Geral do Campus Currais Novos, Maria da Silva, nomeado(a) pela Portaria nº 1.234/2024-RE/IFRN, de 1º de março de 2024, publicada no DOU de 5 de março de 2024, inscrito no CPF sob o n.º XXX.456.789-XX');
+    expect(com).toContain('Maria da Silva — representante legal do órgão gerenciador');
+    expect(com).not.toContain('[cargo e nome');
+  });
+
   it('qualifica o fornecedor com os dados da Receita (BrasilAPI) e sugere o representante pelo QSA', () => {
     const cadastro = mapCadastroBrasilApi({
       descricao_tipo_de_logradouro: 'RUA',
@@ -154,7 +182,7 @@ describe('ataRegistroPrecosMinuta', () => {
     const texto = textoDocumento(gerarMinutaAtaDocx(MODELO, { pregao: PREGAO, fornecedor, numeroAta: '00003/2026' }));
     expect(texto).toContain('Endereço: RUA DAS FLORES, nº 120');
     expect(texto).toContain('Contatos: contato@empresa.com.br / (84) 3222-1111');
-    expect(texto).toContain('Representante: MARIA GESTORA — Sócio-Administrador [conferir no SICAF/procuração e informar CPF]');
+    expect(texto).toContain('Representante: MARIA GESTORA — Sócio-Administrador [conferir no SICAF/procuração e informar CPF com dígitos ocultos]');
     expect(texto).toContain('MARIA GESTORA [confirmar quem assina] — ATEC');
     expect(texto).not.toContain('[SICAF]');
   });
