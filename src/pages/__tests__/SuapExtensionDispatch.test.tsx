@@ -45,10 +45,8 @@ vi.mock('@/services/userCampus', () => ({
 }));
 vi.mock('@/services/suapProcessos', () => ({ suapProcessosService: { getBySuapId: vi.fn() } }));
 vi.mock('@/components/suap/SuapDocumentGeneratorDialog', () => ({
-  SuapDocumentGeneratorDialog: ({ onTrocarDocumento, processos, queue, despachoModelo }: { onTrocarDocumento?: () => void; processos: SuapProcesso[]; queue: { items: Array<{ standalone?: boolean; manualFields?: { processo: string } }> }; despachoModelo?: Record<string, string> }) => (
-    <div data-testid="dispatch-dialog" data-process-id={processos[0]?.id || ''} data-standalone={String(Boolean(queue.items[0]?.standalone))} data-process-number={queue.items[0]?.manualFields?.processo || ''} data-modelo={JSON.stringify(despachoModelo || {})}>
-      {onTrocarDocumento ? <button type="button" onClick={onTrocarDocumento}>Gerar outro documento</button> : null}
-    </div>
+  SuapDocumentGeneratorDialog: ({ processos, queue, despachoModelo }: { processos: SuapProcesso[]; queue: { items: Array<{ standalone?: boolean; manualFields?: { processo: string } }> }; despachoModelo?: Record<string, string> }) => (
+    <div data-testid="dispatch-dialog" data-process-id={processos[0]?.id || ''} data-standalone={String(Boolean(queue.items[0]?.standalone))} data-process-number={queue.items[0]?.manualFields?.processo || ''} data-modelo={JSON.stringify(despachoModelo || {})} />
   ),
 }));
 vi.mock('@/components/suap/GeradorPorPregao', () => ({
@@ -146,12 +144,12 @@ describe('SuapExtensionDispatch', () => {
     expect(await screen.findByRole('button', { name: /Ata de registro de preços/ })).toBeInTheDocument();
   });
 
-  it('processo ja extraido abre no despacho e permite trocar de documento', async () => {
+  it('processo ja extraido abre direto no despacho sem botao de trocar documento', async () => {
     vi.mocked(suapProcessosService.getBySuapId).mockResolvedValue({ id: 'processo-1', suapId: '987', url: processContext.payload.processUrl, status: 'success' });
     render(<SuapExtensionDispatch />);
     await sendContext();
-    fireEvent.click(await screen.findByRole('button', { name: 'Gerar outro documento' }));
-    expect(screen.getByRole('heading', { name: 'Gerar documento' })).toBeInTheDocument();
+    expect(await screen.findByTestId('dispatch-dialog')).toHaveAttribute('data-process-id', 'processo-1');
+    expect(screen.queryByRole('button', { name: /outro documento/i })).not.toBeInTheDocument();
   });
 
   it('ignora mensagem com origem invalida', async () => {

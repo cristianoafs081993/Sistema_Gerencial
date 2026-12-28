@@ -39,8 +39,9 @@ vi.mock('@/lib/documentGeneration', () => ({
 }));
 
 vi.mock('@/components/Editor/RichTextEditor', () => ({
-  default: ({ content, contentClassName, onChange }: { content: string; contentClassName?: string; onChange: (html: string) => void }) => (
+  default: ({ content, contentClassName, toolbarRight, onChange }: { content: string; contentClassName?: string; toolbarRight?: ReactNode; onChange: (html: string) => void }) => (
     <div>
+      {toolbarRight ? <div data-testid="toolbar-right">{toolbarRight}</div> : null}
       <div
         aria-label="Conteudo editavel do despacho"
         data-content-class={contentClassName || ''}
@@ -206,39 +207,36 @@ describe('SuapDocumentGeneratorDialog', () => {
     await screen.findByLabelText('Previa editavel do despacho');
   });
 
-  it('mantem o cabecalho apenas com o nome do documento e aplica tokens semanticos no modo embutido', async () => {
-    const onTrocar = vi.fn();
+  it('move o titulo para a lateral, remove header e Outro documento e aplica tokens semanticos no modo embutido', async () => {
+    const onOpenChange = vi.fn();
     function EmbeddedHarness() {
       const [queue, setQueue] = useState<DispatchQueueState | null>(() => createDispatchQueue([processoCompleto]));
       return (
         <SuapDocumentGeneratorDialog
           open
           embedded
-          onOpenChange={vi.fn()}
+          onOpenChange={onOpenChange}
           processos={[processoCompleto]}
           queue={queue}
           onQueueChange={setQueue}
-          onTrocarDocumento={onTrocar}
         />
       );
     }
     render(<EmbeddedHarness />);
 
     const preview = await screen.findByLabelText('Previa editavel do despacho');
-    const header = document.querySelector('header')!;
-    expect(header).toHaveTextContent('Despacho de Liquidação');
-    expect(header).not.toHaveTextContent('23035.000001.2026-11');
-    expect(header).not.toHaveTextContent('Dados extraídos por IA');
-    expect(header).not.toHaveTextContent('1 de 1 documento(s)');
-    expect(header).not.toHaveTextContent('Gerar outro documento');
+    expect(document.querySelector('header')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Despacho de Liquidação' })).toBeInTheDocument();
+    expect(screen.queryByText('Dados extraídos por IA')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Outro documento/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Anterior/i })).not.toBeInTheDocument();
 
     expect(preview.className).not.toContain('bg-white');
     const editor = await screen.findByLabelText('Conteudo editavel do despacho');
     expect(editor.getAttribute('data-content-class')).not.toContain('text-black');
     expect(editor.getAttribute('data-content-class')).toContain('text-foreground');
 
-    fireEvent.click(screen.getByRole('button', { name: /Outro documento/i }));
-    expect(onTrocar).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('button', { name: /Anterior/i })).not.toBeInTheDocument();
+    const closeBtn = screen.getByRole('button', { name: 'Fechar' });
+    expect(screen.getByTestId('toolbar-right')).toContainElement(closeBtn);
   });
 });
