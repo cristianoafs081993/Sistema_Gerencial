@@ -234,7 +234,7 @@ describe('process-document 1.9', () => {
     expect(document.body.className).toBe(originalBodyClass);
   });
 
-  it('posiciona Gerar documento dentro de Beneficiario, injeta tambem na action-bar do SUAP e oculta Orcamentario sem saldo', async () => {
+  it('posiciona Gerar documento so dentro de Beneficiario, sem botao na action-bar do SUAP, e oculta Orcamentario sem saldo', async () => {
     document.body.innerHTML = `
       <main>
         <div class="title-container">
@@ -264,17 +264,16 @@ describe('process-document 1.9', () => {
     const root = document.getElementById('siages-suap-toolkit')!;
     expect(root.dataset.scanned).toBe('false');
 
-    // Opção 1: botão dentro do card Beneficiário (sem botão solto fora dele)
+    // Botão só dentro do card Beneficiário (sem botão solto fora dele)
     const beneficiaryBody = document.getElementById('suape-sec-beneficiario-body')!;
     expect(beneficiaryBody.querySelector('.suape-beneficiary-footer button[data-action="generate-document"]')).toHaveTextContent('Gerar documento');
     expect(root.querySelector('.suape-top-actions')).toBeNull();
 
-    // Opção 2: botão nativo na action-bar do SUAP
-    const actionBarBtn = document.querySelector('ul.action-bar a[data-action="generate-document-actionbar"]') as HTMLAnchorElement;
-    expect(actionBarBtn).toBeTruthy();
-    expect(actionBarBtn.className).toBe('btn primary');
-    expect(actionBarBtn).toHaveTextContent('Gerar documento');
-    actionBarBtn.click();
+    // Os botões nativos do SUAP ficam como estavam
+    const actionBar = document.querySelector('ul.action-bar')!;
+    expect(actionBar.querySelectorAll('li')).toHaveLength(1);
+    expect(actionBar).not.toHaveTextContent('Gerar documento');
+    beneficiaryBody.querySelector<HTMLButtonElement>('button[data-action="generate-document"]')!.click();
     expect(document.getElementById('siages-suap-dispatch-modal')).toBeTruthy();
     api.closeModal();
 
