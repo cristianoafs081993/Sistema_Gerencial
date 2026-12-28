@@ -822,6 +822,53 @@ describe('process-document 1.9', () => {
     api.closeModal();
   });
 
+  it('abre o modal Gerar documento compacto com o tema do SUAP e redimensiona sob demanda', async () => {
+    const api = loadProcessScript();
+    await api.installToolkit();
+    api.openModal();
+
+    const overlay = document.getElementById('siages-suap-dispatch-modal') as HTMLElement;
+    const panel = overlay.firstElementChild as HTMLElement;
+    const frame = document.getElementById('siages-suap-dispatch-frame') as HTMLIFrameElement;
+
+    expect(panel.dataset.modalSize).toBe('compact');
+    expect(panel.style.width).toBe('700px');
+    expect(panel.style.maxWidth).toBe('94vw');
+    expect(panel.style.height).toBe('400px');
+    expect(panel.style.maxHeight).toBe('88vh');
+    expect(panel.dataset.theme).toMatch(/^(light|dark|high-contrast)$/);
+    expect(frame.src).toContain('/suap-extensao/despacho?theme=');
+
+    const framePost = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: { source: 'siages', type: 'siages:suap-dispatch-ready', version: 1 },
+    }));
+    await waitFor(() => expect(framePost).toHaveBeenCalled());
+    const [ctxMsg] = framePost.mock.calls[0] as [{ payload: { suapTheme?: { mode?: string } } }];
+    expect(ctxMsg.payload.suapTheme?.mode).toBe(panel.dataset.theme);
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: { source: 'siages', type: 'siages:suap-dispatch-resize', version: 1, payload: { size: 'full' } },
+    }));
+    expect(panel.dataset.modalSize).toBe('full');
+    expect(panel.style.width).toBe('1240px');
+    expect(panel.style.height).toBe('920px');
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: { source: 'siages', type: 'siages:suap-dispatch-resize', version: 1, payload: { size: 'compact', height: 428 } },
+    }));
+    expect(panel.dataset.modalSize).toBe('compact');
+    expect(panel.style.width).toBe('700px');
+    expect(panel.style.height).toBe('430px');
+    api.closeModal();
+  });
+
   it('nao injeta o toolkit fora de uma rota de processo', async () => {
     window.history.replaceState(null, '', '/plan_estrategico/plano_concluido/8/');
     const api = loadProcessScript();

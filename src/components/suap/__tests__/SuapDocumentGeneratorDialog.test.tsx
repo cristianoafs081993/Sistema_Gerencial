@@ -39,10 +39,11 @@ vi.mock('@/lib/documentGeneration', () => ({
 }));
 
 vi.mock('@/components/Editor/RichTextEditor', () => ({
-  default: ({ content, onChange }: { content: string; onChange: (html: string) => void }) => (
+  default: ({ content, contentClassName, onChange }: { content: string; contentClassName?: string; onChange: (html: string) => void }) => (
     <div>
       <div
         aria-label="Conteudo editavel do despacho"
+        data-content-class={contentClassName || ''}
         contentEditable
         suppressContentEditableWarning
         onInput={(event) => onChange(event.currentTarget.innerHTML)}
@@ -102,7 +103,7 @@ describe('SuapDocumentGeneratorDialog', () => {
   it('abre formulario manual para processo ainda sem extracao por IA', () => {
     renderDialog([{ ...processoCompleto, status: 'queued_extraction' }]);
 
-    expect(screen.getAllByText('Preenchimento manual')).toHaveLength(2);
+    expect(screen.getAllByText('Preenchimento manual')).toHaveLength(1);
     expect(screen.getByDisplayValue('23035.000001.2026-11')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Gerar despacho' }));
     expect(screen.getByLabelText('Previa editavel do despacho')).toBeInTheDocument();
@@ -180,7 +181,7 @@ describe('SuapDocumentGeneratorDialog', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Proximo/i })); });
     await waitFor(() => expect(screen.getByLabelText('Previa editavel do despacho')).toHaveTextContent('[favorecido]'));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Proximo/i })); });
-    await waitFor(() => expect(screen.getAllByText('Preenchimento manual')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText('Preenchimento manual')).toHaveLength(1));
     fireEvent.click(screen.getByRole('button', { name: 'Gerar despacho' }));
     expect(screen.getByLabelText('Previa editavel do despacho')).toBeInTheDocument();
   });
@@ -203,5 +204,41 @@ describe('SuapDocumentGeneratorDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/i }));
     await screen.findByLabelText('Previa editavel do despacho');
+  });
+
+  it('mantem o cabecalho apenas com o nome do documento e aplica tokens semanticos no modo embutido', async () => {
+    const onTrocar = vi.fn();
+    function EmbeddedHarness() {
+      const [queue, setQueue] = useState<DispatchQueueState | null>(() => createDispatchQueue([processoCompleto]));
+      return (
+        <SuapDocumentGeneratorDialog
+          open
+          embedded
+          onOpenChange={vi.fn()}
+          processos={[processoCompleto]}
+          queue={queue}
+          onQueueChange={setQueue}
+          onTrocarDocumento={onTrocar}
+        />
+      );
+    }
+    render(<EmbeddedHarness />);
+
+    const preview = await screen.findByLabelText('Previa editavel do despacho');
+    const header = document.querySelector('header')!;
+    expect(header).toHaveTextContent('Despacho de Liquidação');
+    expect(header).not.toHaveTextContent('23035.000001.2026-11');
+    expect(header).not.toHaveTextContent('Dados extraídos por IA');
+    expect(header).not.toHaveTextContent('1 de 1 documento(s)');
+    expect(header).not.toHaveTextContent('Gerar outro documento');
+
+    expect(preview.className).not.toContain('bg-white');
+    const editor = await screen.findByLabelText('Conteudo editavel do despacho');
+    expect(editor.getAttribute('data-content-class')).not.toContain('text-black');
+    expect(editor.getAttribute('data-content-class')).toContain('text-foreground');
+
+    fireEvent.click(screen.getByRole('button', { name: /Outro documento/i }));
+    expect(onTrocar).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /Anterior/i })).not.toBeInTheDocument();
   });
 });

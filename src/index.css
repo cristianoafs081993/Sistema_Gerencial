@@ -166,6 +166,13 @@
   :focus-visible {
     @apply outline-2 outline-border-focus outline-offset-2 rounded-md;
   }
+
+  [data-suap-dispatch-theme='dark'] .pending-field-marker,
+  [data-suap-dispatch-theme='high-contrast'] .pending-field-marker {
+    background-color: rgba(248, 113, 113, 0.22) !important;
+    box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.4) !important;
+    color: #fca5a5 !important;
+  }
 }
 
 /* ============================================================

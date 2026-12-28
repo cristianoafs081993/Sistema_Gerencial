@@ -5,6 +5,8 @@ import type { SupabaseClient, User } from '@supabase/supabase-js';
 import {
   SUAP_EXTENSION_DISPATCH_CLOSE_MESSAGE,
   SUAP_EXTENSION_DISPATCH_READY_MESSAGE,
+  SUAP_EXTENSION_DISPATCH_RESIZE_TYPE,
+  SUAP_EXTENSION_DISPATCH_THEME_TYPE,
   SUAP_EXTENSION_ORIGIN,
 } from '@/lib/suapExtensionDispatch';
 import { authenticateExtensionAccessToken, setExtensionAccessToken } from '@/lib/extensionSupabase';
@@ -246,5 +248,56 @@ describe('SuapExtensionDispatch', () => {
     expect(await screen.findByText(/sessão da extensão expirou/i)).toBeInTheDocument();
     expect(setExtensionAccessToken).toHaveBeenCalledWith(null);
     expect(suapProcessosService.getBySuapId).not.toHaveBeenCalled();
+  });
+
+  it('alterna o tamanho do modal entre compacto e amplo e aplica o tema visual do SUAP', async () => {
+    vi.mocked(suapProcessosService.getBySuapId).mockResolvedValue(null);
+    const postMessage = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => undefined);
+
+    const { unmount } = render(<SuapExtensionDispatch />);
+    await sendContext({
+      ...processContext,
+      payload: {
+        ...processContext.payload,
+        suapTheme: {
+          mode: 'dark',
+          bg: '#121212',
+          surface: '#1e1e1e',
+          border: '#333333',
+          text: '#f4f4f5',
+          muted: '#a1a1aa',
+          primary: '#14b8aa',
+          onPrimary: '#042f2e',
+        },
+      },
+    } as typeof processContext);
+
+    await screen.findByRole('button', { name: /Ata de registro de preços/ });
+    expect(document.documentElement.dataset.suapDispatchTheme).toBe('dark');
+    expect(document.documentElement.style.colorScheme).toBe('dark');
+    expect(postMessage).toHaveBeenCalledWith(
+      { source: 'siages', type: SUAP_EXTENSION_DISPATCH_RESIZE_TYPE, version: 1, payload: { size: 'compact' } },
+      SUAP_EXTENSION_ORIGIN,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Ata de registro de preços/ }));
+    expect(postMessage).toHaveBeenCalledWith(
+      { source: 'siages', type: SUAP_EXTENSION_DISPATCH_RESIZE_TYPE, version: 1, payload: { size: 'full' } },
+      SUAP_EXTENSION_ORIGIN,
+    );
+
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', {
+        origin: SUAP_EXTENSION_ORIGIN,
+        source: window.parent,
+        data: { source: 'siages-suap-extension', type: SUAP_EXTENSION_DISPATCH_THEME_TYPE, version: 1, payload: { mode: 'light' } },
+      }));
+    });
+    expect(document.documentElement.dataset.suapDispatchTheme).toBe('light');
+    expect(document.documentElement.style.colorScheme).toBe('light');
+
+    unmount();
+    expect(document.documentElement.dataset.suapDispatchTheme).toBeUndefined();
+    postMessage.mockRestore();
   });
 });

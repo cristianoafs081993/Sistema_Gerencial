@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, FileText, Loader2, RotateCcw, SkipForward, Sparkles, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, FileText, Loader2, RotateCcw, SkipForward, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import RichTextEditor from '@/components/Editor/RichTextEditor';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -39,6 +38,8 @@ type Props = {
   acao?: SuapExtensionDespachoAcao;
   /** Volta à escolha do documento (janela do SUAP). */
   onTrocarDocumento?: () => void;
+  /** Renderiza em tela cheia dentro do iframe do SUAP, sem modal duplicado. */
+  embedded?: boolean;
 };
 
 const updateCurrentItem = (
@@ -49,7 +50,7 @@ const updateCurrentItem = (
   items: queue.items.map((item, index) => index === queue.currentIndex ? { ...item, ...patch } : item),
 });
 
-export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, queue, onQueueChange, despachoModelo, acao, onTrocarDocumento }: Props) {
+export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, queue, onQueueChange, despachoModelo, acao, onTrocarDocumento, embedded = false }: Props) {
   const withFinalidade = <T extends { finalidade: ManualDespachoFields['finalidade'] }>(fields: T): T => (acao?.finalidade ? { ...fields, finalidade: acao.finalidade } : fields);
   const { empenhos, contratos, contratosEmpenhos } = useData();
   const [isResolving, setIsResolving] = useState(false);
@@ -173,90 +174,75 @@ export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, que
     }
   };
 
-  return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="grid h-[min(92vh,900px)] w-[min(96vw,1160px)] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden bg-surface-card p-0">
-        <DialogHeader className="border-b border-border-default/70 px-5 py-4 pr-12">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <DialogTitle className="flex items-center gap-2 font-ui text-lg text-text-primary">
-                <FileText className="h-5 w-5 text-emerald-600" />
-                Despacho de Liquidação
-              </DialogTitle>
-              <DialogDescription className="mt-1 text-xs">
-                {queue ? `${queue.currentIndex + 1} de ${queue.items.length} documento(s)` : 'Preparando fila'}
-              </DialogDescription>
-              {onTrocarDocumento ? <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onTrocarDocumento}>Gerar outro documento</Button> : null}
-            </div>
-            {processo ? (
-              <div className="text-right">
-                <p className="font-mono text-xs font-semibold text-text-primary">{processo.numProcesso || `SUAP ${processo.suapId}`}</p>
-                <Badge variant="outline" className="mt-1 text-[10px]">
-                  {isAssisted ? 'Dados extraídos por IA' : 'Preenchimento manual'}
-                </Badge>
+  const hasMultipleItems = Boolean(queue && queue.items.length > 1);
+  const body = (
+    <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      {!queue || !currentItem ? null : !processo && !currentItem.standalone ? (
+        <div className="flex min-h-48 flex-col items-center justify-center gap-3 text-center">
+          <TriangleAlert className="h-8 w-8 text-amber-500" />
+          <p className="text-sm text-text-secondary">Este processo nao esta mais disponivel no espelho SUAP.</p>
+        </div>
+      ) : isResolving ? (
+        <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-text-secondary">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" /> Montando despacho com os dados extraídos...
+        </div>
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-[330px_minmax(0,1fr)]">
+          <section className="space-y-4 rounded-lg border border-border-default/70 bg-surface-subtle/30 p-4">
+            {currentItem.error ? (
+              <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                <p>{currentItem.error}</p>
+                {isAssisted ? <Button type="button" variant="ghost" size="sm" className="mt-2 h-7 px-2 text-destructive" onClick={retryCurrent}><RotateCcw className="mr-1 h-3.5 w-3.5" /> Tentar novamente</Button> : null}
               </div>
             ) : null}
-          </div>
-        </DialogHeader>
-
-        <div className="min-h-0 overflow-y-auto px-5 py-4">
-          {!queue || !currentItem ? null : !processo && !currentItem.standalone ? (
-            <div className="flex min-h-48 flex-col items-center justify-center gap-3 text-center">
-              <TriangleAlert className="h-8 w-8 text-amber-600" />
-              <p className="text-sm text-text-secondary">Este processo nao esta mais disponivel no espelho SUAP.</p>
-            </div>
-          ) : isResolving ? (
-            <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-text-secondary">
-              <Loader2 className="h-4 w-4 animate-spin" /> Montando despacho com os dados extraídos...
-            </div>
-          ) : (
-            <div className="grid gap-5 lg:grid-cols-[330px_minmax(0,1fr)]">
-              <section className="space-y-4 rounded-lg border border-border-default/70 bg-surface-subtle/30 p-4">
-                {currentItem.error ? (
-                  <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-                    <p>{currentItem.error}</p>
-                    {isAssisted ? <Button type="button" variant="ghost" size="sm" className="mt-2 h-7 px-2 text-rose-800" onClick={retryCurrent}><RotateCcw className="mr-1 h-3.5 w-3.5" /> Tentar novamente</Button> : null}
-                  </div>
-                ) : null}
-                {isAssisted ? (
-                  <div className="space-y-4">
-                    {manualFields ? (
-                      <ManualDespachoForm
-                        fields={manualFields}
-                        onChange={changeManualField}
-                        onGenerate={generateManual}
-                        title=""
-                        submitLabel="Aplicar modelo"
-                      />
-                    ) : null}
-                  </div>
-                ) : manualFields ? (
-                  <ManualDespachoForm fields={manualFields} onChange={changeManualField} onGenerate={generateManual} />
-                ) : null}
-              </section>
-
-              <section aria-label="Previa editavel do despacho" className="min-w-0 overflow-hidden border border-border-default/70 bg-white shadow-sm">
-                {currentItem.html ? (
-                  <RichTextEditor
-                    content={currentItem.html}
-                    onChange={updateHtml}
-                    highlightPendingFields
-                    highlightBracketPlaceholders
-                    placeholder="Edite o despacho..."
-                    contentClassName="font-serif text-[20px] leading-[1.65] text-black [&_.tiptap]:font-serif [&_.tiptap]:text-[20px] [&_.tiptap]:leading-[1.65] [&_.tiptap]:text-justify [&_.tiptap_p]:!my-0 [&_.tiptap_p]:!text-[20px] [&_.tiptap_p]:!leading-[1.65] [&_.tiptap_p]:!text-black [&_.tiptap_strong]:!text-black [&_.tiptap_em]:!text-black [&_.tiptap>p:nth-child(2)]:!mt-8 [&_.tiptap>p:nth-child(2)]:font-bold [&_.tiptap>p:nth-child(3)]:!mt-8 [&_.tiptap>p:nth-child(3)]:!mb-6 [&_.tiptap>p:nth-child(3)]:indent-[2.5cm] [&_.tiptap>p:last-child]:!mt-10"
+            {isAssisted ? (
+              <div className="space-y-4">
+                {manualFields ? (
+                  <ManualDespachoForm
+                    fields={manualFields}
+                    onChange={changeManualField}
+                    onGenerate={generateManual}
+                    title=""
+                    submitLabel="Aplicar modelo"
                   />
-                ) : (
-                  <div className="flex min-h-[520px] items-center justify-center text-sm text-text-muted">
-                    Preencha os campos e gere a prévia do despacho.
-                  </div>
-                )}
-              </section>
-            </div>
-          )}
-        </div>
+                ) : null}
+              </div>
+            ) : manualFields ? (
+              <ManualDespachoForm fields={manualFields} onChange={changeManualField} onGenerate={generateManual} />
+            ) : null}
+          </section>
 
-        <DialogFooter className="flex-row items-center justify-between border-t border-border-default/70 px-5 py-3 sm:justify-between">
-          <div className="flex gap-2">
+          <section aria-label="Previa editavel do despacho" className="min-w-0 overflow-hidden rounded-lg border border-border-default/70 bg-background/60 shadow-sm">
+            {currentItem.html ? (
+              <RichTextEditor
+                content={currentItem.html}
+                onChange={updateHtml}
+                highlightPendingFields
+                highlightBracketPlaceholders
+                placeholder="Edite o despacho..."
+                contentClassName="font-serif text-[20px] leading-[1.65] text-foreground [&_.tiptap]:font-serif [&_.tiptap]:text-[20px] [&_.tiptap]:leading-[1.65] [&_.tiptap]:text-justify [&_.tiptap_p]:!my-0 [&_.tiptap_p]:!text-[20px] [&_.tiptap_p]:!leading-[1.65] [&_.tiptap_p]:!text-foreground [&_.tiptap_strong]:!text-foreground [&_.tiptap_em]:!text-foreground [&_.tiptap>p:nth-child(2)]:!mt-8 [&_.tiptap>p:nth-child(2)]:font-bold [&_.tiptap>p:nth-child(3)]:!mt-8 [&_.tiptap>p:nth-child(3)]:!mb-6 [&_.tiptap>p:nth-child(3)]:indent-[2.5cm] [&_.tiptap>p:last-child]:!mt-10"
+              />
+            ) : (
+              <div className="flex min-h-[520px] items-center justify-center text-sm text-text-muted">
+                Preencha os campos e gere a prévia do despacho.
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+
+  const footerActions = (
+    <>
+      <div className="flex items-center gap-2">
+        {onTrocarDocumento ? (
+          <Button type="button" variant="ghost" size="sm" onClick={onTrocarDocumento}>
+            <ArrowLeft className="mr-1 h-4 w-4" /> Outro documento
+          </Button>
+        ) : null}
+        {hasMultipleItems ? (
+          <>
             <Button type="button" variant="outline" size="sm" disabled={isFirst || isResolving} onClick={() => move(-1)}>
               <ChevronLeft className="mr-1 h-4 w-4" /> Anterior
             </Button>
@@ -266,16 +252,57 @@ export function SuapDocumentGeneratorDialog({ open, onOpenChange, processos, que
             <Button type="button" variant="ghost" size="sm" disabled={!queue || isResolving} onClick={skipCurrent}>
               <SkipForward className="mr-1 h-4 w-4" /> Pular
             </Button>
-          </div>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={!currentItem?.html} onClick={() => void copyCurrent()}>
-              {currentItem?.status === 'copied' ? <Check className="mr-1 h-4 w-4" /> : <Copy className="mr-1 h-4 w-4" />}
-              Copiar
-            </Button>
-            <Button type="button" size="sm" disabled={!currentItem?.html} onClick={cloneCurrent}>
-              <ExternalLink className="mr-1 h-4 w-4" /> Clonar no SUAP
-            </Button>
-          </div>
+          </>
+        ) : null}
+      </div>
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={!currentItem?.html} onClick={() => void copyCurrent()}>
+          {currentItem?.status === 'copied' ? <Check className="mr-1 h-4 w-4" /> : <Copy className="mr-1 h-4 w-4" />}
+          Copiar
+        </Button>
+        <Button type="button" size="sm" disabled={!currentItem?.html} onClick={cloneCurrent}>
+          <ExternalLink className="mr-1 h-4 w-4" /> Clonar no SUAP
+        </Button>
+      </div>
+    </>
+  );
+
+  if (embedded) {
+    if (!open) return null;
+    return (
+      <main className="flex h-screen flex-col bg-surface-card text-text-primary font-ui">
+        <header className="flex items-center justify-between border-b border-border-default/70 px-5 py-3.5">
+          <h1 className="flex items-center gap-2 font-ui text-base font-semibold text-text-primary">
+            <FileText className="h-5 w-5 text-primary" />
+            Despacho de Liquidação
+          </h1>
+          <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-text-primary" aria-label="Fechar" onClick={() => handleOpenChange(false)}>
+            <X className="h-4 w-4" />
+          </Button>
+        </header>
+        {body}
+        <footer className="flex flex-row items-center justify-between border-t border-border-default/70 px-5 py-3">
+          {footerActions}
+        </footer>
+      </main>
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="grid h-[min(92vh,900px)] w-[min(96vw,1160px)] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden bg-surface-card p-0">
+        <DialogHeader className="border-b border-border-default/70 px-5 py-3.5 pr-12">
+          <DialogTitle className="flex items-center gap-2 font-ui text-base font-semibold text-text-primary">
+            <FileText className="h-5 w-5 text-primary" />
+            Despacho de Liquidação
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            {queue ? `${queue.currentIndex + 1} de ${queue.items.length} documento(s)` : 'Preparando fila'}
+          </DialogDescription>
+        </DialogHeader>
+        {body}
+        <DialogFooter className="flex-row items-center justify-between border-t border-border-default/70 px-5 py-3 sm:justify-between">
+          {footerActions}
         </DialogFooter>
       </DialogContent>
     </Dialog>

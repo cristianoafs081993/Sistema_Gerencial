@@ -7,6 +7,21 @@ import type { ProcessMappingRecord, SuapProcessFlowSummary, SuapProcessRouteSnap
 
 export const SUAP_EXTENSION_ORIGIN = 'https://suap.ifrn.edu.br';
 
+export type SuapExtensionThemeMode = 'light' | 'dark' | 'high-contrast';
+
+export type SuapExtensionTheme = {
+  mode: SuapExtensionThemeMode;
+  bg?: string;
+  surface?: string;
+  surface2?: string;
+  border?: string;
+  text?: string;
+  muted?: string;
+  primary?: string;
+  onPrimary?: string;
+  danger?: string;
+};
+
 export type SuapExtensionProcessContext = {
   suapId: string;
   processNumber?: string;
@@ -31,6 +46,8 @@ export type SuapExtensionProcessContext = {
   despachoModelo?: Omit<DespachoModelo, 'campus'>;
   /** Etapa de fluxo da extensão: modelo escolhido, documento modelo do SUAP, campos e a próxima etapa. */
   despachoAcao?: SuapExtensionDespachoAcao;
+  /** Tema visual ativo no SUAP para harmonizar o modal do iframe. */
+  suapTheme?: SuapExtensionTheme;
 };
 
 export type SuapExtensionDespachoDocumento = { templateId?: string; campos?: SuapCloneField[] };
@@ -161,11 +178,51 @@ export const SUAP_EXTENSION_DISPATCH_READY_MESSAGE = {
   version: 1,
 } as const;
 
+const SAFE_HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const SUAP_THEME_COLOR_FIELDS = ['bg', 'surface', 'surface2', 'border', 'text', 'muted', 'primary', 'onPrimary', 'danger'] as const;
+
+export function sanitizeSuapExtensionTheme(value: unknown): SuapExtensionTheme | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const source = value as Record<string, unknown>;
+  const mode = source.mode === 'light' || source.mode === 'dark' || source.mode === 'high-contrast'
+    ? source.mode
+    : null;
+  if (!mode) return undefined;
+  const theme: SuapExtensionTheme = { mode };
+  for (const field of SUAP_THEME_COLOR_FIELDS) {
+    const raw = source[field];
+    if (typeof raw === 'string' && SAFE_HEX_COLOR.test(raw.trim())) {
+      theme[field] = raw.trim().toLowerCase();
+    }
+  }
+  return theme;
+}
+
 export const SUAP_EXTENSION_DISPATCH_CLOSE_MESSAGE = {
   source: 'siages',
   type: 'siages:suap-dispatch-close',
   version: 1,
 } as const;
+
+export const SUAP_EXTENSION_DISPATCH_RESIZE_TYPE = 'siages:suap-dispatch-resize' as const;
+export const SUAP_EXTENSION_DISPATCH_THEME_TYPE = 'siages:suap-dispatch-theme' as const;
+
+export function getSuapExtensionDispatchThemeUpdate(
+  event: MessageEvent,
+  expectedSource: WindowProxy | null,
+): SuapExtensionTheme | null {
+  if (event.origin !== SUAP_EXTENSION_ORIGIN || event.source !== expectedSource) return null;
+  const message = event.data as { source?: unknown; type?: unknown; version?: unknown; payload?: unknown } | null;
+  if (
+    !message ||
+    message.source !== 'siages-suap-extension' ||
+    message.type !== SUAP_EXTENSION_DISPATCH_THEME_TYPE ||
+    message.version !== 1
+  ) {
+    return null;
+  }
+  return sanitizeSuapExtensionTheme(message.payload) ?? null;
+}
 
 export const SUAP_EXTENSION_PROCESS_INFO_READY_MESSAGE = {
   source: 'siages',
@@ -681,6 +738,7 @@ export function getSuapExtensionProcessContext(event: MessageEvent, expectedSour
   const { suapId, processUrl, processNumber, assunto, tipoProcesso, beneficiario, cpfCnpj, caixa, extensionSession, route, refazerExtracao } = event.data.payload;
   const despachoModelo = sanitizeDespachoModelo((event.data.payload as { despachoModelo?: unknown }).despachoModelo);
   const despachoAcao = sanitizeDespachoAcao((event.data.payload as { despachoAcao?: unknown }).despachoAcao);
+  const suapTheme = sanitizeSuapExtensionTheme((event.data.payload as { suapTheme?: unknown }).suapTheme);
   return {
     suapId,
     processUrl,
@@ -701,6 +759,7 @@ export function getSuapExtensionProcessContext(event: MessageEvent, expectedSour
     ...(refazerExtracao ? { refazerExtracao: true } : {}),
     ...(despachoModelo ? { despachoModelo } : {}),
     ...(despachoAcao ? { despachoAcao } : {}),
+    ...(suapTheme ? { suapTheme } : {}),
   };
 }
 

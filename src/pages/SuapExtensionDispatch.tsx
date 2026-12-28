@@ -12,12 +12,16 @@ import type { DespachoModelo } from '@/lib/despachoModelo';
 import { authenticateExtensionAccessToken, setExtensionAccessToken } from '@/lib/extensionSupabase';
 import { getIfrnCampus } from '@/lib/ifrnCampuses';
 import {
+  getSuapExtensionDispatchThemeUpdate,
   getSuapExtensionProcessContext,
   SUAP_EXTENSION_DISPATCH_CLOSE_MESSAGE,
   SUAP_EXTENSION_DISPATCH_READY_MESSAGE,
+  SUAP_EXTENSION_DISPATCH_RESIZE_TYPE,
   SUAP_EXTENSION_ORIGIN,
   type SuapExtensionProcessContext,
+  type SuapExtensionTheme,
 } from '@/lib/suapExtensionDispatch';
+import { applySuapThemeToDocument, parseSuapThemeModeFromSearch } from '@/lib/suapExtensionTheme';
 import { createDispatchQueue, createStandaloneDispatchQueue, isAiAssistedDispatch, type DispatchQueueState } from '@/lib/suapDispatchGeneration';
 import { suapProcessosService } from '@/services/suapProcessos';
 import { fetchUserCampus, type UserCampus } from '@/services/userCampus';
@@ -59,6 +63,10 @@ export default function SuapExtensionDispatch() {
   webCampusRef.current = userCampus;
 
   const [context, setContext] = useState<SuapExtensionProcessContext | null>(null);
+  const [suapTheme, setSuapTheme] = useState<SuapExtensionTheme | null>(() => {
+    const initialMode = parseSuapThemeModeFromSearch(window.location.search);
+    return initialMode ? { mode: initialMode } : null;
+  });
   const [authState, setAuthState] = useState<AuthState>({ status: 'idle' });
   const [dispatch, setDispatch] = useState<DispatchState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +82,9 @@ export default function SuapExtensionDispatch() {
 
   // Limpa o token efêmero em memória ao encerrar o iframe.
   useEffect(() => () => setExtensionAccessToken(null), []);
+
+  // Harmoniza o iframe com o tema visual ativo no SUAP (claro, escuro ou alto contraste).
+  useEffect(() => applySuapThemeToDocument(suapTheme), [suapTheme]);
 
   useEffect(() => {
     let readyAttempts = 0;
@@ -92,9 +103,15 @@ export default function SuapExtensionDispatch() {
     };
 
     const receiveContext = (event: MessageEvent) => {
+      const themeUpdate = getSuapExtensionDispatchThemeUpdate(event, window.parent);
+      if (themeUpdate) {
+        setSuapTheme(themeUpdate);
+        return;
+      }
       const nextContext = getSuapExtensionProcessContext(event, window.parent);
       if (!nextContext) return;
       stopReadySignal();
+      if (nextContext.suapTheme) setSuapTheme(nextContext.suapTheme);
       setContext((current) => {
         if (current && current.suapId !== nextContext.suapId) setError(null);
         return nextContext;
@@ -202,12 +219,48 @@ export default function SuapExtensionDispatch() {
 
   const fechar = () => postMessageToSuapParent(SUAP_EXTENSION_DISPATCH_CLOSE_MESSAGE);
 
+  // Etapa de fluxo ou processo já extraído pela IA: é liquidação, então abre direto no despacho.
+  const tipo = escolha ?? (context?.despachoAcao || (dispatch?.processo && isAiAssistedDispatch(dispatch.processo)) ? 'despacho' : 'escolher');
+  const modalSize: 'compact' | 'full' =
+    context &&
+    authState.status === 'authenticated' &&
+    (tipo === 'ata' || tipo === 'contrato' || tipo === 'lista' || (tipo === 'despacho' && Boolean(dispatch)))
+      ? 'full'
+      : 'compact';
+
+  const compactRef = useRef<HTMLDivElement | null>(null);
+  const [compactHeight, setCompactHeight] = useState<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (modalSize !== 'compact') {
+      setCompactHeight(undefined);
+      return;
+    }
+    const el = compactRef.current;
+    if (!el) return;
+    const measure = () => {
+      const next = Math.ceil(el.scrollHeight);
+      if (next > 0) setCompactHeight(next);
+    };
+    measure();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [modalSize, context, authState.status, dispatch, error, tipo]);
+
+  useEffect(() => {
+    postMessageToSuapParent({
+      source: 'siages',
+      type: SUAP_EXTENSION_DISPATCH_RESIZE_TYPE,
+      version: 1,
+      payload: modalSize === 'compact' && compactHeight ? { size: modalSize, height: compactHeight } : { size: modalSize },
+    });
+  }, [compactHeight, modalSize]);
+
   if (!context) return <EmbeddedStatus message="Aguardando o contexto do processo SUAP..." />;
   if (authState.status === 'unauthenticated') return <UnauthenticatedStatus message={authState.message} onClose={fechar} />;
   if (authState.status !== 'authenticated') return <EmbeddedStatus message="Validando a sessão da extensão..." />;
-
-  // Etapa de fluxo ou processo já extraído pela IA: é liquidação, então abre direto no despacho.
-  const tipo = escolha ?? (context.despachoAcao || (dispatch?.processo && isAiAssistedDispatch(dispatch.processo)) ? 'despacho' : 'escolher');
 
   const content = (
     <>
@@ -228,19 +281,28 @@ export default function SuapExtensionDispatch() {
           onFechar={fechar}
         />
       ) : tipo === 'escolher' && (dispatch || error) ? (
-        <main className="flex h-screen flex-col bg-surface-card font-ui">
-          <header className="flex items-center justify-between border-b border-border px-5 py-4">
-            <h1 className="text-lg font-semibold text-text-primary">Gerar documento</h1>
-            <Button type="button" variant="ghost" size="icon" aria-label="Fechar" onClick={fechar}><X className="h-4 w-4" /></Button>
-          </header>
-          <div className="mx-auto grid w-full max-w-3xl gap-3 px-5 py-8 sm:grid-cols-2">
-            {DOCUMENTOS.map(({ tipo: opcao, titulo, texto, Icone }) => (
-              <button key={opcao} type="button" onClick={() => setEscolha(opcao)} className="rounded-lg border border-border p-4 text-left hover:border-primary hover:bg-primary/5">
-                <Icone className="h-5 w-5 text-primary" aria-hidden="true" />
-                <span className="mt-3 block text-sm font-semibold text-text-primary">{titulo}</span>
-                <span className="mt-1 block text-xs text-muted-foreground">{texto}</span>
-              </button>
-            ))}
+        <main className="min-h-screen bg-surface-card text-text-primary font-ui">
+          <div ref={compactRef} className="flex flex-col">
+            <header className="flex items-center justify-between border-b border-border px-5 py-3.5">
+              <h1 className="text-base font-semibold text-text-primary">Gerar documento</h1>
+              <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-text-primary" aria-label="Fechar" onClick={fechar}><X className="h-4 w-4" /></Button>
+            </header>
+            <div className="px-5 py-5">
+              <div className="mx-auto grid w-full max-w-2xl gap-3 sm:grid-cols-2">
+                {DOCUMENTOS.map(({ tipo: opcao, titulo, texto, Icone }) => (
+                  <button
+                    key={opcao}
+                    type="button"
+                    onClick={() => setEscolha(opcao)}
+                    className="rounded-xl border border-border bg-background/50 p-4 text-left transition-colors hover:border-primary hover:bg-primary/10"
+                  >
+                    <Icone className="h-5 w-5 text-primary" aria-hidden="true" />
+                    <span className="mt-2.5 block text-sm font-semibold text-text-primary">{titulo}</span>
+                    <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{texto}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </main>
       ) : error ? (
@@ -250,6 +312,7 @@ export default function SuapExtensionDispatch() {
       ) : (
         <SuapDocumentGeneratorDialog
           open
+          embedded
           onOpenChange={(open) => {
             if (!open) fechar();
           }}
@@ -286,9 +349,9 @@ function DispatchRuntimeShell({
 
 function EmbeddedStatus({ message }: { message: string }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950/10 p-6 font-ui">
-      <div className="flex max-w-sm items-center gap-3 rounded-xl bg-white px-5 py-4 text-sm text-slate-700 shadow-xl">
-        <Loader2 className="h-5 w-5 shrink-0 animate-spin text-emerald-600" />
+    <main className="flex h-screen items-center justify-center bg-surface-card p-6 font-ui text-text-primary">
+      <div className="flex max-w-sm items-center gap-3 rounded-xl border border-border bg-background/60 px-5 py-4 text-sm text-text-primary shadow-sm">
+        <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" />
         <span>{message}</span>
       </div>
     </main>
@@ -297,8 +360,8 @@ function EmbeddedStatus({ message }: { message: string }) {
 
 function UnauthenticatedStatus({ message, onClose }: { message: string; onClose: () => void }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-surface-card p-6 font-ui">
-      <div className="w-full max-w-md space-y-4 rounded-xl border border-border bg-card p-6 text-center shadow-lg">
+    <main className="flex h-screen items-center justify-center bg-surface-card p-6 font-ui text-text-primary">
+      <div className="w-full max-w-md space-y-4 rounded-xl border border-border bg-background/60 p-6 text-center shadow-sm">
         <AlertCircle className="mx-auto h-8 w-8 text-amber-500" aria-hidden="true" />
         <div className="space-y-1">
           <h1 className="text-base font-semibold text-text-primary">Sessão do SIAGES necessária</h1>

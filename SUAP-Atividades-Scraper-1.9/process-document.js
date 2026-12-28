@@ -908,6 +908,7 @@
     if (api?.applyToToolkit) {
       const overrideMode = state.detectedSuapTheme?.detected ? 'auto' : 'dark';
       state.theme = api.applyToToolkit(targets, state.detectedSuapTheme, { overrideMode });
+      syncDispatchModalTheme();
       return state.theme;
     }
     state.theme = 'dark';
@@ -915,6 +916,7 @@
       el.dataset.theme = state.theme;
       delete el.dataset.suapTheme;
     });
+    syncDispatchModalTheme();
     return state.theme;
   }
   function getModalSurfaceBackground() {
@@ -922,6 +924,53 @@
       return state.detectedSuapTheme.tokens.surface;
     }
     return state.theme === 'light' ? '#ffffff' : '#18181b';
+  }
+  function getDispatchThemePayload() {
+    const detected = state.detectedSuapTheme?.detected ? state.detectedSuapTheme : detectCurrentSuapTheme();
+    const tokens = detected?.detected ? detected.tokens : null;
+    const mode = detected?.detected
+      ? detected.mode
+      : (state.theme === 'light' ? 'light' : 'dark');
+    if (!tokens) return { mode };
+    const pickHex = (value) => (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value.trim()) ? value.trim().toLowerCase() : undefined);
+    const primary = pickHex(tokens.primaryStrong) || pickHex(tokens.primary);
+    return {
+      mode,
+      ...(pickHex(tokens.bg) ? { bg: pickHex(tokens.bg) } : {}),
+      ...(pickHex(tokens.surface) ? { surface: pickHex(tokens.surface) } : {}),
+      ...(pickHex(tokens.surface2) ? { surface2: pickHex(tokens.surface2) } : {}),
+      ...(pickHex(tokens.border) ? { border: pickHex(tokens.border) } : {}),
+      ...(pickHex(tokens.text) ? { text: pickHex(tokens.text) } : {}),
+      ...(pickHex(tokens.muted) ? { muted: pickHex(tokens.muted) } : {}),
+      ...(primary ? { primary } : {}),
+      ...(pickHex(tokens.onPrimary) ? { onPrimary: pickHex(tokens.onPrimary) } : {}),
+      ...(pickHex(tokens.danger) ? { danger: pickHex(tokens.danger) } : {}),
+    };
+  }
+  function syncDispatchModalTheme() {
+    const overlay = document.getElementById(MODAL_ID);
+    if (!overlay) return;
+    const panel = overlay.firstElementChild;
+    const frame = document.getElementById(IFRAME_ID);
+    const themePayload = getDispatchThemePayload();
+    const tokens = state.detectedSuapTheme?.detected ? state.detectedSuapTheme.tokens : null;
+    overlay.style.background = tokens?.backdrop || (themePayload.mode === 'light' ? 'rgba(15,23,42,.55)' : 'rgba(0,0,0,.72)');
+    if (panel) {
+      panel.dataset.theme = themePayload.mode;
+      panel.style.background = themePayload.surface || getModalSurfaceBackground();
+      panel.style.border = `1px solid ${themePayload.border || (themePayload.mode === 'light' ? '#d9e2dd' : '#3f3f46')}`;
+      panel.style.boxShadow = tokens?.shadow || (themePayload.mode === 'light'
+        ? '0 20px 45px -10px rgba(15,23,42,.25)'
+        : '0 25px 50px -12px rgba(0,0,0,.55)');
+    }
+    if (frame?.contentWindow) {
+      frame.contentWindow.postMessage({
+        source: 'siages-suap-extension',
+        type: 'siages:suap-dispatch-theme',
+        version: 1,
+        payload: themePayload,
+      }, SIAGES_ORIGIN);
+    }
   }
   async function toggleCollapsed() {
     state.collapsed = !state.collapsed;
@@ -1995,11 +2044,13 @@
     const initialContext = buildContext(state.authSession?.accessToken ? state.authSession : undefined);
     if (!initialContext) return;
     const acao = sanitizeDespachoAcao(acaoArg);
-    const applyAcao = (ctx) => {
-      if (acao && ctx?.payload) ctx.payload.despachoAcao = acao;
+    const applyModalContext = (ctx) => {
+      if (!ctx?.payload) return ctx;
+      if (acao) ctx.payload.despachoAcao = acao;
+      ctx.payload.suapTheme = getDispatchThemePayload();
       return ctx;
     };
-    let latestContext = applyAcao(initialContext);
+    let latestContext = applyModalContext(initialContext);
     let closed = false;
     const sessionPromise = globalThis.SiagesExtensionAuth?.getSession
       ? Promise.resolve(globalThis.SiagesExtensionAuth.getSession())
@@ -2008,7 +2059,7 @@
           if (session?.accessToken) {
             state.authSession = session;
             const refreshed = buildContext(session);
-            if (refreshed) latestContext = applyAcao(refreshed);
+            if (refreshed) latestContext = applyModalContext(refreshed);
           }
           return latestContext;
         })
@@ -2019,11 +2070,69 @@
         if (!closed && ctx) frame.contentWindow?.postMessage(ctx, SIAGES_ORIGIN);
       });
     };
-    const overlay = document.createElement('div'); overlay.id = MODAL_ID; overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true'); Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483647', background: 'rgba(15,23,42,.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' });
-    const modalPanel = document.createElement('div'); Object.assign(modalPanel.style, { position: 'relative', width: 'min(1240px,96vw)', height: 'min(920px,94vh)', overflow: 'hidden', borderRadius: '12px', background: '#fff' });
-    const frame = document.createElement('iframe'); frame.id = IFRAME_ID; frame.src = `${SIAGES_ORIGIN}/suap-extensao/despacho`; frame.title = 'Gerador de documentos do SIAGES'; frame.allow = 'clipboard-read; clipboard-write'; Object.assign(frame.style, { width: '100%', height: '100%', border: '0' });
-    const receive = (event) => { if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-ready')) postContext(); if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-close')) cleanup(); void replyChecklistRequest(event, frame); };
-    const cleanup = () => { closed = true; window.removeEventListener('message', receive); closeModal(); }; frame.addEventListener('load', postContext); window.addEventListener('message', receive); overlay.addEventListener('click', (event) => { if (event.target === overlay) cleanup(); }); modalPanel.append(frame); overlay.appendChild(modalPanel); document.body.appendChild(overlay);
+    const initialTheme = latestContext.payload.suapTheme || getDispatchThemePayload();
+    const detectedTokens = state.detectedSuapTheme?.detected ? state.detectedSuapTheme.tokens : null;
+    const overlay = document.createElement('div');
+    overlay.id = MODAL_ID;
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    Object.assign(overlay.style, {
+      position: 'fixed',
+      inset: '0',
+      zIndex: '2147483647',
+      background: detectedTokens?.backdrop || (initialTheme.mode === 'light' ? 'rgba(15,23,42,.55)' : 'rgba(0,0,0,.72)'),
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '20px',
+    });
+    const modalPanel = document.createElement('div');
+    modalPanel.dataset.theme = initialTheme.mode;
+    const applyModalSize = (size, requestedHeight) => {
+      const full = size === 'full';
+      modalPanel.dataset.modalSize = full ? 'full' : 'compact';
+      modalPanel.style.width = full ? '1240px' : '700px';
+      modalPanel.style.maxWidth = full ? '96vw' : '94vw';
+      const parsedHeight = Number(requestedHeight);
+      const compactHeight = Number.isFinite(parsedHeight) && parsedHeight > 0
+        ? Math.min(Math.max(Math.ceil(parsedHeight) + 2, 320), 560)
+        : 400;
+      modalPanel.style.height = full ? '920px' : `${compactHeight}px`;
+      modalPanel.style.maxHeight = full ? '94vh' : '88vh';
+    };
+    Object.assign(modalPanel.style, {
+      position: 'relative',
+      overflow: 'hidden',
+      borderRadius: '12px',
+      background: initialTheme.surface || getModalSurfaceBackground(),
+      border: `1px solid ${initialTheme.border || (initialTheme.mode === 'light' ? '#d9e2dd' : '#3f3f46')}`,
+      boxShadow: detectedTokens?.shadow || (initialTheme.mode === 'light'
+        ? '0 20px 45px -10px rgba(15,23,42,.25)'
+        : '0 25px 50px -12px rgba(0,0,0,.55)'),
+      transition: 'width .18s ease, height .18s ease',
+    });
+    applyModalSize(acao ? 'full' : 'compact');
+    const frame = document.createElement('iframe');
+    frame.id = IFRAME_ID;
+    frame.src = `${SIAGES_ORIGIN}/suap-extensao/despacho?theme=${encodeURIComponent(initialTheme.mode)}`;
+    frame.title = 'Gerador de documentos do SIAGES';
+    frame.allow = 'clipboard-read; clipboard-write';
+    Object.assign(frame.style, { width: '100%', height: '100%', border: '0', background: 'transparent' });
+    const receive = (event) => {
+      if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-ready')) postContext();
+      if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-resize')) {
+        applyModalSize(event.data?.payload?.size === 'full' ? 'full' : 'compact', event.data?.payload?.height);
+      }
+      if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-close')) cleanup();
+      void replyChecklistRequest(event, frame);
+    };
+    const cleanup = () => { closed = true; window.removeEventListener('message', receive); closeModal(); };
+    frame.addEventListener('load', postContext);
+    window.addEventListener('message', receive);
+    overlay.addEventListener('click', (event) => { if (event.target === overlay) cleanup(); });
+    modalPanel.append(frame);
+    overlay.appendChild(modalPanel);
+    document.body.appendChild(overlay);
   }
 
   async function downloadProcessPdfFromSuap(suapId, onProgress = () => undefined) {
