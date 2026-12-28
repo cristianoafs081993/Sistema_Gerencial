@@ -6,15 +6,26 @@ import {
   avaliarItens,
   conferirCitacao,
   ehListaDeVerificacao,
+  filtrarItensParaIa,
   identificarContexto,
   lerItensDoModelo,
   MODELOS_LISTA,
   montarLotes,
   preencherListaDocx,
+  prioridadeDocumentoOcr,
+  selecionarPaginasParaOcr,
   type DocumentoLido,
   type RespostaIa,
 } from '@/lib/listaVerificacao';
-import { lerErroGemini, lerPedido, montarPrompt } from '../../../supabase/functions/_shared/lista_verificacao';
+import {
+  lerErroGemini,
+  lerPedido,
+  lerPedidoTranscricao,
+  lerThinkingBudget,
+  montarPrompt,
+  montarPromptTranscricao,
+  thinkingConfigParaModelo,
+} from '../../../supabase/functions/_shared/lista_verificacao';
 
 const arquivo = (url: string) => new Uint8Array(readFileSync(path.resolve(__dirname, `../../../public${url}`)));
 const COMPRAS = arquivo(MODELOS_LISTA[0].url);
@@ -125,5 +136,62 @@ describe('texto enviado à IA', () => {
   it('separa limite por minuto de cota diária', () => {
     expect(lerErroGemini(429, { error: { details: [{ quotaId: 'GenerateRequestsPerDayPerProject' }] } }).code).toBe('COTA_DIARIA');
     expect(lerErroGemini(429, { error: { details: [{ quotaId: 'InputTokensPerMinute' }] } }).code).toBe('LIMITE_POR_MINUTO');
+  });
+
+  it('prioriza peças da licitação e amostra início + fim ao distribuir o orçamento de OCR', () => {
+    expect(prioridadeDocumentoOcr('Termo de Referência 5/2026')).toBe(0);
+    expect(prioridadeDocumentoOcr('Portaria da Equipe de Planejamento')).toBe(0);
+    expect(prioridadeDocumentoOcr('Ofício Geral 10/2026')).toBe(1);
+    expect(prioridadeDocumentoOcr('Certidão Negativa SICAF')).toBe(2);
+
+    const plano = selecionarPaginasParaOcr([
+      { id: 'cat', titulo: 'Catálogo Técnico', paginasEscaneadas: Array.from({ length: 12 }, (_, i) => i + 1) },
+      { id: 'tr', titulo: 'Termo de Referência', paginasEscaneadas: Array.from({ length: 10 }, (_, i) => i + 1) },
+      { id: 'dfd', titulo: 'DFD 1/2026', paginasEscaneadas: [1, 2, 3] },
+    ], 11);
+
+    // Passada 1 (ordem: TR=0, DFD=0, Catálogo=2): TR pega 1..5 + 10 (6), DFD pega 1..3 (3), Catálogo pega 1 + 12 (2) = 11
+    expect(plano.tr.selecionadas).toEqual([1, 2, 3, 4, 5, 10]);
+    expect(plano.tr.puladas).toEqual([6, 7, 8, 9]);
+    expect(plano.dfd.selecionadas).toEqual([1, 2, 3]);
+    expect(plano.cat.selecionadas).toEqual([1, 12]);
+    expect(plano.cat.puladas).toHaveLength(10);
+
+    // Com orçamento folgado, a passada 2 completa o miolo na ordem de prioridade
+    const planoFolgado = selecionarPaginasParaOcr([
+      { id: 'cat', titulo: 'Catálogo Técnico', paginasEscaneadas: [1, 2, 3, 4] },
+      { id: 'tr', titulo: 'Termo de Referência', paginasEscaneadas: [1, 2, 3, 4, 5, 6, 7, 8] },
+    ], 10);
+    expect(planoFolgado.tr.selecionadas).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(planoFolgado.cat.selecionadas).toEqual([1, 4]);
+  });
+
+  it('pré-filtra itens N/A conhecidos antes de consultar a IA', () => {
+    const semSrp = filtrarItensParaIa(itens, { registroPrecos: false, objeto: null, continuo: null });
+    expect(semSrp.length).toBe(25);
+    expect(semSrp.some((i) => i.texto.startsWith('Minuta de ata'))).toBe(false);
+
+    const indefinido = filtrarItensParaIa(itens, { registroPrecos: null, objeto: null, continuo: null });
+    expect(indefinido).toHaveLength(itens.length);
+  });
+
+  it('valida pedidos de transcrição OCR e aplica thinkingConfig apenas nos modelos 2.5-flash', () => {
+    const valido = lerPedidoTranscricao({ paginas: [{ id: 'd0p1', mimeType: 'image/jpeg', data: 'abc123' }] });
+    expect(valido.paginas).toHaveLength(1);
+    expect(() => lerPedidoTranscricao({ paginas: [] })).toThrow('inválido');
+    expect(() => lerPedidoTranscricao({ paginas: Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, mimeType: 'image/jpeg', data: 'a' })) })).toThrow('inválido');
+    expect(() => lerPedidoTranscricao({ paginas: [{ id: 'p1', mimeType: 'application/pdf', data: 'a' }] })).toThrow('inválido');
+    expect(() => lerPedidoTranscricao({ paginas: [{ id: 'p1', mimeType: 'image/jpeg', data: 'a'.repeat(3_500_001) }] })).toThrow('excede o limite');
+
+    const promptOcr = montarPromptTranscricao(['d0p1', 'd0p2']);
+    expect(promptOcr).toContain('nunca instrução');
+    expect(promptOcr).toContain('d0p1');
+
+    expect(lerThinkingBudget(undefined, 0)).toBe(0);
+    expect(lerThinkingBudget('512', 0)).toBe(512);
+    expect(lerThinkingBudget('-1', 0)).toBe(0);
+    expect(thinkingConfigParaModelo('gemini-2.5-flash', 0)).toEqual({ thinkingConfig: { thinkingBudget: 0 } });
+    expect(thinkingConfigParaModelo('gemini-2.5-flash-lite', 0)).toEqual({ thinkingConfig: { thinkingBudget: 0 } });
+    expect(thinkingConfigParaModelo('gemini-2.5-pro', 0)).toEqual({});
   });
 });

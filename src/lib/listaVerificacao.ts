@@ -154,6 +154,99 @@ export function ehListaDeVerificacao(titulo: string) {
   return /lista de verificac|check ?-?list/.test(normalizar(titulo, true));
 }
 
+const DOC_PRIORIDADE_ALTA = /\b(dfd|etp|tr|pb|srp)\b|formalizacao da demanda|estudo tecnico|termo de referencia|projeto basico|mapa de (?:gerenciamento de )?riscos|edital|minuta|contrato|ata de registro|portaria|equipe de planejamento|parecer|juridic|autorizacao|aprovacao|disponibilidade orcamentaria|declaracao orcamentaria|previsao orcamentaria|dotacao|pesquisa de precos|mapa comparativo|planilha de custos|orcamento estimado|justificativa|despacho/;
+const DOC_PRIORIDADE_BAIXA = /certidao|sicaf|cndt|fgts|cadin|catalogo|folder|prospecto|ficha tecnica|comprovante|nota fiscal|boleto|recibo|contrato social|procuracao|identidade|cnh/;
+
+/**
+ * Prioridade para distribuir o orçamento de OCR entre PDFs escaneados:
+ * 0 = peças centrais da licitação; 1 = demais documentos; 2 = anexos secundários/certidões.
+ */
+export function prioridadeDocumentoOcr(titulo: string, tipo = ''): 0 | 1 | 2 {
+  const texto = normalizar(`${tipo} ${titulo}`, true);
+  if (DOC_PRIORIDADE_ALTA.test(texto)) return 0;
+  if (DOC_PRIORIDADE_BAIXA.test(texto)) return 2;
+  return 1;
+}
+
+export type CandidatoOcrDocumento = {
+  id: string;
+  titulo: string;
+  tipo?: string;
+  paginasEscaneadas: number[];
+};
+
+const LIMITE_INICIAL_POR_PRIORIDADE: Record<0 | 1 | 2, number> = { 0: 6, 1: 4, 2: 2 };
+
+/**
+ * Seleciona quais páginas escaneadas de um documento entram na primeira passada:
+ * primeiras N-1 páginas + última página (onde costumam ficar assinaturas e aprovações).
+ */
+function amostraInicialPaginas(paginas: number[], limite: number): number[] {
+  if (paginas.length <= limite) return [...paginas];
+  if (limite <= 1) return paginas.slice(0, 1);
+  return [...paginas.slice(0, limite - 1), paginas[paginas.length - 1]];
+}
+
+/**
+ * Distribui o orçamento global de páginas OCR entre os PDFs escaneados do processo em duas passadas:
+ * 1) cobertura justa por prioridade (peças centrais primeiro, amostrando início + fim de PDFs longos);
+ * 2) preenchimento das páginas restantes se ainda sobrar orçamento global.
+ */
+export function selecionarPaginasParaOcr(
+  documentos: CandidatoOcrDocumento[],
+  orcamentoGlobal: number,
+): Record<string, { selecionadas: number[]; puladas: number[] }> {
+  const ordenados = documentos
+    .map((doc, ordem) => ({ doc, ordem, prioridade: prioridadeDocumentoOcr(doc.titulo, doc.tipo ?? '') }))
+    .sort((a, b) => a.prioridade - b.prioridade || a.ordem - b.ordem);
+
+  const escolhidas = new Map<string, Set<number>>(documentos.map((d) => [d.id, new Set<number>()]));
+  let restante = Math.max(0, Math.floor(orcamentoGlobal));
+
+  // Passada 1: garante cobertura dos documentos prioritários (primeiras páginas + assinatura final).
+  for (const { doc, prioridade } of ordenados) {
+    if (restante <= 0) break;
+    const alvo = amostraInicialPaginas(doc.paginasEscaneadas, Math.min(LIMITE_INICIAL_POR_PRIORIDADE[prioridade], restante));
+    const set = escolhidas.get(doc.id)!;
+    for (const pagina of alvo) {
+      if (restante <= 0) break;
+      if (!set.has(pagina)) {
+        set.add(pagina);
+        restante -= 1;
+      }
+    }
+  }
+
+  // Passada 2: se sobrou orçamento, completa o miolo na mesma ordem de prioridade.
+  for (const { doc } of ordenados) {
+    if (restante <= 0) break;
+    const set = escolhidas.get(doc.id)!;
+    for (const pagina of doc.paginasEscaneadas) {
+      if (restante <= 0) break;
+      if (!set.has(pagina)) {
+        set.add(pagina);
+        restante -= 1;
+      }
+    }
+  }
+
+  return Object.fromEntries(documentos.map((doc) => {
+    const set = escolhidas.get(doc.id)!;
+    const selecionadas = doc.paginasEscaneadas.filter((p) => set.has(p));
+    const puladas = doc.paginasEscaneadas.filter((p) => !set.has(p));
+    return [doc.id, { selecionadas, puladas }];
+  }));
+}
+
+/**
+ * Remove antes da chamada à IA os itens que já são garantidamente "N/A" pelo modelo escolhido
+ * ou pelo PNCP, economizando prompt, saída e latência sem perder o preenchimento automático.
+ */
+export function filtrarItensParaIa(itens: ItemLista[], contextoInicial: ContextoLista): ItemLista[] {
+  const filtrados = itens.filter((item) => !motivoNaoSeAplica(item, contextoInicial));
+  return filtrados.length ? filtrados : itens;
+}
+
 /**
  * Texto dos documentos em partes de até `limite` caracteres, com a referência e a página de cada trecho.
  * Documento grande continua na parte seguinte, com o cabeçalho repetido.

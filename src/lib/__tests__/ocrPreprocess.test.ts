@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { binarizeAndRemoveGridLines } from '../ocrPreprocess';
+import { binarizeAndRemoveGridLines, isBlankImageData } from '../ocrPreprocess';
 
 function createImage(width: number, height: number, fill = 255) {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -71,5 +71,24 @@ describe('binarizeAndRemoveGridLines', () => {
     binarizeAndRemoveGridLines(data, 4, 4, { minLineLength: 40 });
 
     expect(Array.from(data.filter((_, i) => i % 4 !== 3)).every((v) => v === 255)).toBe(true);
+  });
+});
+
+describe('isBlankImageData', () => {
+  it('identifica pagina totalmente branca ou quase vazia', () => {
+    const branca = createImage(200, 200, 255);
+    expect(isBlankImageData(branca, 200, 200)).toBe(true);
+
+    // 1 pontinho de ruido de scanner nao desqualifica como em branco
+    setPixel(branca, 200, 4, 4, 10);
+    expect(isBlankImageData(branca, 200, 200)).toBe(true);
+  });
+
+  it('reconhece pagina com texto ou assinatura como nao vazia', () => {
+    const comTexto = createImage(200, 200, 255);
+    for (let y = 20; y < 36; y += 1) {
+      for (let x = 20; x < 160; x += 1) setPixel(comTexto, 200, x, y, 20);
+    }
+    expect(isBlankImageData(comTexto, 200, 200)).toBe(false);
   });
 });

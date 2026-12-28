@@ -5,6 +5,46 @@ export interface GridLineRemovalOptions {
   minLineLength?: number;
 }
 
+export interface BlankPageCheckOptions {
+  /** Pixels com luminancia abaixo deste valor contam como tinta (padrao: 205). */
+  threshold?: number;
+  /** Fracao minima de pixels de tinta para nao considerar a pagina em branco (padrao: 0.0005 = 0,05%). */
+  minInkRatio?: number;
+  /** Passo de amostragem em pixels nos dois eixos para checar rapidamente (padrao: 4). */
+  sampleStep?: number;
+}
+
+/**
+ * Detecta paginas praticamente em branco (ex.: verso digitalizado vazio) antes de gastar
+ * tempo com OCR local ou envio de imagem para a IA.
+ */
+export function isBlankImageData(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  options: BlankPageCheckOptions = {},
+): boolean {
+  if (width <= 0 || height <= 0) return true;
+  const threshold = options.threshold ?? 205;
+  const minInkRatio = options.minInkRatio ?? 0.0005;
+  const step = Math.max(1, Math.floor(options.sampleStep ?? 4));
+  let sampled = 0;
+  let ink = 0;
+
+  for (let y = 0; y < height; y += step) {
+    const rowOffset = y * width;
+    for (let x = 0; x < width; x += step) {
+      sampled += 1;
+      const o = (rowOffset + x) * 4;
+      if (rgba[o + 3] <= 127) continue;
+      const luminance = 0.299 * rgba[o] + 0.587 * rgba[o + 1] + 0.114 * rgba[o + 2];
+      if (luminance < threshold) ink += 1;
+    }
+  }
+
+  return sampled === 0 || ink / sampled < minInkRatio;
+}
+
 /**
  * Prepara a imagem de uma pagina para OCR: binariza (preto/branco) e apaga as linhas longas,
  * horizontais e verticais, das grades de tabela. Sem isso o Tesseract perde as celulas

@@ -950,13 +950,14 @@ IA de reserva da montagem automática da Lista de Credores pela extensão (1.9.9
 
 ## gerar-lista-verificacao
 
-Localiza, no texto dos documentos de um processo, os itens da lista de verificação da AGU (Gerar documento, no SUAP).
+Localiza, no texto dos documentos de um processo, os itens da lista de verificação da AGU (Gerar documento, no SUAP) e transcreve páginas escaneadas sob demanda.
 
 - Local: [gerar-lista-verificacao/index.ts](../../supabase/functions/gerar-lista-verificacao/index.ts); prompt, limites e `responseSchema` em [_shared/lista_verificacao.ts](../../supabase/functions/_shared/lista_verificacao.ts).
 - Chamador: [listaVerificacao.ts](../../src/services/listaVerificacao.ts), na janela `/suap-extensao/despacho`, com a sessão do usuário. `verify_jwt = false`; o token é validado no handler.
-- Entrada: `itens` (até 80, `{ id, secao, texto }`, lidos do `.docx` da AGU) e `documentos` (texto com `### D1 | tipo | título` e `[D1 p. 2]`, até 500 mil caracteres). Processo maior vai em mais de uma chamada, em sequência.
-- Saída: `contexto` (registro de preços, objeto, continuidade) e `itens` com `localizado` ou `duvida`, sempre com documento, página e trecho literal. A IA não responde "N/A" e não avalia mérito; **as citações são conferidas no navegador**, não aqui.
-- Chave do Gemini do usuário (`GEMINI_KEY_REQUIRED`). Modelo em `GEMINI_LISTA_VERIFICACAO_MODEL`, padrão `gemini-2.5-flash`. `429` volta com `LIMITE_POR_MINUTO` (a tela espera um minuto e repete, até 2 vezes) ou `COTA_DIARIA`.
+- Modo padrão (localização): recebe `itens` (até 80, `{ id, secao, texto }`, pré-filtrados no cliente para excluir itens `N/A` já conhecidos) e `documentos` (texto com `### D1 | tipo | título` e `[D1 p. 2]`, até 500 mil caracteres). Processo maior vai em mais de uma chamada, em sequência.
+- Modo `acao: "transcrever"` (OCR multimodal): recebe até 8 páginas escaneadas por lote (`{ id, mimeType, data }` em JPEG/PNG, limite de 3,5 MB em base64 por lote) e devolve `{ paginas: [{ id, texto }] }` usando `GEMINI_LISTA_VERIFICACAO_OCR_MODEL` (padrão `gemini-2.5-flash-lite`, com `thinkingBudget: 0`). Se falhar ou bater limite, o navegador faz fallback automático para OCR local leve e paralelo.
+- Saída (localização): `contexto` (registro de preços, objeto, continuidade) e `itens` com `localizado` ou `duvida`, sempre com documento, página e trecho literal. A IA não responde "N/A" e não avalia mérito; **as citações são conferidas no navegador**, não aqui.
+- Chave do Gemini do usuário (`GEMINI_KEY_REQUIRED`). Modelo de localização em `GEMINI_LISTA_VERIFICACAO_MODEL` (padrão `gemini-2.5-flash`), com `thinkingConfig.thinkingBudget` configurável em `GEMINI_LISTA_VERIFICACAO_THINKING_BUDGET` (padrão `0`, aplicado apenas em modelos `gemini-2.5-flash*`). `429` volta com `LIMITE_POR_MINUTO` (a tela espera um minuto e repete, até 2 vezes) ou `COTA_DIARIA`.
 - Não grava nada; o log tem só contagens.
 - Após alterações: `supabase functions deploy gerar-lista-verificacao`.
 

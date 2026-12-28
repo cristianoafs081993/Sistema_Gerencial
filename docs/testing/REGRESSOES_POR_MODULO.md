@@ -6,10 +6,11 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
-Lista de verificacao da AGU com IA (23/12/2026, 1.9.170):
-- `src/lib/__tests__/listaVerificacao.test.ts`: itens lidos dos modelos (28 e 30), preenchimento sem alterar o texto da AGU, citacao inventada recusada, pagina corrigida, "nao localizado" nunca vira "N/A", PNCP antes dos documentos, divisao em lotes sem perda e erros do Gemini.
-- `src/services/__tests__/listaVerificacao.test.ts`: um documento por vez, avisos do que nao foi lido, extensao antiga, espera no limite por minuto.
-- `ListaVerificacaoPainel.test.tsx`: revisao, confirmacao e geracao do documento. `suapProcessDocumentExtension.test.ts`: a extensao so entrega documentos do processo aberto.
+Lista de verificacao da AGU com IA (23/12/2026, 1.9.170; otimizacao de OCR e desempenho em 28/12/2026):
+- `src/lib/__tests__/listaVerificacao.test.ts`: itens lidos dos modelos (28 e 30), preenchimento sem alterar o texto da AGU, citacao inventada recusada, pagina corrigida, "nao localizado" nunca vira "N/A", PNCP antes dos documentos, divisao em lotes sem perda, erros do Gemini, priorizacao e amostragem de paginas escaneadas (`prioridadeDocumentoOcr`/`selecionarPaginasParaOcr`), pre-filtro de itens `N/A` (`filtrarItensParaIa`), validacao do modo `transcrever` e `thinkingConfigParaModelo`.
+- `src/lib/__tests__/ocrPreprocess.test.ts`: remocao de grades e deteccao de paginas em branco (`isBlankImageData`).
+- `src/services/__tests__/listaVerificacao.test.ts`: download concorrente preservando ordem, cache de sessao por documento, transcricao em lote via Gemini Vision pulando paginas em branco, fallback em sessao OCR local leve compartilhada, erro imediato em `GEMINI_KEY_REQUIRED`, avisos do que nao foi lido, extensao antiga e espera no limite por minuto.
+- `ListaVerificacaoPainel.test.tsx`: pre-filtro de itens `N/A` antes da IA, revisao, confirmacao e geracao do documento. `suapProcessDocumentExtension.test.ts`: a extensao so entrega documentos do processo aberto.
 
 Ata e contrato em Gerar documento, no SUAP (23/12/2026):
 - `SuapExtensionDispatch.test.tsx`: escolha do documento em processo sem leitura da IA e com o espelho fora do ar; processo extraido abre no despacho e permite trocar.

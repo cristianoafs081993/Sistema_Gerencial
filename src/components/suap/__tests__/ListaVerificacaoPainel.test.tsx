@@ -38,6 +38,7 @@ describe('ListaVerificacaoPainel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Compras e serviços/ }));
 
     expect(await screen.findByText('Edital: não foi lido (erro).')).toBeInTheDocument();
+    expect(vi.mocked(localizarItensComIa).mock.calls[0][0]).toHaveLength(25);
     expect(screen.getByText('dado do PNCP')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Não se aplica (3)' })).toBeInTheDocument();
     expect(screen.getByText(/^25 item\(ns\) para conferir ou preencher/)).toBeInTheDocument();

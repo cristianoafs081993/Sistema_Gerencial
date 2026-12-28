@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { docxParaHtml } from '@/lib/docxParaHtml';
 import {
   avaliarItens,
+  filtrarItensParaIa,
   identificarContexto,
   lerItensDoModelo,
   localizacao,
@@ -65,14 +66,22 @@ export function ListaVerificacaoPainel({ suapId, processo, campusNome, onVoltar,
 
   const gerar = useMutation({
     mutationFn: async (modelo: ModeloLista) => {
-      const arquivo = await carregarModeloLista(modelo.url);
-      const itens = lerItensDoModelo(arquivo);
       // O pregão só está no PNCP depois de publicado; antes disso, vale o que os documentos dizem.
-      const pregoes = processo ? await licitacoesPncpService.buscarPregoesDoProcesso(processo).catch(() => []) : [];
+      const [arquivo, pregoes, { documentos, avisos }] = await Promise.all([
+        carregarModeloLista(modelo.url),
+        processo ? licitacoesPncpService.buscarPregoesDoProcesso(processo).catch(() => []) : Promise.resolve([]),
+        lerDocumentosDoProcesso(suapId, setAndamento),
+      ]);
+      const itens = lerItensDoModelo(arquivo);
       const srps = new Set(pregoes.map((p) => p.srp).filter((v): v is boolean => typeof v === 'boolean'));
-      const { documentos, avisos } = await lerDocumentosDoProcesso(suapId, setAndamento);
-      const respostas = await localizarItensComIa(itens, documentos, setAndamento);
-      return { modelo, arquivo, itens, documentos, avisos, respostas, srp: srps.size === 1 ? [...srps][0] : null };
+      const srp = srps.size === 1 ? [...srps][0] : null;
+      const itensParaIa = filtrarItensParaIa(itens, {
+        registroPrecos: srp,
+        objeto: modelo.fixo.objeto ?? null,
+        continuo: modelo.fixo.continuo ?? null,
+      });
+      const respostas = await localizarItensComIa(itensParaIa, documentos, setAndamento);
+      return { modelo, arquivo, itens, documentos, avisos, respostas, srp };
     },
     onSuccess: ({ srp, ...novo }) => {
       setContexto(identificarContexto(novo.modelo.fixo, srp, novo.respostas, novo.documentos));
@@ -150,7 +159,7 @@ export function ListaVerificacaoPainel({ suapId, processo, campusNome, onVoltar,
                 ))}
               </div>
               {gerar.isError ? <p role="alert" className="text-sm text-destructive">{gerar.error instanceof Error ? gerar.error.message : 'Não foi possível gerar a lista.'}</p> : null}
-              <p className="text-xs text-muted-foreground">O texto dos documentos é enviado ao Gemini com a sua chave. O rascunho não fica salvo no SIAGES.</p>
+              <p className="text-xs text-muted-foreground">O conteúdo dos documentos (incluindo páginas escaneadas) é enviado ao Gemini com a sua chave. O rascunho não fica salvo no SIAGES.</p>
             </>
           )}
         </div>
