@@ -251,10 +251,12 @@ describe('LicitacoesPregoes', () => {
     expect(screen.queryByRole('button', { name: /Sincronizar/i })).not.toBeInTheDocument();
   });
 
-  it('nao mostra os cards de indicadores no topo', async () => {
+  it('nao mostra os cards de indicadores no topo nem o titulo do card de filtros', async () => {
     renderPage();
     await screen.findByText('Aquisição de botijões de gás');
 
+    expect(screen.queryByText('Encontrar pregão')).not.toBeInTheDocument();
+    expect(screen.queryByText('Filtros')).not.toBeInTheDocument();
     expect(screen.queryByText('Sessões em 15 dias')).not.toBeInTheDocument();
     expect(screen.queryByText('Economia em 12 meses')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ver pregões em julgamento' })).not.toBeInTheDocument();

@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
 import { normalizeAtaUasg, type AtaCaronaItem } from '@/lib/atasRegistroPrecos';
+import { agruparSaldoPorAta, type AtaSaldoResumo } from '@/lib/atasSaldoView';
 
 const ATAS_SELECT = [
   'id',
@@ -29,6 +30,7 @@ const SYNC_RUNS_SELECT = 'id,started_at,finished_at,status,unidade_codigos,data_
 const ITEMS_SELECT = 'id,item_key,ata_key,numero_item,codigo_item,tipo_item,descricao_item,fornecedor_nome,fornecedor_ni,quantidade_homologada,valor_unitario,valor_total';
 
 export type AtaRegistroPrecoVinculoFilter = 'todos' | 'gerenciadora' | 'participante' | 'aderente' | 'qualquer-vinculo';
+export type AtaVigenciaFilter = 'vigentes' | 'vencendo-30' | 'vencendo-90' | 'todas';
 
 export type AtasRegistroPrecosListParams = {
   page?: number;
@@ -39,6 +41,7 @@ export type AtasRegistroPrecosListParams = {
   dataInicial?: string;
   dataFinal?: string;
   apenasVigentes?: boolean;
+  vigencia?: AtaVigenciaFilter;
 };
 
 export type AtaRegistroPrecoRow = {
@@ -446,6 +449,18 @@ export function buildItemSaldoSearchFilter(value: string) {
   ].join(',');
 }
 
+/** Filtro restrito aos campos do item (descrição, código, fornecedor e número do item) para revelar matches na ata. */
+export function buildItemOnlySaldoSearchFilter(value: string) {
+  const escaped = escapeIlike(value.trim()).replace(/[,()]/g, ' ');
+  return [
+    `descricao_item.ilike.%${escaped}%`,
+    `codigo_item.ilike.%${escaped}%`,
+    `fornecedor_nome.ilike.%${escaped}%`,
+    `fornecedor_ni.ilike.%${escaped}%`,
+    `numero_item.ilike.%${escaped}%`,
+  ].join(',');
+}
+
 export const atasRegistroPrecosService = {
   async listItensSaldo(params: AtaItemSaldoParams) {
     const page = Math.max(1, params.page ?? 1);
@@ -522,6 +537,91 @@ export const atasRegistroPrecosService = {
       rows: (data ?? []).map((row) => mapAtaItemSaldoRow(row as unknown as DbRow)),
       count: count ?? 0,
     };
+  },
+
+  async listSaldoResumoDasAtas(ataKeys: string[], unidadeCodigo: string): Promise<Record<string, AtaSaldoResumo>> {
+    const unidade = normalizeAtaUasg(unidadeCodigo);
+    if (!unidade || ataKeys.length === 0) return {};
+    const { data, error } = await supabase
+      .from('atas_registro_precos_itens_saldo')
+      .select('ata_key,quantidade_registrada,saldo_empenho,valor_saldo,valor_unitario')
+      .in('ata_key', ataKeys)
+      .eq('unidade_codigo', unidade)
+      .gt('quantidade_registrada', 0)
+      .limit(2500);
+    if (error) throw error;
+    const rows = (data ?? []).map((raw) => {
+      const row = raw as DbRow;
+      return {
+        ataKey: String(row.ata_key ?? ''),
+        quantidadeRegistrada: numberOrNull(row.quantidade_registrada),
+        saldoEmpenho: numberOrNull(row.saldo_empenho),
+        valorSaldo: numberOrNull(row.valor_saldo),
+        valorUnitario: numberOrNull(row.valor_unitario),
+      };
+    });
+    return agruparSaldoPorAta(rows);
+  },
+
+  async listItensCorrespondentesDasAtas(params: {
+    ataKeys: string[];
+    search: string;
+    unidadeCodigo?: string | null;
+  }): Promise<Record<string, AtaItemSaldoRow[]>> {
+    const search = params.search.trim();
+    if (!search || params.ataKeys.length === 0) return {};
+    const unidade = normalizeAtaUasg(params.unidadeCodigo ?? undefined);
+
+    let query = supabase
+      .from('atas_registro_precos_itens_saldo')
+      .select(ITENS_SALDO_SELECT)
+      .in('ata_key', params.ataKeys)
+      .or(buildItemOnlySaldoSearchFilter(search));
+
+    if (unidade) {
+      // Prefere a linha do campus selecionado; se o campus não registrou quantidade no item, mantém a linha principal para não ocultar o match.
+      query = query.or(`unidade_codigo.eq.${unidade},linha_principal.is.true`);
+    } else {
+      query = query.eq('linha_principal', true);
+    }
+
+    const { data, error } = await query
+      .order('numero_item', { ascending: true })
+      .limit(1000);
+    if (error) throw error;
+
+    const porItem = new Map<string, AtaItemSaldoRow>();
+    for (const raw of data ?? []) {
+      const mapped = mapAtaItemSaldoRow(raw as unknown as DbRow);
+      const existente = porItem.get(mapped.itemKey);
+      if (unidade) {
+        if (mapped.unidadeCodigo === unidade) {
+          porItem.set(mapped.itemKey, mapped);
+        } else if (!existente) {
+          // Linha de outra unidade serve apenas como fallback de exibição do item, sem atribuir saldo de outro campus.
+          porItem.set(mapped.itemKey, {
+            ...mapped,
+            unidadeCodigo: null,
+            unidadeNome: null,
+            tipoUnidade: null,
+            quantidadeRegistrada: 0,
+            saldoEmpenho: 0,
+            percentualSaldo: 0,
+            valorSaldo: 0,
+          });
+        }
+      } else if (!existente) {
+        porItem.set(mapped.itemKey, mapped);
+      }
+    }
+
+    const agrupado: Record<string, AtaItemSaldoRow[]> = {};
+    for (const item of porItem.values()) {
+      const lista = agrupado[item.ataKey] ?? [];
+      lista.push(item);
+      agrupado[item.ataKey] = lista;
+    }
+    return agrupado;
   },
 
   async listItensSaldoDaAta(ataKey: string): Promise<AtaItemSaldoRow[]> {
@@ -671,9 +771,17 @@ export const atasRegistroPrecosService = {
 
     if (params.dataInicial) query = query.gte('data_vigencia_inicial', `${params.dataInicial}T00:00:00.000Z`);
     if (params.dataFinal) query = query.lte('data_vigencia_inicial', `${params.dataFinal}T23:59:59.999Z`);
-    if (params.apenasVigentes) {
-      const today = new Date().toISOString().slice(0, 10);
+
+    const vigencia = params.vigencia ?? (params.apenasVigentes ? 'vigentes' : 'todas');
+    if (vigencia === 'vigentes' || vigencia === 'vencendo-30' || vigencia === 'vencendo-90') {
+      const todayDate = new Date();
+      const today = todayDate.toISOString().slice(0, 10);
       query = query.gte('data_vigencia_final', `${today}T00:00:00.000Z`);
+      if (vigencia === 'vencendo-30' || vigencia === 'vencendo-90') {
+        const dias = vigencia === 'vencendo-30' ? 30 : 90;
+        const limitDate = new Date(todayDate.getTime() + dias * 86_400_000).toISOString().slice(0, 10);
+        query = query.lte('data_vigencia_final', `${limitDate}T23:59:59.999Z`);
+      }
     }
 
     const search = params.search?.trim();
@@ -681,8 +789,13 @@ export const atasRegistroPrecosService = {
       query = query.or(buildAtaSearchFilter(search));
     }
 
+    const orderColumn = vigencia === 'vencendo-30' || vigencia === 'vencendo-90'
+      ? 'data_vigencia_final'
+      : 'data_vigencia_inicial';
+    const orderAscending = vigencia === 'vencendo-30' || vigencia === 'vencendo-90';
+
     const { data, error, count } = await query
-      .order('data_vigencia_inicial', { ascending: false, nullsFirst: false })
+      .order(orderColumn, { ascending: orderAscending, nullsFirst: false })
       .range(from, to);
 
     if (error) throw error;

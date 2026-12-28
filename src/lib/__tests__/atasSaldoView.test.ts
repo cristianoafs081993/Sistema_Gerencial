@@ -2,12 +2,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  agruparSaldoPorAta,
   diasParaVencerDe,
   formatTempoDecorrido,
   formatVencimento,
   getSaldoTone,
   getVigenciaTone,
   papelDaUnidade,
+  resumirObjetoAta,
 } from '@/lib/atasSaldoView';
 import type { AtaItemSaldoRow } from '@/services/atasRegistroPrecos';
 
@@ -97,5 +99,35 @@ describe('valorEmpenhadoDe', () => {
     const { valorEmpenhadoDe } = await import('@/lib/atasSaldoView');
     expect(valorEmpenhadoDe({ quantidadeRegistrada: 40, saldoEmpenho: 25, valorUnitario: 124.8 })).toBeCloseTo(1872);
     expect(valorEmpenhadoDe({ quantidadeRegistrada: 40, saldoEmpenho: null, valorUnitario: 124.8 })).toBeNull();
+  });
+});
+
+describe('resumirObjetoAta', () => {
+  it('remove o preambulo burocratico comum das atas do PNCP', () => {
+    expect(
+      resumirObjetoAta('A presente Ata tem por objeto o registro de preços para a eventual aquisição de recarga de Gás Liquefeito de Petróleo (GLP)'),
+    ).toBe('Aquisição de recarga de Gás Liquefeito de Petróleo (GLP)');
+    expect(
+      resumirObjetoAta('A presente Ata tem por objeto o registro de preços para a eventual contratação de serviços de Arbitragem'),
+    ).toBe('Contratação de serviços de Arbitragem');
+    expect(resumirObjetoAta('Contratação de manutenção preventiva de geradores')).toBe('Contratação de manutenção preventiva de geradores');
+    expect(resumirObjetoAta(null)).toBe('-');
+  });
+});
+
+describe('agruparSaldoPorAta', () => {
+  it('agrega itens registrados, itens com saldo, valor a empenhar e valor empenhado por ata', () => {
+    const mapa = agruparSaldoPorAta([
+      { ataKey: 'ata-1', quantidadeRegistrada: 40, saldoEmpenho: 25, valorSaldo: 3120, valorUnitario: 124.8 },
+      { ataKey: 'ata-1', quantidadeRegistrada: 10, saldoEmpenho: 0, valorSaldo: 0, valorUnitario: 50 },
+      { ataKey: 'ata-1', quantidadeRegistrada: 0, saldoEmpenho: 0, valorSaldo: 0, valorUnitario: 10 },
+    ]);
+    expect(mapa['ata-1']).toEqual({
+      itensRegistrados: 2,
+      itensComSaldo: 1,
+      valorSaldo: 3120,
+      valorEmpenhado: 1872 + 500,
+      temSaldoSincronizado: true,
+    });
   });
 });

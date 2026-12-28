@@ -287,7 +287,7 @@ Atas e ARP:
 - a busca local deve cobrir descricao/codigo do item e fornecedor materializados, exibindo a correspondencia e indicando atas ainda sem itens carregados
 - a contagem de participantes deve usar texto claro (`participante(s)`) e manter hover com as UASGs participantes materializadas
 - a navegacao deve manter `/atas-registro-precos` como tela de producao acessivel ao grupo `Diretores`
-- `AtasRegistroPrecos.test.tsx`: a lista de itens nao tem botao `Exportar` (sem planilha) e a lista de atas nao tem titulo nem a contagem `ata(s) no filtro atual`
+- `AtasRegistroPrecos.test.tsx`: tela abre na lista unica de atas (sem abas `Itens | Atas | Carona`, sem titulo `Encontrar item` no filtro, sem botao `Exportar` e sem titulo/contagem `ata(s) no filtro atual`), mostra resumo de saldo do campus e objeto limpo na linha, revela os itens correspondentes inline abaixo da ata ao buscar (com preco unitario e saldo), oferece atalhos para `Todo o IFRN` e `Carona` no painel dedicado desacoplado do seletor de campus; `atasSaldoView.test.ts` cobre `resumirObjetoAta` e `agruparSaldoPorAta`
 
 Almoxarifado:
 

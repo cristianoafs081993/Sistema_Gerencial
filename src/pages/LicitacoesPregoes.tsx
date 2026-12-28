@@ -472,7 +472,7 @@ export default function LicitacoesPregoes() {
         />
       </HeaderActions>
 
-      <FilterPanel title="Encontrar pregão">
+      <FilterPanel title={null}>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">
           <FilterField label="Buscar" className="md:col-span-2 xl:col-span-6">
             <div className="relative">

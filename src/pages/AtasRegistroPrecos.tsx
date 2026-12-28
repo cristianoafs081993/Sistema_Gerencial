@@ -1,25 +1,29 @@
-import type { ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  Building2,
+  ChevronDown,
+  ChevronUp,
+  CornerDownRight,
   ExternalLink,
+  Globe,
   Loader2,
   Search,
+  X,
 } from 'lucide-react';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
-import { SegmentedControl } from '@/components/design-system/SegmentedControl';
 import { TablePagination } from '@/components/design-system/TablePagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/contexts/AuthContext';
 import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
@@ -35,36 +39,28 @@ import {
   getSaldoTone,
   getVigenciaTone,
   papelDaUnidade,
+  resumirObjetoAta,
   valorEmpenhadoDe,
+  type AtaSaldoResumo,
   type VigenciaTone,
 } from '@/lib/atasSaldoView';
 import { cn } from '@/lib/utils';
 import {
   atasRegistroPrecosService,
   type AtaEmpenhoVinculo,
-  type AtaItemSaldoEscopo,
-  type AtaItemSaldoOrdem,
   type AtaItemSaldoRow,
-  type AtaItemSaldoSituacao,
   type AtaRegistroPrecoRow,
+  type AtaVigenciaFilter,
 } from '@/services/atasRegistroPrecos';
 
-type Visao = 'itens' | 'atas' | 'carona';
+const TODO_IFRN = '__ifrn__';
+const ITENS_INLINE_LIMITE = 5;
 
-const situacaoOptions: Array<{ value: AtaItemSaldoSituacao; label: string }> = [
-  { value: 'todos', label: 'Todos os itens' },
-  { value: 'com-saldo', label: 'Com saldo' },
-  { value: 'saldo-baixo', label: 'Saldo baixo (< 20%)' },
-  { value: 'sem-saldo', label: 'Sem saldo' },
+const vigenciaOptions: Array<{ value: AtaVigenciaFilter; label: string }> = [
+  { value: 'vigentes', label: 'Vigentes' },
   { value: 'vencendo-30', label: 'Vencendo em 30 dias' },
   { value: 'vencendo-90', label: 'Vencendo em 90 dias' },
-];
-
-const ordemOptions: Array<{ value: AtaItemSaldoOrdem; label: string }> = [
-  { value: 'vencimento', label: 'Vence primeiro' },
-  { value: 'valor-saldo', label: 'Maior saldo (R$)' },
-  { value: 'menor-preco', label: 'Menor preço' },
-  { value: 'descricao', label: 'Descrição (A-Z)' },
+  { value: 'todas', label: 'Todas (inclui vencidas)' },
 ];
 
 const vigenciaBadgeClass: Record<VigenciaTone, string> = {
@@ -77,6 +73,48 @@ const vigenciaBadgeClass: Record<VigenciaTone, string> = {
 
 function campusNome(codigo: string | null | undefined) {
   return IFRN_CAMPUSES.find((campus) => campus.codigo === codigo)?.nome ?? null;
+}
+
+/** Destaca de forma suave o termo buscado dentro do texto do item (ignorando maiúsculas e acentos). */
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  const termo = query.trim();
+  if (!termo) return <>{text}</>;
+  const normQuery = termo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (!normQuery) return <>{text}</>;
+
+  // Mapeia cada caractere normalizado para o índice original no texto.
+  const normChars: string[] = [];
+  const origIndices: number[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const base = text[i].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    for (const ch of base) {
+      normChars.push(ch);
+      origIndices.push(i);
+    }
+  }
+  const normText = normChars.join('');
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  let searchFrom = 0;
+
+  while (searchFrom < normText.length) {
+    const idx = normText.indexOf(normQuery, searchFrom);
+    if (idx === -1) break;
+    const origStart = origIndices[idx];
+    const origEnd = origIndices[idx + normQuery.length - 1] + 1;
+    if (origStart > cursor) parts.push(text.slice(cursor, origStart));
+    parts.push(
+      <mark key={`${origStart}-${origEnd}`} className="rounded bg-primary/15 px-0.5 font-semibold text-text-primary">
+        {text.slice(origStart, origEnd)}
+      </mark>,
+    );
+    cursor = origEnd;
+    searchFrom = idx + normQuery.length;
+  }
+
+  if (parts.length === 0) return <>{text}</>;
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return <>{parts}</>;
 }
 
 function FilterField({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
@@ -116,12 +154,11 @@ function SaldoCell({ row }: { row: AtaItemSaldoRow }) {
   const registrado = row.quantidadeRegistrada;
   const saldo = Math.max(0, Math.min(row.saldoEmpenho ?? 0, registrado));
   const usado = Math.round(((registrado - saldo) / registrado) * 100);
-  // Cores de status: azul com saldo, âmbar quando está acabando e vermelho quando esgotou.
   const bar = tone === 'empty' ? 'bg-destructive/70' : tone === 'low' ? 'bg-warning' : 'bg-brand-500';
   return (
-    <div className="min-w-[150px] space-y-1">
+    <div className="min-w-[165px] space-y-1">
       <div className="flex items-baseline justify-between gap-2">
-        <span className={cn('font-semibold tabular-nums', tone === 'empty' ? 'text-destructive' : tone === 'low' ? 'text-warning' : 'text-brand-700')}>
+        <span className={cn('text-xs font-semibold tabular-nums', tone === 'empty' ? 'text-destructive' : tone === 'low' ? 'text-warning' : 'text-brand-700')}>
           Saldo {formatQuantidade(saldo)}
           <span className="font-normal text-muted-foreground"> de {formatQuantidade(registrado)}</span>
         </span>
@@ -132,6 +169,55 @@ function SaldoCell({ row }: { row: AtaItemSaldoRow }) {
       </div>
       <div className="text-[11px] tabular-nums text-muted-foreground">
         {formatMoeda(valorEmpenhadoDe(row))} empenhado · {formatMoeda(row.valorSaldo)} a empenhar
+      </div>
+    </div>
+  );
+}
+
+function AtaSaldoResumoCell({
+  totalItens,
+  resumo,
+  isLoading,
+}: {
+  totalItens: number;
+  resumo: AtaSaldoResumo | undefined;
+  isLoading: boolean;
+}) {
+  const itensTexto = `${totalItens} ${totalItens === 1 ? 'item' : 'itens'}`;
+  if (!resumo || resumo.itensRegistrados === 0) {
+    return (
+      <div className="text-right text-xs">
+        <div className="font-medium tabular-nums text-text-primary">{itensTexto}</div>
+        {!isLoading ? <div className="text-[11px] text-muted-foreground">Sem saldo do campus</div> : null}
+      </div>
+    );
+  }
+  if (!resumo.temSaldoSincronizado) {
+    return (
+      <div className="text-right text-xs">
+        <div className="font-medium tabular-nums text-text-primary">{resumo.itensRegistrados} de {totalItens} itens</div>
+        <div className="text-[11px] text-muted-foreground">Aguardando sincronização</div>
+      </div>
+    );
+  }
+  const totalFinanceiro = resumo.valorEmpenhado + resumo.valorSaldo;
+  const percentualUsado = totalFinanceiro > 0 ? Math.round((resumo.valorEmpenhado / totalFinanceiro) * 100) : 0;
+  const semSaldo = resumo.itensComSaldo === 0;
+  const saldoBaixo = !semSaldo && totalFinanceiro > 0 && resumo.valorSaldo / totalFinanceiro < 0.2;
+  const bar = semSaldo ? 'bg-destructive/70' : saldoBaixo ? 'bg-warning' : 'bg-brand-500';
+
+  return (
+    <div className="ml-auto min-w-[165px] max-w-[210px] space-y-1 text-right">
+      <div className={cn('text-xs font-semibold tabular-nums', semSaldo ? 'text-destructive' : saldoBaixo ? 'text-warning' : 'text-brand-700')}>
+        {semSaldo ? 'Sem saldo' : `${resumo.itensComSaldo}/${resumo.itensRegistrados} com saldo`}
+      </div>
+      {totalFinanceiro > 0 ? (
+        <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Percentual financeiro empenhado na ata" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentualUsado}>
+          <div className={cn('h-full rounded-full', bar)} style={{ width: `${percentualUsado}%` }} />
+        </div>
+      ) : null}
+      <div className="text-[11px] tabular-nums text-muted-foreground">
+        {semSaldo ? `${formatMoeda(resumo.valorEmpenhado)} empenhado` : `${formatMoeda(resumo.valorSaldo)} a empenhar`}
       </div>
     </div>
   );
@@ -166,7 +252,7 @@ function SyncStatusBar({
   );
 }
 
-function EmpenhosDaAta({ ataKey, campus }: { ataKey: string; campus: string }) {
+function EmpenhosDaAta({ ataKey, campus }: { ataKey: string; campus: string | null }) {
   const { data: empenhos = [], isLoading, error } = useQuery({
     queryKey: ['atas-empenhos-ata', ataKey],
     queryFn: () => atasRegistroPrecosService.listEmpenhosDaAta(ataKey),
@@ -198,7 +284,7 @@ function EmpenhosDaAta({ ataKey, campus }: { ataKey: string; campus: string }) {
               {empenhos.map((empenho: AtaEmpenhoVinculo) => (
                 <TableRow
                   key={`${empenho.ugEmitente}-${empenho.empenho}-${empenho.numeroItem ?? ''}`}
-                  className={empenho.ugEmitente === campus ? 'bg-primary/[0.04]' : undefined}
+                  className={campus && empenho.ugEmitente === campus ? 'bg-primary/[0.04]' : undefined}
                 >
                   <TableCell className="text-xs tabular-nums">{empenho.numeroItem ?? '-'}</TableCell>
                   <TableCell className="text-xs">
@@ -237,7 +323,7 @@ function AtaDetalheSheet({
   onOpenChange,
 }: {
   ataKey: string | null;
-  campus: string;
+  campus: string | null;
   onOpenChange: (open: boolean) => void;
 }) {
   const { data: linhas = [], isLoading } = useQuery({
@@ -330,12 +416,12 @@ function AtaDetalheSheet({
                             </TableCell>
                           </TableRow>
                         ) : unidades.map((unidade) => (
-                          <TableRow key={unidade.linhaKey} className={unidade.unidadeCodigo === campus ? 'bg-primary/[0.04]' : undefined}>
+                          <TableRow key={unidade.linhaKey} className={campus && unidade.unidadeCodigo === campus ? 'bg-primary/[0.04]' : undefined}>
                             <TableCell />
                             <TableCell className="text-xs">
                               <div className="font-medium text-text-primary">
                                 {campusNome(unidade.unidadeCodigo) ?? unidade.unidadeNome ?? unidade.unidadeCodigo}
-                                {unidade.unidadeCodigo === campus ? <span className="ml-1 text-primary">(seu campus)</span> : null}
+                                {campus && unidade.unidadeCodigo === campus ? <span className="ml-1 text-primary">(seu campus)</span> : null}
                               </div>
                               <div className="text-muted-foreground">{unidade.unidadeCodigo} · {papelDaUnidade(unidade.tipoUnidade)}</div>
                             </TableCell>
@@ -359,107 +445,156 @@ function AtaDetalheSheet({
   );
 }
 
-function CaronaPanel({ search }: { search: string }) {
-  const [termo, setTermo] = useState<string | null>(null);
+function CaronaSheet({
+  open,
+  initialTerm,
+  autoSearch,
+  onOpenChange,
+}: {
+  open: boolean;
+  initialTerm: string;
+  autoSearch: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [inputValue, setInputValue] = useState(initialTerm);
+  const [termoBuscado, setTermoBuscado] = useState<string | null>(autoSearch && initialTerm.trim() ? initialTerm.trim() : null);
+
+  useEffect(() => {
+    if (!open) return;
+    const limpo = initialTerm.trim();
+    setInputValue(limpo);
+    setTermoBuscado(autoSearch && limpo ? limpo : null);
+  }, [open, initialTerm, autoSearch]);
+
   const { data, isFetching, error } = useQuery({
-    queryKey: ['atas-carona', termo],
-    queryFn: () => atasRegistroPrecosService.buscarCarona(termo ?? ''),
-    enabled: Boolean(termo),
+    queryKey: ['atas-carona', termoBuscado],
+    queryFn: () => atasRegistroPrecosService.buscarCarona(termoBuscado ?? ''),
+    enabled: open && Boolean(termoBuscado),
     staleTime: 10 * 60_000,
     retry: false,
   });
 
   const itens: AtaCaronaItem[] = data?.itens ?? [];
 
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const limpo = inputValue.trim();
+    if (limpo) setTermoBuscado(limpo);
+  };
+
   return (
-    <DataTablePanel
-      title="Atas de outros órgãos (carona)"
-      actions={(
-        <Button type="button" size="sm" className="gap-2" onClick={() => setTermo(search.trim())} disabled={!search.trim() || isFetching}>
-          {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-          Buscar em outros órgãos
-        </Button>
-      )}
-    >
-      {!termo ? (
-        <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-          Digite o item na busca acima (por exemplo, "botijão de gás" ou o código CATMAT) e clique em "Buscar em outros órgãos".
-        </p>
-      ) : isFetching ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> Consultando o Compras.gov...
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
+        <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
+          <SheetTitle>Carona em outros órgãos</SheetTitle>
+          <SheetDescription>
+            Consulte atas vigentes de outros órgãos federais no Compras.gov pelo nome do item ou código CATMAT/CATSER.
+          </SheetDescription>
+        </SheetHeader>
+        <div className="border-b border-border/70 bg-muted/20 px-6 py-3.5">
+          <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
+              <Input
+                value={inputValue}
+                onChange={(event) => setInputValue(event.target.value)}
+                className="bg-card pl-9"
+                placeholder="Ex.: botijão de gás ou código CATMAT/CATSER"
+                aria-label="Buscar item em outros órgãos"
+              />
+            </div>
+            <Button type="submit" size="sm" className="h-10 gap-2 sm:px-4" disabled={!inputValue.trim() || isFetching}>
+              {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+              Buscar em outros órgãos
+            </Button>
+          </form>
         </div>
-      ) : error ? (
-        <p className="px-4 py-8 text-center text-sm text-destructive">
-          {error instanceof Error ? error.message : 'Não foi possível consultar o Compras.gov agora.'}
-        </p>
-      ) : itens.length === 0 ? (
-        <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-          {data?.codigos.length
-            ? `Nenhuma ata vigente encontrada para o(s) código(s) ${data.codigos.join(', ')}.`
-            : 'Não achei o código CATMAT/CATSER desse item nas atas do IFRN. Tente buscar pelo código.'}
-        </p>
-      ) : (
-        <>
-          <p className="px-4 pb-2 text-xs text-muted-foreground">
-            Códigos consultados: {data?.codigos.join(', ')} · {itens.length} item(ns). Confirme no PNCP se a ata aceita adesão e o saldo disponível antes de pedir a carona.
-          </p>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Item</TableHead>
-                <TableHead>Órgão gerenciador</TableHead>
-                <TableHead>Fornecedor</TableHead>
-                <TableHead className="text-right">Valor unitário</TableHead>
-                <TableHead className="text-right">Máx. adesão</TableHead>
-                <TableHead>Vigência</TableHead>
-                <TableHead className="text-right">Ata</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {itens.map((item) => (
-                <TableRow key={item.chave}>
-                  <TableCell className="max-w-[320px]">
-                    <div className="line-clamp-2 text-sm text-text-primary">{item.descricaoItem ?? '-'}</div>
-                    <div className="text-xs text-muted-foreground">Código {item.codigoItem ?? '-'} · item {item.numeroItem}</div>
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    <div className="text-text-primary">{item.unidadeGerenciadoraNome ?? '-'}</div>
-                    <div className="text-muted-foreground">UASG {item.unidadeGerenciadoraCodigo} · Ata {item.numeroAta}</div>
-                  </TableCell>
-                  <TableCell className="text-xs">{item.fornecedorNome ?? '-'}</TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">{formatMoeda(item.valorUnitario)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatQuantidade(item.maximoAdesao)}</TableCell>
-                  <TableCell><VigenciaBadge dias={diasParaVencerDe(item.dataVigenciaFinal)} /></TableCell>
-                  <TableCell className="text-right">
-                    {item.linkAtaPncp ? (
-                      <Button asChild variant="ghost" size="icon" className="h-8 w-8">
-                        <a href={item.linkAtaPncp} target="_blank" rel="noreferrer" aria-label="Abrir ata no PNCP"><ExternalLink className="h-4 w-4" /></a>
-                      </Button>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </>
-      )}
-    </DataTablePanel>
+        <div className="flex-1 overflow-y-auto px-6 py-4">
+          {!termoBuscado ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">
+              Digite o nome do item ou código CATMAT/CATSER acima e pressione Enter para consultar atas vigentes no Compras.gov.
+            </p>
+          ) : isFetching ? (
+            <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Consultando o Compras.gov...
+            </div>
+          ) : error ? (
+            <p className="py-10 text-center text-sm text-destructive">
+              {error instanceof Error ? error.message : 'Não foi possível consultar o Compras.gov agora.'}
+            </p>
+          ) : itens.length === 0 ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">
+              {data?.codigos.length
+                ? `Nenhuma ata vigente encontrada para o(s) código(s) ${data.codigos.join(', ')}.`
+                : 'Não achei o código CATMAT/CATSER desse item nas atas do IFRN. Tente buscar pelo código.'}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                Códigos consultados: {data?.codigos.join(', ')} · {itens.length} item(ns). Confirme no PNCP se a ata aceita adesão e o saldo disponível antes de pedir a carona.
+              </p>
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Item</TableHead>
+                      <TableHead>Órgão gerenciador</TableHead>
+                      <TableHead>Fornecedor</TableHead>
+                      <TableHead className="text-right">Valor unitário</TableHead>
+                      <TableHead className="text-right">Máx. adesão</TableHead>
+                      <TableHead>Vigência</TableHead>
+                      <TableHead className="text-right">Ata</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {itens.map((item) => (
+                      <TableRow key={item.chave}>
+                        <TableCell className="max-w-[280px]">
+                          <div className="line-clamp-2 text-sm text-text-primary">{item.descricaoItem ?? '-'}</div>
+                          <div className="text-xs text-muted-foreground">Código {item.codigoItem ?? '-'} · item {item.numeroItem}</div>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <div className="text-text-primary">{item.unidadeGerenciadoraNome ?? '-'}</div>
+                          <div className="text-muted-foreground">UASG {item.unidadeGerenciadoraCodigo} · Ata {item.numeroAta}</div>
+                        </TableCell>
+                        <TableCell className="text-xs">{item.fornecedorNome ?? '-'}</TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">{formatMoeda(item.valorUnitario)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatQuantidade(item.maximoAdesao)}</TableCell>
+                        <TableCell><VigenciaBadge dias={diasParaVencerDe(item.dataVigenciaFinal)} /></TableCell>
+                        <TableCell className="text-right">
+                          {item.linkAtaPncp ? (
+                            <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+                              <a href={item.linkAtaPncp} target="_blank" rel="noreferrer" aria-label="Abrir ata no PNCP"><ExternalLink className="h-4 w-4" /></a>
+                            </Button>
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
 export default function AtasRegistroPrecos() {
   const { userCampus } = useAuth();
   const [campus, setCampus] = useState(userCampus?.codigo ?? DEFAULT_PNCP_UASGS[0]);
-  const [visao, setVisao] = useState<Visao>('itens');
-  const [escopo, setEscopo] = useState<AtaItemSaldoEscopo>('campus');
+  const [vigencia, setVigencia] = useState<AtaVigenciaFilter>('vigentes');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [situacao, setSituacao] = useState<AtaItemSaldoSituacao>('todos');
-  const [ordem, setOrdem] = useState<AtaItemSaldoOrdem>('vencimento');
-  const [incluirVencidas, setIncluirVencidas] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [expandedMatches, setExpandedMatches] = useState<Record<string, boolean>>({});
+  const [caronaState, setCaronaState] = useState<{ open: boolean; term: string; autoSearch: boolean }>({
+    open: false,
+    term: '',
+    autoSearch: false,
+  });
   const [searchParams, setSearchParams] = useSearchParams();
   // Vindo da tela de Pregões ("Ver saldo"), abre direto o detalhe da ata.
   const [selectedAtaKey, setSelectedAtaKey] = useState<string | null>(() => searchParams.get('ata'));
@@ -472,43 +607,47 @@ export default function AtasRegistroPrecos() {
     const timer = window.setTimeout(() => {
       setSearch(searchInput.trim());
       setPage(1);
+      setExpandedMatches({});
     }, 350);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const campusLabel = campusNome(campus) ?? campus;
-
-  const itensParams = useMemo(() => ({
-    escopo,
-    unidadeCodigo: campus,
-    search,
-    situacao,
-    ordem,
-    incluirVencidas,
-    page,
-    pageSize,
-  }), [campus, escopo, incluirVencidas, ordem, page, pageSize, search, situacao]);
-
-  const itensQuery = useQuery({
-    queryKey: ['atas-itens-saldo', itensParams],
-    queryFn: () => atasRegistroPrecosService.listItensSaldo(itensParams),
-    enabled: visao === 'itens',
-    staleTime: 30_000,
-  });
+  const isCampusScope = campus !== TODO_IFRN;
+  const campusCodigoAtivo = isCampusScope ? campus : null;
 
   const atasParams = useMemo(() => ({
     page,
     pageSize,
-    uasgCodigo: campus,
-    vinculo: 'qualquer-vinculo' as const,
+    uasgCodigo: campusCodigoAtivo ?? undefined,
+    vinculo: isCampusScope ? ('qualquer-vinculo' as const) : undefined,
     search,
-    apenasVigentes: !incluirVencidas,
-  }), [campus, incluirVencidas, page, pageSize, search]);
+    vigencia,
+  }), [campusCodigoAtivo, isCampusScope, page, pageSize, search, vigencia]);
 
   const atasQuery = useQuery({
     queryKey: ['atas-registro-precos', atasParams],
     queryFn: () => atasRegistroPrecosService.list(atasParams),
-    enabled: visao === 'atas',
+    staleTime: 30_000,
+  });
+
+  const atasResult = atasQuery.data ?? { rows: [] as AtaRegistroPrecoRow[], count: 0 };
+  const pageAtaKeys = useMemo(() => atasResult.rows.map((row) => row.ataKey), [atasResult.rows]);
+
+  const saldoResumoQuery = useQuery({
+    queryKey: ['atas-saldo-resumo', campusCodigoAtivo, pageAtaKeys],
+    queryFn: () => atasRegistroPrecosService.listSaldoResumoDasAtas(pageAtaKeys, campusCodigoAtivo ?? ''),
+    enabled: Boolean(campusCodigoAtivo) && pageAtaKeys.length > 0,
+    staleTime: 60_000,
+  });
+
+  const itensMatchQuery = useQuery({
+    queryKey: ['atas-itens-match', search, campusCodigoAtivo, pageAtaKeys],
+    queryFn: () => atasRegistroPrecosService.listItensCorrespondentesDasAtas({
+      ataKeys: pageAtaKeys,
+      search,
+      unidadeCodigo: campusCodigoAtivo,
+    }),
+    enabled: Boolean(search) && pageAtaKeys.length > 0,
     staleTime: 30_000,
   });
 
@@ -522,12 +661,18 @@ export default function AtasRegistroPrecos() {
   const ultimoSucesso = syncStatusQuery.data?.ultimoSucesso ?? null;
 
   const resetPage = () => setPage(1);
+  const totalPages = Math.max(1, Math.ceil(atasResult.count / pageSize));
+  const saldoPorAta = saldoResumoQuery.data ?? {};
+  const itensMatchPorAta = itensMatchQuery.data ?? {};
+  const colSpan = isCampusScope ? 5 : 4;
 
-  const itensResult = itensQuery.data ?? { rows: [], count: 0 };
-  const atasResult = atasQuery.data ?? { rows: [] as AtaRegistroPrecoRow[], count: 0 };
-  const total = visao === 'atas' ? atasResult.count : itensResult.count;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const isCampusScope = escopo === 'campus';
+  const abrirCarona = (termo?: string, autoSearch = false) => {
+    setCaronaState({
+      open: true,
+      term: (termo ?? searchInput).trim(),
+      autoSearch,
+    });
+  };
 
   return (
     <div className="space-y-6 pb-10">
@@ -535,217 +680,343 @@ export default function AtasRegistroPrecos() {
         <span>Licitações / Atas de Registro de Preços</span>
       </HeaderSubtitle>
       <HeaderActions>
-        <SyncStatusBar
-          ultimoSucesso={ultimoSucesso?.finishedAt ?? ultimoSucesso?.startedAt ?? null}
-          ultimaFalhou={ultimaExecucao?.status === 'error'}
-          isLoading={syncStatusQuery.isLoading}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <SyncStatusBar
+            ultimoSucesso={ultimoSucesso?.finishedAt ?? ultimoSucesso?.startedAt ?? null}
+            ultimaFalhou={ultimaExecucao?.status === 'error'}
+            isLoading={syncStatusQuery.isLoading}
+          />
+          <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => abrirCarona()}>
+            <Globe className="h-3.5 w-3.5" />
+            Carona (outros órgãos)
+          </Button>
+        </div>
       </HeaderActions>
 
-      <FilterPanel
-        title="Encontrar item"
-        actions={(
-          <SegmentedControl<Visao>
-            aria-label="Visão"
-            value={visao}
-            onChange={(value) => { setVisao(value); resetPage(); }}
-            options={[
-              { value: 'itens', label: 'Itens' },
-              { value: 'atas', label: 'Atas' },
-              { value: 'carona', label: 'Carona' },
-            ]}
-          />
-        )}
-      >
+      <FilterPanel title={null}>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">
-          <FilterField label="Buscar" className="md:col-span-2 xl:col-span-5">
+          <FilterField label="Buscar" className="md:col-span-2 xl:col-span-6">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
               <Input
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
-                className="pl-9"
-                placeholder="Item, código CATMAT/CATSER, fornecedor ou nº da ata"
-                aria-label="Buscar item"
+                className="pl-9 pr-8"
+                placeholder="Item, código CATMAT/CATSER, fornecedor, objeto ou nº da ata"
+                aria-label="Buscar item ou ata"
               />
+              {searchInput ? (
+                <button
+                  type="button"
+                  onClick={() => { setSearchInput(''); setSearch(''); resetPage(); }}
+                  aria-label="Limpar busca"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
             </div>
           </FilterField>
           <FilterField label="Campus" className="xl:col-span-3">
             <Select value={campus} onValueChange={(value) => { setCampus(value); resetPage(); }}>
               <SelectTrigger aria-label="Campus"><SelectValue /></SelectTrigger>
               <SelectContent>
+                <SelectItem value={TODO_IFRN}>Todo o IFRN</SelectItem>
                 {IFRN_CAMPUSES.map((item) => (
                   <SelectItem key={item.codigo} value={item.codigo}>{item.nome} ({item.codigo})</SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </FilterField>
-          {visao === 'itens' ? (
-            <>
-              <FilterField label="Situação" className="xl:col-span-2">
-                <Select value={situacao} onValueChange={(value) => { setSituacao(value as AtaItemSaldoSituacao); resetPage(); }}>
-                  <SelectTrigger aria-label="Situação"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {situacaoOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </FilterField>
-              <FilterField label="Ordenar" className="xl:col-span-2">
-                <Select value={ordem} onValueChange={(value) => { setOrdem(value as AtaItemSaldoOrdem); resetPage(); }}>
-                  <SelectTrigger aria-label="Ordenar"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {ordemOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </FilterField>
-            </>
-          ) : null}
+          <FilterField label="Vigência" className="xl:col-span-3">
+            <Select value={vigencia} onValueChange={(value) => { setVigencia(value as AtaVigenciaFilter); resetPage(); }}>
+              <SelectTrigger aria-label="Vigência"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {vigenciaOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
         </div>
-        {visao !== 'carona' ? (
-          <div className="mt-3 flex flex-wrap items-center gap-4">
-            {visao === 'itens' ? (
-              <SegmentedControl<AtaItemSaldoEscopo>
-                aria-label="Escopo"
-                value={escopo}
-                onChange={(value) => { setEscopo(value); resetPage(); }}
-                options={[
-                  { value: 'campus', label: `Saldo de ${campusLabel}` },
-                  { value: 'ifrn', label: 'Todas as atas do IFRN' },
-                ]}
-              />
-            ) : null}
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Switch checked={incluirVencidas} onCheckedChange={(checked) => { setIncluirVencidas(checked); resetPage(); }} aria-label="Incluir atas vencidas" />
-              Incluir atas vencidas
-            </label>
-          </div>
-        ) : null}
       </FilterPanel>
 
-      {visao === 'carona' ? <CaronaPanel search={searchInput} /> : null}
-
-      {visao === 'itens' ? (
-        <DataTablePanel>
-          <Table>
-            <TableHeader>
+      <DataTablePanel>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Ata / compra</TableHead>
+              <TableHead>Objeto</TableHead>
+              {isCampusScope ? <TableHead>Papel</TableHead> : null}
+              <TableHead>Vigência</TableHead>
+              <TableHead className="text-right">{isCampusScope ? 'Saldo do campus' : 'Itens'}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {atasQuery.isLoading ? (
               <TableRow>
-                <TableHead>Item</TableHead>
-                <TableHead>Ata</TableHead>
-                <TableHead>Fornecedor</TableHead>
-                <TableHead className="text-right">Valor unitário</TableHead>
-                {isCampusScope ? <TableHead>Saldo do campus</TableHead> : <TableHead className="text-right">Qtd. homologada</TableHead>}
+                <TableCell colSpan={colSpan} className="py-10 text-center text-sm text-muted-foreground">
+                  <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Carregando atas...
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {itensQuery.isLoading ? (
-                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Carregando itens...</TableCell></TableRow>
-              ) : itensQuery.error ? (
-                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-destructive">Não foi possível carregar os itens: {itensQuery.error instanceof Error ? itensQuery.error.message : 'erro desconhecido'}</TableCell></TableRow>
-              ) : itensResult.rows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
-                    {search
-                      ? 'Nenhum item encontrado. Tente a aba Carona para procurar em atas de outros órgãos.'
-                      : isCampusScope
-                        ? `Nenhum item de ata com saldo registrado para ${campusLabel} neste filtro.`
-                        : 'Nenhum item encontrado neste filtro.'}
-                  </TableCell>
-                </TableRow>
-              ) : itensResult.rows.map((row) => (
-                <TableRow key={row.linhaKey} className="cursor-pointer" onClick={() => setSelectedAtaKey(row.ataKey)}>
-                  <TableCell className="max-w-[360px]">
-                    <div className="line-clamp-2 text-sm font-medium text-text-primary">{row.descricaoItem ?? '-'}</div>
-                    <div className="text-xs text-muted-foreground">Item {row.numeroItem}{row.codigoItem ? ` · código ${row.codigoItem}` : ''}</div>
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    <div className="font-medium text-text-primary">{row.numeroAta}</div>
-                    <div className="text-muted-foreground">{campusNome(row.unidadeGerenciadoraCodigo) ?? row.unidadeGerenciadoraNome ?? row.unidadeGerenciadoraCodigo}</div>
-                    <div className="mt-1"><VigenciaBadge dias={row.diasParaVencer} /></div>
-                  </TableCell>
-                  <TableCell className="max-w-[220px] text-xs">{row.fornecedorNome ?? '-'}</TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">{formatMoeda(row.valorUnitario)}</TableCell>
-                  {isCampusScope ? (
-                    <TableCell><SaldoCell row={row} /></TableCell>
-                  ) : (
-                    <TableCell className="text-right tabular-nums">{formatQuantidade(row.quantidadeHomologada)}</TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <TablePagination
-            page={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            totalItems={itensResult.count}
-            pageSize={pageSize}
-            pageSizeOptions={[25, 50, 100]}
-            onPageSizeChange={(size) => { setPageSize(size); resetPage(); }}
-          />
-        </DataTablePanel>
-      ) : null}
-
-      {visao === 'atas' ? (
-        <DataTablePanel>
-          <Table>
-            <TableHeader>
+            ) : atasQuery.error ? (
               <TableRow>
-                <TableHead>Ata / compra</TableHead>
-                <TableHead>Objeto</TableHead>
-                <TableHead>Papel do campus</TableHead>
-                <TableHead>Vigência</TableHead>
-                <TableHead className="text-right">Itens</TableHead>
+                <TableCell colSpan={colSpan} className="py-10 text-center text-sm text-destructive">
+                  Não foi possível carregar as atas: {atasQuery.error instanceof Error ? atasQuery.error.message : 'erro desconhecido'}
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {atasQuery.isLoading ? (
-                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Carregando atas...</TableCell></TableRow>
-              ) : atasResult.rows.length === 0 ? (
-                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">Nenhuma ata encontrada neste filtro.</TableCell></TableRow>
-              ) : atasResult.rows.map((ata) => {
-                const papel = ata.unidadeGerenciadoraCodigo === campus
+            ) : atasResult.rows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={colSpan} className="py-10 text-center">
+                  <div className="mx-auto max-w-md space-y-3">
+                    <p className="text-sm text-muted-foreground">
+                      {search
+                        ? `Nenhuma ata ou item encontrado para "${search}" neste filtro.`
+                        : 'Nenhuma ata encontrada neste filtro.'}
+                    </p>
+                    {search ? (
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        {isCampusScope ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="gap-1.5"
+                            onClick={() => { setCampus(TODO_IFRN); resetPage(); }}
+                          >
+                            <Building2 className="h-3.5 w-3.5" />
+                            Procurar em todo o IFRN
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant="default"
+                          size="sm"
+                          className="gap-1.5"
+                          onClick={() => abrirCarona(search, true)}
+                        >
+                          <Globe className="h-3.5 w-3.5" />
+                          Buscar carona em outros órgãos
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : atasResult.rows.map((ata, index) => {
+              const papel = isCampusScope
+                ? ata.unidadeGerenciadoraCodigo === campus
                   ? 'Gerenciador'
                   : ata.unidadesParticipantes.includes(campus)
                     ? 'Participante'
                     : ata.unidadesAderentes.includes(campus)
                       ? 'Aderente (carona)'
-                      : '-';
-                return (
-                  <TableRow key={ata.ataKey} className="cursor-pointer" onClick={() => setSelectedAtaKey(ata.ataKey)}>
-                    <TableCell className="text-xs">
-                      <div className="font-medium text-text-primary">{ata.numeroAta}</div>
-                      <div className="text-muted-foreground">{ata.numeroCompra ? `Compra ${ata.numeroCompra}/${ata.anoCompra ?? ''}` : '-'}</div>
+                      : '-'
+                : null;
+              const matches = search ? (itensMatchPorAta[ata.ataKey] ?? []) : [];
+              const temMatches = search.length > 0 && matches.length > 0;
+              const expandido = Boolean(expandedMatches[ata.ataKey]);
+              const itensVisiveis = expandido ? matches : matches.slice(0, ITENS_INLINE_LIMITE);
+              const ocultos = matches.length - itensVisiveis.length;
+
+              return (
+                <Fragment key={ata.ataKey}>
+                  <TableRow
+                    className={cn(
+                      'cursor-pointer bg-card transition-colors hover:bg-muted/30',
+                      temMatches && 'border-b-0',
+                      index > 0 && search && 'border-t-2 border-border',
+                    )}
+                    onClick={() => setSelectedAtaKey(ata.ataKey)}
+                  >
+                    <TableCell className="text-xs align-top">
+                      <div className="flex items-center gap-1.5">
+                        <span className="inline-flex shrink-0 items-center rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                          Ata
+                        </span>
+                        <span className="font-mono text-xs font-bold text-text-primary">{ata.numeroAta}</span>
+                      </div>
+                      <div className="mt-1 text-muted-foreground">{ata.numeroCompra ? `Compra ${ata.numeroCompra}/${ata.anoCompra ?? ''}` : '-'}</div>
                       <div className="text-muted-foreground">{campusNome(ata.unidadeGerenciadoraCodigo) ?? ata.unidadeGerenciadoraNome}</div>
                     </TableCell>
-                    <TableCell className="max-w-[420px]"><div className="line-clamp-2 text-sm">{ata.objeto ?? '-'}</div></TableCell>
-                    <TableCell className="text-xs">{papel}</TableCell>
-                    <TableCell><VigenciaBadge dias={diasParaVencerDe(ata.dataVigenciaFinal)} /></TableCell>
-                    <TableCell className="text-right tabular-nums">{ata.totalItens}</TableCell>
+                    <TableCell className="max-w-[440px] align-top">
+                      <div className="line-clamp-2 text-sm font-semibold text-text-primary">{resumirObjetoAta(ata.objeto)}</div>
+                    </TableCell>
+                    {isCampusScope ? <TableCell className="align-top text-xs text-muted-foreground">{papel}</TableCell> : null}
+                    <TableCell className="align-top"><VigenciaBadge dias={diasParaVencerDe(ata.dataVigenciaFinal)} /></TableCell>
+                    <TableCell className="align-top text-right">
+                      {isCampusScope ? (
+                        <AtaSaldoResumoCell
+                          totalItens={ata.totalItens}
+                          resumo={saldoPorAta[ata.ataKey]}
+                          isLoading={saldoResumoQuery.isLoading}
+                        />
+                      ) : (
+                        <span className="text-xs font-semibold tabular-nums text-text-primary">
+                          {ata.totalItens} {ata.totalItens === 1 ? 'item' : 'itens'}
+                        </span>
+                      )}
+                    </TableCell>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-          <TablePagination
-            page={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            totalItems={atasResult.count}
-            pageSize={pageSize}
-            pageSizeOptions={[25, 50, 100]}
-            onPageSizeChange={(size) => { setPageSize(size); resetPage(); }}
-          />
-        </DataTablePanel>
-      ) : null}
+                  {temMatches ? (
+                    <TableRow className="bg-card hover:bg-card">
+                      <TableCell colSpan={colSpan} className="px-4 pb-4 pt-0">
+                        <div className="ml-2 overflow-hidden rounded-lg border border-border bg-muted/45 shadow-2xs sm:ml-6">
+                          <div className="flex items-center justify-between gap-4 border-b border-border/80 bg-muted/80 px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            <span className="inline-flex items-center gap-1.5 text-primary">
+                              <CornerDownRight className="h-3.5 w-3.5 shrink-0" />
+                              {matches.length} {matches.length === 1 ? 'item encontrado' : 'itens encontrados'} nesta ata
+                            </span>
+                            <div className="hidden items-center gap-6 sm:flex">
+                              <span className="w-28 text-right">Valor unitário</span>
+                              <span className={cn('text-right', isCampusScope ? 'w-[175px]' : 'w-24')}>
+                                {isCampusScope ? 'Saldo do campus' : 'Qtd. ata'}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="divide-y divide-border/70 bg-card">
+                            {itensVisiveis.map((item) => (
+                              <div
+                                key={item.linhaKey}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => setSelectedAtaKey(ata.ataKey)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault();
+                                    setSelectedAtaKey(ata.ataKey);
+                                  }
+                                }}
+                                className="flex cursor-pointer flex-col gap-2 px-3.5 py-2.5 transition-colors hover:bg-accent/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                              >
+                                <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                  <span className="mt-0.5 inline-flex shrink-0 items-center rounded-md border border-border bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground">
+                                    Item {item.numeroItem}
+                                  </span>
+                                  <div className="min-w-0 flex-1 space-y-0.5">
+                                    <div className="line-clamp-2 text-xs font-medium leading-relaxed text-text-primary">
+                                      <HighlightedText text={item.descricaoItem ?? '-'} query={search} />
+                                    </div>
+                                    <div className="text-[11px] text-muted-foreground">
+                                      {item.codigoItem ? (
+                                        <>
+                                          Código <HighlightedText text={item.codigoItem} query={search} /> ·{' '}
+                                        </>
+                                      ) : null}
+                                      <HighlightedText text={item.fornecedorNome ?? 'Fornecedor não informado'} query={search} />
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-4 pl-14 sm:shrink-0 sm:justify-end sm:gap-6 sm:pl-0">
+                                  <div className="sm:w-28 sm:text-right">
+                                    <div className="font-mono text-xs font-bold tabular-nums text-text-primary">
+                                      {formatMoeda(item.valorUnitario)}
+                                    </div>
+                                    <div className="text-[10px] text-muted-foreground sm:hidden">valor unitário</div>
+                                  </div>
+                                  {isCampusScope ? (
+                                    <div className="sm:w-[175px]">
+                                      <SaldoCell row={item} />
+                                    </div>
+                                  ) : (
+                                    <div className="font-mono text-xs font-medium tabular-nums text-muted-foreground sm:w-24 sm:text-right">
+                                      {formatQuantidade(item.quantidadeHomologada)} un.
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          {ocultos > 0 || expandido ? (
+                            <div className="border-t border-border/70 bg-muted/50 px-3.5 py-1.5">
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setExpandedMatches((prev) => ({ ...prev, [ata.ataKey]: !expandido }));
+                                }}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                              >
+                                {expandido ? (
+                                  <>
+                                    <ChevronUp className="h-3.5 w-3.5" />
+                                    Mostrar menos itens
+                                  </>
+                                ) : (
+                                  <>
+                                    <ChevronDown className="h-3.5 w-3.5" />
+                                    Ver mais {ocultos} {ocultos === 1 ? 'item encontrado' : 'itens encontrados'}
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                </Fragment>
+              );
+            })}
+          </TableBody>
+        </Table>
+
+        {search && atasResult.rows.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
+            <span>Não encontrou o item que procurava?</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {isCampusScope ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1.5 text-xs"
+                  onClick={() => { setCampus(TODO_IFRN); resetPage(); }}
+                >
+                  <Building2 className="h-3.5 w-3.5" />
+                  Procurar em todo o IFRN
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                onClick={() => abrirCarona(search, true)}
+              >
+                <Globe className="h-3.5 w-3.5" />
+                Buscar "{search}" em outros órgãos (carona)
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        <TablePagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          totalItems={atasResult.count}
+          pageSize={pageSize}
+          pageSizeOptions={[25, 50, 100]}
+          onPageSizeChange={(size) => { setPageSize(size); resetPage(); }}
+        />
+      </DataTablePanel>
 
       <AtaDetalheSheet
         ataKey={selectedAtaKey}
-        campus={campus}
+        campus={campusCodigoAtivo}
         onOpenChange={(open) => {
           if (open) return;
           setSelectedAtaKey(null);
           if (searchParams.has('ata')) setSearchParams({}, { replace: true });
         }}
+      />
+
+      <CaronaSheet
+        open={caronaState.open}
+        initialTerm={caronaState.term}
+        autoSearch={caronaState.autoSearch}
+        onOpenChange={(open) => setCaronaState((prev) => ({ ...prev, open }))}
       />
     </div>
   );

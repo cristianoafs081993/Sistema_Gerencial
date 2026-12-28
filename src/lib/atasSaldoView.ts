@@ -80,3 +80,66 @@ export function papelDaUnidade(tipoUnidade: string | null | undefined) {
   if (tipo.includes('NAO') || tipo.includes('NÃO')) return 'Não participante';
   return tipo ? tipoUnidade! : '-';
 }
+
+const OBJETO_ATA_PREFIXOS: RegExp[] = [
+  /^a\s+presente\s+ata(?:\s+de\s+registro\s+de\s+pre[cç]os)?\s+tem\s+(?:por|como)\s+objeto\s+(?:o\s+)?(?:registro\s+de\s+pre[cç]os\s+(?:para|visando)\s+(?:a\s+|o\s+)?)?(?:eventual\s+)?/i,
+  /^o\s+presente\s+instrumento\s+tem\s+(?:por|como)\s+objeto\s+(?:o\s+)?(?:registro\s+de\s+pre[cç]os\s+(?:para|visando)\s+(?:a\s+|o\s+)?)?(?:eventual\s+)?/i,
+  /^ata\s+de\s+registro\s+de\s+pre[cç]os\s+(?:para|visando)\s+(?:a\s+|o\s+)?(?:eventual\s+)?/i,
+  /^registro\s+de\s+pre[cç]os\s+(?:para|visando)\s+(?:a\s+|o\s+)?(?:eventual\s+)?/i,
+  /^eventual\s+/i,
+];
+
+/** Remove o preâmbulo burocrático comum nas atas do PNCP para facilitar a leitura na tabela. */
+export function resumirObjetoAta(objeto: string | null | undefined): string {
+  const original = String(objeto ?? '').replace(/\s+/g, ' ').trim();
+  if (!original) return '-';
+
+  let limpo = original;
+  for (const regex of OBJETO_ATA_PREFIXOS) {
+    const proximo = limpo.replace(regex, '').trim();
+    if (proximo && proximo !== limpo) {
+      limpo = proximo;
+      break;
+    }
+  }
+  limpo = limpo.replace(/^[:;\-–—,\s]+/, '').trim();
+  if (!limpo) return original;
+  return limpo.charAt(0).toUpperCase() + limpo.slice(1);
+}
+
+export type AtaSaldoResumo = {
+  itensRegistrados: number;
+  itensComSaldo: number;
+  valorSaldo: number;
+  valorEmpenhado: number;
+  temSaldoSincronizado: boolean;
+};
+
+/** Agrega por ata os saldos dos itens registrados por um campus. */
+export function agruparSaldoPorAta(
+  linhas: Array<Pick<AtaItemSaldoRow, 'ataKey' | 'quantidadeRegistrada' | 'saldoEmpenho' | 'valorSaldo' | 'valorUnitario'>>,
+): Record<string, AtaSaldoResumo> {
+  const mapa: Record<string, AtaSaldoResumo> = {};
+  for (const linha of linhas) {
+    if (!linha.ataKey || !(linha.quantidadeRegistrada && linha.quantidadeRegistrada > 0)) continue;
+    const atual = mapa[linha.ataKey] ?? {
+      itensRegistrados: 0,
+      itensComSaldo: 0,
+      valorSaldo: 0,
+      valorEmpenhado: 0,
+      temSaldoSincronizado: false,
+    };
+    atual.itensRegistrados += 1;
+    if (linha.saldoEmpenho !== null) {
+      atual.temSaldoSincronizado = true;
+      if (linha.saldoEmpenho > 0) {
+        atual.itensComSaldo += 1;
+        atual.valorSaldo += linha.valorSaldo ?? 0;
+      }
+      const empenhado = valorEmpenhadoDe(linha);
+      if (empenhado !== null) atual.valorEmpenhado += empenhado;
+    }
+    mapa[linha.ataKey] = atual;
+  }
+  return mapa;
+}
