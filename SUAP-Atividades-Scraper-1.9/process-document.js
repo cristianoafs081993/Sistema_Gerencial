@@ -1257,37 +1257,6 @@
     });
   }
 
-  function installActionBarGenerateButton() {
-    if (!getProcessId() || !MAIN_PROCESS_VIEW_PATH.test(location.pathname)) return;
-    if (document.querySelector('[data-siages-action-bar-generate]')) return;
-    const actionBar = document.querySelector('.action-bar-container ul.action-bar, ul.action-bar');
-    if (!actionBar) return;
-    const li = document.createElement('li');
-    li.className = 'siages-action-bar-item';
-    li.dataset.siagesActionBarGenerate = 'true';
-    const link = document.createElement('a');
-    link.href = '#';
-    link.className = 'btn primary';
-    link.setAttribute('role', 'button');
-    link.dataset.action = 'generate-document-actionbar';
-    const tokens = state.detectedSuapTheme?.tokens;
-    if (tokens?.primaryStrong) {
-      link.style.backgroundColor = tokens.primaryStrong;
-      link.style.borderColor = tokens.primaryStrong;
-      if (tokens.onPrimary) link.style.color = tokens.onPrimary;
-    }
-    const icon = document.createElement('span');
-    icon.className = 'fas fa-file-alt';
-    icon.setAttribute('aria-hidden', 'true');
-    link.append(icon, document.createTextNode(' Gerar documento'));
-    link.addEventListener('click', (event) => {
-      event.preventDefault();
-      void triggerGenerateDocument();
-    });
-    li.appendChild(link);
-    actionBar.appendChild(li);
-  }
-
   function getLcBeneficiaryState() {
     const lc = state.lcStatus?.suapId === getProcessId() ? state.lcStatus : null;
     const lcSingle = Boolean(lc && lc.stage === 'single');
@@ -3169,7 +3138,6 @@
     if (state.hasFinanceSummary) renderFinanceSummary(state.financeSummary);
     selectTab(state.activeTab || 'summary'); installDocumentAnalysis(); syncProcessToRegistry();
     installPageCopyButtons();
-    installActionBarGenerateButton();
     await startProcessSync();
   }
   window.addEventListener('pagehide', persistProcessState);

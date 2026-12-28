@@ -12,7 +12,6 @@
     '#siages-suap-dispatch-modal',
     '#siages-suap-document-analysis-modal',
     '#siages-suap-lc-modal',
-    '.siages-action-bar-item',
   ].join(', ');
 
   const THEME_LABELS = {
