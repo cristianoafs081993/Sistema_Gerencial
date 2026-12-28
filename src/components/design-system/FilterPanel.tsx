@@ -14,7 +14,7 @@ interface FilterPanelProps {
 }
 
 export function FilterPanel({
-  title = 'Filtros',
+  title,
   children,
   className,
   contentClassName,
@@ -24,17 +24,14 @@ export function FilterPanel({
   const normalizedTitle = typeof title === 'string' ? title.trim() : '';
   const hasTitle = normalizedTitle.length > 0;
   const hasHeader = hasTitle || Boolean(actions);
-  const isDefaultTitle = normalizedTitle.toLowerCase() === 'filtros';
-  // No celular o título padrão "Filtros" só ocupa espaço: os próprios campos já dizem o que são.
-  const hideHeaderOnMobile = isDefaultTitle && !actions;
 
   return (
     <Card className={cn('filter-panel', className)}>
       {hasHeader ? (
-        <CardHeader className={cn('filter-panel-header', hideHeaderOnMobile && 'hidden sm:flex')}>
+        <CardHeader className="filter-panel-header">
           <div className="flex items-center justify-between gap-3">
             {hasTitle ? (
-              <CardTitle className={cn('filter-title', !isDefaultTitle && 'filter-title-custom')}>
+              <CardTitle className="filter-title filter-title-custom">
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 {normalizedTitle}
               </CardTitle>
@@ -45,7 +42,7 @@ export function FilterPanel({
           </div>
         </CardHeader>
       ) : null}
-      <CardContent className={cn('filter-content', !hasHeader && 'pt-6', (!hasHeader || hideHeaderOnMobile) && 'max-sm:p-3', contentClassName)}>
+      <CardContent className={cn('filter-content', !hasHeader && 'pt-3.5 max-sm:p-3', contentClassName)}>
         {children}
         {footer ? <div className="mt-3 pt-3 border-t border-border/50">{footer}</div> : null}
       </CardContent>

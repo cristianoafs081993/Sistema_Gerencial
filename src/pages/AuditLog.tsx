@@ -159,7 +159,7 @@ export default function AuditLog() {
       />
 
       {/* Filtros */}
-      <FilterPanel title="Filtros">
+      <FilterPanel>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Input
             placeholder="Filtrar por e-mail"
