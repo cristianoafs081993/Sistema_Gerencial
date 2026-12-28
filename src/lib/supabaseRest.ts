@@ -1,4 +1,5 @@
 import { getSupabaseEnv } from './env';
+import { getExtensionAccessToken } from './extensionAuthToken';
 import { supabase } from './supabase';
 
 type RestQueryOptions = {
@@ -43,7 +44,7 @@ export async function fetchSupabaseRestRows<T>(
   const response = await fetch(url.toString(), {
     headers: {
       apikey: supabaseAnonKey,
-      Authorization: `Bearer ${sessionData.session?.access_token ?? supabaseAnonKey}`,
+      Authorization: `Bearer ${sessionData.session?.access_token ?? getExtensionAccessToken() ?? supabaseAnonKey}`,
     },
     signal: AbortSignal.timeout(15_000),
   });

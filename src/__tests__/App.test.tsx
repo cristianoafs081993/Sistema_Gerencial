@@ -8,7 +8,7 @@ vi.mock('@/components/Layout', () => ({
 }));
 
 vi.mock('@/components/auth/ProtectedRoute', () => ({
-  ProtectedRoute: () => <Outlet />,
+  ProtectedRoute: () => <div data-testid="protected-route"><Outlet /></div>,
 }));
 
 vi.mock('@/components/ui/sonner', () => ({
@@ -227,13 +227,14 @@ describe('App routes', () => {
     expect(await screen.findByText('price-research-validation-page')).toBeInTheDocument();
   });
 
-  it('renderiza a rota leve da extensao SUAP sem layout global', async () => {
+  it('renderiza a rota leve da extensao SUAP sem layout global e fora de ProtectedRoute', async () => {
     window.history.pushState({}, '', '/suap-extensao/despacho');
 
     render(<App />);
 
     expect(await screen.findByText('suap-extension-dispatch-page')).toBeInTheDocument();
     expect(screen.queryByTestId('app-layout')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('protected-route')).not.toBeInTheDocument();
   });
 
   it('renderiza a rota leve de informacoes do processo SUAP sem layout global', async () => {

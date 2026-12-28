@@ -450,7 +450,8 @@ Ver [cenários e validação remota](../ops/PNCP_CONTRACT_SYNC.md).
   - Quando autenticado (`session?.accessToken`), exibe o card de usuário conectado com e-mail, status de sessão ativa e botão de largura total `Sair`, ocultando os campos de login e o botão `Entrar`.
   - Ao clicar em `Sair`, encerra a sessão via `SiagesExtensionAuth.signOut()`, oculta os dados do usuário e reexibe os campos de e-mail e senha com o botão `Entrar`.
   - O isolamento contra estilos hostis do SUAP cobre formulário, campos, caixas de usuário e botões de ação.
-- A suite `src/lib/__tests__/suapProcessDocumentExtension.test.ts` valida o isolamento de layout, a alternância de estado de login/logout e as regras de estilo de títulos de seção.
+- A suite `src/lib/__tests__/suapProcessDocumentExtension.test.ts` valida o isolamento de layout, a alternância de estado de login/logout, as regras de estilo de títulos de seção e o envio de `extensionSession` (sem `refreshToken`) ao abrir o modal **Gerar documento** (`1.9.171`).
+- Reaproveitamento da sessão da extensão em `/suap-extensao/despacho`: `src/__tests__/App.test.tsx` garante a rota fora de `ProtectedRoute`; `src/pages/__tests__/SuapExtensionDispatch.test.tsx` valida autenticação pelo JWT efêmero da extensão quando `useAuth().user` é `null` (Storage Partitioning em iframe), resolução do campus (`campusUasg` / `fetchUserCampus`), limpeza do token ao desmontar e aviso de sessão necessária sem consultas quando não autenticado; `src/lib/__tests__/extensionSupabase.test.ts` valida injeção do token efêmero apenas quando o cliente sairia com a anon key, sem sobrescrever sessões web ou chamadas `/auth/v1/`.
 
 ## Regressões de RDs SUAP
 

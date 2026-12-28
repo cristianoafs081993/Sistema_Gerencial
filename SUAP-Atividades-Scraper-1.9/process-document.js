@@ -1991,13 +1991,39 @@
     try { return sanitizeDespachoAcao(JSON.parse(raw)); } catch (_) { return null; }
   }
   function openModal(acaoArg) {
-    if (document.getElementById(MODAL_ID)) return; const context = buildContext(); if (!context) return;
-    const acao = sanitizeDespachoAcao(acaoArg); if (acao) context.payload.despachoAcao = acao;
+    if (document.getElementById(MODAL_ID)) return;
+    const initialContext = buildContext(state.authSession?.accessToken ? state.authSession : undefined);
+    if (!initialContext) return;
+    const acao = sanitizeDespachoAcao(acaoArg);
+    const applyAcao = (ctx) => {
+      if (acao && ctx?.payload) ctx.payload.despachoAcao = acao;
+      return ctx;
+    };
+    let latestContext = applyAcao(initialContext);
+    let closed = false;
+    const sessionPromise = globalThis.SiagesExtensionAuth?.getSession
+      ? Promise.resolve(globalThis.SiagesExtensionAuth.getSession())
+        .then((session) => {
+          if (closed) return null;
+          if (session?.accessToken) {
+            state.authSession = session;
+            const refreshed = buildContext(session);
+            if (refreshed) latestContext = applyAcao(refreshed);
+          }
+          return latestContext;
+        })
+        .catch(() => latestContext)
+      : Promise.resolve(latestContext);
+    const postContext = () => {
+      void sessionPromise.then((ctx) => {
+        if (!closed && ctx) frame.contentWindow?.postMessage(ctx, SIAGES_ORIGIN);
+      });
+    };
     const overlay = document.createElement('div'); overlay.id = MODAL_ID; overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true'); Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483647', background: 'rgba(15,23,42,.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' });
     const modalPanel = document.createElement('div'); Object.assign(modalPanel.style, { position: 'relative', width: 'min(1240px,96vw)', height: 'min(920px,94vh)', overflow: 'hidden', borderRadius: '12px', background: '#fff' });
     const frame = document.createElement('iframe'); frame.id = IFRAME_ID; frame.src = `${SIAGES_ORIGIN}/suap-extensao/despacho`; frame.title = 'Gerador de documentos do SIAGES'; frame.allow = 'clipboard-read; clipboard-write'; Object.assign(frame.style, { width: '100%', height: '100%', border: '0' });
-    const receive = (event) => { if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-ready')) frame.contentWindow?.postMessage(context, SIAGES_ORIGIN); if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-close')) cleanup(); void replyChecklistRequest(event, frame); };
-    const cleanup = () => { window.removeEventListener('message', receive); closeModal(); }; frame.addEventListener('load', () => frame.contentWindow?.postMessage(context, SIAGES_ORIGIN)); window.addEventListener('message', receive); overlay.addEventListener('click', (event) => { if (event.target === overlay) cleanup(); }); modalPanel.append(frame); overlay.appendChild(modalPanel); document.body.appendChild(overlay);
+    const receive = (event) => { if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-ready')) postContext(); if (isSiagesFrameMessage(event, frame, 'siages:suap-dispatch-close')) cleanup(); void replyChecklistRequest(event, frame); };
+    const cleanup = () => { closed = true; window.removeEventListener('message', receive); closeModal(); }; frame.addEventListener('load', postContext); window.addEventListener('message', receive); overlay.addEventListener('click', (event) => { if (event.target === overlay) cleanup(); }); modalPanel.append(frame); overlay.appendChild(modalPanel); document.body.appendChild(overlay);
   }
 
   async function downloadProcessPdfFromSuap(suapId, onProgress = () => undefined) {

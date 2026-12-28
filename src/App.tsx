@@ -108,14 +108,6 @@ const AppShell = () => {
   );
 };
 
-const SuapExtensionShell = () => (
-  <DataProvider>
-    <Suspense fallback={<RouteLoadingFallback mode="screen" />}>
-      <Outlet />
-    </Suspense>
-  </DataProvider>
-);
-
 const SuapExtensionFrameShell = () => (
   <Suspense fallback={<RouteLoadingFallback mode="screen" />}>
     <Outlet />
@@ -184,6 +176,7 @@ const App = () => {
               <Route path="/portal-fornecedor/imr/:token" element={<PortalFornecedorImr />} />
               <Route path="/suap-callback" element={<SuapCallback />} />
               <Route element={<SuapExtensionFrameShell />}>
+                <Route path="/suap-extensao/despacho" element={<SuapExtensionDispatch />} />
                 <Route path="/suap-extensao/processo-info" element={<SuapExtensionProcessInfo />} />
                 <Route path="/suap-extensao/documento-analise" element={<SuapExtensionDocumentAnalysis />} />
                 <Route path="/suap-extensao/lc" element={<SuapExtensionLc />} />
@@ -194,9 +187,6 @@ const App = () => {
                 <Route path="/pesquisa-precos/validar" element={<PriceResearchValidation />} />
               </Route>
               <Route element={<ProtectedRoute />}>
-                <Route element={<SuapExtensionShell />}>
-                  <Route path="/suap-extensao/despacho" element={<SuapExtensionDispatch />} />
-                </Route>
                 <Route path="/suap-extensao/plano-resumo" element={<SuapExtensionPlanSummary />} />
                 <Route element={<AppShell />}>
                   <Route path="/mapeamentos" element={<SuapProcessMapping />} />

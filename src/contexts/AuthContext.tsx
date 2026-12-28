@@ -249,3 +249,37 @@ export function CampusViewProvider({ campus, children }: { campus: UserCampus; c
     </AuthContext.Provider>
   );
 }
+
+/**
+ * Propaga a identidade e o campus validados pelo JWT efêmero da extensão dentro de iframes
+ * cross-origin (ex.: `/suap-extensao/despacho`) onde o storage do navegador isola a sessão web.
+ */
+export function ExtensionAuthOverlay({
+  user,
+  campus,
+  children,
+}: {
+  user: User;
+  campus: UserCampus;
+  children: React.ReactNode;
+}) {
+  const parent = useContext(AuthContext);
+  if (!parent) return <>{children}</>;
+  const isSuperAdmin = isSuperAdminUser(user);
+  return (
+    <AuthContext.Provider
+      value={{
+        ...parent,
+        user,
+        isAuthenticated: true,
+        isLoading: false,
+        isSuperAdmin,
+        canInviteUsers: isSuperAdmin,
+        canManageUsers: isSuperAdmin,
+        userCampus: campus,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}

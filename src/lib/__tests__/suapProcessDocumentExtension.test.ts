@@ -788,6 +788,40 @@ describe('process-document 1.9', () => {
     expect(document.getElementById('siages-suap-dispatch-modal')).toBeNull();
   });
 
+  it('envia a sessao da extensao sem refresh token ao abrir o modal Gerar documento', async () => {
+    localValues['siages-extension-session'] = {
+      accessToken: 'jwt-modal-123',
+      refreshToken: 'segredo-refresh-nao-enviar',
+      expiresAt: Math.floor(Date.now() / 1000) + 3600,
+      campusUasg: '158370',
+    };
+    const api = loadProcessScript();
+    await api.installToolkit();
+    api.openModal();
+
+    const frame = document.getElementById('siages-suap-dispatch-frame') as HTMLIFrameElement;
+    const framePost = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: { source: 'siages', type: 'siages:suap-dispatch-ready', version: 1 },
+    }));
+
+    await waitFor(() => expect(framePost).toHaveBeenCalled());
+    const [message, targetOrigin] = framePost.mock.calls[0] as [{ type: string; payload: { suapId: string; extensionSession?: Record<string, unknown> } }, string];
+    expect(targetOrigin).toBe('https://www.siages.com.br');
+    expect(message.type).toBe('siages:suap-process-context');
+    expect(message.payload.suapId).toBe('321');
+    expect(message.payload.extensionSession).toEqual({
+      accessToken: 'jwt-modal-123',
+      expiresAt: expect.any(Number),
+      campusUasg: '158370',
+    });
+    expect(message.payload.extensionSession).not.toHaveProperty('refreshToken');
+    api.closeModal();
+  });
+
   it('nao injeta o toolkit fora de uma rota de processo', async () => {
     window.history.replaceState(null, '', '/plan_estrategico/plano_concluido/8/');
     const api = loadProcessScript();

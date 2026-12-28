@@ -3,6 +3,12 @@ import { createClient, type SupabaseClient, type User } from '@supabase/supabase
 import { getSupabaseEnv } from '@/lib/env';
 import { createGeminiKeyAwareFetch } from '@/lib/geminiKeyRequired';
 
+export {
+  createExtensionTokenAwareFetch,
+  getExtensionAccessToken,
+  setExtensionAccessToken,
+} from '@/lib/extensionAuthToken';
+
 /** Cliente descartável para uma ação iniciada pela extensão, sem refresh token. */
 export function createExtensionSupabaseClient(accessToken: string): SupabaseClient {
   const { url, anonKey } = getSupabaseEnv();
