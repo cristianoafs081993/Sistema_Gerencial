@@ -2036,11 +2036,15 @@ describe('process-document 1.9', () => {
       },
     }));
 
-    // 1 NF (caso 511468: NF 2.312)
+    // 1 NF (caso 511468: NF 2.312) — posicionado logo abaixo de "Refazer extração"
     sendSnapshot({
       val_nf: 'R$ 9.763,58',
       notas_fiscais: [{ numero: '2.312', data_emissao: '02/12/2026', valor: 'R$ 9.763,58' }],
     });
+    const beneficiaryFooter = document.querySelector('.suape-beneficiary-footer');
+    expect(beneficiaryFooter).toBeTruthy();
+    const footerActions = Array.from(beneficiaryFooter?.children ?? []).map((el) => (el as HTMLElement).dataset.action);
+    expect(footerActions).toEqual(['generate-document', 'redo-extraction', 'open-contratos-fatura']);
     let links = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-action="open-contratos-fatura"]'));
     expect(links).toHaveLength(1);
     expect(links[0].textContent).toContain('Abrir no Contratos.gov.br');

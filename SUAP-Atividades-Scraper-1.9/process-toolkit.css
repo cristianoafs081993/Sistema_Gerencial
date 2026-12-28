@@ -113,8 +113,7 @@
 .suape-data-value.suape-mono { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 11.5px; }
 .suape-beneficiary-footer { padding: 8px 10px; border-top: 1px solid var(--suape-border); }
 .suape-beneficiary-footer .suape-button { min-height: 32px; padding: 6px 10px; font-size: 12px; }
-.suape-contratos-links { display: grid; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--suape-border); }
-.suape-contratos-link { min-height: 32px; padding: 6px 10px; font-size: 11.5px; text-decoration: none !important; box-sizing: border-box; }
+.suape-contratos-link { margin-top: 6px; min-height: 32px; padding: 6px 10px; font-size: 12px; text-decoration: none !important; box-sizing: border-box; }
 .suape-copy { width: 26px; height: 26px; border: 0; border-radius: 7px; background: var(--suape-primary-soft); color: var(--suape-primary); cursor: pointer; }
 .suape-copy:hover, .suape-copy:focus-visible { outline: 2px solid var(--suape-primary); outline-offset: 1px; }
 .suape-status { margin-bottom: 10px; padding: 9px 10px; border: 1px solid var(--suape-border); border-radius: 9px; background: var(--suape-primary-soft); color: var(--suape-text); font-size: 11px; }

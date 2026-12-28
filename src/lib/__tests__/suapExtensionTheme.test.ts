@@ -44,4 +44,31 @@ describe('suapExtensionTheme', () => {
     expect(document.documentElement.dataset.suapDispatchTheme).toBeUndefined();
     expect(document.documentElement.style.getPropertyValue('--primary')).toBe('');
   });
+
+  it('protege o tema claro contra bg escuro ou texto lavado e preserva a cor real do SUAP', () => {
+    const cleanupIncoherent = applySuapThemeToDocument({
+      mode: 'light',
+      bg: '#12151c',
+      surface: '#ffffff',
+      text: '#b1b1b1',
+      muted: '#c8c8c8',
+    });
+    expect(document.documentElement.style.getPropertyValue('--background')).toBe(hexToHslChannels('#f8fafc'));
+    expect(document.documentElement.style.getPropertyValue('--foreground')).toBe(hexToHslChannels('#0f3729'));
+    expect(document.documentElement.style.getPropertyValue('--muted-foreground')).toBe(hexToHslChannels('#596b63'));
+    cleanupIncoherent();
+
+    const cleanupSuapLight = applySuapThemeToDocument({
+      mode: 'light',
+      bg: '#f2f2f2',
+      surface: '#ffffff',
+      text: '#1a1a1a',
+      muted: '#666666',
+    });
+    expect(document.documentElement.style.getPropertyValue('--background')).toBe(hexToHslChannels('#f2f2f2'));
+    expect(document.documentElement.style.getPropertyValue('--card')).toBe(hexToHslChannels('#ffffff'));
+    expect(document.documentElement.style.getPropertyValue('--foreground')).toBe(hexToHslChannels('#1a1a1a'));
+    expect(document.documentElement.style.getPropertyValue('--muted-foreground')).toBe(hexToHslChannels('#666666'));
+    cleanupSuapLight();
+  });
 });

@@ -565,16 +565,20 @@
       };
     }
 
-    const baseSurface = surfaceBg || pageBg || fallback.surface;
-    let baseBg = pageBg || fallback.bg;
-    if (colorDistance(baseBg, baseSurface) < 12) {
+    const matchesMode = (rgb) => Boolean(rgb && (isDark ? relativeLuminance(rgb) < 0.28 : relativeLuminance(rgb) >= 0.28));
+    const baseSurface = (matchesMode(surfaceBg) ? surfaceBg : null)
+      || (matchesMode(pageBg) ? pageBg : null)
+      || fallback.surface;
+    const validPageBg = matchesMode(pageBg) ? pageBg : null;
+    let baseBg = validPageBg || fallback.bg;
+    if (!validPageBg || colorDistance(baseBg, baseSurface) < 12) {
       baseBg = isDark
         ? mixRgb(baseSurface, BLACK, 0.24)
         : mixRgb(baseSurface, { r: 15, g: 23, b: 42, a: 1 }, 0.035);
     }
 
     const textSeed = textColor || fallback.text;
-    let text = ensureContrast(textSeed, baseSurface, isDark ? 12 : 8);
+    let text = ensureContrast(textSeed, baseSurface, isDark ? 12 : 7);
     text = ensureContrast(text, baseBg, isDark ? 10 : 7);
 
     const surface2 = isDark
@@ -692,17 +696,17 @@
     const varBorderColor = readCustomVar(rootStyles, ['--border-color', '--color-border', '--suap-border']);
 
     const pageBg = varPageBg
+      || readElementBg(doc.querySelector('main, #content, .content, .holder'), win, null)
       || readElementBg(doc.body, win, null)
-      || readElementBg(doc.documentElement, win, null)
-      || readElementBg(doc.querySelector('main, #content, .content, .holder'), win, null);
+      || readElementBg(doc.documentElement, win, null);
 
     const surfaceCandidates = [
-      options.hostEl && !isOwnUiElement(options.hostEl) ? options.hostEl : null,
       doc.querySelector('aside.right .box'),
       doc.querySelector('.box'),
       doc.querySelector('.card'),
       doc.querySelector('.module'),
       doc.querySelector('fieldset.module'),
+      options.hostEl && !isOwnUiElement(options.hostEl) ? options.hostEl : null,
       doc.querySelector('aside.right'),
       doc.querySelector('main, #content, .content'),
       doc.body,

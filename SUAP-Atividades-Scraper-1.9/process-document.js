@@ -1230,9 +1230,31 @@
     button.addEventListener('click', () => { void requestReextraction(); });
     return button;
   }
-  function appendProcessActions(container) {
+  function appendProcessActions(container, contratosLinks = []) {
     container.appendChild(createGenerateDocumentButton());
     if (state.authSession?.accessToken) container.appendChild(createReextractButton());
+    contratosLinks.forEach(({ numero, href, editHref }) => {
+      if (href) {
+        const label = contratosLinks.length === 1 ? 'Abrir no Contratos.gov.br ↗' : `Contratos.gov.br · NF ${numero} ↗`;
+        const link = createElement('a', 'suape-button suape-button-secondary suape-full suape-contratos-link', label);
+        link.href = href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.dataset.action = 'open-contratos-fatura';
+        link.title = `Abrir instrumentos de cobrança filtrados pela NF ${numero} no Contratos.gov.br`;
+        container.appendChild(link);
+      }
+      if (editHref) {
+        const editLabel = contratosLinks.length === 1 ? 'Editar instrumento de cobrança ↗' : `Editar IC · NF ${numero} ↗`;
+        const editLink = createElement('a', 'suape-button suape-button-secondary suape-full suape-contratos-link', editLabel);
+        editLink.href = editHref;
+        editLink.target = '_blank';
+        editLink.rel = 'noopener noreferrer';
+        editLink.dataset.action = 'edit-contratos-fatura';
+        editLink.title = `Abrir edição do instrumento de cobrança da NF ${numero} no Contratos.gov.br`;
+        container.appendChild(editLink);
+      }
+    });
   }
 
   function installActionBarGenerateButton() {
@@ -1308,6 +1330,12 @@
         : [];
       const hasMultipleInvoices = invoices.length > 1;
       const workflow = full.workflow || {};
+      const contratosLinks = buildContratosInvoiceLinks(
+        invoices,
+        full.contratos_instrumento_cobranca,
+        state.authSession?.campusUasg || state.campusUasg,
+        state.financeSummary?.contrato?.apiContratoId,
+      );
       // Processo de bolsa: o beneficiário é o aluno identificado (com um só, sem montar Lista de credores),
       // não a pessoa que o extrator geral escolheu (pode ser o servidor que abriu o processo).
       const { lc, lcSingle, lcAluno, lcVariosAlunos } = getLcBeneficiaryState();
@@ -1333,7 +1361,7 @@
         }
         if (section.children.length > 0) {
           const footer = createElement('div', 'suape-beneficiary-footer');
-          appendProcessActions(footer);
+          appendProcessActions(footer, contratosLinks);
           section.appendChild(footer);
           generateButtonPlaced = true;
         }
@@ -1341,7 +1369,7 @@
       });
       if (!generateButtonPlaced) {
         const topActions = createElement('div', 'suape-top-actions');
-        appendProcessActions(topActions);
+        appendProcessActions(topActions, contratosLinks);
         container.appendChild(topActions);
         generateButtonPlaced = true;
       }
@@ -1363,38 +1391,6 @@
           appendCopyRow(section, `Valor NF${suffix}`, invoice.valor);
         });
         contratosNotes(full.contratos_instrumento_cobranca).forEach((text) => section.appendChild(createElement('p', 'suape-beneficiary-note', text)));
-        const contratosLinks = buildContratosInvoiceLinks(
-          invoices,
-          full.contratos_instrumento_cobranca,
-          state.authSession?.campusUasg || state.campusUasg,
-          state.financeSummary?.contrato?.apiContratoId,
-        );
-        if (contratosLinks.length) {
-          const footer = createElement('div', 'suape-contratos-links');
-          contratosLinks.forEach(({ numero, href, editHref }) => {
-            if (href) {
-              const label = contratosLinks.length === 1 ? 'Abrir no Contratos.gov.br ↗' : `Contratos.gov.br · NF ${numero} ↗`;
-              const link = createElement('a', 'suape-button suape-button-secondary suape-full suape-contratos-link', label);
-              link.href = href;
-              link.target = '_blank';
-              link.rel = 'noopener noreferrer';
-              link.dataset.action = 'open-contratos-fatura';
-              link.title = `Abrir instrumentos de cobrança filtrados pela NF ${numero} no Contratos.gov.br`;
-              footer.appendChild(link);
-            }
-            if (editHref) {
-              const editLabel = contratosLinks.length === 1 ? 'Editar instrumento de cobrança ↗' : `Editar IC · NF ${numero} ↗`;
-              const editLink = createElement('a', 'suape-button suape-button-secondary suape-full suape-contratos-link', editLabel);
-              editLink.href = editHref;
-              editLink.target = '_blank';
-              editLink.rel = 'noopener noreferrer';
-              editLink.dataset.action = 'edit-contratos-fatura';
-              editLink.title = `Abrir edição do instrumento de cobrança da NF ${numero} no Contratos.gov.br`;
-              footer.appendChild(editLink);
-            }
-          });
-          section.appendChild(footer);
-        }
       });
       if (isSummaryBlockVisible('dados-bancarios')) appendSection(container, 'Dados bancários', (section) => {
         appendCopyRow(section, 'Banco', bank.banco);

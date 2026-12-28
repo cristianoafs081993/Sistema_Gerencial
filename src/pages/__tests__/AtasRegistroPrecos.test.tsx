@@ -163,6 +163,7 @@ describe('AtasRegistroPrecos', () => {
     expect(screen.queryByText('Filtros')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Itens' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Atas' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Carona \(outros órgãos\)/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Exportar/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/ata\(s\) no filtro atual/)).not.toBeInTheDocument();
     expect(await screen.findByText('1/2 com saldo')).toBeInTheDocument();
@@ -255,13 +256,11 @@ describe('AtasRegistroPrecos', () => {
     await screen.findByText('00002/2026');
 
     fireEvent.change(screen.getByLabelText('Buscar item ou ata'), { target: { value: 'botijão' } });
-    fireEvent.click(screen.getByRole('button', { name: /Carona \(outros órgãos\)/ }));
-    expect(mockedService.buscarCarona).not.toHaveBeenCalled();
+    const botaoCarona = await screen.findByRole('button', { name: /Buscar "botijão" em outros órgãos \(carona\)/ });
+    fireEvent.click(botaoCarona);
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByLabelText('Buscar item em outros órgãos')).toHaveValue('botijão');
-    fireEvent.click(within(dialog).getByRole('button', { name: /Buscar em outros órgãos/ }));
-
     await waitFor(() => expect(mockedService.buscarCarona).toHaveBeenCalledWith('botijão'));
     expect(await within(dialog).findByText('GRUPAMENTO DE APOIO DE BELEM')).toBeInTheDocument();
   });

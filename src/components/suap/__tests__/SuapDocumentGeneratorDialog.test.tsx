@@ -232,6 +232,9 @@ describe('SuapDocumentGeneratorDialog', () => {
     expect(screen.queryByRole('button', { name: /Anterior/i })).not.toBeInTheDocument();
 
     expect(preview.className).not.toContain('bg-white');
+    expect(preview.className).not.toContain('bg-background/60');
+    expect(preview.className).toContain('bg-card');
+    expect(preview.className).toContain('suap-dispatch-editor-surface');
     const editor = await screen.findByLabelText('Conteudo editavel do despacho');
     expect(editor.getAttribute('data-content-class')).not.toContain('text-black');
     expect(editor.getAttribute('data-content-class')).toContain('text-foreground');

@@ -75,6 +75,39 @@ export function hexToHslChannels(hex: string): string | null {
   return `${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`;
 }
 
+function hexRelativeLuminance(hex: string | undefined): number | null {
+  if (!hex) return null;
+  const match = hex.trim().match(/^#([0-9a-f]{6})$/i);
+  if (!match) return null;
+  const value = match[1];
+  const toLinear = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const r = toLinear(parseInt(value.slice(0, 2), 16));
+  const g = toLinear(parseInt(value.slice(2, 4), 16));
+  const b = toLinear(parseInt(value.slice(4, 6), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function pickCoherentHex(
+  candidate: string | undefined,
+  fallback: string,
+  mode: SuapExtensionThemeMode,
+  role: 'surface' | 'text' | 'muted',
+): string {
+  const lum = hexRelativeLuminance(candidate);
+  if (lum === null || !candidate) return fallback;
+  if (mode === 'light') {
+    if (role === 'surface') return lum >= 0.28 ? candidate : fallback;
+    if (role === 'text') return lum < 0.25 ? candidate : fallback;
+    return lum < 0.45 ? candidate : fallback;
+  }
+  if (role === 'surface') return lum < 0.28 ? candidate : fallback;
+  if (role === 'text') return lum >= 0.4 ? candidate : fallback;
+  return lum >= 0.2 ? candidate : fallback;
+}
+
 export function parseSuapThemeModeFromSearch(search: string): SuapExtensionThemeMode | null {
   try {
     const mode = new URLSearchParams(search).get('theme');
@@ -119,12 +152,12 @@ export function applySuapThemeToDocument(
   const root = doc.documentElement;
   const fallback = FALLBACK_PALETTES[theme.mode];
   const palette: ResolvedPalette = {
-    bg: theme.bg || fallback.bg,
-    surface: theme.surface || fallback.surface,
-    surface2: theme.surface2 || fallback.surface2,
+    bg: pickCoherentHex(theme.bg, fallback.bg, theme.mode, 'surface'),
+    surface: pickCoherentHex(theme.surface, fallback.surface, theme.mode, 'surface'),
+    surface2: pickCoherentHex(theme.surface2, fallback.surface2, theme.mode, 'surface'),
     border: theme.border || fallback.border,
-    text: theme.text || fallback.text,
-    muted: theme.muted || fallback.muted,
+    text: pickCoherentHex(theme.text, fallback.text, theme.mode, 'text'),
+    muted: pickCoherentHex(theme.muted, fallback.muted, theme.mode, 'muted'),
     primary: theme.primary || fallback.primary,
     onPrimary: theme.onPrimary || fallback.onPrimary,
     danger: theme.danger || fallback.danger,

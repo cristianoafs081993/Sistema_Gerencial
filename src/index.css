@@ -167,6 +167,10 @@
     @apply outline-2 outline-border-focus outline-offset-2 rounded-md;
   }
 
+  [data-suap-dispatch-theme='light'] .suap-dispatch-editor-surface {
+    background-color: #ffffff;
+  }
+
   [data-suap-dispatch-theme='dark'] .pending-field-marker,
   [data-suap-dispatch-theme='high-contrast'] .pending-field-marker {
     background-color: rgba(248, 113, 113, 0.22) !important;

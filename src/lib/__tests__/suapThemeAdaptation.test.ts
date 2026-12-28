@@ -32,6 +32,7 @@ type DetectedTheme = {
 
 type SuapThemeApi = {
   parseCssColor: (raw: string) => { r: number; g: number; b: number; a: number } | null;
+  relativeLuminance: (rgb: { r: number; g: number; b: number }) => number;
   contrastRatio: (a: { r: number; g: number; b: number }, b: { r: number; g: number; b: number }) => number;
   ensureContrast: (fg: { r: number; g: number; b: number }, bg: { r: number; g: number; b: number }, minRatio?: number) => { r: number; g: number; b: number; a: number };
   isSuapHost: (win?: Window) => boolean;
@@ -233,6 +234,36 @@ describe('Adaptacao automatica ao tema do SUAP (suap-theme.js)', () => {
     const primaryRgb = api.parseCssColor(detected.tokens!.primary)!;
     expect(primaryRgb.b).toBeGreaterThan(primaryRgb.g);
     expect(api.contrastRatio(primaryRgb, api.parseCssColor(detected.tokens!.surface)!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('preserva a cor de texto real do SUAP no tema claro mesmo quando o body tem fundo escuro da barra lateral', () => {
+    document.head.innerHTML = '<link rel="stylesheet" href="/static/css/main_default.css?v=1">';
+    document.body.style.backgroundColor = '#12151c';
+    document.body.style.color = '#1a1a1a';
+    document.body.innerHTML = `
+      <main>
+        <a class="btn success" style="background-color: #1b7a1f; color: #ffffff;" href="#">Ação</a>
+        <div class="box" style="background-color: #ffffff; border: 1px solid #e0e0e0; color: #1a1a1a;">
+          <h3 style="color: #097164;">Dados gerais</h3>
+          <dl>
+            <dt style="color: #666666;">Tipo:</dt>
+            <dd style="color: #1a1a1a;">Gestão de Contrato: Processo de Pagamento</dd>
+          </dl>
+        </div>
+        <aside class="right" style="background-color: #f2f2f2;"></aside>
+      </main>
+    `;
+    const api = loadSuapTheme();
+    const hostEl = document.querySelector('aside.right');
+    const detected = api.detectSuapTheme({ hostEl });
+
+    expect(detected.mode).toBe('light');
+    expect(detected.tokens?.surface).toBe('#ffffff');
+    // Fundo claro coerente com o tema claro (nunca herda o #12151c escuro do body)
+    expect(api.relativeLuminance(api.parseCssColor(detected.tokens!.bg)!)).toBeGreaterThanOrEqual(0.28);
+    // Mantem exatamente a cor de texto e de rotulo do SUAP sem lavar para cinza claro
+    expect(detected.tokens?.text).toBe('#1a1a1a');
+    expect(detected.tokens?.muted).toBe('#666666');
   });
 
   it('detecta tema Alto Contraste e aplica texto preto legivel sobre destaque amarelo', () => {

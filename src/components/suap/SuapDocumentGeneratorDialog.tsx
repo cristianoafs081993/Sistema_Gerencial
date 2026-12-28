@@ -581,7 +581,7 @@ export function SuapDocumentGeneratorDialog({
             ) : null}
           </section>
 
-          <section aria-label="Previa editavel do despacho" className="relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-default/70 bg-background/60 shadow-sm">
+          <section aria-label="Previa editavel do despacho" className="suap-dispatch-editor-surface relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-default/70 bg-card shadow-sm">
             {modelEditor ? (
               <DespachoModelEditor
                 draft={modelEditor}
