@@ -12,6 +12,7 @@ import {
 export type FaturaCandidate = {
   id: string;
   api_fatura_id: number | null;
+  api_contrato_id?: number | null;
   contrato_api_id: string;
   numero_instrumento_cobranca: string | null;
   tipo_instrumento_cobranca: string | null;
@@ -74,6 +75,7 @@ export type ContratosBlock = {
   casado_em: string;
   fatura_ids: string[];
   api_fatura_ids: Array<number | null>;
+  api_contrato_ids?: Array<number | null>;
   fornecedor: string | null;
   cpf_cnpj: string | null;
   contrato_numero: string | null;
@@ -347,6 +349,7 @@ export function buildContratosBlock(match: ContratosMatch, now = new Date()): Co
     casado_em: now.toISOString(),
     fatura_ids: match.faturas.map((fatura) => fatura.id),
     api_fatura_ids: match.faturas.map((fatura) => fatura.api_fatura_id),
+    api_contrato_ids: match.faturas.map((fatura) => fatura.api_contrato_id ?? null),
     fornecedor: fields.beneficiario,
     cpf_cnpj: fields.cpf_cnpj,
     contrato_numero: fields.contrato_numero,
@@ -491,7 +494,7 @@ const FATURA_SELECT = [
   "dados_referencia:raw_data->dados_referencia",
 ].join(",");
 
-type ContratoRow = { id: string; numero: string | null; fornecedor_documento: string | null; fornecedor_nome: string | null };
+type ContratoRow = { id: string; api_contrato_id?: number | null; numero: string | null; fornecedor_documento: string | null; fornecedor_nome: string | null };
 
 function attachContract(rows: Record<string, unknown>[], contracts: Map<string, ContratoRow>): FaturaCandidate[] {
   return rows.flatMap((row) => {
@@ -499,6 +502,7 @@ function attachContract(rows: Record<string, unknown>[], contracts: Map<string, 
     if (!contract) return [];
     return [{
       ...(row as unknown as FaturaCandidate),
+      api_contrato_id: contract.api_contrato_id ?? null,
       contrato_numero: contract.numero,
       fornecedor_documento: contract.fornecedor_documento,
       fornecedor_nome: contract.fornecedor_nome,
@@ -511,7 +515,7 @@ export async function loadFaturaCandidates(client: SupabaseLike, cnpjs: string[]
   if (cnpjs.length === 0) return [];
   const { data: contracts, error: contractError } = await client
     .from("contratos_api")
-    .select("id,numero,fornecedor_documento,fornecedor_nome")
+    .select("id,api_contrato_id,numero,fornecedor_documento,fornecedor_nome")
     .in("fornecedor_documento", cnpjs.slice(0, 20))
     .limit(500);
   if (contractError) throw new Error(contractError.message);
@@ -538,7 +542,7 @@ export async function loadFaturasByIds(client: SupabaseLike, ids: string[]): Pro
   const contractIds = [...new Set((faturas ?? []).map((row: Record<string, unknown>) => String(row.contrato_api_id)))];
   const { data: contracts, error: contractError } = await client
     .from("contratos_api")
-    .select("id,numero,fornecedor_documento,fornecedor_nome")
+    .select("id,api_contrato_id,numero,fornecedor_documento,fornecedor_nome")
     .in("id", contractIds);
   if (contractError) throw new Error(contractError.message);
   const contractMap = new Map<string, ContratoRow>((contracts ?? []).map((row: ContratoRow) => [String(row.id), row]));

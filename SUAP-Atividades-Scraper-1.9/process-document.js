@@ -1114,6 +1114,80 @@
     !hiddenSummaryBlocks.has(blockId) &&
     (isSuperAdminUser || !policyHiddenSummaryBlocks.has(blockId))
   );
+  const CONTRATOS_FATURA_LIST_URL = 'https://contratos.comprasnet.gov.br/gescon/fatura';
+  const CONTRATOS_EDIT_AUTH_URL = 'https://contratos.comprasnet.gov.br/autenticarautomatica-v2';
+
+  function toPositiveIntId(value) {
+    const num = Number(value);
+    return Number.isInteger(num) && num > 0 ? num : null;
+  }
+
+  function normalizeContratosInvoiceNumber(numero) {
+    const text = cleanText(numero);
+    if (!text) return '';
+    const stripped = text.replace(/^(?:nfs?-?e|nf|n[º°o.]*)\s*/i, '').trim();
+    if (/^[\d.\s]+$/.test(stripped)) {
+      return stripped.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    }
+    return stripped;
+  }
+
+  function buildContratosFaturaUrl(numero, ugIc) {
+    const normalized = normalizeContratosInvoiceNumber(numero);
+    if (!normalized) return '';
+    const params = new URLSearchParams();
+    params.set('numero', normalized);
+    const ug = String(ugIc || '').replace(/\D/g, '');
+    if (/^\d{6}$/.test(ug)) params.set('ug_ic', ug);
+    return `${CONTRATOS_FATURA_LIST_URL}?${params.toString()}`;
+  }
+
+  function buildContratosEditUrl(apiContratoId, apiFaturaId) {
+    const contratoId = toPositiveIntId(apiContratoId);
+    const faturaId = toPositiveIntId(apiFaturaId);
+    if (!contratoId || !faturaId) return '';
+    const destino = `meus-contratos/${contratoId}/instrumento-cobranca/${faturaId}/edit`;
+    return `${CONTRATOS_EDIT_AUTH_URL}?destino=${encodeURIComponent(destino)}`;
+  }
+
+  function buildContratosInvoiceLinks(invoices, contratosBlock, ugIc, fallbackApiContratoId) {
+    const corrections = new Map();
+    const list = Array.isArray(contratosBlock?.numeros_corrigidos_pela_chave) ? contratosBlock.numeros_corrigidos_pela_chave : [];
+    list.forEach((item) => {
+      const chave = normalizeContratosInvoiceNumber(item?.chave);
+      const lancado = cleanText(item?.lancado);
+      if (chave && lancado) corrections.set(chave, lancado);
+    });
+    const blockNotas = Array.isArray(contratosBlock?.notas_fiscais) ? contratosBlock.notas_fiscais : [];
+    const blockFaturaIds = Array.isArray(contratosBlock?.api_fatura_ids) ? contratosBlock.api_fatura_ids : [];
+    const blockContratoIds = Array.isArray(contratosBlock?.api_contrato_ids) ? contratosBlock.api_contrato_ids : [];
+    const fallbackContratoId = toPositiveIntId(fallbackApiContratoId);
+
+    const resolveBlockIndex = (normalized, invoiceIndex, totalInvoices) => {
+      const exactIdx = blockNotas.findIndex((item) => normalizeContratosInvoiceNumber(item?.numero) === normalized);
+      if (exactIdx >= 0) return exactIdx;
+      if (totalInvoices === 1 && blockFaturaIds.length === 1) return 0;
+      if (invoiceIndex < blockFaturaIds.length && blockNotas.length === 0 && totalInvoices === blockFaturaIds.length) return invoiceIndex;
+      return -1;
+    };
+
+    const seen = new Set();
+    const links = [];
+    invoices.forEach((invoice, invoiceIndex) => {
+      const normalized = normalizeContratosInvoiceNumber(invoice?.numero);
+      if (!normalized || seen.has(normalized)) return;
+      seen.add(normalized);
+      const queryNumber = corrections.get(normalized) || normalized;
+      const href = buildContratosFaturaUrl(queryNumber, ugIc);
+      const blockIdx = resolveBlockIndex(normalized, invoiceIndex, invoices.length);
+      const apiFaturaId = blockIdx >= 0 ? toPositiveIntId(blockFaturaIds[blockIdx]) : null;
+      const apiContratoId = (blockIdx >= 0 ? toPositiveIntId(blockContratoIds[blockIdx]) : null) || fallbackContratoId;
+      const editHref = buildContratosEditUrl(apiContratoId, apiFaturaId);
+      if (href || editHref) links.push({ numero: normalized, href, ...(editHref ? { editHref } : {}) });
+    });
+    return links;
+  }
+
   // Nota casada com o instrumento de cobrança do Contratos.gov.br (process-pdf-worker): avisa a origem e onde a
   // leitura do PDF discorda do que o fiscal lançou.
   function contratosNotes(block) {
@@ -1192,6 +1266,17 @@
     actionBar.appendChild(li);
   }
 
+  function getLcBeneficiaryState() {
+    const lc = state.lcStatus?.suapId === getProcessId() ? state.lcStatus : null;
+    const lcSingle = Boolean(lc && lc.stage === 'single');
+    const lcReady = Boolean(lc && ['ready', 'existing'].includes(lc.stage) && lc.listId);
+    const lcAluno = (lcSingle || lcReady) && lc.beneficiario && (lc.beneficiario.nome || lc.beneficiario.cpf)
+      ? lc.beneficiario
+      : null;
+    const lcVariosAlunos = lcReady && !lcAluno && ((lc.found ?? 0) > 1 || (lc.expected ?? 0) > 1);
+    return { lc, lcSingle, lcReady, lcAluno, lcVariosAlunos };
+  }
+
   function renderSummary(snapshot = state.snapshot) {
     const container = panel('summary'); if (!container) return;
     container.innerHTML = '';
@@ -1223,19 +1308,25 @@
         : [];
       const hasMultipleInvoices = invoices.length > 1;
       const workflow = full.workflow || {};
-      // Processo de bolsa (só eles têm Lista de credores): o beneficiário é o aluno da lista, não a pessoa
-      // que o extrator geral escolheu (pode ser o servidor que abriu o processo).
-      const lc = state.lcStatus?.suapId === getProcessId() ? state.lcStatus : null;
-      const lcReady = Boolean(lc && ['ready', 'existing'].includes(lc.stage) && lc.listId);
-      const lcAluno = lcReady && lc.beneficiario && (lc.beneficiario.nome || lc.beneficiario.cpf) ? lc.beneficiario : null;
-      const lcVariosAlunos = lcReady && !lcAluno && (lc.found ?? 0) > 1;
+      // Processo de bolsa: o beneficiário é o aluno identificado (com um só, sem montar Lista de credores),
+      // não a pessoa que o extrator geral escolheu (pode ser o servidor que abriu o processo).
+      const { lc, lcSingle, lcAluno, lcVariosAlunos } = getLcBeneficiaryState();
       if (isSummaryBlockVisible('beneficiario')) appendSection(container, 'Beneficiário', (section) => {
         if (lcAluno) {
           appendCopyRow(section, 'Aluno', lcAluno.nome);
           appendCopyRow(section, 'CPF', lcAluno.cpf, true, true);
-          if (!lcAluno.cpf) section.appendChild(createElement('p', 'suape-beneficiary-note', 'CPF do aluno não encontrado: confira na Lista de credores.'));
+          if (!lcAluno.cpf) {
+            section.appendChild(createElement(
+              'p',
+              'suape-beneficiary-note',
+              lcSingle
+                ? 'CPF do aluno não encontrado no processo nem no cadastro do SUAP.'
+                : 'CPF do aluno não encontrado: confira na Lista de credores.',
+            ));
+          }
         } else if (lcVariosAlunos) {
-          appendCopyRow(section, 'Alunos', `${lc.found} alunos (ver Lista de credores)`);
+          const count = (lc.found ?? 0) > 1 ? lc.found : lc.expected;
+          appendCopyRow(section, 'Alunos', `${count} alunos (ver Lista de credores)`);
         } else {
           appendCopyRow(section, 'Nome', process.beneficiario);
           appendCopyRow(section, 'CPF/CNPJ', process.cpfCnpj, true, true);
@@ -1272,6 +1363,38 @@
           appendCopyRow(section, `Valor NF${suffix}`, invoice.valor);
         });
         contratosNotes(full.contratos_instrumento_cobranca).forEach((text) => section.appendChild(createElement('p', 'suape-beneficiary-note', text)));
+        const contratosLinks = buildContratosInvoiceLinks(
+          invoices,
+          full.contratos_instrumento_cobranca,
+          state.authSession?.campusUasg || state.campusUasg,
+          state.financeSummary?.contrato?.apiContratoId,
+        );
+        if (contratosLinks.length) {
+          const footer = createElement('div', 'suape-contratos-links');
+          contratosLinks.forEach(({ numero, href, editHref }) => {
+            if (href) {
+              const label = contratosLinks.length === 1 ? 'Abrir no Contratos.gov.br ↗' : `Contratos.gov.br · NF ${numero} ↗`;
+              const link = createElement('a', 'suape-button suape-button-secondary suape-full suape-contratos-link', label);
+              link.href = href;
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              link.dataset.action = 'open-contratos-fatura';
+              link.title = `Abrir instrumentos de cobrança filtrados pela NF ${numero} no Contratos.gov.br`;
+              footer.appendChild(link);
+            }
+            if (editHref) {
+              const editLabel = contratosLinks.length === 1 ? 'Editar instrumento de cobrança ↗' : `Editar IC · NF ${numero} ↗`;
+              const editLink = createElement('a', 'suape-button suape-button-secondary suape-full suape-contratos-link', editLabel);
+              editLink.href = editHref;
+              editLink.target = '_blank';
+              editLink.rel = 'noopener noreferrer';
+              editLink.dataset.action = 'edit-contratos-fatura';
+              editLink.title = `Abrir edição do instrumento de cobrança da NF ${numero} no Contratos.gov.br`;
+              footer.appendChild(editLink);
+            }
+          });
+          section.appendChild(footer);
+        }
       });
       if (isSummaryBlockVisible('dados-bancarios')) appendSection(container, 'Dados bancários', (section) => {
         appendCopyRow(section, 'Banco', bank.banco);
@@ -1782,6 +1905,7 @@
     renderFinanceInto();
   }
   function renderFinanceSummary(summary) {
+    const previousApiContratoId = state.financeSummary?.contrato?.apiContratoId ?? null;
     state.financeSummary = summary;
     state.hasFinanceSummary = true;
     state.financeLoadingMessage = '';
@@ -1790,6 +1914,13 @@
       : '';
     window.__siagesLatestFinanceSummary = summary;
     persistProcessState();
+    const nextApiContratoId = summary?.contrato?.apiContratoId ?? null;
+    const hasMatchedFaturaIds = Boolean(state.snapshot?.process?.dadosCompletos?.contratos_instrumento_cobranca?.api_fatura_ids?.length);
+    if (nextApiContratoId !== previousApiContratoId && hasMatchedFaturaIds) {
+      renderSummary();
+      persistProcessState();
+      return;
+    }
     if (!summary || summary.status === 'missing-process' || summary.status === 'missing-beneficiary') { removeFinancePanel(); persistProcessState(); return; }
     renderFinanceInto();
     persistProcessState();
@@ -2531,6 +2662,9 @@
   function renderLcCard(container) {
     const status = state.lcStatus;
     if (!status || status.suapId !== getProcessId()) return;
+    // Lista de credores serve apenas para 2 ou mais estudantes: com 1 aluno nao exibe o card.
+    if (status.stage === 'single') return;
+    if (['ready', 'existing'].includes(status.stage) && status.found === 1 && !(status.expected && status.expected > 1)) return;
     const section = createElement('section', 'suape-section suape-lc-card');
     section.dataset.stage = status.stage;
     section.setAttribute('aria-live', 'polite');
@@ -2646,7 +2780,8 @@
     const modal = createElement('div', 'suape-bdocs-modal');
     const header = createElement('div', 'suape-bdocs-modal-header');
     const titleBox = document.createElement('div');
-    const beneficiaryName = state.snapshot?.process?.beneficiario || docs.cpfCnpj || 'Beneficiário';
+    const { lcAluno } = getLcBeneficiaryState();
+    const beneficiaryName = lcAluno?.nome || state.snapshot?.process?.beneficiario || docs.cpfCnpj || 'Beneficiário';
     titleBox.append(
       createElement('h3', 'suape-bdocs-modal-title', 'RPs e NPs do beneficiário'),
       createElement('p', 'suape-bdocs-modal-sub', `${beneficiaryName} · ${docs.total || docs.items.length} documento(s)`),
@@ -2902,6 +3037,10 @@
         if (isSiagesFrameMessage(event, frame, 'siages:suap-process-beneficiary-docs')) {
           const payload = event.data.payload;
           if (!payload || payload.suapId !== getProcessId()) return;
+          const { lcAluno } = getLcBeneficiaryState();
+          const lcAlunoDigits = String(lcAluno?.cpf || '').replace(/\D/g, '');
+          const payloadDigits = String(payload.cpfCnpj || '').replace(/\D/g, '');
+          if (lcAlunoDigits && payloadDigits && payloadDigits !== lcAlunoDigits) return;
           if (payload.append && state.beneficiaryDocs?.cpfCnpj === payload.cpfCnpj) {
             const seen = new Set((state.beneficiaryDocs.items || []).map((item) => item.id));
             const merged = [...(state.beneficiaryDocs.items || [])];
@@ -3081,7 +3220,7 @@
     }
     return undefined;
   });
-  window.__siagesSuapProcessDocument = { isScannedDocumentPage, getProcessId, getProcessNumber, buildContext, parseProcessRoute, installToolkit, installButton: installToolkit, installFinancePanel: openProcessBridge, openFinanceBridge: openProcessBridge, renderFinanceSummary, renderAiPanel, openModal, closeModal, consumeDespachoHash, openBeneficiaryDocsModal, closeBeneficiaryDocsModal, openDocumentAnalysisModal, closeDocumentAnalysisModal, scanDocumentCards, installDocumentAnalysis, disposeDocumentAnalysis, classifyDocumentForAnalysis, downloadProcessPdfFromSuap, htmlToBlockText, collectLcDocumentSources, collectLcDocuments, parseAlunoPage, fetchAlunosByMatricula, readDefinitionField, renderLcCard, requestLcRebuild, normalizeSnippetKey, selectTab, retrySync, requestReextraction, collectDocumentTexts, applyToolkitTheme, toggleMaximized, toggleCollapsed, syncProcessToRegistry };
+  window.__siagesSuapProcessDocument = { isScannedDocumentPage, getProcessId, getProcessNumber, buildContext, parseProcessRoute, installToolkit, installButton: installToolkit, installFinancePanel: openProcessBridge, openFinanceBridge: openProcessBridge, renderFinanceSummary, renderAiPanel, openModal, closeModal, consumeDespachoHash, openBeneficiaryDocsModal, closeBeneficiaryDocsModal, openDocumentAnalysisModal, closeDocumentAnalysisModal, scanDocumentCards, installDocumentAnalysis, disposeDocumentAnalysis, classifyDocumentForAnalysis, downloadProcessPdfFromSuap, htmlToBlockText, collectLcDocumentSources, collectLcDocuments, parseAlunoPage, fetchAlunosByMatricula, readDefinitionField, renderLcCard, requestLcRebuild, normalizeSnippetKey, selectTab, retrySync, requestReextraction, collectDocumentTexts, applyToolkitTheme, toggleMaximized, toggleCollapsed, syncProcessToRegistry, normalizeContratosInvoiceNumber, buildContratosFaturaUrl, buildContratosEditUrl };
   if (!window.__SIAGES_SUAP_PROCESS_TEST__) {
     void Promise.resolve(installToolkit()).then(() => {
       const acao = consumeDespachoHash();

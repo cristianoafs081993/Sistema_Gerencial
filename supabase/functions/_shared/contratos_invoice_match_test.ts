@@ -28,6 +28,7 @@ function fatura(overrides: Partial<FaturaCandidate>): FaturaCandidate {
   return {
     id: "f1",
     api_fatura_id: 1001,
+    api_contrato_id: 684807,
     contrato_api_id: "c1",
     numero_instrumento_cobranca: "4987",
     tipo_instrumento_cobranca: "Nota Fiscal",
@@ -147,6 +148,7 @@ Deno.test("duas notas no mesmo processo somam o valor e juntam os empenhos", () 
   ], texto, null);
   assertEquals(match.faturas.length, 2, "duas notas");
   const block = buildContratosBlock(match, new Date("2026-12-16T12:00:00Z"));
+  assertEquals(block.api_contrato_ids, [684807, 684807], "api_contrato_ids");
   assertEquals(block.val_nf, "12.500,50", "valor somado");
   assertEquals(block.empenhos, ["2026NE000123", "2026NE000200"], "empenhos");
   assertEquals(block.notas_fiscais[0], { numero: "4987", data_emissao: "05/12/2026", valor: "10.000,00" }, "nota no formato do painel");
@@ -211,8 +213,8 @@ Deno.test("busca so os contratos dos CNPJs do texto e nao consulta o banco sem C
   const client = {
     from: (table: string) => {
       calls.push(`from:${table}`);
-      if (table === "contratos_api") return query([{ id: "c1", numero: "00012/2026", fornecedor_documento: CNPJ, fornecedor_nome: "EMPRESA LTDA" }]);
-      const { contrato_numero: _c, fornecedor_documento: _d, fornecedor_nome: _n, ...row } = fatura({});
+      if (table === "contratos_api") return query([{ id: "c1", api_contrato_id: 684807, numero: "00012/2026", fornecedor_documento: CNPJ, fornecedor_nome: "EMPRESA LTDA" }]);
+      const { api_contrato_id: _ac, contrato_numero: _c, fornecedor_documento: _d, fornecedor_nome: _n, ...row } = fatura({});
       return query([row]);
     },
   };
@@ -220,6 +222,6 @@ Deno.test("busca so os contratos dos CNPJs do texto e nao consulta o banco sem C
   assertEquals([semCnpj.rule, calls.length], ["sem_cnpj_no_texto", 0], "sem consulta");
 
   const match = await findContratosMatch(client, nota, "23035.000123.2026-11");
-  assertEquals([match.status, match.faturas[0]?.fornecedor_nome], ["matched", "EMPRESA LTDA"], "casou com o contrato");
+  assertEquals([match.status, match.faturas[0]?.fornecedor_nome, match.faturas[0]?.api_contrato_id], ["matched", "EMPRESA LTDA", 684807], "casou com o contrato");
   assert(calls.includes(`in:"fornecedor_documento"=${JSON.stringify([CNPJ])}`), `filtro por CNPJ: ${calls.join(" ")}`);
 });

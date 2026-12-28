@@ -6,13 +6,13 @@ Extensão 1.9.92, lista de credores automática: em processo de bolsa, `process-
 1. pede os documentos (`siages:suap-lc-documents-request`);
 2. a extensão responde com o texto dos documentos eletrônicos e o PDF dos anexados (`siages:suap-lc-documents-result`);
 3. `runSuapLcAutoBuild` extrai os alunos por script e chama a IA `extrair-bolsistas-documento` só se o script falhar;
-4. cruza com `lc_credores` e salva em `lc_saved_lists` (`suap_id`, `origin = 'extensao'`);
-5. publica `siages:suap-lc-status` para o card do painel.
+4. quando há **dois ou mais estudantes** (ou total declarado ≥ 2), cruza com `lc_credores` e salva em `lc_saved_lists` (`suap_id`, `origin = 'extensao'`); com apenas 1 estudante (desde 1.9.174), não monta nem salva lista, emite `stage: 'single'` com `beneficiario: { nome, cpf }` e dispara a consulta de RPs/NPs pelo CPF do aluno;
+5. publica `siages:suap-lc-status` para o painel (ocultando o card Lista de credores quando `stage === 'single'`).
 Se já há lista do processo, ela é mantida. `siages:suap-lc-rebuild` remonta. O link do card abre `/lc?lista=<id>`, que abre a grade direto e remove o parâmetro da URL. Contrato: [LC](../data-import/LC.md#montagem-automática-pela-extensão-processos-de-bolsa-1992) e [API_CATALOG](../integrations/API_CATALOG.md).
 
 Extensão 1.9.91: `Ctrl+K → Preencher dedução DOB035` abre uma entrada local para valores conferidos. A ação identifica o processo e a situação no formulário SIAFI, e preenche apenas os campos comuns do item DOB035 aberto, sem confirmar ou registrar; opção local lê valor explicitamente rotulado em trecho colado pelo usuário. Detalhes e limites: [SIAFI_DEDUCOES_MAPEAMENTO](../integrations/SIAFI_DEDUCOES_MAPEAMENTO.md).
 
-Extensão 1.9.131: no painel do processo, o bloco "Documento e pagamento" avisa quando fornecedor, nota, valor e empenho vieram do Contratos.gov.br (`dados_completos.contratos_instrumento_cobranca`), com as divergências em relação à leitura do PDF e o número de nota corrigido pela chave de acesso.
+Extensão 1.9.131: no painel do processo, o bloco "Documento e pagamento" avisa quando fornecedor, nota, valor e empenho vieram do Contratos.gov.br (`dados_completos.contratos_instrumento_cobranca`), com as divergências em relação à leitura do PDF e o número de nota corrigido pela chave de acesso. Desde a 1.9.174, o bloco também oferece link direto (`Abrir no Contratos.gov.br ↗` ou um link por NF quando há várias) para `https://contratos.comprasnet.gov.br/gescon/fatura?numero=<nf>&ug_ic=<uasg>` deixando a listagem já filtrada no Contratos.gov.br (inclusive para contratos descentralizados, sem depender da API pública); quando os IDs `(api_contrato_id, api_fatura_id)` existem no SIAGES (`contratos_instrumento_cobranca.api_contrato_ids` / `api_fatura_ids` ou fallback `financeSummary.contrato.apiContratoId`), inclui também o botão direto `Editar instrumento de cobrança ↗` (`https://contratos.comprasnet.gov.br/autenticarautomatica-v2?destino=meus-contratos%2F<contrato_id>%2Finstrumento-cobranca%2F<fatura_id>%2Fedit`).
 
 Extensão 1.9.130: menu da conta do popup ganha "Chave do Gemini (IA)" para cadastrar, trocar e apagar a chave própria do Gemini, com as mesmas RPCs do site. Detalhes em [Chave do Gemini (IA)](#chave-do-gemini-ia).
 

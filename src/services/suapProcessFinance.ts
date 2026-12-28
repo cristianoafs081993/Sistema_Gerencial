@@ -26,6 +26,7 @@ export type SuapProcessFinanceSummary = {
   };
   contrato?: {
     numero: string;
+    apiContratoId?: number;
   };
   escopoContrato: boolean;
   totais: {
@@ -291,6 +292,15 @@ export function buildSuapProcessFinanceSummary(input: BuildFinanceSummaryInput):
   const apiContratos = resolveApiContratos(input.contratosApi, contratoNumero, beneficiaryName, beneficiaryDocument);
   const apiContratoIds = new Set(apiContratos.map((contrato) => contrato.id));
   const contratoNumeroByApiId = new Map(apiContratos.map((contrato) => [contrato.id, normalizeContratoNumero(contrato.numero)] as const));
+  const uniqueApiContratoNumericIds = Array.from(new Set(
+    apiContratos
+      .map((contrato) => Number(contrato.api_contrato_id))
+      .filter((id) => Number.isInteger(id) && id > 0),
+  ));
+  const resolvedApiContratoId = uniqueApiContratoNumericIds.length === 1 ? uniqueApiContratoNumericIds[0] : undefined;
+  const resolvedContrato = base.contrato
+    ? { ...base.contrato, ...(resolvedApiContratoId ? { apiContratoId: resolvedApiContratoId } : {}) }
+    : undefined;
 
   const apiEmpenhos = input.contratosApiEmpenhos.filter((empenho) => {
     if (!apiContratoIds.has(empenho.contrato_api_id)) return false;
@@ -341,7 +351,7 @@ export function buildSuapProcessFinanceSummary(input: BuildFinanceSummaryInput):
     saldo: acc.saldo + empenho.saldo,
   }), emptyTotals);
 
-  return { ...base, status: empenhos.length > 0 ? 'ready' : 'empty', totais, empenhos };
+  return { ...base, ...(resolvedContrato ? { contrato: resolvedContrato } : {}), status: empenhos.length > 0 ? 'ready' : 'empty', totais, empenhos };
 }
 
 async function loadLiquidacoesForEmpenhos(

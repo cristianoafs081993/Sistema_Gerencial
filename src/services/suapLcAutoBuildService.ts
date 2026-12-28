@@ -231,16 +231,43 @@ function buildListName(info: SuapLcProcessInfo): string {
   return (assunto ? `${assunto} — ${processLabel}` : `Processo ${processLabel}`).slice(0, 160);
 }
 
+function buildBeneficiary(nome: string | undefined, cpf: string | undefined): { nome: string; cpf: string } | undefined {
+  const cleanCpf = onlyDigits(cpf);
+  const cleanNome = (nome || '').trim();
+  if (!cleanNome && !cleanCpf) return undefined;
+  return {
+    nome: cleanNome,
+    cpf: cleanCpf.length === 11 ? formatCpf(cleanCpf) : cleanCpf,
+  };
+}
+
+/** Lista de credores so faz sentido com dois ou mais estudantes. */
+function isSingleStudentOnly(count: number, expected?: number): boolean {
+  return count === 1 && (expected === undefined || expected <= 1);
+}
+
+function statusFromSingleStudent(
+  suapId: string,
+  student: { nome?: string; cpf?: string } | undefined,
+  meta: { expected?: number; method?: 'script' | 'ia'; warnings?: string[] },
+): SuapExtensionLcStatus {
+  const beneficiario = buildBeneficiary(student?.nome, student?.cpf);
+  return {
+    ...(beneficiario ? { beneficiario } : {}),
+    suapId,
+    stage: 'single',
+    message: 'Apenas 1 estudante identificado; Lista de credores não é necessária.',
+    found: 1,
+    ...(meta.expected !== undefined ? { expected: meta.expected } : {}),
+    ...(meta.method ? { method: meta.method } : {}),
+    ...(meta.warnings?.length ? { warnings: meta.warnings } : {}),
+  };
+}
+
 function statusFromList(suapId: string, list: LcSavedList<LcGridRow>, stage: 'ready' | 'existing', message: string): SuapExtensionLcStatus {
   const extraction = list.extraction;
-  // Com um aluno so, ele e o beneficiario do processo (o card Beneficiario do painel usa este dado
-  // no lugar do extrator geral, que pode ter escolhido o servidor que abriu o processo).
-  const single = list.rows.length === 1 ? list.rows[0] : undefined;
-  const singleCpf = onlyDigits(single?.cpf);
-  const singleNome = single?.nome?.trim() || '';
-  const beneficiario = single && (singleNome || singleCpf)
-    ? { nome: singleNome, cpf: singleCpf.length === 11 ? formatCpf(singleCpf) : singleCpf }
-    : undefined;
+  const single = isSingleStudentOnly(list.rows.length, extraction?.expected) ? list.rows[0] : undefined;
+  const beneficiario = buildBeneficiary(single?.nome, single?.cpf);
   return {
     ...(beneficiario ? { beneficiario } : {}),
     suapId,
@@ -280,6 +307,13 @@ export async function runSuapLcAutoBuild(
   try {
     const existing = await deps.findExisting(suapId);
     if (existing && !options.force) {
+      if (isSingleStudentOnly(existing.rows.length, existing.extraction?.expected)) {
+        return emit(statusFromSingleStudent(suapId, existing.rows[0], {
+          expected: existing.extraction?.expected,
+          method: existing.extraction?.method,
+          warnings: existing.extraction?.warnings,
+        }));
+      }
       return emit(statusFromList(suapId, existing, 'existing', 'Lista de credores já montada para este processo.'));
     }
 
@@ -339,6 +373,12 @@ export async function runSuapLcAutoBuild(
     if (records.some((record) => !onlyDigits(record.cpf))) {
       emit({ suapId, stage: 'reading', message: 'Buscando no SUAP o CPF dos alunos informados pela matrícula...' });
       records = await resolveRecordsByMatricula(records, deps, warnings);
+    }
+
+    // Lista de credores serve apenas quando ha dois ou mais estudantes. Com apenas um, devolve o
+    // beneficiario (para o card Beneficiario e consulta de RPs/NPs) sem montar nem salvar lista.
+    if (isSingleStudentOnly(records.length, expected)) {
+      return emit(statusFromSingleStudent(suapId, records[0], { expected, method, warnings }));
     }
 
     if (expected !== undefined && records.length < expected) {

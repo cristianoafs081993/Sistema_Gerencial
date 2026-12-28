@@ -145,6 +145,12 @@ Lista de credores automática 1.9.92: as regressões ficam em:
 - `LC.test.tsx`: `?lista=`, lista inexistente, origem, montagem manual (busca na LC e inclusão direta) e cópia de listas anteriores;
 - Deno `_shared/bolsistas_extraction_test.ts`.
 
+Aluno único em processo de bolsa sem Lista de credores e com RPs/NPs (extensão 1.9.174):
+- `suapLcAutoBuildService.test.ts`: com 1 aluno (sem `expected >= 2`), não carrega `lc_credores` nem salva em `lc_saved_lists`, emite `stage: 'single'` com `beneficiario` (inclusive após resolver matrícula no SUAP ou ao reabrir lista antiga de 1 aluno); com 1 aluno extraído mas `expected >= 2`, mantém a montagem da lista;
+- `SuapExtensionProcessInfo.test.tsx`: ao receber `beneficiario.cpf` do aluno único, consulta `transparenciaService.getDocumentosPorFavorecido` pelo CPF do aluno e publica `siages:suap-process-beneficiary-docs`, prevalecendo sobre o CPF do extrator geral;
+- `suapProcessDocumentExtension.test.ts`: `stage: 'single'` (e status legado em cache com `found === 1`) oculta `.suape-lc-card`, exibe `Aluno` e `CPF` no card Beneficiário, ignora RPs/NPs de outro CPF e exibe o card e modal de RPs/NPs com os dados da aluna; link `Abrir no Contratos.gov.br ↗` em **Documento e pagamento** gera `https://contratos.comprasnet.gov.br/gescon/fatura?numero=<nf>&ug_ic=<uasg>` (normalizando `2.312` / `000.101`, respeitando `numeros_corrigidos_pela_chave`, suportando múltiplas NFs e omitindo quando não há NF) e, quando `(api_contrato_id, api_fatura_id)` existem (direto no bloco ou via `financeSummary.contrato.apiContratoId`), exibe também `Editar instrumento de cobrança ↗` (`autenticarautomatica-v2?destino=meus-contratos%2F...%2Fedit`);
+- `suapExtensionPackage.test.ts`: versão `1.9.174`.
+
 Matrícula no lugar do CPF 1.9.94 (processo 507612), regressões em:
 - `bolsistasPdfService.test.ts`: matrícula no rótulo `CPF`, rótulo `Matrícula` com nome em `Nome:` e documento com CPF sem usar a busca por matrícula;
 - `bolsistas_extraction_test.ts`: matrícula no campo `cpf`, no nome e em campo próprio, sem contar como CPF inválido;

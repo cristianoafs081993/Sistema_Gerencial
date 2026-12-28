@@ -209,7 +209,10 @@ describe('runSuapLcAutoBuild', () => {
         ? new Promise<never>(() => undefined)
         : { records: [], warnings: [], imageOnlyPages: 2 })),
       extractWithAi: vi.fn(async () => ({
-        records: [{ cpf: '529.982.247-25', nome: 'ALUNA FICTICIA UM', banco: '001', agencia: '1234', conta: '12345678-9', sourceFile: 'Relação escaneada' }],
+        records: [
+          { cpf: '529.982.247-25', nome: 'ALUNA FICTICIA UM', banco: '001', agencia: '1234', conta: '12345678-9', sourceFile: 'Relação escaneada' },
+          { cpf: '111.444.777-35', nome: 'ALUNO FICTICIO DOIS', banco: '260', agencia: '0001', conta: '9876543-2', sourceFile: 'Relação escaneada' },
+        ],
       })),
     });
 
@@ -217,7 +220,7 @@ describe('runSuapLcAutoBuild', () => {
 
     expect(deps.extractWithAi).toHaveBeenCalledWith(expect.objectContaining({ document: pdf }));
     expect(save.mock.calls[0][0].extraction?.warnings).toContain('PDF que trava: leitura do PDF excedeu o tempo limite.');
-    expect(result).toMatchObject({ stage: 'ready', method: 'ia', found: 1 });
+    expect(result).toMatchObject({ stage: 'ready', method: 'ia', found: 2 });
   });
 
   it('em auxilio com a lista na planilha anexa, envia a planilha (nao o despacho) para a IA quando o script nao le', async () => {
@@ -232,7 +235,10 @@ describe('runSuapLcAutoBuild', () => {
       ]),
       extractFromPdf: vi.fn(async () => ({ records: [], warnings: [] })),
       extractWithAi: vi.fn(async () => ({
-        records: [{ cpf: '529.982.247-25', nome: 'ALUNA FICTICIA UM', banco: '001', agencia: '1234', conta: '12345678-9', sourceFile: planilha.title, valor: 150 }],
+        records: [
+          { cpf: '529.982.247-25', nome: 'ALUNA FICTICIA UM', banco: '001', agencia: '1234', conta: '12345678-9', sourceFile: planilha.title, valor: 150 },
+          { cpf: '111.444.777-35', nome: 'ALUNO FICTICIO DOIS', banco: '260', agencia: '0001', conta: '9876543-2', sourceFile: planilha.title, valor: 150 },
+        ],
       })),
     });
 
@@ -240,7 +246,7 @@ describe('runSuapLcAutoBuild', () => {
 
     expect(deps.extractFromPdf).toHaveBeenCalledWith(planilha);
     expect(deps.extractWithAi).toHaveBeenCalledWith(expect.objectContaining({ document: planilha }));
-    expect(result).toMatchObject({ stage: 'ready', method: 'ia', found: 1 });
+    expect(result).toMatchObject({ stage: 'ready', method: 'ia', found: 2 });
   });
 
   // Processo 507612: o servidor informou a matricula do aluno no lugar do CPF.
@@ -249,31 +255,69 @@ describe('runSuapLcAutoBuild', () => {
     aluno('ALUNA FICTICIA BOLSISTA', '20251030480001', '20251030480001', 'CAIXA', '0805', '00011969-3'),
   ].join('\n'));
 
-  it('busca no SUAP o CPF do aluno informado pela matricula e o devolve como beneficiario', async () => {
+  it('com apenas um estudante, nao monta nem salva lista e devolve o beneficiario apos resolver a matricula', async () => {
     const resolveMatriculas = vi.fn(async () => new Map([['20251030480001', { cpf: '529.982.247-25', nome: 'Aluna Ficticia Bolsista Oficial' }]]));
     const { deps, save } = makeDeps({ requestDocuments: vi.fn(async () => [requerimentoComMatricula]), resolveMatriculas });
     const result = await runSuapLcAutoBuild(info, deps);
 
     expect(resolveMatriculas).toHaveBeenCalledWith(['20251030480001']);
     expect(deps.extractWithAi).not.toHaveBeenCalled();
-    const input = save.mock.calls[0][0];
-    // O CPF obtido cruza com a LC (que tem outra conta para esse CPF).
-    expect(input.rows.map((row) => [row.cpf, row.nome, row.status])).toEqual([['52998224725', 'Aluna Ficticia Bolsista Oficial', 'conta_nao_encontrada']]);
-    expect(input.extraction?.warnings).toContain('1 aluno(s) identificado(s) pela matrícula: CPF obtido do cadastro do aluno no SUAP.');
-    expect(result).toMatchObject({ stage: 'ready', found: 1, beneficiario: { nome: 'Aluna Ficticia Bolsista Oficial', cpf: '529.982.247-25' } });
+    expect(deps.loadLcRows).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      stage: 'single',
+      found: 1,
+      beneficiario: { nome: 'Aluna Ficticia Bolsista Oficial', cpf: '529.982.247-25' },
+    });
+    expect(result?.listId).toBeUndefined();
+    expect(result?.warnings).toContain('1 aluno(s) identificado(s) pela matrícula: CPF obtido do cadastro do aluno no SUAP.');
   });
 
-  it('mantem o aluno sem CPF, com aviso e pendencia, quando a matricula nao e encontrada no SUAP', async () => {
+  it('com apenas um estudante sem CPF encontrado no SUAP, nao salva lista e mantem o aviso no status single', async () => {
     const resolveMatriculas = vi.fn(async () => new Map());
     const { deps, save } = makeDeps({ requestDocuments: vi.fn(async () => [requerimentoComMatricula]), resolveMatriculas });
     const result = await runSuapLcAutoBuild(info, deps);
 
-    const input = save.mock.calls[0][0];
-    expect(input.rows).toHaveLength(1);
-    expect(input.rows[0]).toMatchObject({ cpf: '', nome: 'ALUNA FICTICIA BOLSISTA', status: 'aluno_nao_encontrado', contaPdf: expect.stringContaining('11969') });
-    expect(input.rows[0].id).toContain('mat20251030480001');
+    expect(save).not.toHaveBeenCalled();
     expect(result?.warnings?.some((warning) => warning.includes('matrícula 20251030480001'))).toBe(true);
-    expect(result).toMatchObject({ stage: 'ready', found: 1, pendencias: 1, beneficiario: { nome: 'ALUNA FICTICIA BOLSISTA', cpf: '' } });
+    expect(result).toMatchObject({
+      stage: 'single',
+      found: 1,
+      beneficiario: { nome: 'ALUNA FICTICIA BOLSISTA', cpf: '' },
+    });
+    expect(result?.listId).toBeUndefined();
+  });
+
+  it('lista existente antiga com apenas 1 aluno e tratada como single sem expor listId', async () => {
+    const existing: LcSavedList<LcGridRow> = {
+      id: '44444444-4444-4444-8444-444444444444', name: 'Bolsa unica', createdAt: '', updatedAt: '', sourcePdfNames: [],
+      rows: [{ nome: 'MARINA SANTANA', cpf: '11625549407', status: 'aluno_nao_encontrado' } as LcGridRow],
+      suapId: '505643', origin: 'extensao',
+      extraction: { method: 'ia', documents: [], found: 1, pendencias: 1, warnings: [], builtAt: '' },
+    };
+    const { deps, save } = makeDeps({ findExisting: vi.fn(async () => existing) });
+    const result = await runSuapLcAutoBuild(info, deps);
+
+    expect(deps.requestDocuments).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      stage: 'single',
+      found: 1,
+      beneficiario: { nome: 'MARINA SANTANA', cpf: '116.255.494-07' },
+    });
+    expect(result?.listId).toBeUndefined();
+  });
+
+  it('mantem a montagem da lista quando apenas 1 aluno foi extraido mas o documento declara 2 ou mais bolsas', async () => {
+    const { deps, save } = makeDeps({
+      requestDocuments: vi.fn(async () => [textDoc('2', 'Ofício', oficio(2, [ALUNO_A]))]),
+      extractWithAi: vi.fn(async () => ({ records: [] })),
+    });
+    const result = await runSuapLcAutoBuild(info, deps);
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ stage: 'ready', found: 1, expected: 2 });
+    expect(result?.beneficiario).toBeUndefined();
   });
 
   it('nao informa beneficiario quando a lista tem varios alunos', async () => {

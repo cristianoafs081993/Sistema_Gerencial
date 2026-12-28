@@ -494,6 +494,81 @@ describe('SuapExtensionProcessInfo', () => {
       await waitFor(() => expect(runSuapLcAutoBuild).toHaveBeenCalledTimes(2));
       expect(vi.mocked(runSuapLcAutoBuild).mock.calls[1][2]).toEqual({ force: true });
     });
+
+    it('consulta RPs/NPs pelo CPF da aluna unica mesmo quando o extrator geral nao trouxe o CPF dela', async () => {
+      const postMessage = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => undefined);
+      vi.mocked(suapProcessosService.getBySuapId).mockResolvedValue({
+        id: 'process-1',
+        suapId: '987',
+        url: processContext.payload.processUrl,
+        status: 'success',
+        numProcesso: processContext.payload.processNumber,
+        beneficiario: 'PROFESSORA ORIENTADORA',
+        cpfCnpj: '111.444.777-35',
+      });
+      vi.mocked(suapProcessFinanceService.getSummaryBySuapId).mockResolvedValue({
+        status: 'empty',
+        escopoContrato: false,
+        contrato: null,
+        totais: null,
+        empenhos: [],
+      });
+      vi.mocked(transparenciaService.getDocumentosPorFavorecido).mockImplementation(async (cpf) => {
+        if (cpf.replace(/\D/g, '') === '52998224725') {
+          return {
+            total: 1,
+            data: [{
+              id: '2026RP000420',
+              valor_original: 800,
+              valor_pago: 800,
+              estado: 'PAGO',
+              processo: '23035.000987.2026-11',
+              favorecido_nome: 'MARINA SANTANA',
+              favorecido_documento: '529.982.247-25',
+              data_emissao: '2026-11-10',
+              empenho_numero: '2026NE000135',
+              itens: [],
+              situacoes: [],
+            }],
+          };
+        }
+        return { data: [], total: 0 };
+      });
+
+      render(<SuapExtensionProcessInfo />);
+      await sendContext(bolsaContext);
+      await waitFor(() => expect(runSuapLcAutoBuild).toHaveBeenCalledTimes(1));
+
+      const deps = vi.mocked(runSuapLcAutoBuild).mock.calls[0][1];
+      deps.onStatus({
+        suapId: '987',
+        stage: 'single',
+        message: 'Apenas 1 estudante identificado; Lista de credores não é necessária.',
+        found: 1,
+        beneficiario: { nome: 'MARINA SANTANA', cpf: '529.982.247-25' },
+      });
+
+      await waitFor(() => {
+        expect(transparenciaService.getDocumentosPorFavorecido).toHaveBeenCalledWith(
+          '529.982.247-25',
+          { page: 1, perPage: 50, client: extensionClient },
+        );
+        expect(postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            source: 'siages',
+            type: SUAP_EXTENSION_PROCESS_BENEFICIARY_DOCS_TYPE,
+            payload: expect.objectContaining({
+              suapId: '987',
+              cpfCnpj: '529.982.247-25',
+              total: 1,
+              items: [expect.objectContaining({ id: '2026RP000420', valorOriginal: 800 })],
+            }),
+          }),
+          SUAP_EXTENSION_ORIGIN,
+        );
+      });
+      postMessage.mockRestore();
+    });
   });
 
   it('consulta RPs/NPs do beneficiario e carrega paginas adicionais sob demanda', async () => {

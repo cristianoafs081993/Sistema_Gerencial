@@ -1795,13 +1795,48 @@ describe('process-document 1.9', () => {
       expect(beneficiarySection()).not.toHaveTextContent('Processo de bolsa: o beneficiário é o aluno.');
 
       frameMessage(frame, 'siages:suap-lc-status', {
-        suapId: '505643', stage: 'ready', message: 'Lista de credores montada com 1 aluno(s).',
-        listId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', found: 1, pendencias: 0, method: 'script',
+        suapId: '505643', stage: 'single', message: 'Apenas 1 estudante identificado; Lista de credores não é necessária.',
+        found: 1, method: 'script',
         beneficiario: { nome: 'ALUNA FICTICIA BOLSISTA', cpf: '529.982.247-25' },
       });
       expect(beneficiarySection()).toHaveTextContent('ALUNA FICTICIA BOLSISTA');
       expect(beneficiarySection()).toHaveTextContent('529.982.247-25');
       expect(beneficiarySection()).not.toHaveTextContent('PROFESSORA');
+      // Com apenas 1 estudante, o card Lista de credores nao aparece.
+      expect(document.querySelector('.suape-lc-card')).toBeNull();
+
+      // RPs/NPs da professora sao ignoradas; RPs/NPs da propria aluna aparecem no painel e no modal.
+      frameMessage(frame, 'siages:suap-process-beneficiary-docs', {
+        suapId: '505643', cpfCnpj: '111.444.777-35', total: 1, page: 1, perPage: 50, append: false,
+        items: [{ id: '2026RP000099', valorOriginal: 100, valorPago: 100, estado: 'PAGO' }],
+      });
+      expect(document.body).not.toHaveTextContent('2026RP000099');
+
+      frameMessage(frame, 'siages:suap-process-beneficiary-docs', {
+        suapId: '505643', cpfCnpj: '529.982.247-25', total: 5, page: 1, perPage: 50, append: false,
+        items: [
+          { id: '2026RP000101', valorOriginal: 800, valorPago: 0, estado: 'PENDENTE DE REALIZAÇÃO' },
+          { id: '2026RP000102', valorOriginal: 800, valorPago: 800, estado: 'PAGO' },
+          { id: '2026RP000103', valorOriginal: 800, valorPago: 800, estado: 'PAGO' },
+          { id: '2026RP000104', valorOriginal: 800, valorPago: 800, estado: 'PAGO' },
+          { id: '2026RP000105', valorOriginal: 800, valorPago: 800, estado: 'PAGO' },
+        ],
+      });
+      const rpsSection = Array.from(document.querySelectorAll('.suape-section'))
+        .find((section) => section.querySelector('.suape-section-title')?.textContent?.startsWith('RPs / NPs'));
+      expect(rpsSection).toHaveTextContent('2026RP000101');
+      (rpsSection?.querySelector('button.suape-full') as HTMLButtonElement | null)?.click();
+      expect(document.getElementById('siages-suap-beneficiary-docs-modal')).toHaveTextContent('ALUNA FICTICIA BOLSISTA');
+      expect(document.getElementById('siages-suap-beneficiary-docs-modal')).not.toHaveTextContent('PROFESSORA');
+      (document.querySelector('.suape-bdocs-modal-close') as HTMLButtonElement | null)?.click();
+
+      // Status legado em cache com 1 aluno tambem nao mostra o card Lista de credores.
+      frameMessage(frame, 'siages:suap-lc-status', {
+        suapId: '505643', stage: 'existing', message: 'Lista de credores já montada para este processo.',
+        listId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', found: 1, pendencias: 1, method: 'ia',
+        beneficiario: { nome: 'ALUNA FICTICIA BOLSISTA', cpf: '529.982.247-25' },
+      });
+      expect(document.querySelector('.suape-lc-card')).toBeNull();
 
       frameMessage(frame, 'siages:suap-lc-status', {
         suapId: '505643', stage: 'existing', message: 'Lista de credores já montada para este processo.',
@@ -1809,6 +1844,7 @@ describe('process-document 1.9', () => {
       });
       expect(beneficiarySection()).toHaveTextContent('10 alunos (ver Lista de credores)');
       expect(beneficiarySection()).not.toHaveTextContent('PROFESSORA');
+      expect(document.querySelector('.suape-lc-card')).toBeTruthy();
     });
 
     it('mostra o card com link para a lista no SIAGES e remonta sob confirmacao', async () => {
@@ -1950,5 +1986,133 @@ describe('process-document 1.9', () => {
 
     api.closeBeneficiaryDocsModal();
     expect(document.getElementById('siages-suap-beneficiary-docs-modal')).toBeNull();
+  });
+
+  it('exibe link direto filtrado para o Contratos.gov.br em Documento e pagamento (1 NF, varias NFs e correcao pela chave)', async () => {
+    localValues['siages-extension-session'] = {
+      accessToken: 'token-cn',
+      expiresAt: Math.floor(Date.now() / 1000) + 3600,
+      campusUasg: '158366',
+    };
+    const api = loadProcessScript() as ReturnType<typeof loadProcessScript> & {
+      normalizeContratosInvoiceNumber: (numero: string) => string;
+      buildContratosFaturaUrl: (numero: string, ugIc?: string) => string;
+      buildContratosEditUrl: (apiContratoId?: number | null, apiFaturaId?: number | null) => string;
+    };
+
+    expect(api.normalizeContratosInvoiceNumber('2.312')).toBe('2312');
+    expect(api.normalizeContratosInvoiceNumber('NF-e 000.002.312')).toBe('2312');
+    expect(api.normalizeContratosInvoiceNumber('2312-A')).toBe('2312-A');
+    expect(api.buildContratosFaturaUrl('2.312', '158366')).toBe('https://contratos.comprasnet.gov.br/gescon/fatura?numero=2312&ug_ic=158366');
+    expect(api.buildContratosFaturaUrl('2.312')).toBe('https://contratos.comprasnet.gov.br/gescon/fatura?numero=2312');
+    expect(api.buildContratosEditUrl(684807, 2605997)).toBe(
+      'https://contratos.comprasnet.gov.br/autenticarautomatica-v2?destino=meus-contratos%2F684807%2Finstrumento-cobranca%2F2605997%2Fedit',
+    );
+    expect(api.buildContratosEditUrl(684807, null)).toBe('');
+
+    await api.installToolkit();
+    await waitFor(() => expect(document.getElementById('siages-suap-finance-frame')).toBeTruthy());
+    const frame = document.getElementById('siages-suap-finance-frame') as HTMLIFrameElement;
+    const currentSuapId = api.getProcessId() || '321';
+    const sendSnapshot = (dadosCompletos: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: {
+        source: 'siages',
+        type: 'siages:suap-process-snapshot',
+        version: 1,
+        payload: {
+          fallback: { suapId: currentSuapId, processNumber: '23421.008125.2026-70' },
+          process: {
+            suapId: currentSuapId,
+            numProcesso: '23421.008125.2026-70',
+            status: 'success',
+            beneficiario: 'MERCATTO COMERCIALIZADORA DE ENERGIA LTDA',
+            cpfCnpj: '37.028.928/0001-94',
+            contrato: '00285/2025',
+            dadosCompletos,
+          },
+        },
+      },
+    }));
+
+    // 1 NF (caso 511468: NF 2.312)
+    sendSnapshot({
+      val_nf: 'R$ 9.763,58',
+      notas_fiscais: [{ numero: '2.312', data_emissao: '02/12/2026', valor: 'R$ 9.763,58' }],
+    });
+    let links = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-action="open-contratos-fatura"]'));
+    expect(links).toHaveLength(1);
+    expect(links[0].textContent).toContain('Abrir no Contratos.gov.br');
+    expect(links[0].href).toBe('https://contratos.comprasnet.gov.br/gescon/fatura?numero=2312&ug_ic=158366');
+    expect(links[0].target).toBe('_blank');
+    expect(links[0].rel).toBe('noopener noreferrer');
+
+    // Numero corrigido pela chave + IDs do Contratos.gov.br: exibe link filtrado e link direto de edicao
+    sendSnapshot({
+      val_nf: 'R$ 9.763,58',
+      notas_fiscais: [{ numero: '2312', data_emissao: '02/12/2026', valor: 'R$ 9.763,58' }],
+      contratos_instrumento_cobranca: {
+        fonte: 'contratos.gov.br',
+        api_fatura_ids: [2605997],
+        api_contrato_ids: [684807],
+        notas_fiscais: [{ numero: '2312', data_emissao: '15/12/2026', valor: 'R$ 9.763,58' }],
+        numeros_corrigidos_pela_chave: [{ lancado: '2312-A', chave: '2312' }],
+        divergencias: [],
+      },
+    });
+    links = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-action="open-contratos-fatura"]'));
+    expect(links).toHaveLength(1);
+    expect(links[0].href).toBe('https://contratos.comprasnet.gov.br/gescon/fatura?numero=2312-A&ug_ic=158366');
+    let editLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-action="edit-contratos-fatura"]'));
+    expect(editLinks).toHaveLength(1);
+    expect(editLinks[0].textContent).toContain('Editar instrumento de cobrança');
+    expect(editLinks[0].href).toBe(
+      'https://contratos.comprasnet.gov.br/autenticarautomatica-v2?destino=meus-contratos%2F684807%2Finstrumento-cobranca%2F2605997%2Fedit',
+    );
+
+    // Registro legado (so api_fatura_ids, sem api_contrato_ids): usa apiContratoId vindo do resumo financeiro
+    sendSnapshot({
+      val_nf: 'R$ 9.763,58',
+      notas_fiscais: [{ numero: '2312', data_emissao: '02/12/2026', valor: 'R$ 9.763,58' }],
+      contratos_instrumento_cobranca: {
+        fonte: 'contratos.gov.br',
+        api_fatura_ids: [2605997],
+        notas_fiscais: [{ numero: '2312', data_emissao: '15/12/2026', valor: 'R$ 9.763,58' }],
+        divergencias: [],
+      },
+    });
+    expect(document.querySelectorAll('a[data-action="edit-contratos-fatura"]')).toHaveLength(0);
+    api.renderFinanceSummary({
+      status: 'ready',
+      escopoContrato: true,
+      contrato: { numero: '00285/2025', apiContratoId: 684807 },
+      totais: { empenhado: 10000, saldo: 9763.58 },
+      empenhos: [{ id: 'e1', numero: '2026NE000010', origem: 'local', empenhado: 10000, saldo: 9763.58, liquidacoes: [] }],
+    });
+    editLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-action="edit-contratos-fatura"]'));
+    expect(editLinks).toHaveLength(1);
+    expect(editLinks[0].href).toBe(
+      'https://contratos.comprasnet.gov.br/autenticarautomatica-v2?destino=meus-contratos%2F684807%2Finstrumento-cobranca%2F2605997%2Fedit',
+    );
+
+    // Varias NFs: um link filtrado por NF
+    sendSnapshot({
+      val_nf: 'R$ 1.500,00',
+      notas_fiscais: [
+        { numero: '000.101', data_emissao: '01/12/2026', valor: 'R$ 700,00' },
+        { numero: 'NF 000.102', data_emissao: '02/12/2026', valor: 'R$ 800,00' },
+      ],
+    });
+    links = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-action="open-contratos-fatura"]'));
+    expect(links).toHaveLength(2);
+    expect(links.map((a) => [a.textContent, a.href])).toEqual([
+      ['Contratos.gov.br · NF 101 ↗', 'https://contratos.comprasnet.gov.br/gescon/fatura?numero=101&ug_ic=158366'],
+      ['Contratos.gov.br · NF 102 ↗', 'https://contratos.comprasnet.gov.br/gescon/fatura?numero=102&ug_ic=158366'],
+    ]);
+
+    // Sem NF (ex.: bolsa): nao exibe link do Contratos.gov.br
+    sendSnapshot({ val_nf: 'R$ 800,00', notas_fiscais: [] });
+    expect(document.querySelectorAll('a[data-action="open-contratos-fatura"]')).toHaveLength(0);
   });
 });

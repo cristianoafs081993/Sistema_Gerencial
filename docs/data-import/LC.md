@@ -129,8 +129,8 @@ Nesses processos os ofícios da COAES não trazem os alunos ("conforme detalhame
    - O script, sem nenhum CPF no documento, procura o aluno pela matrícula: `Nome (matrícula)`, `Matrícula: …` ou a matrícula no rótulo `CPF`, desde que o trecho seguinte traga agência e conta. O registro sai com `cpf: ''` e `matricula`.
    - A IA também devolve `matricula`: número só com dígitos que não é CPF válido vira matrícula, em vez de ser descartado como CPF inválido.
    - Antes do cruzamento, a montagem pede à extensão o cadastro de cada aluno (`/edu/aluno/<matrícula>/`, com a sessão do SUAP) e preenche o CPF e o nome oficial. Quem não for encontrado segue sem CPF, como `aluno_nao_encontrado`, com o aviso "… o CPF não foi encontrado no SUAP. Preencha na grade."
-   - Com um aluno só, o status leva `beneficiario: { nome, cpf }`, que o card **Beneficiário** do painel usa no lugar do extrator geral.
-4. O cruzamento com `lc_credores` usa `buildLcGridRows` ([lcWorkListBuilder.ts](../../src/services/lcWorkListBuilder.ts)), a mesma regra da comparação manual por PDF.
+   - **Aluno único (extensão 1.9.174)**: a Lista de credores serve apenas quando há **dois ou mais estudantes**. Quando apenas 1 aluno é identificado e o documento não declara 2 ou mais bolsas, `runSuapLcAutoBuild` não cruza com `lc_credores` nem salva lista em `lc_saved_lists` — emite `stage: 'single'` com `beneficiario: { nome, cpf }`. O painel oculta o card **Lista de credores**, exibe o estudante no card **Beneficiário** e consulta automaticamente as **RPs / NPs** vinculadas ao CPF dele. Listas antigas já salvas com apenas 1 linha (e sem `expected > 1`) também são tratadas como `single`.
+4. Com dois ou mais estudantes (ou quando o documento declara 2+ bolsas), o cruzamento com `lc_credores` usa `buildLcGridRows` ([lcWorkListBuilder.ts](../../src/services/lcWorkListBuilder.ts)), a mesma regra da comparação manual por PDF.
 5. A lista é salva em `lc_saved_lists` com:
    - `suap_id`, `process_number`, `origin = 'extensao'` e `extraction`;
    - o nome "<assunto> — <NUP>".

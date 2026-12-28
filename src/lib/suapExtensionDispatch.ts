@@ -597,6 +597,7 @@ export type SuapExtensionLcStage =
   | 'saving'
   | 'ready'
   | 'existing'
+  | 'single'
   | 'empty'
   | 'error';
 
@@ -612,7 +613,7 @@ export type SuapExtensionLcStatus = {
   method?: 'script' | 'ia';
   warnings?: string[];
   retryable?: boolean;
-  /** Aluno da lista quando ha um so: e o beneficiario do processo de bolsa. */
+  /** Aluno identificado quando ha um so: e o beneficiario do processo de bolsa (nao monta lista). */
   beneficiario?: { nome: string; cpf: string };
 };
 

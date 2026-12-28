@@ -213,6 +213,7 @@ describe('buildSuapProcessFinanceSummary', () => {
     expect(summary.status).toBe('ready');
     expect(summary.escopoContrato).toBe(true);
     expect(summary.contrato?.numero).toBe('00040/2026');
+    expect(summary.contrato?.apiContratoId).toBe(40);
     expect(summary.empenhos.map((item) => item.numero)).toEqual(['2026NE000001', '2026NE000099']);
     expect(summary.empenhos.find((item) => item.numero === '2026NE000099')?.liquidacoes).toEqual([
       expect.objectContaining({ numero: 'NF 123', situacao: 'Liquidada', valor: 280, data: '2026-02-20' }),

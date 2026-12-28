@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 import {
@@ -322,6 +322,38 @@ export default function SuapExtensionProcessInfo() {
   const [status, setStatus] = useState('Aguardando o contexto do processo SUAP...');
   const extensionClientRef = useRef<SupabaseClient | undefined>(undefined);
   const fetchedBeneficiaryDocsKeyRef = useRef<string>('');
+  const lcBeneficiaryCpfRef = useRef<{ suapId: string; digits: string } | null>(null);
+  const beneficiaryDocsRequestSeqRef = useRef(0);
+
+  const requestBeneficiaryDocs = useCallback((
+    suapId: string,
+    cpfCnpj: string,
+    client: SupabaseClient | undefined,
+    options: { isActive: () => boolean; priority?: 'lc' | 'process' },
+  ) => {
+    const digits = cpfCnpj.replace(/\D/g, '');
+    if (digits.length !== 11 && digits.length !== 14) return;
+    // Em processo de bolsa com um unico estudante identificado, o CPF dele prevalece sobre o extrator geral.
+    if (
+      options.priority !== 'lc' &&
+      lcBeneficiaryCpfRef.current?.suapId === suapId &&
+      lcBeneficiaryCpfRef.current.digits !== digits
+    ) {
+      return;
+    }
+    if (options.priority === 'lc') {
+      lcBeneficiaryCpfRef.current = { suapId, digits };
+    }
+    const key = `${suapId}:${digits}`;
+    if (fetchedBeneficiaryDocsKeyRef.current === key) return;
+    fetchedBeneficiaryDocsKeyRef.current = key;
+    const requestSeq = ++beneficiaryDocsRequestSeqRef.current;
+    void fetchAndPostBeneficiaryDocs(suapId, cpfCnpj, client, {
+      page: 1,
+      append: false,
+      isActive: () => options.isActive() && beneficiaryDocsRequestSeqRef.current === requestSeq,
+    });
+  }, []);
 
   useEffect(() => {
     let readyAttempts = 0;
@@ -390,6 +422,7 @@ export default function SuapExtensionProcessInfo() {
     void (async () => {
       const { client } = await authenticateExtensionAccessToken(context.extensionSession!.accessToken);
       if (!active) return;
+      if (!extensionClientRef.current) extensionClientRef.current = client;
 
       await runSuapLcAutoBuild(
         { suapId: context.suapId, processNumber: context.processNumber, assunto, tipoProcesso: context.tipoProcesso },
@@ -418,7 +451,11 @@ export default function SuapExtensionProcessInfo() {
           findExisting: (suapId) => findSharedLcSavedListBySuapId<LcGridRow>(suapId, client),
           save: (input) => saveSharedLcSavedList<LcGridRow>(input, client),
           onStatus: (status) => {
-            if (active) postLcStatus(status);
+            if (!active) return;
+            postLcStatus(status);
+            if (status.beneficiario?.cpf) {
+              requestBeneficiaryDocs(context.suapId, status.beneficiario.cpf, client, { isActive, priority: 'lc' });
+            }
           },
           contaPagadora: env.siafiContaPagadora || '',
         },
@@ -435,7 +472,7 @@ export default function SuapExtensionProcessInfo() {
     });
 
     return () => { active = false; };
-  }, [context, lcRebuildCount]);
+  }, [context, lcRebuildCount, requestBeneficiaryDocs]);
 
   useEffect(() => {
     if (!context) return;
@@ -463,12 +500,7 @@ export default function SuapExtensionProcessInfo() {
     const isActive = () => active;
     const maybePublishBeneficiaryDocs = (process: SuapProcesso | null | undefined) => {
       const cpfCnpj = (process?.cpfCnpj || context.cpfCnpj || '').trim();
-      const digits = cpfCnpj.replace(/\D/g, '');
-      if (digits.length !== 11 && digits.length !== 14) return;
-      const key = `${context.suapId}:${digits}`;
-      if (fetchedBeneficiaryDocsKeyRef.current === key) return;
-      fetchedBeneficiaryDocsKeyRef.current = key;
-      void fetchAndPostBeneficiaryDocs(context.suapId, cpfCnpj, extensionClient, { page: 1, append: false, isActive });
+      requestBeneficiaryDocs(context.suapId, cpfCnpj, extensionClient, { isActive, priority: 'process' });
     };
     const publishProcess = async () => {
       const process = await suapProcessosService.getBySuapId(context.suapId, extensionClient);
@@ -573,7 +605,7 @@ export default function SuapExtensionProcessInfo() {
       });
 
     return () => { active = false; };
-  }, [context, retryCount]);
+  }, [context, retryCount, requestBeneficiaryDocs]);
 
   return <EmbeddedStatus message={status} />;
 }
