@@ -133,7 +133,15 @@
     const head = createElement('div', 'suape-deduction-header');
     const title = plan.mode === 'alternatives' ? 'Dedução (conferir objeto)' : 'Dedução consolidada';
     head.appendChild(createElement('span', 'suape-deduction-title', title));
-    if (plan.baseBr) head.appendChild(createElement('span', 'suape-deduction-base', `Base R$ ${plan.baseBr}`));
+    if (plan.baseBr) {
+      if (plan.inputIsNet && plan.basePlain) {
+        head.appendChild(createCompactCopyChip(`Base R$ ${plan.baseBr}`, plan.basePlain, `Copiar base de cálculo (${plan.basePlain})`));
+      } else {
+        head.appendChild(createElement('span', 'suape-deduction-base', `Base R$ ${plan.baseBr}`));
+      }
+    } else if (plan.inputIsNet && plan.inputBr) {
+      head.appendChild(createElement('span', 'suape-deduction-base', `A pagar R$ ${plan.inputBr}`));
+    }
     box.appendChild(head);
 
     if (taxes?.optante_simples_nacional) {
@@ -147,6 +155,9 @@
       left.appendChild(createCompactCopyChip(`DARF ${item.code}`, item.code, `Copiar DARF ${item.code}`));
       if (item.nature) left.appendChild(createCompactCopyChip(`Nat. ${item.nature}`, item.nature, `Copiar natureza ${item.nature}`));
       left.appendChild(createElement('span', 'suape-deduction-rate', item.rateDisplay));
+      if (plan.mode === 'alternatives' && plan.inputIsNet && item.baseBr && item.basePlain) {
+        left.appendChild(createCompactCopyChip(`Base R$ ${item.baseBr}`, item.basePlain, `Copiar base de cálculo ${item.code} (${item.basePlain})`));
+      }
 
       const right = createElement('div', 'suape-deduction-amount');
       if (item.amountBr) {
@@ -187,10 +198,11 @@
 
     if (plan.mode === 'split' && plan.totalBr) {
       const totalRow = createElement('div', 'suape-deduction-total');
+      const netLabel = plan.inputIsNet ? 'A pagar' : 'Líq.';
       const totalLabel = createElement(
         'span',
         '',
-        `Total (${plan.totalRateDisplay}): R$ ${plan.totalBr}${plan.netBr ? ` · Líq. R$ ${plan.netBr}` : ''}`,
+        `Total (${plan.totalRateDisplay}): R$ ${plan.totalBr}${plan.netBr ? ` · ${netLabel} R$ ${plan.netBr}` : ''}`,
       );
       const copyTotal = createElement('button', 'suape-copy', '⧉');
       copyTotal.type = 'button';

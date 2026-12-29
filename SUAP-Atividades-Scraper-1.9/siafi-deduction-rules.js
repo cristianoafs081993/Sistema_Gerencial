@@ -25,6 +25,8 @@
   const SPLIT_FEDERAL_CODES = new Set(['6228', '6230', '6243']);
   const FEDERAL_SITUATIONS = new Set(['DDF055', 'DDF025']);
   const INSS_SITUATIONS = new Set(['DDF050', 'DDF021']);
+  // Concessionárias cuja fatura exibe em "Total a pagar" o valor já líquido das retenções federais.
+  const NET_INVOICE_SUPPLIERS = new Set(['08334385000135', '08324196000181']); // CAERN e COSERN
 
   // Tabela EFD-Reinf R-4020 (Natureza de Rendimento -> Código de Receita consolidado).
   const NATURE_TO_REVENUE = Object.freeze({
@@ -111,6 +113,28 @@
     return (base * bps + 5000n) / 10000n;
   }
 
+  /**
+   * Recompõe a base bruta a partir do valor líquido ("Total a pagar" de faturas como CAERN e COSERN),
+   * encontrando a base em centavos tal que `base - soma(deduções arredondadas) === líquido`.
+   */
+  function grossFromNetCents(netCents, rates) {
+    const net = centsFrom(netCents);
+    if (net === null || net <= 0n || !Array.isArray(rates) || !rates.length) return null;
+    const bpsList = rates.map(rateToBasisPoints);
+    if (bpsList.some(v => v === null)) return null;
+    const totalBps = bpsList.reduce((sum, v) => sum + v, 0n);
+    const netFactor = 10000n - totalBps;
+    if (netFactor <= 0n) return null;
+
+    const approx = (net * 10000n + netFactor / 2n) / netFactor;
+    const sumDeductions = (candidate) => rates.reduce((sum, r) => sum + (calculateDeductionCents(candidate, r) || 0n), 0n);
+    for (const delta of [0n, -1n, 1n, -2n, 2n]) {
+      const candidate = approx + delta;
+      if (candidate > 0n && candidate - sumDeductions(candidate) === net) return candidate;
+    }
+    return approx;
+  }
+
   function nationalHolidays(year) {
     const pad = v => String(v).padStart(2, '0');
     const fixed = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
@@ -164,7 +188,9 @@
     const supplier = inventory.credores.find(item => digits(item.credor) === supplierDigits);
     if (!supplier) return null;
 
-    const baseCents = centsFrom(baseValue);
+    const inputCents = centsFrom(baseValue);
+    const inputIsNet = options.valueKind === 'net'
+      || (options.valueKind !== 'gross' && NET_INVOICE_SUPPLIERS.has(supplierDigits));
     const federalMap = new Map();
     let inssEntry = null;
 
@@ -201,46 +227,59 @@
     const federalRaw = [...federalMap.values()];
     if (!federalRaw.length && !inssEntry) return null;
 
-    const buildItem = (entry) => {
+    const splitOrder = { '6243': 1, '6228': 2, '6230': 3 };
+    const resolvedMeta = federalRaw.map((entry) => {
       const info = getDarfRateInfo(entry.code, options.extraRates);
       const rate = info?.rate || (entry.observedPct != null ? Number(entry.observedPct).toFixed(2) : null);
-      const amountCents = baseCents !== null && baseCents > 0n && rate ? calculateDeductionCents(baseCents, rate) : null;
-      return {
-        situation: entry.situation,
-        code: entry.code,
-        nature: entry.nature,
-        label: info?.label || '',
-        split: Boolean(info?.split),
-        rate,
-        rateDisplay: rate ? formatRate(rate) : '—',
-        rateSource: info ? 'official' : 'observed',
-        amountCents,
-        amountPlain: amountCents !== null ? formatMoneyPlain(amountCents) : '',
-        amountBr: amountCents !== null ? formatMoneyBr(amountCents) : '',
-        count: entry.count,
-      };
-    };
-
-    const items = federalRaw.map(buildItem);
-    // Ordena códigos fatiados de forma estável (COFINS 6243, CSLL 6228, PIS 6230) ou por frequência.
-    const splitOrder = { '6243': 1, '6228': 2, '6230': 3 };
-    items.sort((a, b) => {
-      if (a.split && b.split) return (splitOrder[a.code] || 9) - (splitOrder[b.code] || 9);
-      return b.count - a.count || a.code.localeCompare(b.code);
+      return { entry, info, rate, split: Boolean(info?.split) };
+    });
+    resolvedMeta.sort((a, b) => {
+      if (a.split && b.split) return (splitOrder[a.entry.code] || 9) - (splitOrder[b.entry.code] || 9);
+      return b.entry.count - a.entry.count || a.entry.code.localeCompare(b.entry.code);
     });
 
-    const allSplit = items.length > 1 && items.every(item => SPLIT_FEDERAL_CODES.has(item.code));
-    const mode = items.length === 0
+    const allSplit = resolvedMeta.length > 1 && resolvedMeta.every(m => SPLIT_FEDERAL_CODES.has(m.entry.code));
+    const mode = resolvedMeta.length === 0
       ? 'inss-only'
-      : items.length === 1
+      : resolvedMeta.length === 1
         ? 'single'
         : allSplit
           ? 'split'
           : 'alternatives';
 
+    // Quando o valor de entrada é o líquido (CAERN / COSERN), recompõe a base bruta antes de calcular as deduções.
+    const sharedBaseCents = (mode === 'single' || mode === 'split') && inputIsNet && inputCents !== null && inputCents > 0n
+      ? (resolvedMeta.every(m => m.rate) ? grossFromNetCents(inputCents, resolvedMeta.map(m => m.rate)) : inputCents)
+      : inputCents;
+
+    const items = resolvedMeta.map(({ entry, info, rate, split }) => {
+      const itemBaseCents = mode === 'alternatives' && inputIsNet && inputCents !== null && inputCents > 0n && rate
+        ? grossFromNetCents(inputCents, [rate])
+        : sharedBaseCents;
+      const amountCents = itemBaseCents !== null && itemBaseCents > 0n && rate ? calculateDeductionCents(itemBaseCents, rate) : null;
+      return {
+        situation: entry.situation,
+        code: entry.code,
+        nature: entry.nature,
+        label: info?.label || '',
+        split,
+        rate,
+        rateDisplay: rate ? formatRate(rate) : '—',
+        rateSource: info ? 'official' : 'observed',
+        baseCents: itemBaseCents,
+        basePlain: itemBaseCents !== null ? formatMoneyPlain(itemBaseCents) : '',
+        baseBr: itemBaseCents !== null ? formatMoneyBr(itemBaseCents) : '',
+        amountCents,
+        amountPlain: amountCents !== null ? formatMoneyPlain(amountCents) : '',
+        amountBr: amountCents !== null ? formatMoneyBr(amountCents) : '',
+        count: entry.count,
+      };
+    });
+
+    const baseCents = mode === 'alternatives' && inputIsNet ? null : sharedBaseCents;
     let totalRateBps = null;
     let totalCents = null;
-    let netCents = null;
+    let netCents = inputIsNet && inputCents !== null && inputCents > 0n ? inputCents : null;
     if ((mode === 'single' || mode === 'split') && items.length > 0) {
       const bpsList = items.map(item => rateToBasisPoints(item.rate));
       if (bpsList.every(v => v !== null)) {
@@ -257,7 +296,8 @@
       const rate = inssEntry.observedPct != null && Math.abs(Number(inssEntry.observedPct) - 11) > 0.25
         ? Number(inssEntry.observedPct).toFixed(2)
         : '11.00';
-      const amountCents = baseCents !== null && baseCents > 0n ? calculateDeductionCents(baseCents, rate) : null;
+      const inssBase = baseCents ?? inputCents;
+      const amountCents = inssBase !== null && inssBase > 0n ? calculateDeductionCents(inssBase, rate) : null;
       inss = {
         situation: inssEntry.situation,
         code: '1162',
@@ -274,7 +314,11 @@
       cnpj: supplierDigits,
       supplierName: supplier.nomes?.[0] || '',
       mode,
+      inputIsNet,
+      inputCents,
+      inputBr: inputCents !== null ? formatMoneyBr(inputCents) : '',
       baseCents,
+      basePlain: baseCents !== null ? formatMoneyPlain(baseCents) : '',
       baseBr: baseCents !== null ? formatMoneyBr(baseCents) : '',
       items,
       inss,
@@ -486,7 +530,7 @@
     const dedSections = (record.sections || []).filter(s => s && s.key === 'deducoes');
     const dedItems = dedSections.flatMap(extractDeductionItemsFromSection);
     const supplierStandard = options.inventory && basics.cnpj
-      ? resolveSupplierDeduction(options.inventory, basics.cnpj, basics.valorCents, { extraRates: options.extraRates })
+      ? resolveSupplierDeduction(options.inventory, basics.cnpj, basics.valorCents, { extraRates: options.extraRates, valueKind: 'gross' })
       : null;
 
     const federalObserved = [];
@@ -621,11 +665,13 @@
     DARF_RATES,
     NATURE_TO_REVENUE,
     SPLIT_FEDERAL_CODES,
+    NET_INVOICE_SUPPLIERS,
     centsFrom,
     formatMoneyPlain,
     formatMoneyBr,
     formatRate,
     calculateDeductionCents,
+    grossFromNetCents,
     parseBrDate,
     priorBusinessDay20,
     getDarfRateInfo,

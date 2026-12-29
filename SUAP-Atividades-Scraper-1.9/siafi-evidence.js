@@ -164,7 +164,6 @@
       const entry = { ...descriptor, sectionKey: section.key, status: descriptor.filled ? 'pending' : 'missing' };
       lastRecord.predocs.push(entry);
       if (!descriptor.filled) { lastRecord.warnings.push(`Pré-doc não preenchido: ${descriptor.row || descriptor.id}`); continue; }
-      if (!toolbar.querySelector('input').checked) { entry.status = 'skipped'; lastRecord.warnings.push(`Pré-doc não capturado por opção: ${descriptor.row}`); continue; }
       status(`Capturando pré-doc ${lastRecord.predocs.length}…`);
       const returnScroll = { x: scrollX, y: scrollY };
       try {
@@ -350,7 +349,6 @@
       const anchor = document.createElement('a'); anchor.textContent = label; anchor.download = `${name}.${extension}`;
       anchor.href = URL.createObjectURL(blob); objectUrls.push(anchor.href); results.appendChild(anchor);
     }
-    globalThis.SiagesSiafiAnalysis?.attach(toolbar, record);
     try { window.dispatchEvent(new CustomEvent('siages-siafi-capture-complete', { detail: { record } })); } catch (_) {}
     return { name, pdfBytes };
   }
@@ -374,11 +372,9 @@
     const pages = [];
     cancelled = false; running = true; pageCount = 0;
     lastRecord = core.createRecord(core.documentIdentity(document), location.href);
-    globalThis.SiagesSiafiAnalysis?.reset();
     toolbar.querySelector('[data-results]').replaceChildren();
     toolbar.querySelector('[data-start]').disabled = true;
     toolbar.querySelector('[data-close]').disabled = true;
-    toolbar.querySelector('input').disabled = true;
     toolbar.querySelector('[data-cancel]').hidden = false;
     toolbar.querySelector('[data-cancel]').focus();
     let failure = null;
@@ -392,7 +388,7 @@
       window.scrollTo({ left: originalScroll.x, top: originalScroll.y, behavior: 'instant' });
       running = false; toolbar.querySelector('[data-start]').disabled = false;
       toolbar.querySelector('[data-close]').disabled = false;
-      toolbar.querySelector('input').disabled = false; toolbar.querySelector('[data-cancel]').hidden = true;
+      toolbar.querySelector('[data-cancel]').hidden = true;
       toolbar.querySelector('[data-close]').focus();
       lastRecord.finishedAt = new Date().toISOString();
     }
@@ -458,7 +454,7 @@
   function show() {
     if (!toolbar) {
       toolbar = document.createElement('div'); toolbar.id = ID; toolbar.hidden = true;
-      toolbar.innerHTML = '<section role="dialog" aria-modal="true" aria-labelledby="siages-evidence-title"><div class="siages-evidence-header"><strong id="siages-evidence-title">Comprovante da liquidação</strong><button type="button" data-close aria-label="Fechar comprovante">Fechar</button></div><label><input type="checkbox" checked> Incluir pré-docs preenchidos</label><div class="siages-evidence-actions"><button type="button" data-start>Nova captura</button><button type="button" data-cancel hidden>Cancelar captura</button><span data-results></span></div><div data-alerts role="alert" hidden></div><p role="status" aria-live="polite">Gera PDF das telas e dados em JSON neste navegador.</p><p data-suap-upload aria-live="polite" hidden></p><div class="siages-evidence-actions" data-suap-actions></div></section>';
+      toolbar.innerHTML = '<section role="dialog" aria-modal="true" aria-labelledby="siages-evidence-title"><div class="siages-evidence-header"><strong id="siages-evidence-title">Comprovante da liquidação</strong><button type="button" data-close aria-label="Fechar comprovante">Fechar</button></div><div class="siages-evidence-actions"><button type="button" data-start>Nova captura</button><button type="button" data-cancel hidden>Cancelar captura</button><span data-results></span></div><div data-alerts role="alert" hidden></div><p role="status" aria-live="polite">Gera PDF das telas e dados em JSON neste navegador.</p><p data-suap-upload aria-live="polite" hidden></p><div class="siages-evidence-actions" data-suap-actions></div></section>';
       toolbar.querySelector('[data-start]').addEventListener('click', () => { void start(); });
       toolbar.querySelector('[data-cancel]').addEventListener('click', cancelCapture);
       toolbar.querySelector('[data-close]').addEventListener('click', close);
@@ -481,7 +477,6 @@
       toolbar.hidden = false;
     }
     if (toolbar.style.visibility !== 'hidden') toolbar.querySelector(running ? '[data-cancel]' : '[data-close]').focus();
-    globalThis.SiagesSiafiAnalysis?.resume();
   }
   document.addEventListener('click', blockDuringCapture, true);
   document.addEventListener('keydown', blockDuringCapture, true);

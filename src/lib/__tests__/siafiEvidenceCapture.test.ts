@@ -107,7 +107,8 @@ describe('coletor completo de comprovantes SIAFI',()=>{
     });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect((window as TestWindow).SiagesSiafiEvidence.isRunning()).toBe(true);
-    expect(document.querySelector<HTMLInputElement>('#siages-siafi-evidence input')!.checked).toBe(true);
+    expect(document.querySelector('#siages-siafi-evidence input[type="checkbox"]')).toBeNull();
+    expect(document.getElementById('siages-siafi-evidence')).not.toHaveTextContent('Conferir com IA');
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     expect(document.getElementById('suape-cp-overlay')).not.toHaveClass('suape-cp-visible');
     await (window as TestWindow).SiagesSiafiEvidence.start(); // A second command cannot start another capture.

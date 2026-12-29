@@ -9,11 +9,16 @@ type DeductionItem = {
   nature: string;
   rate: string | null;
   rateDisplay: string;
+  basePlain: string;
+  baseBr: string;
   amountPlain: string;
   amountBr: string;
 };
 type DeductionPlan = {
   mode: 'single' | 'split' | 'alternatives' | 'inss-only';
+  inputIsNet: boolean;
+  basePlain: string;
+  baseBr: string;
   items: DeductionItem[];
   inss: { code: string; rateDisplay: string; amountPlain: string; amountBr: string } | null;
   totalRateDisplay: string;
@@ -49,34 +54,41 @@ describe('siafi-deduction-rules.js (deducao consolidada e auditoria dos prints)'
     delete (window as typeof window & { SiagesSiafiDeductionRules?: RulesApi }).SiagesSiafiDeductionRules;
   });
 
-  it('consolida DARFs fatiados da CAERN sobre R$ 304,80 com aliquotas oficiais exatas (6243, 6228 e 6230)', () => {
-    const plan = rules.resolveSupplierDeduction(realInventory, '08.334.385/0001-35', '304.80');
+  it('recompoe a base bruta a partir do Total a pagar (liquido) na CAERN (R$ 725,38 -> base R$ 760,75) com DARFs exatos', () => {
+    const plan = rules.resolveSupplierDeduction(realInventory, '08.334.385/0001-35', '725.38');
     expect(plan).not.toBeNull();
     expect(plan?.mode).toBe('split');
+    expect(plan?.inputIsNet).toBe(true);
+    expect(plan?.basePlain).toBe('760,75');
     expect(plan?.items.map((item) => [item.code, item.nature, item.rateDisplay, item.amountPlain])).toEqual([
-      ['6243', '17028', '3,00%', '9,14'],
-      ['6228', '17028', '1,00%', '3,05'],
-      ['6230', '17028', '0,65%', '1,98'],
+      ['6243', '17028', '3,00%', '22,82'],
+      ['6228', '17028', '1,00%', '7,61'],
+      ['6230', '17028', '0,65%', '4,94'],
     ]);
     expect(plan?.totalRateDisplay).toBe('4,65%');
-    expect(plan?.totalPlain).toBe('14,17');
-    expect(plan?.netBr).toBe('290,63');
+    expect(plan?.totalPlain).toBe('35,37');
+    expect(plan?.netBr).toBe('725,38');
   });
 
-  it('consolida fornecedor unico com DARF + INSS (LG), alternativas (Cosern) e normaliza typo 1730 -> 17030 (Correios)', () => {
+  it('consolida fornecedor unico com DARF + INSS (LG), alternativas com gross-up na Cosern e normaliza typo 1730 -> 17030 (Correios)', () => {
     const lg = rules.resolveSupplierDeduction(realInventory, '05.427.994/0001-40', '3.500,00');
     expect(lg?.mode).toBe('single');
+    expect(lg?.inputIsNet).toBe(false);
     expect(lg?.items).toHaveLength(1);
     expect(lg?.items[0]).toMatchObject({ code: '6190', nature: '17099', rateDisplay: '9,45%', amountPlain: '330,75' });
     expect(lg?.inss).toMatchObject({ code: '1162', rateDisplay: '11,00%', amountPlain: '385,00' });
 
-    const cosern = rules.resolveSupplierDeduction(realInventory, '08.324.196/0001-81', '1.000,00');
+    const cosern = rules.resolveSupplierDeduction(realInventory, '08.324.196/0001-81', '941,50');
     expect(cosern?.mode).toBe('alternatives');
+    expect(cosern?.inputIsNet).toBe(true);
+    const energia = cosern?.items.find((i) => i.code === '6147');
+    expect(energia).toMatchObject({ code: '6147', nature: '17002', basePlain: '1000,00', amountPlain: '58,50' });
     expect(cosern?.items.map((i) => `${i.code}/${i.nature}`)).toEqual(expect.arrayContaining(['6147/17002', '6190/17099']));
     expect(cosern?.totalPlain).toBe('');
 
     const correios = rules.resolveSupplierDeduction(realInventory, '34.028.316/0025-80', '100,00');
     expect(correios?.mode).toBe('split');
+    expect(correios?.inputIsNet).toBe(false);
     expect(correios?.items.every((i) => i.nature === '17030')).toBe(true);
 
     expect(rules.resolveSupplierDeduction(realInventory, '99.999.999/0001-99', '100,00')).toBeNull();

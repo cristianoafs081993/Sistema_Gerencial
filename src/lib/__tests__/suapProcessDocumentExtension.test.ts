@@ -2171,8 +2171,8 @@ describe('process-document 1.9', () => {
             cpfCnpj: '08.334.385/0001-35',
             contrato: '00374/2024',
             dadosCompletos: {
-              val_nf: '304.80',
-              notas_fiscais: [{ numero: '003982289', data_emissao: '07/11/2026', valor: '304.80' }],
+              val_nf: '725.38',
+              notas_fiscais: [{ numero: '003982289', data_emissao: '08/12/2026', valor: '725.38' }],
             },
           },
         },
@@ -2182,27 +2182,30 @@ describe('process-document 1.9', () => {
     const box = document.querySelector('.suape-deduction-box');
     expect(box).toBeTruthy();
     expect(box).toHaveTextContent('Dedução consolidada');
+    expect(box).toHaveTextContent('Base R$ 760,75');
     expect(box).toHaveTextContent('DARF 6243');
     expect(box).toHaveTextContent('Nat. 17028');
     expect(box).toHaveTextContent('3,00%');
-    expect(box).toHaveTextContent('R$ 9,14');
+    expect(box).toHaveTextContent('R$ 22,82');
     expect(box).toHaveTextContent('DARF 6228');
-    expect(box).toHaveTextContent('R$ 3,05');
+    expect(box).toHaveTextContent('R$ 7,61');
     expect(box).toHaveTextContent('DARF 6230');
-    expect(box).toHaveTextContent('R$ 1,98');
-    expect(box).toHaveTextContent('Total (4,65%): R$ 14,17');
-    expect(box).toHaveTextContent('Líq. R$ 290,63');
+    expect(box).toHaveTextContent('R$ 4,94');
+    expect(box).toHaveTextContent('Total (4,65%): R$ 35,37');
+    expect(box).toHaveTextContent('A pagar R$ 725,38');
 
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar base de cálculo (760,75)"]')?.click();
     box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar DARF 6243"]')?.click();
     box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar natureza 17028"]')?.click();
     box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar valor da dedução 6243"]')?.click();
     box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar total retido"]')?.click();
-    expect(writeText).toHaveBeenNthCalledWith(1, '6243');
-    expect(writeText).toHaveBeenNthCalledWith(2, '17028');
-    expect(writeText).toHaveBeenNthCalledWith(3, '9,14');
-    expect(writeText).toHaveBeenNthCalledWith(4, '14,17');
+    expect(writeText).toHaveBeenNthCalledWith(1, '760,75');
+    expect(writeText).toHaveBeenNthCalledWith(2, '6243');
+    expect(writeText).toHaveBeenNthCalledWith(3, '17028');
+    expect(writeText).toHaveBeenNthCalledWith(4, '22,82');
+    expect(writeText).toHaveBeenNthCalledWith(5, '35,37');
 
     delete win.__SIAGES_DEDUCTION_INVENTORY__;
     delete win.SiagesSiafiDeductionRules;
