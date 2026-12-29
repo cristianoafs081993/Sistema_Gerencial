@@ -2210,4 +2210,157 @@ describe('process-document 1.9', () => {
     delete win.__SIAGES_DEDUCTION_INVENTORY__;
     delete win.SiagesSiafiDeductionRules;
   });
+
+  it('exibe apenas codigos, naturezas e percentuais como possibilidades na COSERN sem calcular base ou valores', async () => {
+    const win = window as typeof window & Record<string, unknown>;
+    win.eval(readFileSync(extensionFixturePath('siafi-deduction-rules.js'), 'utf8'));
+    win.__SIAGES_DEDUCTION_INVENTORY__ = JSON.parse(readFileSync(extensionFixturePath('siafi-inventario-deducoes.json'), 'utf8'));
+    localValues['siages-extension-session'] = {
+      accessToken: 'token-cn',
+      refreshToken: 'refresh-cn',
+      expiresAt: Date.now() / 1000 + 3600,
+      campusUasg: '158366',
+      user: { email: 'servidor@ifrn.edu.br' },
+    };
+    const api = loadProcessScript();
+    await api.installToolkit();
+    await waitFor(() => expect(document.getElementById('siages-suap-finance-frame')).toBeTruthy());
+    const frame = document.getElementById('siages-suap-finance-frame') as HTMLIFrameElement;
+    const currentSuapId = api.getProcessId() || '321';
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: {
+        source: 'siages',
+        type: 'siages:suap-process-snapshot',
+        version: 1,
+        payload: {
+          fallback: { suapId: currentSuapId, processNumber: '23035.000777.2026-11' },
+          process: {
+            suapId: currentSuapId,
+            numProcesso: '23035.000777.2026-11',
+            status: 'success',
+            beneficiario: 'COMPANHIA ENERGETICA DO RIO GRANDE DO NORTE COSERN',
+            cpfCnpj: '08.324.196/0001-81',
+            contrato: '00188/2026',
+            dadosCompletos: {
+              val_nf: '17.851,40',
+              notas_fiscais: [{ numero: '001234', data_emissao: '10/12/2026', valor: '17.851,40' }],
+            },
+          },
+        },
+      },
+    }));
+
+    const box = document.querySelector('.suape-deduction-box');
+    expect(box).toBeTruthy();
+    expect(box).toHaveTextContent('Possíveis deduções');
+    expect(box).toHaveTextContent('Possibilidades históricas');
+    expect(box).toHaveTextContent('DARF 6147');
+    expect(box).toHaveTextContent('Nat. 17002');
+    expect(box).toHaveTextContent('5,85%');
+    expect(box).toHaveTextContent('DARF 6190');
+    expect(box).toHaveTextContent('Nat. 17099');
+    expect(box).toHaveTextContent('9,45%');
+    expect(box?.textContent).not.toContain('Base R$');
+    expect(box?.textContent).not.toContain('R$');
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar DARF 6147"]')?.click();
+    box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar natureza 17002"]')?.click();
+    box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar DARF 6190"]')?.click();
+    expect(writeText).toHaveBeenNthCalledWith(1, '6147');
+    expect(writeText).toHaveBeenNthCalledWith(2, '17002');
+    expect(writeText).toHaveBeenNthCalledWith(3, '6190');
+
+    delete win.__SIAGES_DEDUCTION_INVENTORY__;
+    delete win.SiagesSiafiDeductionRules;
+  });
+
+  it('isola fornecedores locais de Currais Novos em outro campus e exibe deducao aprendida para o proprio campus', async () => {
+    const win = window as typeof window & Record<string, unknown>;
+    win.eval(readFileSync(extensionFixturePath('siafi-deduction-rules.js'), 'utf8'));
+    win.__SIAGES_DEDUCTION_INVENTORY__ = JSON.parse(readFileSync(extensionFixturePath('siafi-inventario-deducoes.json'), 'utf8'));
+    win.__SIAGES_LEARNED_DEDUCTIONS__ = {
+      version: 1,
+      byCampus: {
+        '158365': {
+          '11222333000181': {
+            credor: '11222333000181',
+            nomes: ['EMPRESA MOSSORO LTDA'],
+            items: [{ situacao: 'DDF055', codigo_receita: '6190', natureza: '17099', observedPct: 9.45, count: 2 }],
+          },
+        },
+      },
+    };
+    localValues['siages-extension-session'] = {
+      accessToken: 'token-mo',
+      refreshToken: 'refresh-mo',
+      expiresAt: Date.now() / 1000 + 3600,
+      campusUasg: '158365',
+      user: { email: 'servidor.mo@ifrn.edu.br' },
+    };
+    const api = loadProcessScript();
+    await api.installToolkit();
+    await waitFor(() => expect(document.getElementById('siages-suap-finance-frame')).toBeTruthy());
+    const frame = document.getElementById('siages-suap-finance-frame') as HTMLIFrameElement;
+    const currentSuapId = api.getProcessId() || '321';
+
+    // 1. Fornecedor local de Currais Novos nao aparece para Mossoro (158365).
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: {
+        source: 'siages',
+        type: 'siages:suap-process-snapshot',
+        version: 1,
+        payload: {
+          fallback: { suapId: currentSuapId, processNumber: '23035.000888.2026-11' },
+          process: {
+            suapId: currentSuapId,
+            numProcesso: '23035.000888.2026-11',
+            status: 'success',
+            beneficiario: 'LG ADMINISTRADORA DE SERVICOS LTDA',
+            cpfCnpj: '05.427.994/0001-40',
+            dadosCompletos: { val_nf: '3.500,00', notas_fiscais: [{ numero: '10', data_emissao: '10/12/2026', valor: '3.500,00' }] },
+          },
+        },
+      },
+    }));
+    expect(document.querySelector('.suape-deduction-box')).toBeNull();
+
+    // 2. Fornecedor aprendido em Mossoro (158365) aparece normalmente com calculo exato.
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: {
+        source: 'siages',
+        type: 'siages:suap-process-snapshot',
+        version: 1,
+        payload: {
+          fallback: { suapId: currentSuapId, processNumber: '23035.000889.2026-11' },
+          process: {
+            suapId: currentSuapId,
+            numProcesso: '23035.000889.2026-11',
+            status: 'success',
+            beneficiario: 'EMPRESA MOSSORO LTDA',
+            cpfCnpj: '11.222.333/0001-81',
+            dadosCompletos: { val_nf: '2.000,00', notas_fiscais: [{ numero: '20', data_emissao: '10/12/2026', valor: '2.000,00' }] },
+          },
+        },
+      },
+    }));
+    const box = document.querySelector('.suape-deduction-box');
+    expect(box).toBeTruthy();
+    expect(box).toHaveTextContent('Dedução consolidada');
+    expect(box).toHaveTextContent('DARF 6190');
+    expect(box).toHaveTextContent('Nat. 17099');
+    expect(box).toHaveTextContent('R$ 189,00');
+
+    delete win.__SIAGES_LEARNED_DEDUCTIONS__;
+    delete win.__SIAGES_DEDUCTION_INVENTORY__;
+    delete win.SiagesSiafiDeductionRules;
+  });
 });

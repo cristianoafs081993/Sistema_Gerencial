@@ -2,9 +2,8 @@
   const STORAGE_KEY = 'siages-snippets';
   const DEFAULT_SNIPPETS = {
     '/ifrn': 'Instituto Federal de Educação, Ciência e Tecnologia do Rio Grande do Norte',
-    '/cn': 'Currais Novos',
     '/lei14133': 'Lei nº 14.133, de 1º de abril de 2021 (Lei de Licitações e Contratos Administrativos)',
-    '/atpub': 'Atenciosamente, servidor público do IFRN – Campus Currais Novos',
+    '/atpub': 'Atenciosamente, servidor público do IFRN',
   };
   const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'email', 'tel', 'url']);
   let snippets = { ...DEFAULT_SNIPPETS };

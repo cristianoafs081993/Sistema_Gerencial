@@ -50,9 +50,8 @@
   }
   const DEFAULT_SNIPPETS = {
     '/ifrn': 'Instituto Federal de Educação, Ciência e Tecnologia do Rio Grande do Norte',
-    '/cn': 'Currais Novos',
     '/lei14133': 'Lei nº 14.133, de 1º de abril de 2021 (Lei de Licitações e Contratos Administrativos)',
-    '/atpub': 'Atenciosamente, servidor público do IFRN – Campus Currais Novos',
+    '/atpub': 'Atenciosamente, servidor público do IFRN',
   };
   const state = {
     activeTab: 'summary', theme: 'dark', detectedSuapTheme: null, collapsed: false, maximized: false, snapshot: null,
@@ -73,8 +72,11 @@
   let documentAnalysisObserver = null;
   let documentAnalysisCleanup = null;
   let suapThemeWatcherDispose = null;
+  const LEARNED_DEDUCTION_PATTERNS_KEY = 'siages-deduction-patterns-v1';
   let deductionInventoryCache = null;
   let deductionInventoryPromise = null;
+  let learnedDeductionStoreCache = null;
+  let learnedDeductionStoreLoaded = false;
 
   function getDeductionRules() {
     return globalThis.SiagesSiafiDeductionRules || null;
@@ -83,7 +85,27 @@
     if (globalThis.__SIAGES_DEDUCTION_INVENTORY__) return globalThis.__SIAGES_DEDUCTION_INVENTORY__;
     return deductionInventoryCache;
   }
+  function getLoadedLearnedDeductionStore() {
+    if (globalThis.__SIAGES_LEARNED_DEDUCTIONS__) return globalThis.__SIAGES_LEARNED_DEDUCTIONS__;
+    return learnedDeductionStoreCache;
+  }
+  function ensureLearnedDeductionStoreLoaded() {
+    if (learnedDeductionStoreLoaded || globalThis.__SIAGES_LEARNED_DEDUCTIONS__) return;
+    learnedDeductionStoreLoaded = true;
+    const readArea = (area) => (area?.get ? Promise.resolve(area.get(LEARNED_DEDUCTION_PATTERNS_KEY)).then((r) => r?.[LEARNED_DEDUCTION_PATTERNS_KEY] || null).catch(() => null) : Promise.resolve(null));
+    Promise.resolve()
+      .then(() => readArea(globalThis.chrome?.storage?.local))
+      .then((local) => (local && typeof local === 'object' ? local : readArea(globalThis.chrome?.storage?.sync)))
+      .then((data) => {
+        if (data && typeof data === 'object') {
+          learnedDeductionStoreCache = data;
+          if (state.snapshot && document.getElementById(ROOT_ID)) renderSummary();
+        }
+      })
+      .catch(() => undefined);
+  }
   function ensureDeductionInventoryLoaded() {
+    ensureLearnedDeductionStoreLoaded();
     if (getLoadedDeductionInventory()) return;
     if (deductionInventoryPromise || typeof chrome?.runtime?.getURL !== 'function' || typeof fetch !== 'function') return;
     deductionInventoryPromise = Promise.resolve()
@@ -120,29 +142,45 @@
     const rules = getDeductionRules();
     const cnpj = String(process?.cpfCnpj || '').replace(/\D/g, '');
     if (!rules || cnpj.length !== 14) return;
+    ensureLearnedDeductionStoreLoaded();
     const inventory = getLoadedDeductionInventory();
-    if (!inventory) {
+    const learnedStore = getLoadedLearnedDeductionStore();
+    if (!inventory && !learnedStore) {
       ensureDeductionInventoryLoaded();
       return;
     }
     const baseCents = resolveGrossBaseValue(full, invoices);
-    const plan = rules.resolveSupplierDeduction(inventory, cnpj, baseCents);
-    if (!plan) return;
+    const campusUasg = state.authSession?.campusUasg || state.campusUasg || '';
+    const plan = rules.resolveSupplierDeduction(inventory, cnpj, baseCents, { campusUasg, learnedStore });
+    if (!plan) {
+      if (!inventory) ensureDeductionInventoryLoaded();
+      return;
+    }
 
     const box = createElement('div', 'suape-deduction-box');
     const head = createElement('div', 'suape-deduction-header');
-    const title = plan.mode === 'alternatives' ? 'Dedução (conferir objeto)' : 'Dedução consolidada';
+    const title = plan.codesOnly
+      ? 'Possíveis deduções'
+      : plan.mode === 'alternatives'
+        ? 'Dedução (conferir objeto)'
+        : 'Dedução consolidada';
     head.appendChild(createElement('span', 'suape-deduction-title', title));
-    if (plan.baseBr) {
-      if (plan.inputIsNet && plan.basePlain) {
-        head.appendChild(createCompactCopyChip(`Base R$ ${plan.baseBr}`, plan.basePlain, `Copiar base de cálculo (${plan.basePlain})`));
-      } else {
-        head.appendChild(createElement('span', 'suape-deduction-base', `Base R$ ${plan.baseBr}`));
+    if (!plan.codesOnly) {
+      if (plan.baseBr) {
+        if (plan.inputIsNet && plan.basePlain) {
+          head.appendChild(createCompactCopyChip(`Base R$ ${plan.baseBr}`, plan.basePlain, `Copiar base de cálculo (${plan.basePlain})`));
+        } else {
+          head.appendChild(createElement('span', 'suape-deduction-base', `Base R$ ${plan.baseBr}`));
+        }
+      } else if (plan.inputIsNet && plan.inputBr) {
+        head.appendChild(createElement('span', 'suape-deduction-base', `A pagar R$ ${plan.inputBr}`));
       }
-    } else if (plan.inputIsNet && plan.inputBr) {
-      head.appendChild(createElement('span', 'suape-deduction-base', `A pagar R$ ${plan.inputBr}`));
     }
     box.appendChild(head);
+
+    if (plan.codesOnly) {
+      box.appendChild(createElement('p', 'suape-deduction-note', 'Possibilidades históricas — base varia conforme os itens da fatura (pode haver mais de um código).'));
+    }
 
     if (taxes?.optante_simples_nacional) {
       box.appendChild(createElement('p', 'suape-deduction-warn', 'Optante pelo Simples Nacional — conferir dispensa de retenção.'));
@@ -154,22 +192,23 @@
       const left = createElement('div', 'suape-deduction-codes');
       left.appendChild(createCompactCopyChip(`DARF ${item.code}`, item.code, `Copiar DARF ${item.code}`));
       if (item.nature) left.appendChild(createCompactCopyChip(`Nat. ${item.nature}`, item.nature, `Copiar natureza ${item.nature}`));
-      left.appendChild(createElement('span', 'suape-deduction-rate', item.rateDisplay));
-      if (plan.mode === 'alternatives' && plan.inputIsNet && item.baseBr && item.basePlain) {
-        left.appendChild(createCompactCopyChip(`Base R$ ${item.baseBr}`, item.basePlain, `Copiar base de cálculo ${item.code} (${item.basePlain})`));
-      }
 
       const right = createElement('div', 'suape-deduction-amount');
-      if (item.amountBr) {
-        right.appendChild(createElement('span', 'suape-deduction-value', `R$ ${item.amountBr}`));
-        const copyVal = createElement('button', 'suape-copy', '⧉');
-        copyVal.type = 'button';
-        copyVal.title = `Copiar valor da dedução ${item.code} (${item.amountPlain})`;
-        copyVal.setAttribute('aria-label', `Copiar valor da dedução ${item.code}`);
-        copyVal.addEventListener('click', () => void copyText(item.amountPlain, copyVal));
-        right.appendChild(copyVal);
+      if (plan.codesOnly) {
+        right.appendChild(createElement('span', 'suape-deduction-value', item.rateDisplay));
       } else {
-        right.appendChild(createElement('span', 'suape-deduction-value', '—'));
+        left.appendChild(createElement('span', 'suape-deduction-rate', item.rateDisplay));
+        if (item.amountBr) {
+          right.appendChild(createElement('span', 'suape-deduction-value', `R$ ${item.amountBr}`));
+          const copyVal = createElement('button', 'suape-copy', '⧉');
+          copyVal.type = 'button';
+          copyVal.title = `Copiar valor da dedução ${item.code} (${item.amountPlain})`;
+          copyVal.setAttribute('aria-label', `Copiar valor da dedução ${item.code}`);
+          copyVal.addEventListener('click', () => void copyText(item.amountPlain, copyVal));
+          right.appendChild(copyVal);
+        } else {
+          right.appendChild(createElement('span', 'suape-deduction-value', '—'));
+        }
       }
       row.append(left, right);
       list.appendChild(row);
@@ -3300,6 +3339,14 @@
   globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => { if (area === 'sync' && changes[SNIPPETS_KEY]) { state.snippets = changes[SNIPPETS_KEY].newValue || { ...DEFAULT_SNIPPETS }; renderShortcuts(); } });
   if (userPreferencesApi) void storageGet('sync', userPreferencesApi.STORAGE_KEY, null).then(applyUserPreferences);
   globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
+    if ((area === 'local' || area === 'sync') && changes?.[LEARNED_DEDUCTION_PATTERNS_KEY]) {
+      learnedDeductionStoreCache = changes[LEARNED_DEDUCTION_PATTERNS_KEY].newValue || null;
+      if (state.snapshot && document.getElementById(ROOT_ID)) renderSummary();
+    }
+    if (area === 'local' && changes?.['siages-user-campus-uasg']) {
+      state.campusUasg = String(changes['siages-user-campus-uasg'].newValue || '').trim();
+      if (state.snapshot && document.getElementById(ROOT_ID)) renderSummary();
+    }
     if (area === 'local' && changes?.[SUMMARY_BLOCKS_POLICY_KEY]) {
       applySummaryBlocksPolicy(changes[SUMMARY_BLOCKS_POLICY_KEY].newValue);
     }
@@ -3307,11 +3354,12 @@
       const applySessionChange = (session) => {
         const nextSession = session?.accessToken ? session : null;
         const authChanged = Boolean(nextSession) !== Boolean(state.authSession?.accessToken);
+        const campusChanged = String(nextSession?.campusUasg || '') !== String(state.authSession?.campusUasg || '');
         state.authSession = nextSession;
         updateSuperAdminState(nextSession);
-        if (authChanged && document.getElementById(ROOT_ID)) {
+        if ((authChanged || campusChanged) && document.getElementById(ROOT_ID)) {
           renderSummary();
-          if (nextSession) restartBridge();
+          if (authChanged && nextSession) restartBridge();
         }
       };
       if (globalThis.SiagesExtensionAuth?.getSession) {

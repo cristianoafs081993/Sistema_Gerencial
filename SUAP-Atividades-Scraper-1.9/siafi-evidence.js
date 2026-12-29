@@ -282,6 +282,48 @@
     });
     actions.replaceChildren(here);
   }
+  const LEARNED_PATTERNS_KEY = 'siages-deduction-patterns-v1';
+  const USER_CAMPUS_KEY = 'siages-user-campus-uasg';
+  async function readStorageValue(area, key) {
+    try {
+      if (!area?.get) return null;
+      const result = await area.get(key);
+      return result?.[key] ?? null;
+    } catch (_) {
+      return null;
+    }
+  }
+  async function loadLearnedDeductionStore() {
+    const local = await readStorageValue(chrome?.storage?.local, LEARNED_PATTERNS_KEY);
+    if (local && typeof local === 'object') return local;
+    const synced = await readStorageValue(chrome?.storage?.sync, LEARNED_PATTERNS_KEY);
+    return synced && typeof synced === 'object' ? synced : null;
+  }
+  async function readCurrentCampusUasg() {
+    const stored = await readStorageValue(chrome?.storage?.local, USER_CAMPUS_KEY);
+    return typeof stored === 'string' ? stored.trim() : '';
+  }
+  async function learnFromCapture(record, alerts, fallbackCampusUasg) {
+    const rules = globalThis.SiagesSiafiDeductionRules;
+    if (!rules?.extractLearnedObservationsFromRecord || !rules?.mergeLearnedPatternStore) return;
+    const observation = rules.extractLearnedObservationsFromRecord(record, alerts, fallbackCampusUasg);
+    if (!observation) return;
+    try {
+      const current = await loadLearnedDeductionStore();
+      const next = rules.mergeLearnedPatternStore(current, observation);
+      if (chrome?.storage?.local?.set) {
+        await chrome.storage.local.set({ [LEARNED_PATTERNS_KEY]: next });
+      }
+      if (chrome?.storage?.sync?.set) {
+        const serialized = JSON.stringify(next);
+        if (serialized.length <= 7500) {
+          await chrome.storage.sync.set({ [LEARNED_PATTERNS_KEY]: next }).catch(() => undefined);
+        }
+      }
+    } catch (_) {
+      // Aprendizado local nunca bloqueia o comprovante.
+    }
+  }
   async function loadAuditInventory(record) {
     if (globalThis.__SIAGES_DEDUCTION_INVENTORY__) return globalThis.__SIAGES_DEDUCTION_INVENTORY__;
     if (auditInventoryCache) return auditInventoryCache;
@@ -302,8 +344,14 @@
   async function runCaptureAudit(record) {
     const rules = globalThis.SiagesSiafiDeductionRules;
     if (rules?.auditCaptureRecord) {
-      const inventory = await loadAuditInventory(record);
-      return rules.auditCaptureRecord(record, { inventory });
+      const [inventory, learnedStore, campusUasg] = await Promise.all([
+        loadAuditInventory(record),
+        loadLearnedDeductionStore(),
+        readCurrentCampusUasg(),
+      ]);
+      const alerts = rules.auditCaptureRecord(record, { inventory, learnedStore, campusUasg });
+      await learnFromCapture(record, alerts, campusUasg);
+      return alerts;
     }
     const fallback = [];
     for (const predoc of record.predocs || []) {

@@ -367,6 +367,9 @@
     .snippet-actions { display: flex; gap: 4px; flex-shrink: 0; }
     .snippet-actions button { width: 28px; min-height: 28px; padding: 0; }
     #snippet-list > .helper { margin: 10px 0 0; }
+    .campus-onboarding-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(217, 119, 6, 0.45); border-radius: 10px; background: rgba(217, 119, 6, 0.12); color: var(--foreground); font-size: 12px; line-height: 1.4; }
+    .campus-onboarding-banner[hidden] { display: none; }
+    .campus-onboarding-banner button { flex-shrink: 0; white-space: nowrap; }
   </style>
   <link rel="stylesheet" href="flow-editor.css">
   <link rel="stylesheet" href="guide.css">
@@ -471,6 +474,7 @@
             <label id="extension-auth-campus-field" class="header-user-campus" hidden>
               Campus dos dados (UASG)
               <select id="extension-user-campus-select" aria-label="Campus vinculado (UASG)">
+                <option value="" disabled>Selecione seu campus...</option>
                 <option value="158366">158366 — Currais Novos</option>
                 <option value="158155">158155 — Reitoria</option>
                 <option value="158371">158371 — Apodi</option>
@@ -513,6 +517,10 @@
     </div>
   </header>
   <main id="popup-content" class="content">
+  <div id="campus-selection-banner" class="campus-onboarding-banner" role="alert" hidden>
+    <span>Selecione o seu campus (UASG) para carregar empenhos, despachos e atalhos da sua unidade.</span>
+    <button id="btn-choose-campus" type="button" class="secondary">Escolher campus</button>
+  </div>
   <section class="view account-card" data-section="account" aria-labelledby="extension-auth-title">
     <h2 id="extension-auth-title" class="sr-only">Sua conta</h2>
     <div class="panel">

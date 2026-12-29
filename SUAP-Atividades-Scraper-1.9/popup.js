@@ -478,16 +478,23 @@ function renderExtensionAccount(session) {
   Promise.resolve().then(() => loadMinutaModels()).catch(() => {});
   if (extensionAuthAvatar) extensionAuthAvatar.textContent = connected ? (email || 'U').trim().charAt(0).toUpperCase() : '';
   setAccountPresence(connected ? 'connected' : 'disconnected');
+  const campusSelectionBanner = document.getElementById('campus-selection-banner');
+  const initialCampus = session?.campusUasg || '';
   if (extensionUserCampusSelect) {
-    extensionUserCampusSelect.value = session?.campusUasg || '158366';
+    extensionUserCampusSelect.value = initialCampus;
+  }
+  if (campusSelectionBanner) {
+    campusSelectionBanner.hidden = !connected || Boolean(initialCampus) || typeof globalThis.SiagesExtensionAuth?.getCampus === 'function';
   }
   if (connected) {
     extensionAuthPasswordInput.value = '';
     if (typeof globalThis.SiagesExtensionAuth?.getCampus === 'function') {
       const request = authStatusRequest;
       void globalThis.SiagesExtensionAuth.getCampus().then((campusUasg) => {
-        if (request !== authStatusRequest || !extensionUserCampusSelect || !campusUasg) return;
-        extensionUserCampusSelect.value = campusUasg;
+        if (request !== authStatusRequest) return;
+        const resolved = typeof campusUasg === 'string' ? campusUasg.trim() : '';
+        if (extensionUserCampusSelect) extensionUserCampusSelect.value = resolved;
+        if (campusSelectionBanner) campusSelectionBanner.hidden = Boolean(resolved);
       }).catch(() => undefined);
     }
   }
@@ -688,13 +695,21 @@ extensionSignOutButton.addEventListener('click', async () => {
     extensionSignOutButton.disabled = false;
   }
 });
+document.getElementById('btn-choose-campus')?.addEventListener('click', (event) => {
+  event.stopPropagation();
+  setUserMenuOpen(true);
+  extensionUserCampusSelect?.focus();
+});
 extensionUserCampusSelect?.addEventListener('change', async () => {
   const nextCampusUasg = extensionUserCampusSelect.value;
+  if (!nextCampusUasg) return;
   extensionUserCampusSelect.disabled = true;
   try {
     if (!globalThis.SiagesExtensionAuth?.setCampus) throw new Error('O serviço de autenticação da extensão não está disponível.');
     const saved = await globalThis.SiagesExtensionAuth.setCampus(nextCampusUasg);
     extensionUserCampusSelect.value = saved || nextCampusUasg;
+    const campusSelectionBanner = document.getElementById('campus-selection-banner');
+    if (campusSelectionBanner) campusSelectionBanner.hidden = true;
     const selectedLabel = extensionUserCampusSelect.selectedOptions?.[0]?.textContent || saved || nextCampusUasg;
     setExtensionAuthStatus(`Campus vinculado atualizado: ${selectedLabel}.`, false, true);
   } catch (error) {
@@ -1881,9 +1896,8 @@ btnApplyAllRds.addEventListener('click', async () => {
 const SNIPPETS_KEY = 'siages-snippets';
 const DEFAULT_SNIPPETS = {
   '/ifrn': 'Instituto Federal de Educação, Ciência e Tecnologia do Rio Grande do Norte',
-  '/cn': 'Currais Novos',
   '/lei14133': 'Lei nº 14.133, de 1º de abril de 2021 (Lei de Licitações e Contratos Administrativos)',
-  '/atpub': 'Atenciosamente, servidor público do IFRN – Campus Currais Novos',
+  '/atpub': 'Atenciosamente, servidor público do IFRN',
 };
 const snippetForm = document.getElementById('snippet-form');
 const snippetTrigger = document.getElementById('snippet-trigger');
@@ -3671,11 +3685,12 @@ async function getConfiguredCampusUasg() {
     }
   } catch (_) { /* usa o valor salvo abaixo */ }
   const stored = await Promise.resolve(chrome?.storage?.local?.get?.('siages-user-campus-uasg')).catch(() => null);
-  return String(stored?.['siages-user-campus-uasg'] || extensionUserCampusSelect?.value || '158366');
+  return String(stored?.['siages-user-campus-uasg'] || extensionUserCampusSelect?.value || '');
 }
 
 async function resolveCampusDefaultForward({ required = false, uasg = '' } = {}) {
   const campusUasg = uasg || await getConfiguredCampusUasg();
+  if (!campusUasg) return preferencesApi.cloneDefaultForward();
   const sigla = preferencesApi.campusSiglaForUasg(campusUasg);
   if (!sigla) {
     if (required) throw new Error('O campus vinculado à sua conta não tem Direção-Geral própria. Crie o atalho com o botão +.');

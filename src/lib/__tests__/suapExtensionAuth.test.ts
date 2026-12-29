@@ -267,4 +267,44 @@ describe('autenticação persistente da extensão', () => {
     expect(values['siages-user-campus-uasg']).toBe('158370');
     expect(values[SESSION_KEY]).toMatchObject({ campusUasg: '158370' });
   });
+
+  it('nao aplica fallback silencioso para 158366 sem campus salvo e adapta /atpub e atalho da sigla ao escolher o campus', async () => {
+    const userId = '2f4513d7-af42-4270-beb4-1f854cdc4b5e';
+    const session = {
+      accessToken: 'token-valido',
+      refreshToken: 'refresh-valido',
+      expiresAt: Date.now() / 1000 + 3600,
+      user: { id: userId, email: 'servidor.mo@ifrn.edu.br' },
+    };
+    const values: StorageValues = { [SESSION_KEY]: session };
+    const syncValues: Record<string, unknown> = {
+      'siages-snippets': {
+        '/ifrn': 'Instituto Federal de Educação, Ciência e Tecnologia do Rio Grande do Norte',
+        '/cn': 'Currais Novos',
+        '/atpub': 'Atenciosamente, servidor público do IFRN – Campus Currais Novos',
+      },
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => JSON.stringify([]) })
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => JSON.stringify('158365') });
+    vi.stubGlobal('fetch', fetchMock);
+    const background = loadBackground(values);
+    (chrome.storage as unknown as { sync: unknown }).sync = {
+      get: vi.fn(async (key: string) => ({ [key]: syncValues[key] })),
+      set: vi.fn(async (patch: Record<string, unknown>) => { Object.assign(syncValues, patch); }),
+    };
+
+    await expect(background.send({ type: 'get-campus' })).resolves.toEqual({ ok: true, campusUasg: '' });
+    expect(values['siages-user-campus-uasg']).toBeUndefined();
+
+    await expect(background.send({ type: 'set-campus', campusUasg: '158365' } as unknown as { type: string })).resolves.toEqual({
+      ok: true,
+      campusUasg: '158365',
+    });
+    expect(syncValues['siages-snippets']).toMatchObject({
+      '/mo': 'Mossoró',
+      '/atpub': 'Atenciosamente, servidor público do IFRN – Campus Mossoró',
+    });
+    expect((syncValues['siages-snippets'] as Record<string, string>)['/cn']).toBeUndefined();
+  });
 });

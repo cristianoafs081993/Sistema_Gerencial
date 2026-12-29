@@ -27,6 +27,12 @@
   const INSS_SITUATIONS = new Set(['DDF050', 'DDF021']);
   // Concessionárias cuja fatura exibe em "Total a pagar" o valor já líquido das retenções federais.
   const NET_INVOICE_SUPPLIERS = new Set(['08334385000135', '08324196000181']); // CAERN e COSERN
+  // Inventário estático empacotado refere-se à UG 158366 (Currais Novos); demais campi só herdam concessionárias estaduais/nacionais.
+  const STATIC_INVENTORY_CAMPUS_UASG = '158366';
+  const LEARNED_PATTERNS_STORAGE_KEY = 'siages-deduction-patterns-v1';
+  const STATEWIDE_SHARED_SUPPLIERS = new Set(['08334385000135', '08324196000181', '34028316002580']); // CAERN, COSERN, Correios
+  const STATEWIDE_SHARED_ROOTS = new Set(['34028316']); // Raiz CNPJ dos Correios (qualquer filial)
+  const MAX_LEARNED_SUPPLIERS_PER_CAMPUS = 250;
 
   // Tabela EFD-Reinf R-4020 (Natureza de Rendimento -> Código de Receita consolidado).
   const NATURE_TO_REVENUE = Object.freeze({
@@ -182,10 +188,91 @@
     return DARF_RATES[key] || null;
   }
 
-  function resolveSupplierDeduction(inventory, cnpj, baseValue, options = {}) {
+  function isStatewideSharedSupplier(cnpj) {
+    const d = digits(cnpj);
+    return d.length === 14 && (STATEWIDE_SHARED_SUPPLIERS.has(d) || STATEWIDE_SHARED_ROOTS.has(d.slice(0, 8)));
+  }
+
+  function findSupplierEntry(inventory, cnpj) {
     const supplierDigits = digits(cnpj);
     if (supplierDigits.length !== 14 || !inventory || !Array.isArray(inventory.credores)) return null;
-    const supplier = inventory.credores.find(item => digits(item.credor) === supplierDigits);
+    const exact = inventory.credores.find(item => digits(item.credor) === supplierDigits);
+    if (exact) return exact;
+    const root = supplierDigits.slice(0, 8);
+    if (STATEWIDE_SHARED_ROOTS.has(root)) {
+      return inventory.credores.find(item => digits(item.credor).slice(0, 8) === root) || null;
+    }
+    return null;
+  }
+
+  function buildCampusInventory(staticInventory, learnedStore, campusUasg) {
+    const cleanUasg = digits(campusUasg);
+    const byCnpj = new Map();
+    const allowFullStatic = !cleanUasg || cleanUasg === STATIC_INVENTORY_CAMPUS_UASG;
+
+    for (const supplier of staticInventory?.credores || []) {
+      const credor = digits(supplier?.credor);
+      if (credor.length !== 14) continue;
+      if (!allowFullStatic && !isStatewideSharedSupplier(credor)) continue;
+      byCnpj.set(credor, {
+        credor,
+        nomes: Array.isArray(supplier.nomes) ? supplier.nomes.slice() : [],
+        nps: Array.isArray(supplier.nps) ? supplier.nps.slice() : [],
+      });
+    }
+
+    const learnedCampus = cleanUasg && learnedStore?.byCampus && typeof learnedStore.byCampus === 'object'
+      ? learnedStore.byCampus[cleanUasg]
+      : null;
+    if (learnedCampus && typeof learnedCampus === 'object') {
+      for (const [rawCnpj, entry] of Object.entries(learnedCampus)) {
+        const credor = digits(entry?.credor || rawCnpj);
+        if (credor.length !== 14 || !Array.isArray(entry?.items) || !entry.items.length) continue;
+        const syntheticNps = [];
+        for (const item of entry.items) {
+          const reps = Math.max(1, Math.min(20, Number(item.count) || 1));
+          const ded = {
+            situacao: clean(item.situacao).toUpperCase(),
+            codigo_receita: normalizeDarfCode(item.codigo_receita),
+            natureza: normalizeNatureCode(item.natureza),
+            valor: '1,00',
+            recolhedores: item.observedPct != null ? [{ percentual_efetivo_observado: Number(item.observedPct) }] : [],
+          };
+          for (let i = 0; i < reps; i += 1) {
+            syntheticNps.push({ np: `learned-${i + 1}`, deducoes_observadas: [ded] });
+          }
+        }
+        const existing = byCnpj.get(credor);
+        if (existing) {
+          const mergedNames = existing.nomes.slice();
+          for (const n of entry.nomes || []) {
+            if (n && !mergedNames.includes(n)) mergedNames.push(n);
+          }
+          byCnpj.set(credor, {
+            credor,
+            nomes: mergedNames,
+            nps: [...existing.nps, ...syntheticNps],
+          });
+        } else {
+          byCnpj.set(credor, {
+            credor,
+            nomes: Array.isArray(entry.nomes) ? entry.nomes.slice() : [],
+            nps: syntheticNps,
+          });
+        }
+      }
+    }
+
+    return { credores: [...byCnpj.values()] };
+  }
+
+  function resolveSupplierDeduction(inventory, cnpj, baseValue, options = {}) {
+    const supplierDigits = digits(cnpj);
+    if (supplierDigits.length !== 14) return null;
+    const effectiveInventory = (options.campusUasg || options.learnedStore)
+      ? buildCampusInventory(inventory, options.learnedStore, options.campusUasg)
+      : inventory;
+    const supplier = findSupplierEntry(effectiveInventory, supplierDigits);
     if (!supplier) return null;
 
     const inputCents = centsFrom(baseValue);
@@ -247,16 +334,18 @@
           ? 'split'
           : 'alternatives';
 
-    // Quando o valor de entrada é o líquido (CAERN / COSERN), recompõe a base bruta antes de calcular as deduções.
-    const sharedBaseCents = (mode === 'single' || mode === 'split') && inputIsNet && inputCents !== null && inputCents > 0n
-      ? (resolvedMeta.every(m => m.rate) ? grossFromNetCents(inputCents, resolvedMeta.map(m => m.rate)) : inputCents)
-      : inputCents;
+    // Quando o valor de entrada é líquido e há alíquota única/fatiada (ex.: CAERN), recompõe a base bruta exata.
+    // Quando é líquido com múltiplas alíquotas possíveis/combináveis (ex.: COSERN 6147 + 6190), exibe apenas códigos e percentuais como possibilidade.
+    const codesOnly = mode === 'alternatives' && inputIsNet;
+    const sharedBaseCents = codesOnly
+      ? null
+      : (mode === 'single' || mode === 'split') && inputIsNet && inputCents !== null && inputCents > 0n
+        ? (resolvedMeta.every(m => m.rate) ? grossFromNetCents(inputCents, resolvedMeta.map(m => m.rate)) : inputCents)
+        : inputCents;
 
     const items = resolvedMeta.map(({ entry, info, rate, split }) => {
-      const itemBaseCents = mode === 'alternatives' && inputIsNet && inputCents !== null && inputCents > 0n && rate
-        ? grossFromNetCents(inputCents, [rate])
-        : sharedBaseCents;
-      const amountCents = itemBaseCents !== null && itemBaseCents > 0n && rate ? calculateDeductionCents(itemBaseCents, rate) : null;
+      const itemBaseCents = codesOnly ? null : sharedBaseCents;
+      const amountCents = !codesOnly && itemBaseCents !== null && itemBaseCents > 0n && rate ? calculateDeductionCents(itemBaseCents, rate) : null;
       return {
         situation: entry.situation,
         code: entry.code,
@@ -276,10 +365,10 @@
       };
     });
 
-    const baseCents = mode === 'alternatives' && inputIsNet ? null : sharedBaseCents;
+    const baseCents = codesOnly ? null : sharedBaseCents;
     let totalRateBps = null;
     let totalCents = null;
-    let netCents = inputIsNet && inputCents !== null && inputCents > 0n ? inputCents : null;
+    let netCents = !codesOnly && inputIsNet && inputCents !== null && inputCents > 0n ? inputCents : null;
     if ((mode === 'single' || mode === 'split') && items.length > 0) {
       const bpsList = items.map(item => rateToBasisPoints(item.rate));
       if (bpsList.every(v => v !== null)) {
@@ -314,6 +403,7 @@
       cnpj: supplierDigits,
       supplierName: supplier.nomes?.[0] || '',
       mode,
+      codesOnly,
       inputIsNet,
       inputCents,
       inputBr: inputCents !== null ? formatMoneyBr(inputCents) : '',
@@ -361,6 +451,10 @@
     const text = basicSections.map(s => s.text || '').join('\n');
 
     const cnpjRaw = findFieldValue(fields, /:credorDevedor$/i, /^codigo do credor|^credor/) || extractLineAfterLabel(text, /^codigo do credor/);
+    const credorNomeRaw = findFieldValue(fields, /:nomeCredor|:razaoSocial/i, /^nome do credor|^razao social/) || extractLineAfterLabel(text, /^nome do credor/);
+    const ugPagadoraRaw = findFieldValue(fields, /:ugPagadora$/i, /^ug pagadora|^unidade gestora pagadora/)
+      || extractLineAfterLabel(text, /^ug pagadora|^unidade gestora pagadora/)
+      || clean(record?.document?.ug);
     const valorRaw = findFieldValue(fields, /:valorDocumento|:valor$/i, /^valor do documento$|^valor$/) || extractLineAfterLabel(text, /^valor do documento/);
     const vencimentoRaw = findFieldValue(fields, /:dataVencimento/i, /^data de vencimento/) || extractLineAfterLabel(text, /^data de vencimento/);
     const pagamentoRaw = findFieldValue(fields, /:dataPagamento/i, /^data de pagamento/) || extractLineAfterLabel(text, /^data de pagamento/);
@@ -383,8 +477,11 @@
       if (parsed) emissionDates.push(parsed);
     }
 
+    const ugDigits = digits(ugPagadoraRaw);
     return {
       cnpj: digits(cnpjRaw),
+      credorNome: clean(credorNomeRaw),
+      ugPagadora: ugDigits.length === 6 ? ugDigits : '',
       valorCents: centsFrom(valorRaw),
       valorRaw,
       vencimento: parseBrDate(vencimentoRaw),
@@ -529,8 +626,14 @@
     const basics = extractDocBasics(record);
     const dedSections = (record.sections || []).filter(s => s && s.key === 'deducoes');
     const dedItems = dedSections.flatMap(extractDeductionItemsFromSection);
-    const supplierStandard = options.inventory && basics.cnpj
-      ? resolveSupplierDeduction(options.inventory, basics.cnpj, basics.valorCents, { extraRates: options.extraRates, valueKind: 'gross' })
+    const effectiveCampus = basics.ugPagadora || digits(options.campusUasg);
+    const supplierStandard = (options.inventory || options.learnedStore) && basics.cnpj
+      ? resolveSupplierDeduction(options.inventory, basics.cnpj, basics.valorCents, {
+          extraRates: options.extraRates,
+          valueKind: 'gross',
+          campusUasg: effectiveCampus.length === 6 ? effectiveCampus : undefined,
+          learnedStore: options.learnedStore,
+        })
       : null;
 
     const federalObserved = [];
@@ -661,11 +764,122 @@
     return alerts;
   }
 
+  function extractLearnedObservationsFromRecord(record, alerts, fallbackCampusUasg) {
+    if (!record || typeof record !== 'object') return null;
+    if (Array.isArray(alerts) && alerts.some(a => a && a.severity === 'error' && (a.category === 'code-mismatch' || a.category === 'value-mismatch'))) {
+      return null;
+    }
+    const basics = extractDocBasics(record);
+    const campusUasg = basics.ugPagadora || digits(fallbackCampusUasg);
+    if (campusUasg.length !== 6 || basics.cnpj.length !== 14 || basics.cnpj === '00000000000191') return null;
+
+    const dedSections = (record.sections || []).filter(s => s && s.key === 'deducoes');
+    const dedItems = dedSections.flatMap(extractDeductionItemsFromSection);
+    const learned = [];
+    for (const item of dedItems) {
+      if (item.valorCents !== null && item.valorCents <= 0n) continue;
+      const isFederal = FEDERAL_SITUATIONS.has(item.situacao) && Boolean(item.codigo);
+      const isInss = INSS_SITUATIONS.has(item.situacao) && item.codigo === '1162';
+      if (!isFederal && !isInss) continue;
+      let observedPct = null;
+      const rec = (item.recolhedores || []).find(r => r && r.baseCents && r.baseCents > 0n && r.receitaCents && r.receitaCents > 0n);
+      if (rec) {
+        observedPct = Number((Number(rec.receitaCents) / Number(rec.baseCents) * 100).toFixed(4));
+      } else if (isFederal) {
+        const info = getDarfRateInfo(item.codigo);
+        if (info?.rate) observedPct = Number(info.rate);
+      }
+      learned.push({
+        situacao: item.situacao,
+        codigo_receita: item.codigo,
+        natureza: isFederal ? (item.natureza || '') : '',
+        observedPct,
+      });
+    }
+    if (!learned.length) return null;
+    return {
+      campusUasg,
+      credor: basics.cnpj,
+      nome: basics.credorNome || '',
+      items: learned,
+      observedAt: new Date().toISOString(),
+    };
+  }
+
+  function mergeLearnedPatternStore(store, observation) {
+    const base = store && typeof store === 'object' && store.byCampus && typeof store.byCampus === 'object'
+      ? { version: 1, byCampus: { ...store.byCampus } }
+      : { version: 1, byCampus: {} };
+    if (!observation || !observation.campusUasg || !observation.credor || !Array.isArray(observation.items) || !observation.items.length) {
+      return base;
+    }
+    const uasg = digits(observation.campusUasg);
+    const cnpj = digits(observation.credor);
+    if (uasg.length !== 6 || cnpj.length !== 14) return base;
+
+    const campusMap = { ...(base.byCampus[uasg] || {}) };
+    const existing = campusMap[cnpj] || { credor: cnpj, nomes: [], items: [], updatedAt: '' };
+    const names = Array.isArray(existing.nomes) ? existing.nomes.slice() : [];
+    if (observation.nome && !names.includes(observation.nome)) names.push(observation.nome);
+
+    const itemMap = new Map();
+    for (const prev of existing.items || []) {
+      const key = `${clean(prev.situacao).toUpperCase()}|${normalizeDarfCode(prev.codigo_receita)}|${normalizeNatureCode(prev.natureza)}`;
+      itemMap.set(key, { ...prev });
+    }
+    for (const next of observation.items) {
+      const sit = clean(next.situacao).toUpperCase();
+      const code = normalizeDarfCode(next.codigo_receita);
+      const nature = normalizeNatureCode(next.natureza);
+      if (!sit || !code) continue;
+      const key = `${sit}|${code}|${nature}`;
+      const prev = itemMap.get(key);
+      if (prev) {
+        prev.count = (Number(prev.count) || 1) + 1;
+        if (next.observedPct != null) prev.observedPct = next.observedPct;
+        prev.updatedAt = observation.observedAt || new Date().toISOString();
+      } else {
+        itemMap.set(key, {
+          situacao: sit,
+          codigo_receita: code,
+          natureza: nature,
+          observedPct: next.observedPct ?? null,
+          count: 1,
+          updatedAt: observation.observedAt || new Date().toISOString(),
+        });
+      }
+    }
+
+    campusMap[cnpj] = {
+      credor: cnpj,
+      nomes: names.slice(0, 3),
+      items: [...itemMap.values()],
+      updatedAt: observation.observedAt || new Date().toISOString(),
+    };
+
+    const entries = Object.entries(campusMap);
+    if (entries.length > MAX_LEARNED_SUPPLIERS_PER_CAMPUS) {
+      entries.sort((a, b) => String(b[1]?.updatedAt || '').localeCompare(String(a[1]?.updatedAt || '')));
+      base.byCampus[uasg] = Object.fromEntries(entries.slice(0, MAX_LEARNED_SUPPLIERS_PER_CAMPUS));
+    } else {
+      base.byCampus[uasg] = campusMap;
+    }
+    return base;
+  }
+
   scope.SiagesSiafiDeductionRules = {
     DARF_RATES,
     NATURE_TO_REVENUE,
     SPLIT_FEDERAL_CODES,
     NET_INVOICE_SUPPLIERS,
+    STATIC_INVENTORY_CAMPUS_UASG,
+    LEARNED_PATTERNS_STORAGE_KEY,
+    STATEWIDE_SHARED_SUPPLIERS,
+    STATEWIDE_SHARED_ROOTS,
+    isStatewideSharedSupplier,
+    buildCampusInventory,
+    extractLearnedObservationsFromRecord,
+    mergeLearnedPatternStore,
     centsFrom,
     formatMoneyPlain,
     formatMoneyBr,

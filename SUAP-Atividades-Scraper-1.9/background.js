@@ -17,12 +17,50 @@ const AUTH_MESSAGE_SOURCE = 'siages-extension-auth';
 const EXTENSION_SESSION_STORAGE_KEY = 'siages-extension-session';
 const USER_CAMPUS_STORAGE_KEY = 'siages-user-campus-uasg';
 const DEFAULT_CAMPUS_UASG = '158366';
-const IFRN_CAMPUS_UASGS = new Set([
-  '152711', '152756', '152757', '154582', '154838', '154839', '154840',
-  '158155', '158365', '158366', '158367', '158368', '158369', '158370',
-  '158371', '158372', '158373', '158374', '158375', '158882', '158887',
-  '158896', '158897', '158898',
-]);
+const IFRN_CAMPUS_INFO = Object.freeze({
+  '158155': Object.freeze({ sigla: 'REITORIA', name: 'Reitoria', isReitoria: true }),
+  '158371': Object.freeze({ sigla: 'AP', name: 'Apodi' }),
+  '158370': Object.freeze({ sigla: 'CA', name: 'Caicó' }),
+  '154839': Object.freeze({ sigla: 'CANG', name: 'Canguaretama' }),
+  '154838': Object.freeze({ sigla: 'CM', name: 'Ceará-Mirim' }),
+  '158366': Object.freeze({ sigla: 'CN', name: 'Currais Novos' }),
+  '158367': Object.freeze({ sigla: 'IP', name: 'Ipanguaçu' }),
+  '158373': Object.freeze({ sigla: 'JC', name: 'João Câmara' }),
+  '158887': Object.freeze({ sigla: 'LAJ', name: 'Lajes' }),
+  '158375': Object.freeze({ sigla: 'MC', name: 'Macau' }),
+  '158365': Object.freeze({ sigla: 'MO', name: 'Mossoró' }),
+  '158369': Object.freeze({ sigla: 'CNAT', name: 'Natal - Central' }),
+  '152711': Object.freeze({ sigla: 'CAL', name: 'Natal - Cidade Alta' }),
+  '158368': Object.freeze({ sigla: 'ZN', name: 'Natal - Zona Norte' }),
+  '152757': Object.freeze({ sigla: 'NC', name: 'Nova Cruz' }),
+  '158882': Object.freeze({ sigla: 'PAAS', name: 'Parelhas' }),
+  '152756': Object.freeze({ sigla: 'PAR', name: 'Parnamirim' }),
+  '158374': Object.freeze({ sigla: 'PF', name: 'Pau dos Ferros' }),
+  '158372': Object.freeze({ sigla: 'SC', name: 'Santa Cruz' }),
+  '154582': Object.freeze({ sigla: 'SGA', name: 'São Gonçalo do Amarante' }),
+  '158897': Object.freeze({ sigla: 'SM', name: 'São Miguel' }),
+  '154840': Object.freeze({ sigla: 'SPP', name: 'São Paulo do Potengi' }),
+  '158896': Object.freeze({ sigla: 'TOU', name: 'Touros' }),
+  '158898': Object.freeze({ sigla: 'UMZ', name: 'Umarizal' }),
+});
+const IFRN_CAMPUS_UASGS = new Set(Object.keys(IFRN_CAMPUS_INFO));
+const AUTO_ATPUB_PATTERN = /^Atenciosamente, servidor público do IFRN(?:\s*[–-]\s*(?:Campus .+|Reitoria))?$/;
+
+function buildDefaultSnippetsForCampus(campusUasg) {
+  const info = isValidCampusUasg(campusUasg) ? IFRN_CAMPUS_INFO[campusUasg.trim()] : null;
+  const base = {
+    '/ifrn': 'Instituto Federal de Educação, Ciência e Tecnologia do Rio Grande do Norte',
+    '/lei14133': 'Lei nº 14.133, de 1º de abril de 2021 (Lei de Licitações e Contratos Administrativos)',
+  };
+  if (!info) {
+    return { ...base, '/atpub': 'Atenciosamente, servidor público do IFRN' };
+  }
+  const trigger = `/${info.sigla.toLowerCase()}`;
+  const closing = info.isReitoria
+    ? 'Atenciosamente, servidor público do IFRN – Reitoria'
+    : `Atenciosamente, servidor público do IFRN – Campus ${info.name}`;
+  return { ...base, [trigger]: info.name, '/atpub': closing };
+}
 const SUAP_OAUTH_CLIENT_ID = 'Oe1jZhORICjEB840r23FR4P1OGQCInNqyNcCzLip';
 // Mesmo retorno cadastrado para o site: dispensa cadastrar a extensão no cliente OAuth do SUAP.
 const SUAP_OAUTH_REDIRECT_URI = 'https://www.siages.com.br/suap-callback';
@@ -480,10 +518,66 @@ async function refreshSessionIfNeeded() {
   return refreshInFlight;
 }
 
+async function syncCampusDefaultSnippets(nextCampusUasg, previousCampusUasg) {
+  if (!isValidCampusUasg(nextCampusUasg) || !chrome?.storage?.sync?.get || !chrome?.storage?.sync?.set) return;
+  try {
+    const stored = await chrome.storage.sync.get('siages-snippets');
+    const current = stored?.['siages-snippets'];
+    const targetDefaults = buildDefaultSnippetsForCampus(nextCampusUasg);
+    const nextInfo = IFRN_CAMPUS_INFO[nextCampusUasg.trim()];
+    const nextTrigger = `/${nextInfo.sigla.toLowerCase()}`;
+
+    if (!current || typeof current !== 'object' || !Object.keys(current).length) {
+      await chrome.storage.sync.set({ 'siages-snippets': targetDefaults });
+      void snippetsSync?.reconcile?.();
+      return;
+    }
+
+    const updated = { ...current };
+    let changed = false;
+
+    if (!updated['/atpub'] || AUTO_ATPUB_PATTERN.test(String(updated['/atpub']).trim())) {
+      if (updated['/atpub'] !== targetDefaults['/atpub']) {
+        updated['/atpub'] = targetDefaults['/atpub'];
+        changed = true;
+      }
+    }
+
+    const oldUasg = isValidCampusUasg(previousCampusUasg) ? previousCampusUasg.trim() : '';
+    const oldInfo = oldUasg && oldUasg !== nextCampusUasg.trim() ? IFRN_CAMPUS_INFO[oldUasg] : null;
+    if (oldInfo) {
+      const oldTrigger = `/${oldInfo.sigla.toLowerCase()}`;
+      if (oldTrigger !== nextTrigger && updated[oldTrigger] === oldInfo.name) {
+        delete updated[oldTrigger];
+        changed = true;
+      }
+    } else if (nextCampusUasg.trim() !== DEFAULT_CAMPUS_UASG && updated['/cn'] === 'Currais Novos') {
+      delete updated['/cn'];
+      changed = true;
+    }
+
+    if (!(nextTrigger in updated)) {
+      updated[nextTrigger] = nextInfo.name;
+      changed = true;
+    }
+
+    if (changed) {
+      await chrome.storage.sync.set({ 'siages-snippets': updated });
+      void snippetsSync?.reconcile?.();
+    }
+  } catch {
+    // Atualização de atalhos padrão nunca impede salvar o campus.
+  }
+}
+
 async function resolveUserCampusUasg() {
   const storedCampus = await chrome.storage.local.get(USER_CAMPUS_STORAGE_KEY).catch(() => ({}));
   const session = await refreshSessionIfNeeded().catch(() => null);
-  let campusUasg = normalizeCampusUasg(session?.campusUasg || storedCampus?.[USER_CAMPUS_STORAGE_KEY]);
+  let campusUasg = isValidCampusUasg(session?.campusUasg)
+    ? session.campusUasg.trim()
+    : isValidCampusUasg(storedCampus?.[USER_CAMPUS_STORAGE_KEY])
+      ? storedCampus[USER_CAMPUS_STORAGE_KEY].trim()
+      : '';
 
   const userId = extractUserIdFromSession(session);
   if (session?.accessToken && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
@@ -496,14 +590,16 @@ async function resolveUserCampusUasg() {
       if (isValidCampusUasg(remoteCampus)) {
         campusUasg = remoteCampus.trim();
       }
-      const latestSession = await readStoredSession();
-      const updates = { [USER_CAMPUS_STORAGE_KEY]: campusUasg };
-      if (latestSession?.accessToken === session.accessToken && latestSession.campusUasg !== campusUasg) {
-        updates[EXTENSION_SESSION_STORAGE_KEY] = { ...latestSession, campusUasg };
+      if (campusUasg) {
+        const latestSession = await readStoredSession();
+        const updates = { [USER_CAMPUS_STORAGE_KEY]: campusUasg };
+        if (latestSession?.accessToken === session.accessToken && latestSession.campusUasg !== campusUasg) {
+          updates[EXTENSION_SESSION_STORAGE_KEY] = { ...latestSession, campusUasg };
+        }
+        await chrome.storage.local.set(updates);
       }
-      await chrome.storage.local.set(updates);
     } catch {
-      // Mantém a preferência local/padrão quando a consulta remota oscilar.
+      // Mantém a preferência local quando a consulta remota oscilar.
     }
   }
   return campusUasg;
@@ -515,6 +611,8 @@ async function saveUserCampusUasg(targetUasg) {
     throw new Error('Campus IFRN inválido.');
   }
 
+  const storedBefore = await chrome.storage.local.get(USER_CAMPUS_STORAGE_KEY).catch(() => ({}));
+  const previousCampusUasg = storedBefore?.[USER_CAMPUS_STORAGE_KEY] || '';
   const session = await refreshSessionIfNeeded().catch(() => null);
   if (session?.accessToken) {
     await fetchSupabaseRest('rpc/set_user_campus_uasg', session.accessToken, {
@@ -529,6 +627,7 @@ async function saveUserCampusUasg(targetUasg) {
     updates[EXTENSION_SESSION_STORAGE_KEY] = { ...latestSession, campusUasg: clean };
   }
   await chrome.storage.local.set(updates);
+  await syncCampusDefaultSnippets(clean, previousCampusUasg);
   return clean;
 }
 
@@ -671,12 +770,7 @@ const processRegistrySync = PROCESS_REGISTRY_SYNC?.createProcessRegistrySync({
 
 const SNIPPETS_SYNC_SOURCE = 'siages-snippets-sync';
 const SNIPPETS_SYNC = globalThis.SiagesSnippetsSync;
-const DEFAULT_SNIPPETS = {
-  '/ifrn': 'Instituto Federal de Educação, Ciência e Tecnologia do Rio Grande do Norte',
-  '/cn': 'Currais Novos',
-  '/lei14133': 'Lei nº 14.133, de 1º de abril de 2021 (Lei de Licitações e Contratos Administrativos)',
-  '/atpub': 'Atenciosamente, servidor público do IFRN – Campus Currais Novos',
-};
+const DEFAULT_SNIPPETS = buildDefaultSnippetsForCampus('');
 // Mantém os atalhos de texto iguais em todos os perfis do Chrome logados na mesma conta SIAGES.
 const snippetsSync = SNIPPETS_SYNC?.createSnippetsSync({
   syncStorage: chrome.storage.sync,

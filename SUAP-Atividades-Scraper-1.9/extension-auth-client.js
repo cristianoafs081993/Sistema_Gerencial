@@ -34,7 +34,7 @@
     signInWithSuap: async () => { await request('sign-in-suap'); },
     getSuapLoginStatus: async () => (await request('get-suap-login-status')).status || null,
     signOut: async () => { await request('sign-out'); },
-    getCampus: async () => (await request('get-campus')).campusUasg || '158366',
+    getCampus: async () => (await request('get-campus')).campusUasg || '',
     setCampus: async (campusUasg) => (await request('set-campus', { campusUasg })).campusUasg,
   };
 })();

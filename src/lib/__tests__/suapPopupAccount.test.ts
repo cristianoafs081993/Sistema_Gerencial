@@ -85,7 +85,10 @@ it('oculta o formulário na sessão ativa e identifica a conta conectada no cabe
   expect(document.getElementById('header-user-dropdown')?.textContent).not.toContain('Sessão conectada');
   expect(element('extension-auth-user').dataset.state).toBe('connected');
   expect(element('extension-auth-campus-field').hidden).toBe(false);
-  expect((element('extension-user-campus-select') as HTMLSelectElement).value).toBe('158366');
+  expect((element('extension-user-campus-select') as HTMLSelectElement).value).toBe('');
+  expect(element('campus-selection-banner').hidden).toBe(false);
+  element('btn-choose-campus').click();
+  expect(element('header-user-dropdown').hidden).toBe(false);
 });
 
 it('abre e fecha o menu do usuário no cabeçalho por clique, clique fora e tecla Escape', async () => {
@@ -120,7 +123,8 @@ it('permite vincular e alterar o campus (UASG) do usuário no popup quando auten
 
   await waitFor(() => expect(element('extension-auth-campus-field').hidden).toBe(false));
   const select = element('extension-user-campus-select') as HTMLSelectElement;
-  expect(select.value).toBe('158366');
+  await waitFor(() => expect(select.value).toBe('158366'));
+  expect(element('campus-selection-banner').hidden).toBe(true);
 
   select.value = '158370';
   select.dispatchEvent(new Event('change', { bubbles: true }));
