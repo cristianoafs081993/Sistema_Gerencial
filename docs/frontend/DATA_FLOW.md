@@ -653,6 +653,13 @@ Os PTRES planejados exclusivamente pela DIGPE (unidade SUAP `6`, UG `158155`) e 
   - `/portal-fornecedor` (`PortalFornecedorSuap.tsx`) e `/portal-fornecedor/imr/competencia/:competenciaId`: login OAuth SUAP (`state = imr-fornecedor:*` tratado em `SuapCallback.tsx` sem alterar a sessão interna do SIAGES), lista contratos e competências liberadas pelo CPF ou matrícula SUAP cadastrados em `imr_contratos.fornecedor_cpfs_autorizados` e permite envio direto via `supplierSession`.
   - `/portal-fornecedor/imr/:token` (`PortalFornecedorImr.tsx`): consulta `fornecedor-imr-portal` via `imrPortalFornecedorService`, aceita login SUAP autorizado ou confirmação de CNPJ + remetente, envia arquivos direto ao bucket privado `imr-fornecedor-docs` por `uploadToSignedUrl` + `confirm_upload` e emite protocolo `IMR-AAAAMM-XXXXXX`.
 
+## Atas de Registro de Preços (`/atas-registro-precos`)
+
+A tela [AtasRegistroPrecos.tsx](../../src/pages/AtasRegistroPrecos.tsx) lista as atas materializadas em `atas_registro_precos_resumo` e lê os dados de adesão (carona) da view `atas_registro_precos_itens_saldo` (`aceita_adesao`, `qtd_limite_adesao` e `saldo_adesoes` via `atasRegistroPrecosService.listAdesaoResumoDasAtas`, `listItensCorrespondentesDasAtas` e `listItensSaldoDaAta`).
+
+- **Sem dados de empenho:** a tela não exibe saldo de empenho nem a seção de empenhos vinculados, porque a API de Dados Abertos do Compras.gov.br não abate `saldoRemanejamentoEmpenho` em atas de 2026 (e `/modulo-arp/4_consultarEmpenhosSaldoItem` retorna erro/vazio). Em vez disso, exibe exclusivamente os três campos de adesão que continuam atualizados na API: **aceita adesão**, **limite de adesão** e **saldo de adesões**, agregados por item (`linha_principal = true`) na tabela principal, nos itens correspondentes da busca e no detalhe da ata (que mantém as unidades com `Qtd. registrada`).
+- **Carona em outros órgãos (`CaronaSheet`):** a busca inicial usa `sync-atas-registro-precos` (`mode: "carona"`) e cada resultado oferece o botão **Verificar adesão**, que consulta `mode: "adesao-item"` sob demanda (`consultarAdesaoCarona`) para exibir `aceitaAdesao`, `qtdLimiteAdesao` e `saldoAdesoes` diretamente do Compras.gov.br.
+
 ## Minutas de Ata de Registro de Preços (tela de Pregões)
 
 No painel lateral de `/licitacoes-pregoes`, pregões SRP com pelo menos um item com vencedor mostram o botão **Gerar minutas de ata**. O fluxo roda todo no navegador e não grava nada no banco:

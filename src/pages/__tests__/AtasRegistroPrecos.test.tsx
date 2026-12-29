@@ -23,6 +23,7 @@ vi.mock('@/services/atasRegistroPrecos', () => ({
   atasRegistroPrecosService: {
     list: vi.fn(),
     listItensSaldo: vi.fn(),
+    listAdesaoResumoDasAtas: vi.fn(),
     listSaldoResumoDasAtas: vi.fn(),
     listItensCorrespondentesDasAtas: vi.fn(),
     listItensSaldoDaAta: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock('@/services/atasRegistroPrecos', () => ({
     getIndicadores: vi.fn(),
     getSyncStatus: vi.fn(),
     buscarCarona: vi.fn(),
+    consultarAdesaoCarona: vi.fn(),
   },
 }));
 
@@ -97,6 +99,7 @@ const itemCampus: AtaItemSaldoRow = {
   quantidadeRegistrada: 40,
   saldoEmpenho: 25,
   saldoAdesoes: 60,
+  qtdLimiteAdesao: 80,
   aceitaAdesao: true,
   percentualSaldo: 0.625,
   valorSaldo: 3120,
@@ -118,20 +121,27 @@ describe('AtasRegistroPrecos', () => {
     vi.clearAllMocks();
     mockedAuth.mockReturnValue({ userCampus: { codigo: '158366', nome: 'Currais Novos' } } as ReturnType<typeof useAuth>);
     mockedService.list.mockResolvedValue({ rows: [ataCampus], count: 1 });
-    mockedService.listSaldoResumoDasAtas.mockResolvedValue({
+    mockedService.listAdesaoResumoDasAtas.mockResolvedValue({
       '158366-00002/2026': {
-        itensRegistrados: 2,
-        itensComSaldo: 1,
-        valorSaldo: 3120,
-        valorEmpenhado: 1872,
-        temSaldoSincronizado: true,
+        itensSincronizados: 2,
+        itensAceitamAdesao: 2,
+        itensNaoAceitamAdesao: 0,
+        itensComSaldoAdesao: 1,
+        qtdLimiteAdesaoTotal: 80,
+        saldoAdesoesTotal: 60,
+        temAdesaoSincronizada: true,
       },
     });
     mockedService.listItensCorrespondentesDasAtas.mockResolvedValue({
       '158366-00002/2026': [itemCampus],
     });
     mockedService.listItensSaldoDaAta.mockResolvedValue([itemCampus]);
-    mockedService.listEmpenhosDaAta.mockResolvedValue([]);
+    mockedService.consultarAdesaoCarona.mockResolvedValue({
+      aceitaAdesao: true,
+      qtdLimiteAdesao: 168200,
+      saldoAdesoes: 120000,
+      dataHoraAtualizacao: '2026-12-18T10:00:00',
+    });
     mockedService.getSyncStatus.mockResolvedValue({
       ultimaExecucao: null,
       ultimoSucesso: {
@@ -150,7 +160,7 @@ describe('AtasRegistroPrecos', () => {
     });
   });
 
-  it('abre direto na lista unica de atas sem titulo no filtro, sem abas e com resumo de saldo do campus', async () => {
+  it('abre direto na lista unica de atas com resumo de adesao e sem dados de empenho', async () => {
     renderPage();
 
     expect(await screen.findByText('Aquisição de recarga de Gás Liquefeito de Petróleo (GLP)')).toBeInTheDocument();
@@ -159,6 +169,7 @@ describe('AtasRegistroPrecos', () => {
       vinculo: 'qualquer-vinculo',
       vigencia: 'vigentes',
     }));
+    expect(mockedService.listAdesaoResumoDasAtas).toHaveBeenCalledWith(['158366-00002/2026']);
     expect(screen.queryByText('Encontrar item')).not.toBeInTheDocument();
     expect(screen.queryByText('Filtros')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Itens' })).not.toBeInTheDocument();
@@ -166,13 +177,14 @@ describe('AtasRegistroPrecos', () => {
     expect(screen.queryByRole('button', { name: /Carona \(outros órgãos\)/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Exportar/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/ata\(s\) no filtro atual/)).not.toBeInTheDocument();
-    expect(await screen.findByText('1/2 com saldo')).toBeInTheDocument();
-    expect(screen.getByText(/R\$ 3\.120,00 a empenhar/)).toBeInTheDocument();
+    expect(screen.queryByText(/a empenhar/i)).not.toBeInTheDocument();
+    expect(await screen.findByText('Aceita adesão · 1/2 itens')).toBeInTheDocument();
+    expect(screen.getByText('Saldo 60 de 80 (limite)')).toBeInTheDocument();
     expect(screen.getByText('Vence em 20 dias')).toBeInTheDocument();
     expect(await screen.findByText(/Dados atualizados há 2 horas/)).toBeInTheDocument();
   });
 
-  it('revela os itens correspondentes abaixo da ata ao digitar na busca, com preco e saldo do campus', async () => {
+  it('revela os itens correspondentes abaixo da ata ao digitar na busca, com preco e dados de adesao', async () => {
     renderPage();
     await screen.findByText('00002/2026');
 
@@ -187,50 +199,42 @@ describe('AtasRegistroPrecos', () => {
     expect(itemBotao).toHaveTextContent('BOTIJÃO PARA GÁS 13 KG');
     expect(within(itemBotao).getByText('BOTIJÃO').tagName).toBe('MARK');
     expect(screen.getByText('1 item encontrado nesta ata')).toBeInTheDocument();
-    expect(screen.getByText('38% usado')).toBeInTheDocument();
-    expect(screen.getByText(/R\$ 1\.872,00 empenhado · R\$ 3\.120,00 a empenhar/)).toBeInTheDocument();
+    expect(within(itemBotao).getByText('Aceita adesão')).toBeInTheDocument();
+    expect(within(itemBotao).getByText('25% usado')).toBeInTheDocument();
+    expect(within(itemBotao).getByText(/Saldo/)).toHaveTextContent('Saldo 60 de 80 (limite)');
+    expect(within(itemBotao).queryByText(/empenhado/i)).not.toBeInTheDocument();
   });
 
-  it('explica no item encontrado quando o campus nao registrou quantidade', async () => {
+  it('mostra quando o item encontrado nao aceita adesao', async () => {
     mockedService.listItensCorrespondentesDasAtas.mockResolvedValue({
-      '158366-00002/2026': [{ ...itemCampus, quantidadeRegistrada: 0, saldoEmpenho: 0, percentualSaldo: 0, valorSaldo: 0 }],
+      '158366-00002/2026': [{ ...itemCampus, aceitaAdesao: false, qtdLimiteAdesao: 0, saldoAdesoes: 0 }],
     });
     renderPage();
     await screen.findByText('00002/2026');
 
     fireEvent.change(screen.getByLabelText('Buscar item ou ata'), { target: { value: 'botijão' } });
 
-    expect(await screen.findByText('Sem quantidade para o campus')).toBeInTheDocument();
-    expect(screen.getByText(/gerencia a ata, mas não registrou quantidade/)).toBeInTheDocument();
-    expect(screen.queryByText(/0 de 0/)).not.toBeInTheDocument();
+    expect(await screen.findByText('Não aceita adesão')).toBeInTheDocument();
+    expect(screen.queryByText(/empenhado/i)).not.toBeInTheDocument();
   });
 
-  it('abre o detalhe da ata com saldo por unidade e empenhos ligados', async () => {
-    mockedService.listEmpenhosDaAta.mockResolvedValue([
-      {
-        numeroItem: '00001', empenho: '2026NE000110', ugEmitente: '158366', origem: 'exato', contrato: '00222/2026', dataEmissao: '2026-09-01',
-        quantidade: 10, valorItem: 1248, valorEmpenho: 1248, valorLiquidado: 600, valorPago: 500, naBaseSiafi: true,
-      },
-      {
-        numeroItem: null, empenho: '2026NE000200', ugEmitente: '158366', origem: 'provavel', contrato: null, dataEmissao: null,
-        quantidade: null, valorItem: null, valorEmpenho: 900, valorLiquidado: 0, valorPago: 0, naBaseSiafi: true,
-      },
-    ]);
+  it('abre o detalhe da ata com dados de adesao por item e unidades sem exibir empenhos', async () => {
     renderPage();
     fireEvent.click(await screen.findByText('00002/2026'));
 
     expect(await screen.findByText('Ata 00002/2026')).toBeInTheDocument();
     expect(mockedService.listItensSaldoDaAta).toHaveBeenCalledWith('158366-00002/2026');
-    expect(await screen.findByText('(seu campus)')).toBeInTheDocument();
+    expect(mockedService.listEmpenhosDaAta).not.toHaveBeenCalled();
 
-    const secao = await screen.findByRole('region', { name: 'Empenhos desta ata' });
-    expect(await within(secao).findByText('2026NE000110')).toBeInTheDocument();
-    expect(within(secao).getByText('R$ 1.248,00')).toBeInTheDocument();
-    expect(within(secao).getAllByText('provável')).toHaveLength(1);
-    expect(within(secao).getByText(/Contrato 00222\/2026/)).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('(seu campus)')).toBeInTheDocument();
+    expect(within(dialog).getByText('Aceita adesão')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Saldo/)).toHaveTextContent('Saldo 60 de 80 (limite)');
+    expect(within(dialog).queryByRole('region', { name: 'Empenhos desta ata' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/a empenhar/i)).not.toBeInTheDocument();
   });
 
-  it('abre a busca de carona em painel proprio desacoplado do campus', async () => {
+  it('abre a busca de carona em painel proprio e permite verificar adesao sob demanda', async () => {
     mockedService.buscarCarona.mockResolvedValue({
       codigos: ['461517'],
       errors: [],
@@ -263,6 +267,16 @@ describe('AtasRegistroPrecos', () => {
     expect(within(dialog).getByLabelText('Buscar item em outros órgãos')).toHaveValue('botijão');
     await waitFor(() => expect(mockedService.buscarCarona).toHaveBeenCalledWith('botijão'));
     expect(await within(dialog).findByText('GRUPAMENTO DE APOIO DE BELEM')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Verificar adesão' }));
+    await waitFor(() => expect(mockedService.consultarAdesaoCarona).toHaveBeenCalledWith({
+      numeroAta: '00853/2025',
+      unidadeGerenciadoraCodigo: '120628',
+      numeroItem: '00001',
+      fornecedorNi: '46395687005414',
+    }));
+    expect(await within(dialog).findByText('Aceita adesão')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Saldo/)).toHaveTextContent('Saldo 120.000 de 168.200 (limite)');
   });
 
   it('oferece atalhos para procurar em todo o IFRN e em carona quando a busca nao encontra no campus', async () => {

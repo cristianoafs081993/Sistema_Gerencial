@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
-import { normalizeAtaUasg, type AtaCaronaItem } from '@/lib/atasRegistroPrecos';
-import { agruparSaldoPorAta, type AtaSaldoResumo } from '@/lib/atasSaldoView';
+import { normalizeAtaUasg, type AtaAdesaoItemConsulta, type AtaCaronaItem } from '@/lib/atasRegistroPrecos';
+import { agruparAdesaoPorAta, agruparSaldoPorAta, type AtaAdesaoResumo, type AtaSaldoResumo } from '@/lib/atasSaldoView';
 
 const ATAS_SELECT = [
   'id',
@@ -286,6 +286,7 @@ const ITENS_SALDO_SELECT = [
   'quantidade_registrada',
   'saldo_empenho',
   'saldo_adesoes',
+  'qtd_limite_adesao',
   'aceita_adesao',
   'percentual_saldo',
   'valor_saldo',
@@ -338,6 +339,7 @@ export type AtaItemSaldoRow = {
   quantidadeRegistrada: number | null;
   saldoEmpenho: number | null;
   saldoAdesoes: number | null;
+  qtdLimiteAdesao: number | null;
   aceitaAdesao: boolean | null;
   percentualSaldo: number | null;
   valorSaldo: number | null;
@@ -432,6 +434,7 @@ export function mapAtaItemSaldoRow(row: DbRow): AtaItemSaldoRow {
     quantidadeRegistrada: numberOrNull(row.quantidade_registrada),
     saldoEmpenho: numberOrNull(row.saldo_empenho),
     saldoAdesoes: numberOrNull(row.saldo_adesoes),
+    qtdLimiteAdesao: numberOrNull(row.qtd_limite_adesao),
     aceitaAdesao: typeof row.aceita_adesao === 'boolean' ? row.aceita_adesao : null,
     percentualSaldo: numberOrNull(row.percentual_saldo),
     valorSaldo: numberOrNull(row.valor_saldo),
@@ -537,6 +540,28 @@ export const atasRegistroPrecosService = {
       rows: (data ?? []).map((row) => mapAtaItemSaldoRow(row as unknown as DbRow)),
       count: count ?? 0,
     };
+  },
+
+  async listAdesaoResumoDasAtas(ataKeys: string[]): Promise<Record<string, AtaAdesaoResumo>> {
+    if (ataKeys.length === 0) return {};
+    const { data, error } = await supabase
+      .from('atas_registro_precos_itens_saldo')
+      .select('ata_key,item_key,aceita_adesao,qtd_limite_adesao,saldo_adesoes')
+      .in('ata_key', ataKeys)
+      .eq('linha_principal', true)
+      .limit(2500);
+    if (error) throw error;
+    const rows = (data ?? []).map((raw) => {
+      const row = raw as DbRow;
+      return {
+        ataKey: String(row.ata_key ?? ''),
+        itemKey: String(row.item_key ?? ''),
+        aceitaAdesao: typeof row.aceita_adesao === 'boolean' ? row.aceita_adesao : null,
+        qtdLimiteAdesao: numberOrNull(row.qtd_limite_adesao),
+        saldoAdesoes: numberOrNull(row.saldo_adesoes),
+      };
+    });
+    return agruparAdesaoPorAta(rows);
   },
 
   async listSaldoResumoDasAtas(ataKeys: string[], unidadeCodigo: string): Promise<Record<string, AtaSaldoResumo>> {
@@ -726,6 +751,33 @@ export const atasRegistroPrecosService = {
       codigos: stringArray(result.codigos),
       itens: Array.isArray(result.itens) ? result.itens as AtaCaronaItem[] : [],
       errors: Array.isArray(result.errors) ? result.errors as AtasCaronaResult['errors'] : [],
+    };
+  },
+
+  /** Consulta sob demanda os dados de adesao (aceitaAdesao, qtdLimiteAdesao, saldoAdesoes) de um item encontrado na busca de carona. */
+  async consultarAdesaoCarona(input: {
+    numeroAta: string;
+    unidadeGerenciadoraCodigo: string;
+    numeroItem: string;
+    fornecedorNi?: string | null;
+  }): Promise<AtaAdesaoItemConsulta> {
+    const { data, error } = await supabase.functions.invoke('sync-atas-registro-precos', {
+      body: {
+        mode: 'adesao-item',
+        numeroAta: input.numeroAta,
+        unidadeGerenciadora: input.unidadeGerenciadoraCodigo,
+        numeroItem: input.numeroItem,
+        fornecedorNi: input.fornecedorNi ?? null,
+        source: 'frontend-carona-adesao',
+      },
+    });
+    if (error) throw error;
+    const result = recordOrEmpty(data);
+    return {
+      aceitaAdesao: typeof result.aceitaAdesao === 'boolean' ? result.aceitaAdesao : null,
+      qtdLimiteAdesao: numberOrNull(result.qtdLimiteAdesao),
+      saldoAdesoes: numberOrNull(result.saldoAdesoes),
+      dataHoraAtualizacao: stringOrNull(result.dataHoraAtualizacao),
     };
   },
 

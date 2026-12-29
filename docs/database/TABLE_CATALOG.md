@@ -1187,15 +1187,15 @@ Consumido por:
 
 Finalidade:
 
-- view (`security_invoker`) com uma linha por item de ata e unidade (gerenciadora ou participante) e o saldo oficial do Compras.gov; itens sem unidades sincronizadas aparecem uma vez com `unidade_codigo` nulo
-- expoe `quantidade_registrada`, `saldo_empenho`, `saldo_adesoes`, `aceita_adesao`, `percentual_saldo`, `valor_saldo` (saldo x valor unitario), `dias_para_vencer`, `vigente`, `maximo_adesao` e os links PNCP da ata e da compra
-- `linha_principal` marca uma linha por item para a visao "Todas as atas do IFRN": a da gerenciadora; quando a gerenciadora nao registrou quantidade (nao tem linha), a primeira unidade participante; ou a linha sem unidade (migration `20261204023104_atas_itens_linha_principal.sql`)
-- na visao do campus, a tela lista so as linhas com `quantidade_registrada > 0`
-- funcao `atas_registro_precos_indicadores(p_unidade)` resume a view para um campus (atas vigentes, itens com saldo, itens com saldo abaixo de 20%, atas vencendo em 90 dias e valor em saldo)
+- view (`security_invoker`) com uma linha por item de ata e unidade (gerenciadora ou participante) e os dados oficiais do Compras.gov; itens sem unidades sincronizadas aparecem uma vez com `unidade_codigo` nulo
+- expoe `quantidade_registrada`, `saldo_empenho`, `saldo_adesoes`, `aceita_adesao`, `qtd_limite_adesao` (adicionada em `20261229010130_atas_qtd_limite_adesao.sql` a partir de `unidades.raw_data->>'qtdLimiteAdesao'`), `percentual_saldo`, `valor_saldo` (saldo x valor unitario), `dias_para_vencer`, `vigente`, `maximo_adesao` e os links PNCP da ata e da compra
+- `linha_principal` marca uma linha por item (uma linha por `item_key`): a da gerenciadora; quando a gerenciadora nao registrou quantidade (nao tem linha), a primeira unidade participante; ou a linha sem unidade (migration `20261204023104_atas_itens_linha_principal.sql`)
+- a tela `/atas-registro-precos` consome `linha_principal = true` via `listAdesaoResumoDasAtas` para exibir `aceita_adesao`, `qtd_limite_adesao` e `saldo_adesoes` (campos de escopo do item, repetidos nas unidades), e deixou de exibir saldos de empenho porque a API de ARP nao abate `saldoRemanejamentoEmpenho` em atas de 2026
+- funcao `atas_registro_precos_indicadores(p_unidade)` resume a view para um campus (mantida para compatibilidade)
 
 Consumido por:
 
-- [atasRegistroPrecos.ts](../../src/services/atasRegistroPrecos.ts) (`listItensSaldo`, `listItensSaldoDaAta`, `getIndicadores`)
+- [atasRegistroPrecos.ts](../../src/services/atasRegistroPrecos.ts) (`listAdesaoResumoDasAtas`, `listItensCorrespondentesDasAtas`, `listItensSaldoDaAta`, `listItensSaldo`, `getIndicadores`)
 - [AtasRegistroPrecos.tsx](../../src/pages/AtasRegistroPrecos.tsx)
 
 ### `atas_registro_precos_sync_runs`

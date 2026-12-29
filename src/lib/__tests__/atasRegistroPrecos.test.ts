@@ -7,6 +7,7 @@ import {
   buildVigenciaWindows,
   isAtaVigente,
   descricaoContemTermos,
+  extractAdesaoItemFromUnidades,
   mapAtaCaronaItem,
   mapAtaRegistroPreco,
   mapAtaRegistroPrecoAdesao,
@@ -230,5 +231,42 @@ describe('janelas, rodizio e carona', () => {
   it('monta link do PNCP a partir do numero de controle da ata', () => {
     expect(buildPncpAtaLink('10877412000168-1-000310/2024-000005')).toBe('https://pncp.gov.br/app/atas/10877412000168/2024/310/5');
     expect(buildPncpAtaLink('invalido')).toBeNull();
+  });
+
+  it('extrai aceitaAdesao, qtdLimiteAdesao e saldoAdesoes do retorno de unidades do item', () => {
+    expect(extractAdesaoItemFromUnidades([
+      {
+        fornecedor: '99999999000199 - RESERVA LTDA',
+        aceitaAdesao: false,
+        qtdLimiteAdesao: 0,
+        saldoAdesoes: 0,
+      },
+      {
+        fornecedor: '55806684000105 - VENCEDOR LTDA',
+        aceitaAdesao: true,
+        qtdLimiteAdesao: 2100,
+        saldoAdesoes: 2020,
+        dataHoraAtualizacao: '2026-12-18T20:22:55',
+      },
+    ], '55806684000105')).toEqual({
+      aceitaAdesao: true,
+      qtdLimiteAdesao: 2100,
+      saldoAdesoes: 2020,
+      dataHoraAtualizacao: '2026-12-18T20:22:55',
+    });
+
+    expect(extractAdesaoItemFromUnidades([{ aceitaAdesao: 'false', qtdLimiteAdesao: '0', saldoAdesoes: '0' }])).toEqual({
+      aceitaAdesao: false,
+      qtdLimiteAdesao: 0,
+      saldoAdesoes: 0,
+      dataHoraAtualizacao: null,
+    });
+
+    expect(extractAdesaoItemFromUnidades([])).toEqual({
+      aceitaAdesao: null,
+      qtdLimiteAdesao: null,
+      saldoAdesoes: null,
+      dataHoraAtualizacao: null,
+    });
   });
 });

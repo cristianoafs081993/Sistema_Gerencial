@@ -81,6 +81,8 @@ describe('itens com saldo', () => {
       saldo_empenho: '6',
       percentual_saldo: '0.15',
       valor_saldo: '748.8',
+      saldo_adesoes: '60',
+      qtd_limite_adesao: '80',
       aceita_adesao: true,
       unidade_codigo: '158366',
       tipo_unidade: 'GERENCIADORA',
@@ -92,6 +94,8 @@ describe('itens com saldo', () => {
       saldoEmpenho: 6,
       percentualSaldo: 0.15,
       valorSaldo: 748.8,
+      saldoAdesoes: 60,
+      qtdLimiteAdesao: 80,
       aceitaAdesao: true,
       tipoUnidade: 'GERENCIADORA',
     });

@@ -6,6 +6,7 @@ import {
   buildAtaKey,
   buildVigenciaWindows,
   descricaoContemTermos,
+  extractAdesaoItemFromUnidades,
   firstString,
   isAtaVigente,
   mapAtaCaronaItem,
@@ -58,8 +59,8 @@ type SyncRequest = {
   includeParticipantes?: boolean;
   includeAdesoes?: boolean;
   adesaoUnidadeCodigos?: string[];
-  /** sync (padrao), rotate (cron: UASGs com sincronizacao mais antiga) ou carona (busca por codigo CATMAT/CATSER). */
-  mode?: 'sync' | 'rotate' | 'carona';
+  /** sync (padrao), rotate (cron: UASGs com sincronizacao mais antiga), carona (busca por codigo CATMAT/CATSER) ou adesao-item (consulta pontual de aceitaAdesao/qtdLimiteAdesao/saldoAdesoes). */
+  mode?: 'sync' | 'rotate' | 'carona' | 'adesao-item';
   /** Modo rotate: quantas UASGs processar por chamada. */
   batchSize?: number;
   /** Ignora atas com vigencia final no passado antes de buscar itens e unidades. */
@@ -70,6 +71,10 @@ type SyncRequest = {
   codigoItens?: string[];
   /** Modo carona: palavras que precisam aparecer na descricao (codigos genericos cobrem itens muito diferentes). */
   termos?: string[];
+  /** Modo adesao-item: dados do item para consulta pontual em /modulo-arp/3_consultarUnidadesItem. */
+  unidadeGerenciadora?: string;
+  numeroItem?: string;
+  fornecedorNi?: string | null;
 };
 
 type ComprasPage = {
@@ -645,6 +650,28 @@ async function runCarona(body: SyncRequest) {
   return { codigos, itens, errors };
 }
 
+async function runAdesaoItem(body: SyncRequest) {
+  const numeroAta = String(body.numeroAta ?? '').trim();
+  const unidadeGerenciadora = normalizeAtaUasg(body.unidadeGerenciadora ?? body.unidadeCodigo);
+  const numeroItem = String(body.numeroItem ?? '').trim();
+  if (!numeroAta || !unidadeGerenciadora || !numeroItem) {
+    throw new Error('Informe numeroAta, unidadeGerenciadora e numeroItem para consultar adesao.');
+  }
+
+  const search = new URLSearchParams({
+    numeroAta,
+    unidadeGerenciadora,
+    numeroItem,
+    pagina: '1',
+    tamanhoPagina: String(DEFAULT_PAGE_SIZE),
+  });
+  const page = await fetchJson<ComprasPage>(
+    `${COMPRAS_DADOS_ABERTOS_BASE}/modulo-arp/3_consultarUnidadesItem?${search.toString()}`,
+    DETAIL_TIMEOUT_MS,
+  );
+  return extractAdesaoItemFromUnidades(page?.resultado ?? [], body.fornecedorNi);
+}
+
 async function runRotate(supabase: SupabaseClient, body: SyncRequest) {
   const batchSize = Math.min(Math.max(Number(body.batchSize ?? 1) || 1, 1), 5);
   const since = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
@@ -689,6 +716,7 @@ Deno.serve(async (request) => {
         autoRefreshToken: false,
       },
     });
+    if (body.mode === 'adesao-item') return jsonResponse(await runAdesaoItem(body));
     if (body.mode === 'carona') return jsonResponse(await runCarona(body));
     if (body.mode === 'rotate') return jsonResponse(await runRotate(supabase, body));
     return jsonResponse(await runSync(supabase, body));

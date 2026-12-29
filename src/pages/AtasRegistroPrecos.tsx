@@ -28,7 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAuth } from '@/contexts/AuthContext';
 import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
-import type { AtaCaronaItem } from '@/lib/atasRegistroPrecos';
+import type { AtaAdesaoItemConsulta, AtaCaronaItem } from '@/lib/atasRegistroPrecos';
 import {
   diasParaVencerDe,
   formatDataCurta,
@@ -36,18 +36,16 @@ import {
   formatQuantidade,
   formatTempoDecorrido,
   formatVencimento,
-  getSaldoTone,
+  getAdesaoTone,
   getVigenciaTone,
   papelDaUnidade,
   resumirObjetoAta,
-  valorEmpenhadoDe,
-  type AtaSaldoResumo,
+  type AtaAdesaoResumo,
   type VigenciaTone,
 } from '@/lib/atasSaldoView';
 import { cn } from '@/lib/utils';
 import {
   atasRegistroPrecosService,
-  type AtaEmpenhoVinculo,
   type AtaItemSaldoRow,
   type AtaRegistroPrecoRow,
   type AtaVigenciaFilter,
@@ -134,90 +132,132 @@ function VigenciaBadge({ dias }: { dias: number | null }) {
   );
 }
 
-function SaldoCell({ row }: { row: AtaItemSaldoRow }) {
-  const tone = getSaldoTone(row);
-  if (tone === 'unknown') {
-    return <span className="text-xs text-muted-foreground">Aguardando sincronização</span>;
-  }
-  if (!row.quantidadeRegistrada) {
+function AdesaoItemCell({
+  aceitaAdesao,
+  qtdLimiteAdesao,
+  saldoAdesoes,
+  align = 'left',
+}: {
+  aceitaAdesao: boolean | null;
+  qtdLimiteAdesao: number | null;
+  saldoAdesoes: number | null;
+  align?: 'left' | 'right';
+}) {
+  const tone = getAdesaoTone({ aceitaAdesao, qtdLimiteAdesao, saldoAdesoes });
+  const alignClass = align === 'right' ? 'ml-auto text-right' : 'text-left';
+
+  if (tone === 'denied') {
     return (
-      <div className="min-w-[150px] space-y-0.5 text-xs text-muted-foreground">
-        <div className="font-medium">Sem quantidade para o campus</div>
-        <div className="text-[11px]">
-          {row.tipoUnidade === 'GERENCIADORA'
-            ? 'O campus gerencia a ata, mas não registrou quantidade neste item.'
-            : 'O campus não registrou quantidade neste item.'}
-        </div>
+      <div className={cn('min-w-[165px] space-y-0.5 text-xs text-muted-foreground', alignClass)}>
+        <div className="font-semibold text-muted-foreground">Não aceita adesão</div>
+        {qtdLimiteAdesao !== null && qtdLimiteAdesao > 0 ? (
+          <div className="text-[11px] tabular-nums">Limite {formatQuantidade(qtdLimiteAdesao)}</div>
+        ) : null}
       </div>
     );
   }
-  const registrado = row.quantidadeRegistrada;
-  const saldo = Math.max(0, Math.min(row.saldoEmpenho ?? 0, registrado));
-  const usado = Math.round(((registrado - saldo) / registrado) * 100);
+
+  if (tone === 'unknown') {
+    return (
+      <div className={cn('min-w-[150px] text-xs text-muted-foreground', alignClass)}>
+        Aguardando sincronização
+      </div>
+    );
+  }
+
+  const limite = qtdLimiteAdesao ?? 0;
+  const saldo = Math.max(0, saldoAdesoes ?? 0);
+  const usado = limite > 0 ? Math.min(100, Math.max(0, Math.round(((limite - saldo) / limite) * 100))) : 0;
   const bar = tone === 'empty' ? 'bg-destructive/70' : tone === 'low' ? 'bg-warning' : 'bg-brand-500';
+  const labelColor = tone === 'empty' ? 'text-destructive' : tone === 'low' ? 'text-warning' : 'text-brand-700';
+
   return (
-    <div className="min-w-[165px] space-y-1">
+    <div className={cn('min-w-[180px] space-y-1', alignClass)}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className={cn('text-xs font-semibold tabular-nums', tone === 'empty' ? 'text-destructive' : tone === 'low' ? 'text-warning' : 'text-brand-700')}>
-          Saldo {formatQuantidade(saldo)}
-          <span className="font-normal text-muted-foreground"> de {formatQuantidade(registrado)}</span>
+        <span className={cn('text-xs font-semibold', labelColor)}>
+          {tone === 'empty' ? 'Sem saldo p/ adesão' : 'Aceita adesão'}
         </span>
-        <span className="text-[11px] tabular-nums text-muted-foreground">{usado}% usado</span>
+        {limite > 0 ? (
+          <span className="text-[11px] tabular-nums text-muted-foreground">{usado}% usado</span>
+        ) : null}
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Quantidade já empenhada" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usado}>
-        <div className={cn('h-full rounded-full', bar)} style={{ width: `${usado}%` }} />
-      </div>
+      {limite > 0 ? (
+        <div
+          className="h-1.5 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-label="Percentual do limite de adesão já utilizado"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={usado}
+        >
+          <div className={cn('h-full rounded-full', bar)} style={{ width: `${usado}%` }} />
+        </div>
+      ) : null}
       <div className="text-[11px] tabular-nums text-muted-foreground">
-        {formatMoeda(valorEmpenhadoDe(row))} empenhado · {formatMoeda(row.valorSaldo)} a empenhar
+        Saldo <span className="font-medium text-text-primary">{formatQuantidade(saldo)}</span>
+        {qtdLimiteAdesao !== null ? ` de ${formatQuantidade(qtdLimiteAdesao)} (limite)` : ''}
       </div>
     </div>
   );
 }
 
-function AtaSaldoResumoCell({
+function AtaAdesaoResumoCell({
   totalItens,
   resumo,
   isLoading,
 }: {
   totalItens: number;
-  resumo: AtaSaldoResumo | undefined;
+  resumo: AtaAdesaoResumo | undefined;
   isLoading: boolean;
 }) {
   const itensTexto = `${totalItens} ${totalItens === 1 ? 'item' : 'itens'}`;
-  if (!resumo || resumo.itensRegistrados === 0) {
+  if (!resumo || !resumo.temAdesaoSincronizada) {
     return (
       <div className="text-right text-xs">
         <div className="font-medium tabular-nums text-text-primary">{itensTexto}</div>
-        {!isLoading ? <div className="text-[11px] text-muted-foreground">Sem saldo do campus</div> : null}
+        {!isLoading ? <div className="text-[11px] text-muted-foreground">Aguardando sincronização</div> : null}
       </div>
     );
   }
-  if (!resumo.temSaldoSincronizado) {
+
+  if (resumo.itensAceitamAdesao === 0) {
     return (
-      <div className="text-right text-xs">
-        <div className="font-medium tabular-nums text-text-primary">{resumo.itensRegistrados} de {totalItens} itens</div>
-        <div className="text-[11px] text-muted-foreground">Aguardando sincronização</div>
+      <div className="ml-auto min-w-[175px] max-w-[225px] space-y-0.5 text-right text-xs">
+        <div className="font-semibold text-muted-foreground">Não aceita adesão</div>
+        <div className="text-[11px] tabular-nums text-muted-foreground">{itensTexto}</div>
       </div>
     );
   }
-  const totalFinanceiro = resumo.valorEmpenhado + resumo.valorSaldo;
-  const percentualUsado = totalFinanceiro > 0 ? Math.round((resumo.valorEmpenhado / totalFinanceiro) * 100) : 0;
-  const semSaldo = resumo.itensComSaldo === 0;
-  const saldoBaixo = !semSaldo && totalFinanceiro > 0 && resumo.valorSaldo / totalFinanceiro < 0.2;
+
+  const limite = resumo.qtdLimiteAdesaoTotal;
+  const saldo = Math.max(0, resumo.saldoAdesoesTotal);
+  const usado = limite > 0 ? Math.min(100, Math.max(0, Math.round(((limite - Math.min(saldo, limite)) / limite) * 100))) : 0;
+  const semSaldo = resumo.itensComSaldoAdesao === 0;
+  const saldoBaixo = !semSaldo && limite > 0 && saldo / limite < 0.2;
   const bar = semSaldo ? 'bg-destructive/70' : saldoBaixo ? 'bg-warning' : 'bg-brand-500';
+  const labelColor = semSaldo ? 'text-destructive' : saldoBaixo ? 'text-warning' : 'text-brand-700';
 
   return (
-    <div className="ml-auto min-w-[165px] max-w-[210px] space-y-1 text-right">
-      <div className={cn('text-xs font-semibold tabular-nums', semSaldo ? 'text-destructive' : saldoBaixo ? 'text-warning' : 'text-brand-700')}>
-        {semSaldo ? 'Sem saldo' : `${resumo.itensComSaldo}/${resumo.itensRegistrados} com saldo`}
+    <div className="ml-auto min-w-[180px] max-w-[235px] space-y-1 text-right">
+      <div className={cn('text-xs font-semibold tabular-nums', labelColor)}>
+        {semSaldo
+          ? 'Aceita adesão · Sem saldo'
+          : `Aceita adesão · ${resumo.itensComSaldoAdesao}/${resumo.itensAceitamAdesao} ${resumo.itensAceitamAdesao === 1 ? 'item' : 'itens'}`}
       </div>
-      {totalFinanceiro > 0 ? (
-        <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Percentual financeiro empenhado na ata" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentualUsado}>
-          <div className={cn('h-full rounded-full', bar)} style={{ width: `${percentualUsado}%` }} />
+      {limite > 0 ? (
+        <div
+          className="h-1.5 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-label="Percentual do limite de adesão já utilizado na ata"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={usado}
+        >
+          <div className={cn('h-full rounded-full', bar)} style={{ width: `${usado}%` }} />
         </div>
       ) : null}
       <div className="text-[11px] tabular-nums text-muted-foreground">
-        {semSaldo ? `${formatMoeda(resumo.valorEmpenhado)} empenhado` : `${formatMoeda(resumo.valorSaldo)} a empenhar`}
+        Saldo {formatQuantidade(saldo)} de {formatQuantidade(limite)} (limite)
       </div>
     </div>
   );
@@ -249,71 +289,6 @@ function SyncStatusBar({
         ) : null}
       </span>
     </div>
-  );
-}
-
-function EmpenhosDaAta({ ataKey, campus }: { ataKey: string; campus: string | null }) {
-  const { data: empenhos = [], isLoading, error } = useQuery({
-    queryKey: ['atas-empenhos-ata', ataKey],
-    queryFn: () => atasRegistroPrecosService.listEmpenhosDaAta(ataKey),
-    staleTime: 60_000,
-  });
-
-  return (
-    <section className="space-y-2" aria-label="Empenhos desta ata">
-      <h3 className="text-sm font-semibold text-text-primary">Empenhos desta ata</h3>
-      {isLoading ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</div>
-      ) : error ? (
-        <p className="text-sm text-destructive">Não foi possível carregar os empenhos: {error instanceof Error ? error.message : 'erro desconhecido'}</p>
-      ) : empenhos.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhuma nota de empenho ligada a esta ata.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Item</TableHead>
-                <TableHead>Empenho</TableHead>
-                <TableHead className="text-right">Valor</TableHead>
-                <TableHead className="text-right">Liquidado</TableHead>
-                <TableHead className="text-right">Pago</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {empenhos.map((empenho: AtaEmpenhoVinculo) => (
-                <TableRow
-                  key={`${empenho.ugEmitente}-${empenho.empenho}-${empenho.numeroItem ?? ''}`}
-                  className={campus && empenho.ugEmitente === campus ? 'bg-primary/[0.04]' : undefined}
-                >
-                  <TableCell className="text-xs tabular-nums">{empenho.numeroItem ?? '-'}</TableCell>
-                  <TableCell className="text-xs">
-                    <div className="flex items-center gap-1.5 font-medium text-text-primary">
-                      {empenho.empenho}
-                      {empenho.origem === 'provavel' ? <Badge variant="outline" className="text-[10px]">provável</Badge> : null}
-                    </div>
-                    <div className="text-muted-foreground">
-                      {campusNome(empenho.ugEmitente) ?? empenho.ugEmitente ?? '-'}
-                      {empenho.dataEmissao ? ` · ${formatDataCurta(empenho.dataEmissao)}` : ''}
-                      {empenho.contrato ? ` · Contrato ${empenho.contrato}` : ''}
-                      {empenho.quantidade != null ? ` · ${formatQuantidade(empenho.quantidade)} un.` : ''}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right text-xs tabular-nums">
-                    {formatMoeda(empenho.valorItem ?? empenho.valorEmpenho)}
-                    {empenho.valorItem != null && empenho.valorEmpenho != null && empenho.valorEmpenho !== empenho.valorItem ? (
-                      <div className="text-muted-foreground">NE: {formatMoeda(empenho.valorEmpenho)}</div>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="text-right text-xs tabular-nums">{empenho.naBaseSiafi ? formatMoeda(empenho.valorLiquidado) : 'fora da base SIAFI'}</TableCell>
-                  <TableCell className="text-right text-xs tabular-nums">{empenho.naBaseSiafi ? formatMoeda(empenho.valorPago) : '-'}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -390,29 +365,40 @@ function AtaDetalheSheet({
                     <TableRow>
                       <TableHead>Item</TableHead>
                       <TableHead>Unidade</TableHead>
-                      <TableHead className="text-right">Registrado</TableHead>
-                      <TableHead>Saldo</TableHead>
+                      <TableHead className="text-right">Qtd. registrada</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {itens.map(({ item, unidades }) => (
                       <Fragment key={item.itemKey}>
                         <TableRow className="bg-muted/30">
-                          <TableCell colSpan={4} className="py-2">
-                            <div className="text-sm font-semibold text-text-primary">
-                              Item {item.numeroItem} · {item.descricaoItem ?? '-'}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {item.fornecedorNome ?? 'Fornecedor não informado'} · {formatMoeda(item.valorUnitario)} por unidade
-                              {item.codigoItem ? ` · código ${item.codigoItem}` : ''}
+                          <TableCell colSpan={3} className="py-2.5">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-sm font-semibold text-text-primary">
+                                  Item {item.numeroItem} · {item.descricaoItem ?? '-'}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  {item.fornecedorNome ?? 'Fornecedor não informado'} · {formatMoeda(item.valorUnitario)} por unidade
+                                  {item.codigoItem ? ` · código ${item.codigoItem}` : ''}
+                                </div>
+                              </div>
+                              <div className="shrink-0 sm:w-[215px]">
+                                <AdesaoItemCell
+                                  aceitaAdesao={item.aceitaAdesao}
+                                  qtdLimiteAdesao={item.qtdLimiteAdesao ?? item.maximoAdesao}
+                                  saldoAdesoes={item.saldoAdesoes}
+                                  align="right"
+                                />
+                              </div>
                             </div>
                           </TableCell>
                         </TableRow>
                         {unidades.length === 0 ? (
                           <TableRow>
                             <TableCell />
-                            <TableCell colSpan={3} className="text-xs text-muted-foreground">
-                              Saldo por unidade ainda não sincronizado.
+                            <TableCell colSpan={2} className="text-xs text-muted-foreground">
+                              Unidades e dados de adesão ainda não sincronizados.
                             </TableCell>
                           </TableRow>
                         ) : unidades.map((unidade) => (
@@ -426,7 +412,6 @@ function AtaDetalheSheet({
                               <div className="text-muted-foreground">{unidade.unidadeCodigo} · {papelDaUnidade(unidade.tipoUnidade)}</div>
                             </TableCell>
                             <TableCell className="text-right text-xs tabular-nums">{formatQuantidade(unidade.quantidadeRegistrada)}</TableCell>
-                            <TableCell><SaldoCell row={unidade} /></TableCell>
                           </TableRow>
                         ))}
                       </Fragment>
@@ -434,7 +419,6 @@ function AtaDetalheSheet({
                   </TableBody>
                 </Table>
               </div>
-              {ataKey ? <EmpenhosDaAta ataKey={ataKey} campus={campus} /> : null}
             </>
           ) : (
             <p className="text-sm text-muted-foreground">Ata sem itens sincronizados.</p>
@@ -458,12 +442,16 @@ function CaronaSheet({
 }) {
   const [inputValue, setInputValue] = useState(initialTerm);
   const [termoBuscado, setTermoBuscado] = useState<string | null>(autoSearch && initialTerm.trim() ? initialTerm.trim() : null);
+  const [adesaoPorChave, setAdesaoPorChave] = useState<
+    Record<string, { status: 'loading' } | { status: 'loaded'; data: AtaAdesaoItemConsulta } | { status: 'error'; message: string }>
+  >({});
 
   useEffect(() => {
     if (!open) return;
     const limpo = initialTerm.trim();
     setInputValue(limpo);
     setTermoBuscado(autoSearch && limpo ? limpo : null);
+    setAdesaoPorChave({});
   }, [open, initialTerm, autoSearch]);
 
   const { data, isFetching, error } = useQuery({
@@ -479,7 +467,31 @@ function CaronaSheet({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const limpo = inputValue.trim();
-    if (limpo) setTermoBuscado(limpo);
+    if (limpo) {
+      setTermoBuscado(limpo);
+      setAdesaoPorChave({});
+    }
+  };
+
+  const verificarAdesao = async (item: AtaCaronaItem) => {
+    setAdesaoPorChave((prev) => ({ ...prev, [item.chave]: { status: 'loading' } }));
+    try {
+      const resultado = await atasRegistroPrecosService.consultarAdesaoCarona({
+        numeroAta: item.numeroAta,
+        unidadeGerenciadoraCodigo: item.unidadeGerenciadoraCodigo,
+        numeroItem: item.numeroItem,
+        fornecedorNi: item.fornecedorNi,
+      });
+      setAdesaoPorChave((prev) => ({ ...prev, [item.chave]: { status: 'loaded', data: resultado } }));
+    } catch (err) {
+      setAdesaoPorChave((prev) => ({
+        ...prev,
+        [item.chave]: {
+          status: 'error',
+          message: err instanceof Error ? err.message : 'Erro ao consultar adesão.',
+        },
+      }));
+    }
   };
 
   return (
@@ -531,7 +543,7 @@ function CaronaSheet({
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                Códigos consultados: {data?.codigos.join(', ')} · {itens.length} item(ns). Confirme no PNCP se a ata aceita adesão e o saldo disponível antes de pedir a carona.
+                Códigos consultados: {data?.codigos.join(', ')} · {itens.length} item(ns). Use "Verificar adesão" para consultar se o item aceita adesão, o limite e o saldo disponível no Compras.gov.
               </p>
               <div className="overflow-x-auto rounded-lg border border-border">
                 <Table>
@@ -541,35 +553,71 @@ function CaronaSheet({
                       <TableHead>Órgão gerenciador</TableHead>
                       <TableHead>Fornecedor</TableHead>
                       <TableHead className="text-right">Valor unitário</TableHead>
-                      <TableHead className="text-right">Máx. adesão</TableHead>
+                      <TableHead className="text-right">Adesão</TableHead>
                       <TableHead>Vigência</TableHead>
                       <TableHead className="text-right">Ata</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {itens.map((item) => (
-                      <TableRow key={item.chave}>
-                        <TableCell className="max-w-[280px]">
-                          <div className="line-clamp-2 text-sm text-text-primary">{item.descricaoItem ?? '-'}</div>
-                          <div className="text-xs text-muted-foreground">Código {item.codigoItem ?? '-'} · item {item.numeroItem}</div>
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          <div className="text-text-primary">{item.unidadeGerenciadoraNome ?? '-'}</div>
-                          <div className="text-muted-foreground">UASG {item.unidadeGerenciadoraCodigo} · Ata {item.numeroAta}</div>
-                        </TableCell>
-                        <TableCell className="text-xs">{item.fornecedorNome ?? '-'}</TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums">{formatMoeda(item.valorUnitario)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{formatQuantidade(item.maximoAdesao)}</TableCell>
-                        <TableCell><VigenciaBadge dias={diasParaVencerDe(item.dataVigenciaFinal)} /></TableCell>
-                        <TableCell className="text-right">
-                          {item.linkAtaPncp ? (
-                            <Button asChild variant="ghost" size="icon" className="h-8 w-8">
-                              <a href={item.linkAtaPncp} target="_blank" rel="noreferrer" aria-label="Abrir ata no PNCP"><ExternalLink className="h-4 w-4" /></a>
-                            </Button>
-                          ) : null}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {itens.map((item) => {
+                      const consulta = adesaoPorChave[item.chave];
+                      return (
+                        <TableRow key={item.chave}>
+                          <TableCell className="max-w-[280px]">
+                            <div className="line-clamp-2 text-sm text-text-primary">{item.descricaoItem ?? '-'}</div>
+                            <div className="text-xs text-muted-foreground">Código {item.codigoItem ?? '-'} · item {item.numeroItem}</div>
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            <div className="text-text-primary">{item.unidadeGerenciadoraNome ?? '-'}</div>
+                            <div className="text-muted-foreground">UASG {item.unidadeGerenciadoraCodigo} · Ata {item.numeroAta}</div>
+                          </TableCell>
+                          <TableCell className="text-xs">{item.fornecedorNome ?? '-'}</TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">{formatMoeda(item.valorUnitario)}</TableCell>
+                          <TableCell className="text-right">
+                            {consulta?.status === 'loading' ? (
+                              <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Consultando...
+                              </div>
+                            ) : consulta?.status === 'loaded' ? (
+                              <AdesaoItemCell
+                                aceitaAdesao={consulta.data.aceitaAdesao}
+                                qtdLimiteAdesao={consulta.data.qtdLimiteAdesao ?? item.maximoAdesao}
+                                saldoAdesoes={consulta.data.saldoAdesoes}
+                                align="right"
+                              />
+                            ) : (
+                              <div className="space-y-1 text-right">
+                                {item.maximoAdesao !== null ? (
+                                  <div className="text-[11px] tabular-nums text-muted-foreground">
+                                    Limite {formatQuantidade(item.maximoAdesao)}
+                                  </div>
+                                ) : null}
+                                {consulta?.status === 'error' ? (
+                                  <div className="text-[11px] text-destructive">Falha na consulta</div>
+                                ) : null}
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => verificarAdesao(item)}
+                                >
+                                  {consulta?.status === 'error' ? 'Tentar novamente' : 'Verificar adesão'}
+                                </Button>
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell><VigenciaBadge dias={diasParaVencerDe(item.dataVigenciaFinal)} /></TableCell>
+                          <TableCell className="text-right">
+                            {item.linkAtaPncp ? (
+                              <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+                                <a href={item.linkAtaPncp} target="_blank" rel="noreferrer" aria-label="Abrir ata no PNCP"><ExternalLink className="h-4 w-4" /></a>
+                              </Button>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
@@ -633,10 +681,10 @@ export default function AtasRegistroPrecos() {
   const atasResult = atasQuery.data ?? { rows: [] as AtaRegistroPrecoRow[], count: 0 };
   const pageAtaKeys = useMemo(() => atasResult.rows.map((row) => row.ataKey), [atasResult.rows]);
 
-  const saldoResumoQuery = useQuery({
-    queryKey: ['atas-saldo-resumo', campusCodigoAtivo, pageAtaKeys],
-    queryFn: () => atasRegistroPrecosService.listSaldoResumoDasAtas(pageAtaKeys, campusCodigoAtivo ?? ''),
-    enabled: Boolean(campusCodigoAtivo) && pageAtaKeys.length > 0,
+  const adesaoResumoQuery = useQuery({
+    queryKey: ['atas-adesao-resumo', pageAtaKeys],
+    queryFn: () => atasRegistroPrecosService.listAdesaoResumoDasAtas(pageAtaKeys),
+    enabled: pageAtaKeys.length > 0,
     staleTime: 60_000,
   });
 
@@ -662,7 +710,7 @@ export default function AtasRegistroPrecos() {
 
   const resetPage = () => setPage(1);
   const totalPages = Math.max(1, Math.ceil(atasResult.count / pageSize));
-  const saldoPorAta = saldoResumoQuery.data ?? {};
+  const adesaoPorAta = adesaoResumoQuery.data ?? {};
   const itensMatchPorAta = itensMatchQuery.data ?? {};
   const colSpan = isCampusScope ? 5 : 4;
 
@@ -743,7 +791,7 @@ export default function AtasRegistroPrecos() {
               <TableHead>Objeto</TableHead>
               {isCampusScope ? <TableHead>Papel</TableHead> : null}
               <TableHead>Vigência</TableHead>
-              <TableHead className="text-right">{isCampusScope ? 'Saldo do campus' : 'Itens'}</TableHead>
+              <TableHead className="text-right">Adesão</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -839,17 +887,11 @@ export default function AtasRegistroPrecos() {
                     {isCampusScope ? <TableCell className="align-top text-xs text-muted-foreground">{papel}</TableCell> : null}
                     <TableCell className="align-top"><VigenciaBadge dias={diasParaVencerDe(ata.dataVigenciaFinal)} /></TableCell>
                     <TableCell className="align-top text-right">
-                      {isCampusScope ? (
-                        <AtaSaldoResumoCell
-                          totalItens={ata.totalItens}
-                          resumo={saldoPorAta[ata.ataKey]}
-                          isLoading={saldoResumoQuery.isLoading}
-                        />
-                      ) : (
-                        <span className="text-xs font-semibold tabular-nums text-text-primary">
-                          {ata.totalItens} {ata.totalItens === 1 ? 'item' : 'itens'}
-                        </span>
-                      )}
+                      <AtaAdesaoResumoCell
+                        totalItens={ata.totalItens}
+                        resumo={adesaoPorAta[ata.ataKey]}
+                        isLoading={adesaoResumoQuery.isLoading}
+                      />
                     </TableCell>
                   </TableRow>
                   {temMatches ? (
@@ -863,9 +905,7 @@ export default function AtasRegistroPrecos() {
                             </span>
                             <div className="hidden items-center gap-6 sm:flex">
                               <span className="w-28 text-right">Valor unitário</span>
-                              <span className={cn('text-right', isCampusScope ? 'w-[175px]' : 'w-24')}>
-                                {isCampusScope ? 'Saldo do campus' : 'Qtd. ata'}
-                              </span>
+                              <span className="w-[195px] text-right">Adesão</span>
                             </div>
                           </div>
                           <div className="divide-y divide-border/70 bg-card">
@@ -908,15 +948,14 @@ export default function AtasRegistroPrecos() {
                                     </div>
                                     <div className="text-[10px] text-muted-foreground sm:hidden">valor unitário</div>
                                   </div>
-                                  {isCampusScope ? (
-                                    <div className="sm:w-[175px]">
-                                      <SaldoCell row={item} />
-                                    </div>
-                                  ) : (
-                                    <div className="font-mono text-xs font-medium tabular-nums text-muted-foreground sm:w-24 sm:text-right">
-                                      {formatQuantidade(item.quantidadeHomologada)} un.
-                                    </div>
-                                  )}
+                                  <div className="sm:w-[195px]">
+                                    <AdesaoItemCell
+                                      aceitaAdesao={item.aceitaAdesao}
+                                      qtdLimiteAdesao={item.qtdLimiteAdesao ?? item.maximoAdesao}
+                                      saldoAdesoes={item.saldoAdesoes}
+                                      align="right"
+                                    />
+                                  </div>
                                 </div>
                               </div>
                             ))}

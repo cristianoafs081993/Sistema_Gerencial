@@ -2,10 +2,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  agruparAdesaoPorAta,
   agruparSaldoPorAta,
   diasParaVencerDe,
   formatTempoDecorrido,
   formatVencimento,
+  getAdesaoTone,
   getSaldoTone,
   getVigenciaTone,
   papelDaUnidade,
@@ -44,6 +46,7 @@ const row: AtaItemSaldoRow = {
   quantidadeRegistrada: 40,
   saldoEmpenho: 6,
   saldoAdesoes: 60,
+  qtdLimiteAdesao: 80,
   aceitaAdesao: true,
   percentualSaldo: 0.15,
   valorSaldo: 748.8,
@@ -128,6 +131,45 @@ describe('agruparSaldoPorAta', () => {
       valorSaldo: 3120,
       valorEmpenhado: 1872 + 500,
       temSaldoSincronizado: true,
+    });
+  });
+});
+
+describe('getAdesaoTone e agruparAdesaoPorAta', () => {
+  it('classifica a disponibilidade de adesao em ok, low, empty, denied e unknown', () => {
+    expect(getAdesaoTone({ aceitaAdesao: true, qtdLimiteAdesao: 100, saldoAdesoes: 60 })).toBe('ok');
+    expect(getAdesaoTone({ aceitaAdesao: true, qtdLimiteAdesao: 100, saldoAdesoes: 10 })).toBe('low');
+    expect(getAdesaoTone({ aceitaAdesao: true, qtdLimiteAdesao: 100, saldoAdesoes: 0 })).toBe('empty');
+    expect(getAdesaoTone({ aceitaAdesao: false, qtdLimiteAdesao: 0, saldoAdesoes: 0 })).toBe('denied');
+    expect(getAdesaoTone({ aceitaAdesao: null, qtdLimiteAdesao: null, saldoAdesoes: null })).toBe('unknown');
+  });
+
+  it('agrega aceitaAdesao, qtdLimiteAdesao e saldoAdesoes por ata deduplicando unidades do mesmo item', () => {
+    const mapa = agruparAdesaoPorAta([
+      { ataKey: 'ata-1', itemKey: 'item-1', aceitaAdesao: true, qtdLimiteAdesao: 100, saldoAdesoes: 80 },
+      { ataKey: 'ata-1', itemKey: 'item-1', aceitaAdesao: true, qtdLimiteAdesao: 100, saldoAdesoes: 80 },
+      { ataKey: 'ata-1', itemKey: 'item-2', aceitaAdesao: true, qtdLimiteAdesao: 50, saldoAdesoes: 0 },
+      { ataKey: 'ata-1', itemKey: 'item-3', aceitaAdesao: false, qtdLimiteAdesao: 0, saldoAdesoes: 0 },
+      { ataKey: 'ata-2', itemKey: 'item-4', aceitaAdesao: null, qtdLimiteAdesao: null, saldoAdesoes: null },
+    ]);
+
+    expect(mapa['ata-1']).toEqual({
+      itensSincronizados: 3,
+      itensAceitamAdesao: 2,
+      itensNaoAceitamAdesao: 1,
+      itensComSaldoAdesao: 1,
+      qtdLimiteAdesaoTotal: 150,
+      saldoAdesoesTotal: 80,
+      temAdesaoSincronizada: true,
+    });
+    expect(mapa['ata-2']).toEqual({
+      itensSincronizados: 0,
+      itensAceitamAdesao: 0,
+      itensNaoAceitamAdesao: 0,
+      itensComSaldoAdesao: 0,
+      qtdLimiteAdesaoTotal: 0,
+      saldoAdesoesTotal: 0,
+      temAdesaoSincronizada: false,
     });
   });
 });

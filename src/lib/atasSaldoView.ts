@@ -28,12 +28,25 @@ export function formatVencimento(diasParaVencer: number | null | undefined) {
 }
 
 export type SaldoTone = 'empty' | 'low' | 'ok' | 'unknown';
+export type AdesaoTone = 'ok' | 'low' | 'empty' | 'denied' | 'unknown';
 
 /** Saldo zero: cinza. Abaixo de 20% do registrado: atenção. */
 export function getSaldoTone(row: Pick<AtaItemSaldoRow, 'saldoEmpenho' | 'percentualSaldo'>): SaldoTone {
   if (row.saldoEmpenho === null) return 'unknown';
   if (row.saldoEmpenho <= 0) return 'empty';
   if (row.percentualSaldo !== null && row.percentualSaldo < 0.2) return 'low';
+  return 'ok';
+}
+
+/** Classifica a disponibilidade de adesão (carona) de um item a partir dos dados oficiais do Compras.gov. */
+export function getAdesaoTone(
+  row: Pick<AtaItemSaldoRow, 'aceitaAdesao' | 'qtdLimiteAdesao' | 'saldoAdesoes'>,
+): AdesaoTone {
+  if (row.aceitaAdesao === false) return 'denied';
+  if (row.aceitaAdesao === null && row.qtdLimiteAdesao === null && row.saldoAdesoes === null) return 'unknown';
+  if (row.saldoAdesoes === null) return 'unknown';
+  if (row.saldoAdesoes <= 0) return 'empty';
+  if (row.qtdLimiteAdesao && row.qtdLimiteAdesao > 0 && row.saldoAdesoes / row.qtdLimiteAdesao < 0.2) return 'low';
   return 'ok';
 }
 
@@ -105,6 +118,59 @@ export function resumirObjetoAta(objeto: string | null | undefined): string {
   limpo = limpo.replace(/^[:;\-–—,\s]+/, '').trim();
   if (!limpo) return original;
   return limpo.charAt(0).toUpperCase() + limpo.slice(1);
+}
+
+export type AtaAdesaoResumo = {
+  itensSincronizados: number;
+  itensAceitamAdesao: number;
+  itensNaoAceitamAdesao: number;
+  itensComSaldoAdesao: number;
+  qtdLimiteAdesaoTotal: number;
+  saldoAdesoesTotal: number;
+  temAdesaoSincronizada: boolean;
+};
+
+/**
+ * Agrega por ata os dados oficiais de adesão (carona) dos itens: aceitaAdesao, qtdLimiteAdesao e saldoAdesoes.
+ * Deduplica por itemKey porque esses três campos representam o limite/saldo global do item na ata (repetido em cada unidade).
+ */
+export function agruparAdesaoPorAta(
+  linhas: Array<Pick<AtaItemSaldoRow, 'ataKey' | 'aceitaAdesao' | 'qtdLimiteAdesao' | 'saldoAdesoes'> & { itemKey?: string }>,
+): Record<string, AtaAdesaoResumo> {
+  const mapa: Record<string, AtaAdesaoResumo> = {};
+  const vistos = new Set<string>();
+  for (const linha of linhas) {
+    if (!linha.ataKey) continue;
+    if (linha.itemKey) {
+      const chave = `${linha.ataKey}::${linha.itemKey}`;
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+    }
+    const atual = mapa[linha.ataKey] ?? {
+      itensSincronizados: 0,
+      itensAceitamAdesao: 0,
+      itensNaoAceitamAdesao: 0,
+      itensComSaldoAdesao: 0,
+      qtdLimiteAdesaoTotal: 0,
+      saldoAdesoesTotal: 0,
+      temAdesaoSincronizada: false,
+    };
+    const temDado = linha.aceitaAdesao !== null || linha.qtdLimiteAdesao !== null || linha.saldoAdesoes !== null;
+    if (temDado) {
+      atual.temAdesaoSincronizada = true;
+      atual.itensSincronizados += 1;
+      if (linha.aceitaAdesao === true) {
+        atual.itensAceitamAdesao += 1;
+        if ((linha.saldoAdesoes ?? 0) > 0) atual.itensComSaldoAdesao += 1;
+        atual.qtdLimiteAdesaoTotal += Math.max(linha.qtdLimiteAdesao ?? 0, 0);
+        atual.saldoAdesoesTotal += Math.max(linha.saldoAdesoes ?? 0, 0);
+      } else if (linha.aceitaAdesao === false) {
+        atual.itensNaoAceitamAdesao += 1;
+      }
+    }
+    mapa[linha.ataKey] = atual;
+  }
+  return mapa;
 }
 
 export type AtaSaldoResumo = {

@@ -374,6 +374,52 @@ export function mapAtaCaronaItem(raw: AtaRegistroPrecoRaw, today = isoDateOnly(n
   };
 }
 
+export type AtaAdesaoItemConsulta = {
+  aceitaAdesao: boolean | null;
+  qtdLimiteAdesao: number | null;
+  saldoAdesoes: number | null;
+  dataHoraAtualizacao: string | null;
+};
+
+function firstBoolean(raw: Record<string, unknown>, keys: string[]): boolean | null {
+  for (const key of keys) {
+    const value = raw[key];
+    if (typeof value === 'boolean') return value;
+    if (value === null || value === undefined) continue;
+    const normalized = String(value).trim().toLowerCase();
+    if (normalized === 'true') return true;
+    if (normalized === 'false') return false;
+  }
+  return null;
+}
+
+/**
+ * Extrai os tres dados de adesao (aceitaAdesao, qtdLimiteAdesao e saldoAdesoes) a partir das linhas
+ * devolvidas por /modulo-arp/3_consultarUnidadesItem. Como esses campos sao do item inteiro (repetidos
+ * em todas as unidades), prefere a primeira unidade pertencente ao fornecedor do item.
+ */
+export function extractAdesaoItemFromUnidades(
+  rows: AtaRegistroPrecoRaw[],
+  fornecedorNi?: string | null,
+): AtaAdesaoItemConsulta {
+  const candidates = rows.map((row) => asRecord(row));
+  const match = candidates.find((row) => unidadePertenceAoFornecedor(row, fornecedorNi)) ?? candidates[0];
+  if (!match) {
+    return {
+      aceitaAdesao: null,
+      qtdLimiteAdesao: null,
+      saldoAdesoes: null,
+      dataHoraAtualizacao: null,
+    };
+  }
+  return {
+    aceitaAdesao: firstBoolean(match, ['aceitaAdesao', 'aceita_adesao']),
+    qtdLimiteAdesao: firstNumber(match, ['qtdLimiteAdesao', 'qtd_limite_adesao']),
+    saldoAdesoes: firstNumber(match, ['saldoAdesoes', 'saldo_adesoes']),
+    dataHoraAtualizacao: firstString(match, ['dataHoraAtualizacao', 'data_hora_atualizacao']),
+  };
+}
+
 /** "10877412000168-1-000077/2026-000001" -> https://pncp.gov.br/app/atas/10877412000168/2026/77/1 */
 export function buildPncpAtaLink(numeroControlePncpAta: string) {
   const match = numeroControlePncpAta.match(/^(\d{14})-\d+-(\d+)\/(\d{4})-(\d+)$/);
