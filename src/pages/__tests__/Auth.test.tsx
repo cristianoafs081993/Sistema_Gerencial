@@ -9,11 +9,21 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 
 vi.mock('@/components/auth/AuthPanel', () => ({
-  AuthPanel: ({ title }: { title?: string }) => <div>login-panel:{title ?? ''}</div>,
+  AuthPanel: ({ title, header }: { title?: string; header?: React.ReactNode }) => (
+    <div>
+      {header}
+      <div>login-panel:{title ?? ''}</div>
+    </div>
+  ),
 }));
 
 vi.mock('@/components/auth/SetupPasswordPanel', () => ({
-  SetupPasswordPanel: ({ title }: { title: string }) => <div>setup-panel:{title}</div>,
+  SetupPasswordPanel: ({ title, header }: { title: string; header?: React.ReactNode }) => (
+    <div>
+      {header}
+      <div>setup-panel:{title}</div>
+    </div>
+  ),
 }));
 
 const mockedUseAuth = vi.mocked(useAuth);
@@ -85,11 +95,11 @@ describe('Auth page', () => {
     expect(await screen.findByText('login-panel:')).toBeInTheDocument();
     expect(screen.queryByTestId('auth-visual-background')).not.toBeInTheDocument();
 
-    // Rodapé institucional: assinatura do IFRN antes da marca do SIAGES
-    const footer = screen.getByTestId('auth-brand-footer');
-    const ifrn = within(footer).getAllByRole('img', { name: 'Instituto Federal do Rio Grande do Norte' })[0];
-    const siages = within(footer).getByText('SIAGES');
+    // Cabeçalho institucional dentro do cartão: assinatura do IFRN antes da marca do SIAGES
+    const brandHeader = screen.getByTestId('auth-brand-header');
+    const ifrn = within(brandHeader).getAllByRole('img', { name: 'Instituto Federal do Rio Grande do Norte' })[0];
+    const siages = within(brandHeader).getByText('SIAGES');
     expect(ifrn.compareDocumentPosition(siages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(footer).getByText(/Sistema Integrado de Administração/)).toBeInTheDocument();
+    expect(within(brandHeader).getByText(/Sistema Integrado de Administração/)).toBeInTheDocument();
   });
 });

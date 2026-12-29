@@ -368,7 +368,6 @@ export function CommandPalette({
   const navigate = useNavigate();
   const { canAccessScreen, session } = useAuth();
   const [searchValue, setSearchValue] = useState('');
-  const [activeScope, setActiveScope] = useState<SearchScope>('all');
   const [contractViewFilter, setContractViewFilter] = useState<ContractViewFilter>('all');
   const [selectedEmpenhoForDialog, setSelectedEmpenhoForDialog] = useState<Empenho | null>(null);
   const [isEmpenhoDialogOpen, setIsEmpenhoDialogOpen] = useState(false);
@@ -441,11 +440,10 @@ export function CommandPalette({
     return () => document.removeEventListener('keydown', down);
   }, [open, onOpenChange]);
 
-  // Reset search and scope on modal open/close
+  // Reset search and filters on modal open/close
   useEffect(() => {
     if (!open) {
       setSearchValue('');
-      setActiveScope('all');
       setContractViewFilter('all');
     }
   }, [open]);
@@ -492,10 +490,10 @@ export function CommandPalette({
       return { effectiveQuery: query, detectedScope: 'actions' as SearchScope, explicitSuapScope: null };
     }
 
-    return { effectiveQuery: trimmed, detectedScope: activeScope, explicitSuapScope: null };
-  }, [searchValue, activeScope]);
+    return { effectiveQuery: trimmed, detectedScope: 'all' as SearchScope, explicitSuapScope: null };
+  }, [searchValue]);
 
-  const currentScope = detectedScope !== 'all' ? detectedScope : activeScope;
+  const currentScope = detectedScope;
 
   const suapQueryActions = useMemo(() => {
     if (!effectiveQuery) return [];
@@ -1041,88 +1039,6 @@ export function CommandPalette({
                 ESC
               </kbd>
             </div>
-          </div>
-
-          {/* Scope Selector Chips with count badges */}
-          <div className="flex items-center gap-1.5 px-4 py-2 bg-muted/20 border-t border-border/40 overflow-x-auto text-[11px] select-none scrollbar-thin">
-            <button
-              type="button"
-              onClick={() => setActiveScope('all')}
-              className={`px-3 py-1 rounded-full font-semibold transition-all cursor-pointer flex items-center gap-1.5 border text-xs ${
-                activeScope === 'all'
-                  ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                  : 'bg-card text-muted-foreground border-border/60 hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              Todos
-              {effectiveQuery && totalResults > 0 ? (
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${activeScope === 'all' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-muted text-foreground'}`}>
-                  {totalResults}
-                </span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveScope('empenhos')}
-              className={`px-3 py-1 rounded-full font-semibold transition-all cursor-pointer flex items-center gap-1.5 border text-xs ${
-                activeScope === 'empenhos'
-                  ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                  : 'bg-card text-muted-foreground border-border/60 hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              <Receipt className="h-3.5 w-3.5" />
-              Empenhos
-              {matchingEmpenhos.length > 0 ? (
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${activeScope === 'empenhos' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'}`}>
-                  {matchingEmpenhos.length}
-                </span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveScope('contratos')}
-              className={`px-3 py-1 rounded-full font-semibold transition-all cursor-pointer flex items-center gap-1.5 border text-xs ${
-                activeScope === 'contratos'
-                  ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                  : 'bg-card text-muted-foreground border-border/60 hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              <FileStack className="h-3.5 w-3.5" />
-              Contratos
-              {matchingContratos.length > 0 ? (
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${activeScope === 'contratos' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'}`}>
-                  {matchingContratos.length}
-                </span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveScope('screens')}
-              className={`px-3 py-1 rounded-full font-semibold transition-all cursor-pointer flex items-center gap-1.5 border text-xs ${
-                activeScope === 'screens'
-                  ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                  : 'bg-card text-muted-foreground border-border/60 hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              <LayoutDashboard className="h-3.5 w-3.5" />
-              Módulos
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveScope('actions')}
-              className={`px-3 py-1 rounded-full font-semibold transition-all cursor-pointer flex items-center gap-1.5 border text-xs ${
-                activeScope === 'actions'
-                  ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                  : 'bg-card text-muted-foreground border-border/60 hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Ações Rápidas
-            </button>
           </div>
 
           {currentScope === 'contratos' && !disableContractSearch ? (

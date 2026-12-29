@@ -10,6 +10,7 @@ import { Toaster as Sonner } from '@/components/ui/sonner';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { UsageTelemetry } from '@/components/UsageTelemetry';
+import { WebUiThemeSync } from '@/components/WebUiThemeSwitcher';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { GeminiKeyHost } from '@/components/ai/GeminiKeyDialog';
 import { DataProvider } from '@/contexts/DataContext';
@@ -162,6 +163,7 @@ const App = () => {
               }}
             >
               <UsageTelemetry />
+              <WebUiThemeSync />
               <MaintenanceGate>
                 <RouteErrorBoundary mode="screen">
                 <Suspense fallback={<RouteLoadingFallback mode="screen" />}>

@@ -75,6 +75,28 @@ export default function Auth() {
     );
   }
 
+  const brandHeader = (
+    <div
+      data-testid="auth-brand-header"
+      className="flex items-center justify-center gap-3 sm:gap-4"
+    >
+      <IfrnSignature height={36} className="shrink-0 sm:hidden" />
+      <IfrnSignature height={40} className="hidden shrink-0 sm:block" />
+      <span aria-hidden="true" className="h-8 w-px shrink-0 bg-border" />
+      <div className="flex min-w-0 items-center gap-2">
+        <LogoIcon size={32} className="shrink-0 hover:scale-100" />
+        <div className="min-w-0 leading-tight">
+          <p className="m-0 text-[14px] font-bold tracking-[-0.02em] text-foreground">SIAGES</p>
+          <p className="m-0 mt-0.5 text-[10px] leading-[1.25] text-muted-foreground">
+            Sistema Integrado de Administração
+            <br />
+            e Gestão Estratégica
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <main className="relative flex min-h-screen flex-col bg-background font-ui text-foreground">
       {/* Filete institucional: verde e vermelho da marca IF */}
@@ -84,11 +106,12 @@ export default function Auth() {
         className="h-1 w-full shrink-0 bg-[linear-gradient(90deg,hsl(var(--brand-sky))_0_88%,hsl(var(--brand-red))_88%)]"
       />
 
-      <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
-        <div className="w-full max-w-[440px]">
+      <div className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
+        <div className="w-full max-w-[460px]">
           <div className="relative">
             {session ? (
               <SetupPasswordPanel
+                header={brandHeader}
                 title={panelTitle}
                 description={panelDescription}
                 submitLabel={isInviteMode ? 'Concluir cadastro' : 'Atualizar senha'}
@@ -97,7 +120,7 @@ export default function Auth() {
               />
             ) : (
               <div className="space-y-4">
-                <AuthPanel />
+                <AuthPanel header={brandHeader} />
                 <p className="text-center text-[13px] text-muted-foreground">
                   É fornecedor contratado?{' '}
                   <Link to="/portal-fornecedor" className="font-bold text-primary hover:underline">
@@ -109,26 +132,6 @@ export default function Auth() {
           </div>
         </div>
       </div>
-
-      <footer
-        data-testid="auth-brand-footer"
-        className="flex items-center justify-center gap-3 px-3 pb-6 pt-2 sm:gap-5 sm:pb-8"
-      >
-        <IfrnSignature height={50} className="sm:hidden" />
-        <IfrnSignature height={58} className="hidden sm:block" />
-        <span aria-hidden="true" className="h-8 w-px bg-border sm:h-9" />
-        <div className="flex items-center gap-2 sm:gap-2.5">
-          <LogoIcon size={36} className="hover:scale-100" />
-          <div className="leading-tight">
-            <p className="m-0 text-[13px] font-extrabold tracking-[-0.03em] text-foreground sm:text-[15px]">SIAGES</p>
-            <p className="m-0 mt-0.5 text-[9.5px] leading-[1.3] text-muted-foreground sm:text-[11px]">
-              Sistema Integrado de Administração
-              <br />
-              e Gestão Estratégica
-            </p>
-          </div>
-        </div>
-      </footer>
     </main>
   );
 }

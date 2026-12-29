@@ -4,10 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
   CheckCheck,
-  Landmark,
-  Receipt,
   Calendar,
-  Send,
   Sparkles,
 } from 'lucide-react';
 
@@ -16,7 +13,6 @@ import { formatCurrency, cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { EmpenhoDialog } from '@/components/modals/EmpenhoDialog';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
 import { requisicoesCompraService } from '@/services/requisicoesCompra';
@@ -131,26 +127,6 @@ function formatNotificationDate(date: Date): string {
   return date.toLocaleDateString('pt-BR');
 }
 
-const statusBadgeVariantMap: Record<string, 'warning' | 'info' | 'success' | 'destructive' | 'default'> = {
-  pendente: 'warning',
-  liquidado: 'info',
-  pago: 'success',
-  cancelado: 'destructive',
-  enviada_fornecedor: 'warning',
-  review: 'warning',
-  approved: 'warning',
-};
-
-const statusLabelMap: Record<string, string> = {
-  pendente: 'Pendente',
-  liquidado: 'Liquidado',
-  pago: 'Pago',
-  cancelado: 'Cancelado',
-  enviada_fornecedor: 'Enviada ao Fornecedor',
-  review: 'Enviada ao Fornecedor',
-  approved: 'Enviada ao Fornecedor',
-};
-
 export function NotificationCenter({
   empenhos = [],
   descentralizacoes = [],
@@ -258,7 +234,7 @@ export function NotificationCenter({
           date: effectiveDate,
           createdAt: createdDate,
           documentDate: effectiveDate,
-          title: `Empenho ${e.numero}`,
+          title: e.numero,
           subtitle: e.favorecidoNome || 'Favorecido não informado',
           description: e.descricao || '',
           valor: Number(e.valor) || 0,
@@ -368,25 +344,20 @@ export function NotificationCenter({
           align="end"
           sideOffset={8}
           collisionPadding={16}
-          className="w-[360px] sm:w-[410px] max-w-[calc(100vw-24px)] p-0 shadow-2xl rounded-2xl border-border bg-card overflow-hidden"
+          className="w-[360px] sm:w-[420px] max-w-[calc(100vw-24px)] p-0 border-border bg-card overflow-hidden"
         >
-          {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border/60 bg-muted/40">
+          {/* Cabeçalho enxuto em 1 linha (sem sino duplicado) */}
+          <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-border bg-muted/50">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="p-1.5 rounded-lg bg-primary/10 text-primary shrink-0">
-                <Bell className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h3 className="text-sm font-bold text-foreground">Notificações</h3>
-                  {hasUnread && (
-                    <Badge variant="brand" className="text-[10px] px-1.5 py-0 h-4 font-bold shrink-0">
-                      {unreadCount} nova{unreadCount > 1 ? 's' : ''}
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-[11px] text-muted-foreground truncate">Últimos {MAX_EVENTS} eventos e requisições</p>
-              </div>
+              <h3 className="text-sm font-bold text-foreground shrink-0">Notificações</h3>
+              {hasUnread ? (
+                <Badge variant="brand" className="text-[10px] px-1.5 py-0 h-4 font-bold shrink-0">
+                  {unreadCount} nova{unreadCount > 1 ? 's' : ''}
+                </Badge>
+              ) : null}
+              <span className="text-[11px] text-muted-foreground truncate">
+                · Últimos {MAX_EVENTS} eventos
+              </span>
             </div>
 
             {hasUnread && (
@@ -394,7 +365,7 @@ export function NotificationCenter({
                 variant="ghost"
                 size="sm"
                 onClick={markAllAsRead}
-                className="h-7 text-xs px-2 text-muted-foreground hover:text-foreground gap-1 shrink-0 ml-2"
+                className="h-7 text-xs px-2 text-primary hover:bg-accent gap-1 shrink-0"
                 title="Marcar todas como lidas"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
@@ -403,11 +374,11 @@ export function NotificationCenter({
             )}
           </div>
 
-          {/* Lista cronológica de notificações */}
-          <ScrollArea className="max-h-[390px] overflow-y-auto pl-2 pr-3.5 py-2">
+          {/* Lista cronológica de notificações (overflow-x-hidden + scrollbar-thin preserva truncate) */}
+          <div className="max-h-[390px] overflow-y-auto overflow-x-hidden scrollbar-thin divide-y divide-border/60">
             {allNotifications.length === 0 ? (
               <div className="py-8 text-center px-4 space-y-2">
-                <div className="w-10 h-10 rounded-full bg-muted/60 flex items-center justify-center mx-auto text-muted-foreground">
+                <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center mx-auto text-muted-foreground">
                   <Sparkles className="w-5 h-5 opacity-60" />
                 </div>
                 <p className="text-xs font-semibold text-foreground">Nenhum evento encontrado</p>
@@ -416,7 +387,7 @@ export function NotificationCenter({
                 </p>
               </div>
             ) : (
-              <div className="space-y-1.5">
+              <div>
                 {allNotifications.map((item) => {
                   const isUnread = lastReadTimestamp === 0 || item.date.getTime() > lastReadTimestamp;
 
@@ -447,46 +418,18 @@ export function NotificationCenter({
                         }
                       }}
                       className={cn(
-                        'group relative flex items-start gap-2.5 p-2.5 rounded-xl border border-transparent transition-all text-left cursor-pointer hover:bg-muted/60 hover:border-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                        isUnread ? 'bg-primary/[0.03] border-primary/10' : 'bg-transparent',
+                        'group relative flex items-start gap-2.5 px-4 py-2.5 border-b border-border/50 last:border-b-0 transition-colors text-left cursor-pointer hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                        isUnread ? 'bg-accent/35' : 'bg-card',
                       )}
                     >
-                      {/* Ícone de Tipo */}
-                      <div
-                        className={cn(
-                          'p-2 rounded-lg shrink-0 mt-0.5 transition-colors',
-                          item.type === 'empenho'
-                            ? 'bg-blue-500/10 text-blue-600 group-hover:bg-blue-500/20'
-                            : item.type === 'requisicao'
-                              ? 'bg-amber-500/10 text-amber-600 group-hover:bg-amber-500/20'
-                              : 'bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-500/20',
-                        )}
-                      >
-                        {item.type === 'empenho' ? (
-                          <Receipt className="w-4 h-4" />
-                        ) : item.type === 'requisicao' ? (
-                          <Send className="w-4 h-4" />
-                        ) : (
-                          <Landmark className="w-4 h-4" />
-                        )}
-                      </div>
-
                       {/* Conteúdo */}
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex-1 min-w-0 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-foreground truncate group-hover:text-primary transition-colors">
                             {item.title}
                           </span>
 
                           <div className="flex items-center gap-1 shrink-0">
-                            {item.type === 'empenho' && item.status && (
-                              <Badge
-                                variant={statusBadgeVariantMap[item.status] || 'default'}
-                                className="text-[9px] px-1.5 py-0 h-4 uppercase tracking-wider font-semibold shrink-0 whitespace-nowrap"
-                              >
-                                {statusLabelMap[item.status] || item.status}
-                              </Badge>
-                            )}
                             {item.type === 'descentralizacao' && (
                               <Badge variant="success" className="text-[9px] px-1.5 py-0 h-4 font-semibold shrink-0 whitespace-nowrap">
                                 NC
@@ -495,7 +438,7 @@ export function NotificationCenter({
                             {item.type === 'requisicao' && (
                               <Badge
                                 variant="warning"
-                                className="text-[9px] px-1.5 py-0 h-4 uppercase tracking-wider font-semibold shrink-0 whitespace-nowrap bg-amber-100 text-amber-900 border-amber-300"
+                                className="text-[9px] px-1.5 py-0 h-4 uppercase tracking-wider font-semibold shrink-0 whitespace-nowrap"
                               >
                                 Enviada
                               </Badge>
@@ -503,22 +446,22 @@ export function NotificationCenter({
                           </div>
                         </div>
 
-                        <p className="text-[11px] text-foreground/80 font-medium truncate">
+                        <p className="text-[11px] text-foreground/85 font-medium truncate">
                           {item.subtitle}
                         </p>
 
                         {item.description && (
-                          <p className="text-[10px] text-muted-foreground truncate">
+                          <p className="text-[11px] text-muted-foreground truncate">
                             {item.description}
                           </p>
                         )}
 
-                        <div className="flex items-center justify-between pt-0.5 gap-1.5 text-[10px] text-muted-foreground">
-                          <span className="font-bold text-xs text-foreground font-ui shrink-0">
+                        <div className="flex items-center justify-between pt-1 gap-2 text-[10px] text-muted-foreground">
+                          <span className="font-bold text-xs text-foreground font-mono tabular-nums shrink-0">
                             {formatCurrency(item.valor)}
                           </span>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1.5 min-w-0 shrink-0">
                             {item.dimensao && (
                               <span className="px-1.5 py-0.5 rounded bg-muted text-[10px] font-medium shrink-0">
                                 {item.dimensao.split(' - ')[0] || item.dimensao}
@@ -541,7 +484,7 @@ export function NotificationCenter({
                 })}
               </div>
             )}
-          </ScrollArea>
+          </div>
         </PopoverContent>
       </Popover>
 

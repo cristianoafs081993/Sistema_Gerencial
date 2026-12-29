@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Eye, EyeOff, GraduationCap, Loader2, LockKeyhole, Mail } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -15,9 +15,11 @@ type AuthPanelProps = {
   /** Quando omitido, o cartão mostra só as ações de login (tela de login enxuta). */
   title?: string;
   description?: string;
+  /** Cabeçalho institucional opcional exibido no topo interno do cartão. */
+  header?: ReactNode;
 };
 
-export function AuthPanel({ title, description }: AuthPanelProps) {
+export function AuthPanel({ title, description, header }: AuthPanelProps) {
   const { signInWithPassword } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -62,14 +64,19 @@ export function AuthPanel({ title, description }: AuthPanelProps) {
     <>
       {/* Depois de clicar em Entrar, a mesma tela de abertura do app cobre o formulário (que segue montado para manter os campos se o login falhar). */}
       {isSubmitting ? <AppSplash label="Entrando" className="fixed inset-0 z-50" /> : null}
-      <Card className="rounded-2xl border-border bg-card shadow-[0_24px_60px_-28px_rgba(15,55,41,0.28)]">
+      <Card className="border-border bg-card shadow-md">
+        {header ? (
+          <div className="border-b border-border px-6 py-5 sm:px-8">
+            {header}
+          </div>
+        ) : null}
         {title ? (
           <CardHeader className="space-y-2 pb-2">
             <CardTitle className="text-2xl font-extrabold tracking-tight text-foreground">{title}</CardTitle>
             {description ? <CardDescription className="text-sm font-medium text-muted-foreground">{description}</CardDescription> : null}
           </CardHeader>
         ) : null}
-        <CardContent className={title ? 'space-y-4' : 'space-y-4 pt-6 sm:p-8'}>
+        <CardContent className={title ? 'space-y-4' : 'space-y-4 px-6 pb-6 pt-6 sm:px-8 sm:pb-8 sm:pt-6'}>
           <div className="space-y-2">
             <label htmlFor="auth-email" className="text-sm font-semibold text-foreground">
               E-mail
@@ -125,7 +132,7 @@ export function AuthPanel({ title, description }: AuthPanelProps) {
           <Button
             type="button"
             variant="outline"
-            className="h-12 w-full rounded-xl text-[15px] font-extrabold"
+            className="h-11 w-full text-[15px] font-bold"
             disabled={isSubmitting}
             onClick={() => void handleLogin()}
           >
@@ -135,14 +142,14 @@ export function AuthPanel({ title, description }: AuthPanelProps) {
 
           <div className="flex items-center gap-3 py-1" role="separator" aria-label="ou">
             <div className="h-px flex-1 bg-border" />
-            <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">ou</span>
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">ou</span>
             <div className="h-px flex-1 bg-border" />
           </div>
 
           <Button
             type="button"
             onClick={handleSuapLogin}
-            className="h-12 w-full gap-2 rounded-xl text-[15px] font-extrabold shadow-[0_16px_45px_-18px_rgba(15,55,41,0.6)]"
+            className="h-11 w-full gap-2 text-[15px] font-bold"
           >
             <GraduationCap className="h-5 w-5" />
             Entrar com SUAP

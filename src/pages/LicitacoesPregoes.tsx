@@ -426,7 +426,6 @@ export default function LicitacoesPregoes() {
   }, [searchInput]);
 
   const unidade = campus === TODO_IFRN ? null : campus;
-  const campusLabel = unidade ? campusNome(unidade) ?? unidade : 'todo o IFRN';
 
   const listParams = useMemo(() => ({ unidadeCodigo: unidade, fase, search, srp: apenasSrp, page, pageSize }), [apenasSrp, fase, page, pageSize, search, unidade]);
 
@@ -510,8 +509,6 @@ export default function LicitacoesPregoes() {
       </FilterPanel>
 
       <DataTablePanel
-        title={`Pregões de ${campusLabel}`}
-        description={`${result.count} pregão(ões) no filtro atual`}
         mobile={
           listQuery.error ? (
             <div className="rounded-xl border border-dashed border-destructive/40 px-4 py-8 text-center text-sm text-destructive">

@@ -185,7 +185,7 @@ export default function BolsaProjetoDetalhePage() {
       />
 
       {alertas.length ? (
-        <ul className="space-y-1 text-sm text-amber-700 dark:text-amber-400">
+        <ul className="space-y-1 text-sm text-warning">
           {alertas.map((alerta) => <li key={`${alerta.tipo}-${alerta.referenciaId}`}>{alerta.mensagem}</li>)}
         </ul>
       ) : null}

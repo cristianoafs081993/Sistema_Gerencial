@@ -31,6 +31,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       role="group"
+      data-ui="segmented-control"
       aria-label={props['aria-label']}
       className={cn('inline-flex items-center gap-1 rounded-lg border border-border bg-muted p-1', className)}
     >
@@ -40,6 +41,7 @@ export function SegmentedControl<T extends string>({
           <button
             key={option.value}
             type="button"
+            data-ui="segmented-option"
             aria-pressed={active}
             onClick={() => onChange(option.value)}
             className={cn(

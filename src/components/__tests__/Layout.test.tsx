@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Layout } from '@/components/Layout';
+import { PageBreadcrumb } from '@/components/design-system/PageBreadcrumb';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -68,6 +69,7 @@ describe('Layout', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    document.documentElement.removeAttribute('data-web-theme');
     mockedToast.warning.mockReset();
     updatePasswordMock.mockReset();
     mockedUseAuth.mockReturnValue({
@@ -579,6 +581,66 @@ describe('Layout', () => {
 
     const empenhosLink = screen.getByRole('link', { name: 'Empenhos' });
     expect(empenhosLink).toHaveClass('text-[13px]');
+  });
+
+  it('mantém tema único oficial sem seletor temporário de visualização no cabeçalho', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/empenhos']}>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByTestId('web-ui-theme-switcher')).not.toBeInTheDocument();
+  });
+
+  it('exibe trilha de contexto da tela atual no cabeçalho sem seletor de campus solto', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/empenhos']}>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    const trail = screen.getByTestId('header-context-trail');
+    expect(within(trail).getByText('Orçamentário')).toBeInTheDocument();
+    expect(within(trail).getByText('Empenhos')).toBeInTheDocument();
+    expect(screen.queryByTestId('header-campus-switcher')).not.toBeInTheDocument();
+  });
+
+  it('promove PageBreadcrumb para o cabeçalho sem duplicar trilha no corpo e inclui subitens de rota', () => {
+    const { unmount } = renderWithProviders(
+      <MemoryRouter initialEntries={['/bolsas/projeto/p1']}>
+        <Layout>
+          <PageBreadcrumb items={[{ label: 'Bolsas', to: '/bolsas' }, { label: 'Projeto Teste' }]} />
+          <div>conteudo detalhe</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    const trail = screen.getByTestId('header-context-trail');
+    expect(within(trail).getByText('Projetos')).toBeInTheDocument();
+    expect(within(trail).getByRole('link', { name: 'Bolsas' })).toHaveAttribute('href', '/bolsas');
+    expect(within(trail).getByText('Projeto Teste')).toBeInTheDocument();
+    // Não duplica trilha inline dentro de <main>
+    expect(screen.queryByRole('navigation', { name: /breadcrumb/i })).not.toBeInTheDocument();
+
+    unmount();
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/planejamento/campus']}>
+        <Layout>
+          <div>conteudo planejamento</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    const subTrail = screen.getByTestId('header-context-trail');
+    expect(within(subTrail).getByText('Orçamentário')).toBeInTheDocument();
+    expect(within(subTrail).getByText('Planejamento')).toBeInTheDocument();
+    expect(within(subTrail).getByText('Campus')).toBeInTheDocument();
   });
 });
 

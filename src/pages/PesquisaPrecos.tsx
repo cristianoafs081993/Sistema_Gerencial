@@ -199,10 +199,10 @@ function formatDate(value?: string | null) {
 }
 
 function candidateStatus(candidate: PriceResearchCandidate) {
-  if (!candidate.unitCompatible) return { label: 'Revisar unidade', className: 'border-amber-300 bg-amber-50 text-amber-800' };
+  if (!candidate.unitCompatible) return { label: 'Revisar unidade', className: 'border-warning/35 bg-warning/10 text-warning' };
   if (candidate.aiScore >= 80) return { label: 'Alta aderência', className: 'border-primary/20 bg-primary/[0.08] text-primary' };
   if (candidate.aiScore >= 60) return { label: 'Aderente', className: 'border-primary/25 bg-primary/[0.08] text-primary' };
-  return { label: 'Revisar descrição', className: 'border-slate-300 bg-slate-50 text-slate-700' };
+  return { label: 'Revisar descrição', className: 'border-border bg-muted/70 text-foreground' };
 }
 
 function isOfficialCandidate(candidate: PriceResearchCandidate) {
@@ -253,9 +253,9 @@ const COMPLIANCE_SEVERITY_LABELS: Record<PriceResearchComplianceFinding['severit
 };
 
 const COMPLIANCE_SEVERITY_STYLES: Record<PriceResearchComplianceFinding['severity'], string> = {
-  error: 'border-red-200 bg-red-50 text-red-900',
-  warning: 'border-amber-200 bg-amber-50 text-amber-950',
-  info: 'border-slate-200 bg-slate-50 text-slate-800',
+  error: 'border-destructive/30 bg-destructive/10 text-destructive',
+  warning: 'border-warning/35 bg-warning/10 text-warning',
+  info: 'border-border bg-muted/70 text-foreground',
 };
 
 function createReportServer(): PriceResearchReportServer {
@@ -1860,7 +1860,7 @@ export default function PesquisaPrecos() {
               onClick={() => void saveResearch('review')}
               disabled={isSaving}
             >
-              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 text-slate-500" />}
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 text-muted-foreground" />}
               Salvar Rascunho
             </Button>
           )}
@@ -1869,7 +1869,7 @@ export default function PesquisaPrecos() {
             <Button
               type="button"
               variant="outline"
-              className="gap-2 font-semibold text-xs h-10 border-blue-200 text-blue-700 hover:bg-blue-50/50 hover:text-blue-800"
+              className="gap-2 font-semibold text-xs h-10 border-info/30 text-info hover:bg-info/10 hover:text-info"
               onClick={() => setIsEmailDialogOpen(true)}
               title="Solicitar cotação de preços por e-mail para fornecedores"
             >
@@ -1901,20 +1901,20 @@ export default function PesquisaPrecos() {
               <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuLabel>Formatos</DropdownMenuLabel>
                 <DropdownMenuItem onSelect={(event) => { event.preventDefault(); void printReport(); }} className="gap-2 cursor-pointer">
-                  <Printer className="h-4 w-4 text-slate-500" />
+                  <Printer className="h-4 w-4 text-muted-foreground" />
                   Imprimir PDF
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => exportPriceResearchHtml(reportData, reportAuthenticationOptions)} className="gap-2 cursor-pointer">
-                  <Globe className="h-4 w-4 text-slate-500" />
+                  <Globe className="h-4 w-4 text-muted-foreground" />
                   Página HTML
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void exportPriceResearchWorkbook(reportData, reportAuthenticationOptions)} className="gap-2 cursor-pointer">
-                  <FileSpreadsheet className="h-4 w-4 text-slate-500" />
+                  <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
                   Planilha Excel
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => exportPriceResearchCsvBundle(reportData, reportAuthenticationOptions)} className="gap-2 cursor-pointer">
-                  <FileDown className="h-4 w-4 text-slate-500" />
+                  <FileDown className="h-4 w-4 text-muted-foreground" />
                   Arquivos CSV (PNCP)
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -1981,7 +1981,7 @@ export default function PesquisaPrecos() {
             </div>
           ) : filteredResearches.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 bg-surface-card border border-border-default rounded-radius-lg text-center p-6">
-              <div className="p-4 bg-slate-100 rounded-full text-slate-400 mb-4">
+              <div className="p-4 bg-muted/70 rounded-full text-muted-foreground mb-4">
                 <Search className="h-8 w-8" />
               </div>
               <h4 className="text-base font-bold text-foreground">Nenhuma pesquisa encontrada</h4>
@@ -2032,8 +2032,8 @@ export default function PesquisaPrecos() {
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
                               isCompleted
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                                : 'bg-amber-50 text-amber-700 border border-amber-100'
+                                ? 'bg-accent text-primary border border-primary/30'
+                                : 'bg-warning/10 text-warning border border-warning/35'
                             }`}
                           >
                             {isCompleted ? 'Concluída' : 'Em Revisão'}
@@ -2199,7 +2199,7 @@ export default function PesquisaPrecos() {
                             ? 'text-primary font-extrabold text-[13px] md:text-[14px]'
                             : isCompleted
                             ? 'text-primary/80 hover:text-foreground font-semibold'
-                            : 'text-slate-400 font-semibold'
+                            : 'text-muted-foreground font-semibold'
                         } ${isSelectable ? 'cursor-pointer hover:opacity-90' : 'cursor-not-allowed'}`}
                       >
                         {step.label}
@@ -2210,7 +2210,7 @@ export default function PesquisaPrecos() {
 
                 {/* Continuous Progress Bar aligned with column centers */}
                 <div className="relative w-full">
-                  <div className="w-full h-[6px] bg-slate-200/60 rounded-full overflow-hidden relative">
+                  <div className="w-full h-[6px] bg-muted/70 rounded-full overflow-hidden relative">
                     <div
                       className="absolute top-0 left-0 h-full bg-primary rounded-full transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-sm"
                       style={{
@@ -2675,10 +2675,10 @@ export default function PesquisaPrecos() {
                                 {isItemLoading ? (
                                   <div className="flex items-center justify-center gap-1.5" title="Buscando cotações...">
                                     <Loader2 className="h-3.5 w-3.5 animate-spin text-primary/70 shrink-0" />
-                                    <Skeleton className="h-4 w-16 bg-slate-200/80 dark:bg-slate-700/80" data-testid="item-quotes-skeleton" />
+                                    <Skeleton className="h-4 w-16 bg-muted/70" data-testid="item-quotes-skeleton" />
                                   </div>
                                 ) : (
-                                  <span className={`font-mono font-bold ${isSufficient ? 'text-primary' : 'text-amber-800'}`}>
+                                  <span className={`font-mono font-bold ${isSufficient ? 'text-primary' : 'text-warning'}`}>
                                     {selectedCount} cotações
                                   </span>
                                 )}
@@ -2686,7 +2686,7 @@ export default function PesquisaPrecos() {
                               <td className="py-3.5 px-4 text-right font-mono font-bold text-text-primary">
                                 {isItemLoading ? (
                                   <div className="flex items-center justify-end gap-1.5" title="Calculando preço estimado...">
-                                    <Skeleton className="h-4 w-20 bg-slate-200/80 dark:bg-slate-700/80" data-testid="item-price-skeleton" />
+                                    <Skeleton className="h-4 w-20 bg-muted/70" data-testid="item-price-skeleton" />
                                   </div>
                                 ) : estimatedPrice > 0 ? (
                                   `R$ ${estimatedPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -2714,7 +2714,7 @@ export default function PesquisaPrecos() {
                                     onClick={() => openItemCuration(item.localId)}
                                     title="Ver e curar cotações deste item"
                                     aria-label="Ver cotações"
-                                    className="h-8 w-8 text-slate-600 hover:text-white hover:bg-slate-600 rounded-full transition-all"
+                                    className="h-8 w-8 text-muted-foreground hover:text-white hover:bg-primary rounded-full transition-all"
                                   >
                                     <ShoppingBag className="h-4 w-4" />
                                   </Button>
@@ -2756,7 +2756,7 @@ export default function PesquisaPrecos() {
                       </div>
                       <button
                         type="button"
-                        className="h-8 w-8 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-slate-100 hover:text-text-primary"
+                        className="h-8 w-8 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-muted hover:text-text-primary"
                         onClick={() => {
                           if (validateCurrentItem()) setSelectedItemId(undefined);
                         }}
@@ -2891,8 +2891,8 @@ export default function PesquisaPrecos() {
                                 <div
                                   key={suggestion.code}
                                   className={cn(
-                                    "flex items-center justify-between p-3 gap-3 transition-colors hover:bg-slate-50/80",
-                                    isActive && "bg-emerald-50/60 hover:bg-emerald-50"
+                                    "flex items-center justify-between p-3 gap-3 transition-colors hover:bg-muted",
+                                    isActive && "bg-accent hover:bg-accent"
                                   )}
                                 >
                                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -2911,7 +2911,7 @@ export default function PesquisaPrecos() {
                                     className={cn(
                                       "h-8 w-8 shrink-0 rounded-md transition-all",
                                       isActive
-                                        ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-sm"
+                                        ? "bg-primary hover:bg-primary/90 text-primary-foreground border-primary shadow-sm"
                                         : "hover:bg-primary/10 hover:text-primary hover:border-primary/40"
                                     )}
                                     aria-label={isActive ? "Código ativo" : "Usar este código"}
@@ -2934,7 +2934,7 @@ export default function PesquisaPrecos() {
                       )}
 
                       {selectedItem.catalogMatchError && (
-                        <div className="mt-4 rounded-radius-md border border-amber-200 bg-amber-50 p-3.5 font-ui text-xs text-amber-900 leading-normal">
+                        <div className="mt-4 rounded-radius-md border border-warning/35 bg-warning/10 p-3.5 font-ui text-xs text-warning leading-normal">
                           {selectedItem.catalogMatchError}
                         </div>
                       )}
@@ -3009,7 +3009,7 @@ export default function PesquisaPrecos() {
               </div>
               <button
                 type="button"
-                className="h-8 w-8 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-slate-100 hover:text-text-primary"
+                className="h-8 w-8 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-muted hover:text-text-primary"
                 onClick={() => setIsBatchModalOpen(false)}
               >
                 ✕
@@ -3105,10 +3105,10 @@ export default function PesquisaPrecos() {
                             {isItemLoading ? (
                               <div className="flex items-center justify-center gap-1.5" title="Buscando cotações...">
                                 <Loader2 className="h-3.5 w-3.5 animate-spin text-primary/70 shrink-0" />
-                                <Skeleton className="h-4 w-16 bg-slate-200/80 dark:bg-slate-700/80" data-testid="item-quotes-skeleton" />
+                                <Skeleton className="h-4 w-16 bg-muted/70" data-testid="item-quotes-skeleton" />
                               </div>
                             ) : (
-                              <span className={`font-mono font-bold ${isSufficient ? 'text-primary' : 'text-amber-800'}`}>
+                              <span className={`font-mono font-bold ${isSufficient ? 'text-primary' : 'text-warning'}`}>
                                 {selectedCount} cotações
                               </span>
                             )}
@@ -3116,7 +3116,7 @@ export default function PesquisaPrecos() {
                           <td className="py-3.5 px-4 text-right font-mono font-bold text-text-primary">
                             {isItemLoading ? (
                               <div className="flex items-center justify-end gap-1.5" title="Calculando preço estimado...">
-                                <Skeleton className="h-4 w-20 bg-slate-200/80 dark:bg-slate-700/80" data-testid="item-price-skeleton" />
+                                <Skeleton className="h-4 w-20 bg-muted/70" data-testid="item-price-skeleton" />
                               </div>
                             ) : estimatedPrice > 0 ? (
                               `R$ ${estimatedPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -3126,13 +3126,13 @@ export default function PesquisaPrecos() {
                           </td>
                           <td className="py-3.5 px-4 text-center">
                             {isItemLoading ? (
-                              <Badge className="border-blue-200 bg-blue-50 text-blue-800 text-[10px] hover:bg-blue-50 animate-pulse">
+                              <Badge className="border-info/30 bg-info/10 text-info text-[10px] hover:bg-info/10 animate-pulse">
                                 Carregando...
                               </Badge>
                             ) : isSufficient ? (
                               <Badge className="border-primary/25 bg-primary/5 text-primary text-[10px] hover:bg-primary/5">Pronto</Badge>
                             ) : (
-                              <Badge className="border-amber-300 bg-amber-50 text-amber-800 text-[10px] hover:bg-amber-50">Incompleto</Badge>
+                              <Badge className="border-warning/35 bg-warning/10 text-warning text-[10px] hover:bg-warning/15">Incompleto</Badge>
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-center">
@@ -3272,7 +3272,7 @@ export default function PesquisaPrecos() {
                           <aside
                             className={`flex flex-1 flex-col justify-between rounded-radius-lg border p-3 ${
                               selectedHasHighDispersion
-                                ? 'border-red-200 bg-red-50/40 text-red-700'
+                                ? 'border-destructive/30 bg-destructive/10 text-destructive'
                                 : 'border-border-default bg-surface-subtle/40 text-text-secondary'
                             }`}
                           >
@@ -3470,7 +3470,7 @@ export default function PesquisaPrecos() {
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="h-8 gap-1.5 border-amber-300 bg-amber-50 text-xs text-amber-800 hover:bg-amber-100"
+                                    className="h-8 gap-1.5 border-warning/35 bg-warning/10 text-xs text-warning hover:bg-warning/15"
                                     onClick={() => setFilterSelectionDraft({ reason: '' })}
                                     disabled={selectedOfficialCandidatesOutsideFilters.length === 0 || isSearching}
                                   >
@@ -3485,7 +3485,7 @@ export default function PesquisaPrecos() {
                               </div>
                             </div>
                             {selectedOfficialCandidatesOutsideFilters.length > 0 && (
-                              <div className="mt-2 flex items-center gap-2 rounded-radius-md border border-amber-200 bg-amber-50 px-3 py-2 font-ui text-xs font-semibold text-amber-800">
+                              <div className="mt-2 flex items-center gap-2 rounded-radius-md border border-warning/35 bg-warning/10 px-3 py-2 font-ui text-xs font-semibold text-warning">
                                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                                 {selectedOfficialCandidatesOutsideFilters.length} referência(s) selecionada(s) fora do filtro ainda entram no relatório. Use “Aplicar filtros à seleção” para desmarcá-las com justificativa.
                               </div>
@@ -3696,10 +3696,10 @@ export default function PesquisaPrecos() {
                                               value={candidate.exclusionReason}
                                               onChange={(event) => updateCandidate(selectedItem.localId, candidate.id, { exclusionReason: event.target.value })}
                                               placeholder="Justifique a exclusão..."
-                                              className={`h-7 text-sm pr-8 ${isExcludedWithoutReason ? 'border-amber-300 focus:border-amber-500 bg-amber-50/20' : ''}`}
+                                              className={`h-7 text-sm pr-8 ${isExcludedWithoutReason ? 'border-warning/35 focus:border-warning bg-warning/10' : ''}`}
                                             />
                                             {isExcludedWithoutReason && (
-                                              <AlertTriangle className="absolute right-2.5 h-3 w-3 text-amber-500" title="Justificativa obrigatória" />
+                                              <AlertTriangle className="absolute right-2.5 h-3 w-3 text-warning" title="Justificativa obrigatória" />
                                             )}
                                           </div>
                                         )}
@@ -3737,13 +3737,13 @@ export default function PesquisaPrecos() {
 
                                       if (dev > 0) {
                                         return (
-                                          <span className={dev > 25 ? 'text-destructive font-bold' : 'text-amber-600'}>
+                                          <span className={dev > 25 ? 'text-destructive font-bold' : 'text-warning'}>
                                             +{dev.toFixed(1)}%
                                           </span>
                                         );
                                       }
                                       if (dev < 0) {
-                                        return <span className="text-emerald-600">{dev.toFixed(1)}%</span>;
+                                        return <span className="text-primary">{dev.toFixed(1)}%</span>;
                                       }
                                       return <span className="text-text-muted">0.0%</span>;
                                     })()}
@@ -3831,7 +3831,7 @@ export default function PesquisaPrecos() {
                             title="CEP para cálculo automático de frete na Amazon. Para outros marketplaces, informe manualmente na coluna Frete."
                           />
                           {freightCep.replace(/\D/g, '').length === 8 && (
-                            <span className="text-[10px] text-emerald-600 font-semibold">✓ Configurado</span>
+                            <span className="text-[10px] text-primary font-semibold">✓ Configurado</span>
                           )}
                         </div>
 
@@ -3868,20 +3868,20 @@ export default function PesquisaPrecos() {
                         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                           {Array.from({ length: 3 }).map((_, idx) => (
                             <div key={idx} className="border border-border-default rounded-radius-lg bg-surface-card p-4 animate-pulse space-y-3">
-                              <div className="h-36 bg-slate-100 rounded-md w-full" />
-                              <div className="h-4 bg-slate-100 rounded w-1/4" />
-                              <div className="h-6 bg-slate-100 rounded w-full" />
-                              <div className="h-4 bg-slate-100 rounded w-1/2" />
+                              <div className="h-36 bg-muted/70 rounded-md w-full" />
+                              <div className="h-4 bg-muted/70 rounded w-1/4" />
+                              <div className="h-6 bg-muted/70 rounded w-full" />
+                              <div className="h-4 bg-muted/70 rounded w-1/2" />
                               <div className="flex justify-between items-center pt-3">
-                                <div className="h-6 bg-slate-100 rounded w-20" />
-                                <div className="h-8 bg-slate-100 rounded w-24" />
+                                <div className="h-6 bg-muted/70 rounded w-20" />
+                                <div className="h-8 bg-muted/70 rounded w-24" />
                               </div>
                             </div>
                           ))}
                         </div>
                       ) : marketResults.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-12 bg-surface-card border border-dashed border-border-default rounded-radius-lg text-center p-6">
-                          <div className="p-3.5 bg-slate-100 rounded-full text-slate-400 mb-3">
+                          <div className="p-3.5 bg-muted/70 rounded-full text-muted-foreground mb-3">
                             <ShoppingBag className="h-6 w-6" />
                           </div>
                           <h5 className="font-ui text-sm font-bold text-text-primary">Nenhum resultado para exibir</h5>
@@ -3908,7 +3908,7 @@ export default function PesquisaPrecos() {
                                         className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
                                       />
                                     ) : (
-                                      <ShoppingBag className="h-10 w-10 text-slate-300" />
+                                      <ShoppingBag className="h-10 w-10 text-muted-foreground" />
                                     )}
                                     {/* Badge do Provedor */}
                                     <Badge variant="outline" className="absolute top-2 right-2 border-primary/20 bg-primary/5 text-primary text-[10px] font-semibold py-0.5 px-2 capitalize shadow-sm">
@@ -3941,9 +3941,9 @@ export default function PesquisaPrecos() {
                                     disabled={capturingUrls.has(result.link)}
                                     className={`gap-1 font-semibold text-xs h-8 px-3 transition-all ${
                                       capturingUrls.has(result.link)
-                                        ? 'bg-amber-50 text-amber-700 border border-amber-200 cursor-wait'
+                                        ? 'bg-warning/10 text-warning border border-warning/35 cursor-wait'
                                         : isAdded
-                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-50 cursor-default'
+                                        ? 'bg-accent text-primary border border-primary/30 hover:bg-accent cursor-default'
                                         : 'bg-primary hover:bg-primary-hover text-primary-foreground shadow-sm'
                                     }`}
                                     onClick={() => !isAdded && !capturingUrls.has(result.link) && void handleAddMarketCandidate(result)}
@@ -4049,13 +4049,13 @@ export default function PesquisaPrecos() {
 
                                              if (dev > 0) {
                                                return (
-                                                 <span className={dev > 25 ? 'text-destructive font-bold' : 'text-amber-600'}>
+                                                 <span className={dev > 25 ? 'text-destructive font-bold' : 'text-warning'}>
                                                    +{dev.toFixed(1)}%
                                                  </span>
                                                );
                                              }
                                              if (dev < 0) {
-                                               return <span className="text-emerald-600">{dev.toFixed(1)}%</span>;
+                                               return <span className="text-primary">{dev.toFixed(1)}%</span>;
                                              }
                                              return <span className="text-text-muted">0.0%</span>;
                                            })()}
@@ -4244,13 +4244,13 @@ export default function PesquisaPrecos() {
  
                                              if (dev > 0) {
                                                return (
-                                                 <span className={dev > 25 ? 'text-destructive font-bold' : 'text-amber-600'}>
+                                                 <span className={dev > 25 ? 'text-destructive font-bold' : 'text-warning'}>
                                                    +{dev.toFixed(1)}%
                                                  </span>
                                                );
                                              }
                                              if (dev < 0) {
-                                               return <span className="text-emerald-600">{dev.toFixed(1)}%</span>;
+                                               return <span className="text-primary">{dev.toFixed(1)}%</span>;
                                              }
                                              return <span className="text-text-muted">0.0%</span>;
                                            })()}
@@ -4388,7 +4388,7 @@ export default function PesquisaPrecos() {
               </div>
               <div>
                 <span className="block text-[10px] font-bold uppercase tracking-wide text-text-muted">Serão desmarcadas</span>
-                <span className="text-sm font-black text-amber-700">{selectedOfficialCandidatesOutsideFilters.length}</span>
+                <span className="text-sm font-black text-warning">{selectedOfficialCandidatesOutsideFilters.length}</span>
               </div>
             </div>
 
@@ -4416,7 +4416,7 @@ export default function PesquisaPrecos() {
             </Button>
             <Button
               type="button"
-              className="bg-amber-600 text-white hover:bg-amber-700 text-xs"
+              className="bg-warning text-primary-foreground hover:bg-warning/90 text-xs"
               onClick={confirmApplyFiltersToSelection}
               disabled={selectedOfficialCandidatesOutsideFilters.length === 0}
             >
@@ -4497,7 +4497,7 @@ export default function PesquisaPrecos() {
               </div>
               <button
                 type="button"
-                className="h-8 w-8 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-slate-100 hover:text-text-primary"
+                className="h-8 w-8 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-muted hover:text-text-primary"
                 onClick={() => setPreviewCandidate(null)}
               >
                 ✕
@@ -4505,7 +4505,7 @@ export default function PesquisaPrecos() {
             </div>
 
             {/* Modal Body */}
-            <div className="flex-1 overflow-auto p-6 bg-slate-50 flex items-center justify-center min-h-[300px]">
+            <div className="flex-1 overflow-auto p-6 bg-muted/70 flex items-center justify-center min-h-[300px]">
               {previewCandidate.evidenceImage ? (
                 <img
                   src={previewCandidate.evidenceImage}

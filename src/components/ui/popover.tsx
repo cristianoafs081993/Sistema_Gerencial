@@ -14,6 +14,7 @@ const PopoverContent = React.forwardRef<
   <PopoverPrimitive.Portal>
     <PopoverPrimitive.Content
       ref={ref}
+      data-ui="popover-content"
       align={align}
       sideOffset={sideOffset}
       className={cn(

@@ -15,10 +15,17 @@
   <meta name="description" content="SIAGES — Painel Integrado de Gestão Organizacional (Beta)" />
   <meta name="author" content="IFRN" />
 
-  <!-- Google Fonts: Manrope (UI Paretto Institucional) & IBM Plex Mono (dados tabulares) -->
+  <!-- Google Fonts: Raleway (fallback Rawline), Manrope (rotas da extensão) & IBM Plex Mono (dados tabulares) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Raleway:wght@400;500;600;700;800&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <!-- Fonte oficial Rawline do Padrão Digital de Governo (Gov.br DS) -->
+  <link rel="stylesheet" href="https://cdngovbr-ds.estaleiro.serpro.gov.br/design-system/fonts/rawline/css/rawline.css">
+  <script>
+    if (!/^\/(suap-extensao|comprasnet-extensao)(\/|$)/i.test(window.location.pathname)) {
+      document.documentElement.setAttribute('data-web-theme', 'govbr-verde');
+    }
+  </script>
 
   <meta property="og:title" content="SIAGES — Painel Integrado de Gestão Organizacional (Beta)" />
   <meta property="og:description" content="Business intelligence para controle e execução orçamentária" />

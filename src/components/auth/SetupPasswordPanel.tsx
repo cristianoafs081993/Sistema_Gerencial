@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CheckCircle2, KeyRound, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -12,6 +12,7 @@ type SetupPasswordPanelProps = {
   description: string;
   submitLabel?: string;
   statusMessage?: string;
+  header?: ReactNode;
   onSuccess?: () => void | Promise<void>;
 };
 
@@ -20,6 +21,7 @@ export function SetupPasswordPanel({
   description,
   submitLabel = 'Salvar senha',
   statusMessage,
+  header,
   onSuccess,
 }: SetupPasswordPanelProps) {
   const { updatePassword } = useAuth();
@@ -64,14 +66,19 @@ export function SetupPasswordPanel({
   };
 
   return (
-    <Card className="border-border-default/70 shadow-[0_22px_60px_rgba(26,43,102,0.06)] bg-white/80 backdrop-blur-sm">
+    <Card className="border-border bg-card shadow-md">
+      {header ? (
+        <div className="border-b border-border px-6 py-5 sm:px-8">
+          {header}
+        </div>
+      ) : null}
       <CardHeader className="space-y-2 pb-2">
-        <CardTitle className="text-2xl font-black tracking-tight text-foreground">{title}</CardTitle>
+        <CardTitle className="text-2xl font-bold tracking-tight text-foreground">{title}</CardTitle>
         {description ? <CardDescription className="text-sm font-medium text-muted-foreground">{description}</CardDescription> : null}
       </CardHeader>
       <CardContent className="space-y-4">
         {statusMessage ? (
-          <div className="rounded-2xl border border-primary/15 bg-accent px-4 py-3 text-sm leading-6 text-accent-foreground font-medium">
+          <div className="rounded border border-primary/20 bg-accent px-4 py-3 text-sm leading-6 text-accent-foreground font-medium">
             {statusMessage}
           </div>
         ) : null}
@@ -81,7 +88,7 @@ export function SetupPasswordPanel({
             Nova senha
           </label>
           <div className="relative">
-            <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
             <Input
               id="setup-password"
               type="password"
@@ -99,7 +106,7 @@ export function SetupPasswordPanel({
             Confirmar senha
           </label>
           <div className="relative">
-            <CheckCircle2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <CheckCircle2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
             <Input
               id="setup-password-confirmation"
               type="password"

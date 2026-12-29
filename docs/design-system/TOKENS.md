@@ -1,44 +1,45 @@
-# TOKENS — Design system institucional IFRN
+# TOKENS — Design system institucional IFRN (Gov.br DS + Verde IFRN)
 
 ## Fontes de verdade
 
-- `src/index.css`
+- `src/styles/web-themes.css` (padrão oficial do SIAGES Web: `data-web-theme="govbr-verde"`)
+- `src/lib/webUiTheme.ts` e `src/components/WebUiThemeSwitcher.tsx` (`WebUiThemeSync`, garantindo o isolamento das rotas da extensão)
+- `src/index.css` (base compartilhada e tokens mantidos para as rotas embarcadas da extensão)
 - `tailwind.config.ts`
-- `index.html` (carregamento das fontes)
-- Referência de origem: design system do site Paretto Concursos (`Paretto-Concursos-Site/app/globals.css`) para tipografia, forma e componentes, **sem o mascote**. A paleta foi clareada para transmitir leveza e modernidade: azul-céu como ação, superfícies brancas com leve tom azulado e ciano como realce.
+- `index.html` (carregamento de `Rawline`/`Raleway`, `IBM Plex Mono` e ativação síncrona de `data-web-theme="govbr-verde"` antes do primeiro paint fora da extensão)
 
-O sistema usa um **tema único**. Os antigos temas SUAP (Padrão, IFs, Aurora, Dunas, Gov.br, Luna, Alto Contraste e Modo Daltonismo), o atributo `data-suap-theme` e o seletor `SuapThemeSwitcher` foram removidos. Não há modo escuro ativo: classes `dark:` remanescentes em páginas são inertes.
+O SIAGES Web usa um **tema único oficial baseado no Padrão Digital de Governo (Gov.br DS) em alta densidade, tematizado com o verde institucional do IFRN (`#015F33`)**. Não há seletor de temas nem modo escuro ativo na aplicação web. **A extensão do navegador e suas rotas embarcadas (`/suap-extensao/*` e `/comprasnet-extensao/*`) permanecem explicitamente fora deste tema.**
 
-## Tipografia
+## Tipografia (SIAGES Web)
 
-- **Interface**: `Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif` (pesos 400–800).
+- **Interface**: `Rawline, Raleway, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif` com `font-variant-numeric: lining-nums tabular-nums`.
 - **Dados e códigos (monospace)**: `IBM Plex Mono, Monaco, Consolas, monospace` com `font-variant-numeric: tabular-nums`.
-- **Títulos**: `h1` 28px / `800` / tracking `-0.02em`; `h2` 24px / `800`; `h3` 16–18px / `700`.
+- **Títulos**: `h1`–`h3` peso `700`, tracking `-0.01em`.
 - **Rótulos e eyebrows**: 10–11px, `700`, caixa alta, tracking `0.14em–0.2em`, cor `muted-foreground`.
-- A fonte manuscrita do Paretto (Caveat) **não** é usada.
 
-## Paleta (identidade institucional IFRN)
+## Paleta oficial (Gov.br DS + Verde IFRN)
 
-Derivada do Manual de Aplicação da Marca dos Institutos Federais (verde Pantone 362 C `#2F9E41`, vermelho Pantone 187 C `#CD191E`, Open Sans na marca) e do estilo do site da Expotec 2026 (verde-escuro, tinta verde, Manrope); o fundo creme do site foi testado e descartado, mantendo o branco azulado anterior.
+Base neutra oficial do Gov.br DS (cinzas puros, alto contraste) combinada ao verde institucional dos Institutos Federais apenas nas ações, estados ativos e assinatura da marca:
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| `--background` | `#F6F9FD` | fundo branco levemente azulado da aplicação e do login |
-| `--foreground` | `#0F3729` | texto principal (verde-tinta, 12:1 sobre o fundo) |
-| `--card` / `--popover` | `#FFFFFF` | superfícies |
-| `--border` / `--input` | `#D9E2DD` | divisores e contornos |
-| `--muted` / `--secondary` | `#EEF3F9` | superfícies de apoio, cabeçalho de tabela |
-| `--muted-foreground` | `#596B63` | texto secundário (5,4:1 sobre o fundo) |
-| `--primary` | `#015F33` | botões, links, abas e paginação ativas (7,8:1 com texto branco) |
-| `--ring` / `--brand-sky` | `#2F9E41` | verde IF: foco, barras de progresso, indicadores, séries de gráfico e filete de marca |
-| `--accent` / `--accent-foreground` | `#E6F0EA` / `#015F33` | hover e seleção suaves, item ativo da sidebar |
-| `--brand-cyan` | `#1565C0` | azul do ícone SIAGES, realce secundário |
+| `--background` | `#F8F8F8` | fundo neutro claro DSGOV (`gray-2`) |
+| `--foreground` | `#333333` | texto principal neutro DSGOV (`gray-80`, contraste AAA) |
+| `--card` / `--popover` | `#FFFFFF` | superfícies (`br-card`) |
+| `--border` | `#CCCCCC` | divisores e contornos neutros (`gray-20`) |
+| `--input` | `#888888` | bordas de campos de formulário (`br-input`) |
+| `--ring` | `#C2850C` | foco acessível tracejado padrão Gov.br (`gold-vivid-40`) |
+| `--muted` | `#EDEDED` | superfícies de apoio, cabeçalhos de tabela (`gray-5`) |
+| `--muted-foreground` | `#555555` | texto secundário (`gray-60`) |
+| `--primary` | `#015F33` | botões pílula, abas ativas, links e seleção (hover `#004424`, contraste AAA com branco) |
+| `--accent` / `--secondary` | `#E2F3E9` / `#E9F5EE` | hover suave e fundo de item ativo (`#015F33` no texto) |
+| `--brand-sky` | `#2F9E41` | verde IF (filete de marca e indicadores) |
 | `--brand-red` | `#CD191E` | vermelho IF, **só** no símbolo e no filete de marca |
-| `--brand-navy` | `#0F3729` | superfícies escuras |
-| `--success` | `#1F7A4D` | sucesso |
-| `--warning` | `#9A5C00` | atenção |
-| `--info` | `#0079A8` | informativo |
-| `--destructive` | `#D03434` | erro/perigo |
+| `--brand-navy` | `#004424` | superfícies escuras institucionais |
+| `--success` | `#168821` | sucesso DSGOV (`green-cool-vivid-50`) |
+| `--warning` | `#B87D00` | atenção (contraste AA sobre branco) |
+| `--info` | `#155BCB` | informativo DSGOV (`blue-warm-vivid-60`) |
+| `--destructive` | `#E52207` | erro/perigo DSGOV (`red-vivid-50`) |
 
 `#2F9E41` não é usado como fundo de texto branco (3,4:1); nesses casos use `primary`. Os nomes `brand-sky`/`brand-cyan` foram mantidos por compatibilidade, mas hoje apontam para o verde IF e o azul SIAGES.
 
@@ -51,7 +52,7 @@ Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `b
 - `IfrnSignature` (`src/components/brand/IfrnSignature.tsx`): logo oficial do IFRN, arquivo `public/brand/ifrn-logo.png` (fundo transparente, recortado), dimensionado pela prop `height`.
 - Filete de marca: faixa de 3–4px verde `#2F9E41` com 12% final em vermelho `#CD191E`, no topo do login e da marca da sidebar.
 - Status nas Atas: vigência em dia em azul (`brand-50`/`brand-700`), até 90 dias âmbar, até 30 dias vermelho; barra de saldo azul (`brand-500`), âmbar abaixo de 20% e vermelha quando esgota. Status não usa o verde institucional de ação.
-- Cabeçalho: sem nome/trilha da página (`HeaderSubtitle` não renderiza) e sem botões de Atualizar; os dados recarregam sozinhos.
+- Cabeçalho (`br-header`): 64px, fundo branco sólido com sombra sutil; exibe à esquerda a trilha de contexto da tela atual (`Módulo › Tela › Detalhe`, `data-testid="header-context-trail"`, com links clicáveis em verde `text-primary`) e à direita as ações/metadados contextuais da tela (`#header-actions`, à esquerda da busca), seguidos pelo bloco fixo global de busca rápida (`Ctrl K`), central de notificações e menu do usuário (que concentra o seletor de campus). Sem botões de Atualizar (os dados recarregam sozinhos).
 - Item ativo do menu lateral: fundo cinza neutro `--sidebar-accent` (#F0F2F5), texto escuro e marcador cinza, sem verde.
 - Dentro do sistema a assinatura do IFRN fica num rodapé suave ao fim de cada página (`app-institutional-footer`: faixa branca (`bg-card`, como o cabeçalho) de largura total com borda superior, `height={40}`, com "SIAGES · Versão 3.0"); a sidebar não traz mais a assinatura. Páginas de tela cheia não exibem o rodapé.
 - Barras de dados do dashboard (cards do funil) mantêm a gradação azul: Planejado e Descentralizado `brand-600` (#1976D2), Empenhado `brand-500` (#1E88E5), Liquidado `chart-cyan` (#00B7DC), Pago `brand-green`.
@@ -78,8 +79,10 @@ Classes Tailwind de marca: `bg-brand-sky`, `text-brand-sky`, `bg-brand-cyan`, `b
 - **Tabelas**: cabeçalhos em `bg-muted`, hover de linha em `accent`, números tabulares.
 - **Sidebar**: fundo branco, itens em `sidebar-foreground`, item ativo em `sidebar-accent` com ponto azul à direita; títulos de grupo capitalizados em `14px` (`font-semibold`) e itens/subitens em `13px` (`font-medium` / `font-normal`).
 - **Header**: 64px, fundo branco sólido, busca `rounded-lg` sobre `background`.
-- **Login**: fundo claro sem imagem, filete IF no topo, cartão central com e-mail e senha, divisor "ou" e "Entrar com SUAP" abaixo; rodapé com a assinatura do IFRN seguida da marca SIAGES e o nome por extenso em duas linhas.
+- **Login**: fundo neutro claro (`#F8F8F8`), filete IF no topo e cartão central (`br-card`, `max-w-[460px]`) trazendo no topo interno a assinatura do IFRN seguida da marca SIAGES (separadas por divisor vertical e linha horizontal acima do formulário), com e-mail/senha, divisor "ou", "Entrar com SUAP" em pílula e o link discreto para o Portal do Fornecedor logo abaixo do cartão.
 - **Marca**: logotipo do SIAGES + selo "Beta" em `accent` no topo da sidebar, com a versão ("Versão 3.0") logo abaixo do nome; assinatura do IFRN no rodapé da sidebar (símbolo IF no modo recolhido).
 - **Assistente Gerencial IA**: sem botão flutuante; abre pelo item "Assistente Gerencial IA" do menu do usuário (avatar no cabeçalho).
 
 - Cards (SectionPanel, DataTablePanel, ChartPanel) usam so o titulo. Evite `description` com texto explicativo ou instrucao ("Clique em uma linha..."); use apenas para contagens dinamicas ou definicoes necessarias para ler o numero.
+- Botões no SIAGES Web seguem o formato pílula (`rounded-full`) do `br-button` (primário `#015F33`, contorno verde sobre branco, ghost com hover `#E9F5EE`); cards, inputs, textareas, selects e badges usam raio `4px` (`br-card` / `br-input` / `br-tag`), e abas/segmented controls usam sublinhado verde de `3px` (`br-tab`).
+- A sidebar (`br-menu`) destaca o item ativo com barra lateral esquerda verde de `4px` e fundo `#E9F5EE`; o rodapé institucional usa filete superior verde de `3px`.

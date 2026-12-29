@@ -156,7 +156,7 @@ function renderComponent(props: NotificationCenterProps = {}) {
 }
 
 function notificationTitles() {
-  return screen.getAllByText(/^(Empenho \S+|Descentralização \S+|Requisição \S+)$/).map((item) => item.textContent);
+  return screen.getAllByText(/^(\d{4}NE\S+|Descentralização \S+|Requisição \S+)$/).map((item) => item.textContent);
 }
 
 describe('NotificationCenter', () => {
@@ -207,12 +207,15 @@ describe('NotificationCenter', () => {
     // Rascunho não deve aparecer na lista de notificações
     expect(screen.queryByText('Requisição REQ-2026-0002')).not.toBeInTheDocument();
 
-    // Verifica que empenhos e descentralizações aparecem
-    expect(screen.getByText('Empenho 2026NE000101')).toBeInTheDocument();
+    // Verifica que empenhos (sem prefixo "Empenho" nem label de situação) e descentralizações aparecem
+    expect(screen.getByText('2026NE000101')).toBeInTheDocument();
+    expect(screen.queryByText('Empenho 2026NE000101')).not.toBeInTheDocument();
+    expect(screen.queryByText('Liquidado')).not.toBeInTheDocument();
+    expect(screen.queryByText('Pendente')).not.toBeInTheDocument();
     expect(screen.getByText('Dell Computadores do Brasil Ltda')).toBeInTheDocument();
     expect(screen.getByText('Descentralização 2026NC000045')).toBeInTheDocument();
     expect(screen.getByText('Origem: 8100 - Custeio')).toBeInTheDocument();
-    expect(screen.getByText('Empenho 2026NE000102')).toBeInTheDocument();
+    expect(screen.getByText('2026NE000102')).toBeInTheDocument();
   });
 
   it('navega para /requisicao-compra ao clicar em uma requisição enviada ao fornecedor', () => {
@@ -253,16 +256,16 @@ describe('NotificationCenter', () => {
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
 
     // Os mais recentes (dia 25 até dia 6) devem estar presentes (20 itens)
-    expect(screen.getByText('Empenho 2026NE000024')).toBeInTheDocument();
+    expect(screen.getByText('2026NE000024')).toBeInTheDocument();
     // O mais antigo (dia 1 -> index 0) deve ter sido excluído pelo limite de 20
-    expect(screen.queryByText('Empenho 2026NE000000')).not.toBeInTheDocument();
+    expect(screen.queryByText('2026NE000000')).not.toBeInTheDocument();
   });
 
   it('abre o modal EmpenhoDialog ao clicar em um empenho', () => {
     renderComponent();
 
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
-    fireEvent.click(screen.getByText('Empenho 2026NE000101'));
+    fireEvent.click(screen.getByText('2026NE000101'));
 
     expect(screen.getByTestId('empenho-dialog')).toHaveTextContent('Modal Empenho: 2026NE000101');
   });
@@ -295,9 +298,9 @@ describe('NotificationCenter', () => {
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
 
     expect(notificationTitles()).toEqual([
-      'Empenho 2026NE000102',
+      '2026NE000102',
       'Descentralização 2026NC000045',
-      'Empenho 2026NE000101',
+      '2026NE000101',
       'Requisição REQ-2026-0001',
     ]);
   });
@@ -308,7 +311,7 @@ describe('NotificationCenter', () => {
       descentralizacoes: [], requisicoesCompra: [],
     });
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
-    expect(notificationTitles()).toEqual(['Empenho 2026NE000102', 'Empenho 2026NE999999']);
+    expect(notificationTitles()).toEqual(['2026NE000102', '2026NE999999']);
   });
 
   it('usa a entrada do empenho SIAFI com emissão provisória, sem promover sincronizações seguintes', () => {
@@ -326,7 +329,7 @@ describe('NotificationCenter', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
     expect(notificationTitles()).toEqual([
-      'Empenho 2026NE000101', 'Descentralização 2026NC000045', 'Requisição REQ-2026-0001',
+      '2026NE000101', 'Descentralização 2026NC000045', 'Requisição REQ-2026-0001',
     ]);
     expect(screen.getByText('09/10/2026')).toBeInTheDocument();
     expect(screen.queryByTestId('notification-unread-badge')).not.toBeInTheDocument();
@@ -341,7 +344,7 @@ describe('NotificationCenter', () => {
       descentralizacoes: [], requisicoesCompra: [],
     });
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
-    expect(notificationTitles()).toEqual(['Empenho 2026NE000102', 'Empenho 2026NE000101']);
+    expect(notificationTitles()).toEqual(['2026NE000102', '2026NE000101']);
   });
 
   it('aplica o limite depois de ordenar todas as categorias', () => {
@@ -352,8 +355,8 @@ describe('NotificationCenter', () => {
     renderComponent({ empenhos: recentes });
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
     expect(notificationTitles()).toHaveLength(20);
-    expect(screen.getByText('Empenho 2026NE000000')).toBeInTheDocument();
-    expect(screen.getByText('Empenho 2026NE000019')).toBeInTheDocument();
+    expect(screen.getByText('2026NE000000')).toBeInTheDocument();
+    expect(screen.getByText('2026NE000019')).toBeInTheDocument();
     expect(screen.queryByText('Requisição REQ-2026-0001')).not.toBeInTheDocument();
     expect(screen.queryByText('Descentralização 2026NC000045')).not.toBeInTheDocument();
   });
@@ -365,9 +368,9 @@ describe('NotificationCenter', () => {
     const props = { empenhos: [b, a], descentralizacoes: [], requisicoesCompra: [] };
     const view = renderComponent(props);
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
-    expect(notificationTitles()).toEqual(['Empenho 2026NE000101', 'Empenho 2026NE000102']);
+    expect(notificationTitles()).toEqual(['2026NE000101', '2026NE000102']);
     view.rerenderNotifications({ ...props, empenhos: [a, b] });
-    expect(notificationTitles()).toEqual(['Empenho 2026NE000101', 'Empenho 2026NE000102']);
+    expect(notificationTitles()).toEqual(['2026NE000101', '2026NE000102']);
   });
 
   it.each([undefined, new Date('inválida')])('usa criação quando a data principal é ausente ou inválida (%s)', (invalidDate) => {
@@ -378,7 +381,7 @@ describe('NotificationCenter', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
     expect(notificationTitles()).toEqual([
-      'Requisição REQ-2026-0001', 'Descentralização 2026NC000045', 'Empenho 2026NE000101',
+      'Requisição REQ-2026-0001', 'Descentralização 2026NC000045', '2026NE000101',
     ]);
     expect(screen.getByText('18/08/2026')).toBeInTheDocument();
     expect(screen.getByText('19/08/2026')).toBeInTheDocument();
@@ -391,7 +394,7 @@ describe('NotificationCenter', () => {
       descentralizacoes: [], requisicoesCompra: [],
     });
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
-    expect(notificationTitles()).toEqual(['Empenho 2026NE000102', 'Empenho 2026NE000101']);
+    expect(notificationTitles()).toEqual(['2026NE000102', '2026NE000101']);
     expect(screen.getByText('-')).toBeInTheDocument();
   });
 
@@ -403,7 +406,7 @@ describe('NotificationCenter', () => {
     expect(screen.queryByTestId('notification-unread-badge')).not.toBeInTheDocument();
     const novo = { ...mockEmpenhos[0], id: 'novo', numero: '2026NE000103', dataEmpenho: new Date('2026-08-22T12:00:00Z') };
     view.rerenderNotifications({ empenhos: [...mockEmpenhos, novo] });
-    expect(notificationTitles()[0]).toBe('Empenho 2026NE000103');
+    expect(notificationTitles()[0]).toBe('2026NE000103');
     expect(screen.getByTestId('notification-unread-badge')).toHaveTextContent('1');
     expect(localStorage.getItem('siages-notifications-last-read')).toBe(String(Date.now()));
   });

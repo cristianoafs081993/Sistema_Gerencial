@@ -57,12 +57,12 @@ import { filterAndRankRequisicaoEmpenhos } from '@/utils/requisicaoEmpenhoSelect
 
 // Helper to translate status labels
 const STATUS_META: Record<string, { label: string; className: string }> = {
-  draft: { label: 'Rascunho', className: 'border-slate-300 bg-slate-100 text-slate-700' },
-  enviada_fornecedor: { label: 'Enviada ao Fornecedor', className: 'border-amber-300 bg-amber-50 text-amber-800' },
-  liquidada: { label: 'Enviada para Pagamento', className: 'border-emerald-300 bg-emerald-50 text-emerald-800' },
-  review: { label: 'Enviada ao Fornecedor', className: 'border-amber-300 bg-amber-50 text-amber-800' },
-  approved: { label: 'Enviada ao Fornecedor', className: 'border-amber-300 bg-amber-50 text-amber-800' },
-  rejected: { label: 'Rascunho', className: 'border-slate-300 bg-slate-100 text-slate-700' },
+  draft: { label: 'Rascunho', className: 'border-border bg-muted text-muted-foreground' },
+  enviada_fornecedor: { label: 'Enviada ao Fornecedor', className: 'border-warning/35 bg-warning/10 text-warning' },
+  liquidada: { label: 'Enviada para Pagamento', className: 'border-success/35 bg-success/10 text-success' },
+  review: { label: 'Enviada ao Fornecedor', className: 'border-warning/35 bg-warning/10 text-warning' },
+  approved: { label: 'Enviada ao Fornecedor', className: 'border-warning/35 bg-warning/10 text-warning' },
+  rejected: { label: 'Rascunho', className: 'border-border bg-muted text-muted-foreground' },
 };
 
 
@@ -868,7 +868,7 @@ export default function RequisicaoCompraPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-mono text-sm font-bold text-text-primary">{empenho.numero}</p>
                             {enviadoFornecedorTotal > 0 && (
-                              <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-800" title="Possui saldo retido em requisições já enviadas ao fornecedor">
+                              <Badge variant="outline" className="border-warning/35 bg-warning/10 text-[11px] font-semibold text-warning" title="Possui saldo retido em requisições já enviadas ao fornecedor">
                                 (-) {formatCurrency(enviadoFornecedorTotal)} em requisições enviadas
                               </Badge>
                             )}
@@ -1040,7 +1040,8 @@ export default function RequisicaoCompraPage() {
                 </Button>
                 <Button
                   type="button"
-                  className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5"
+                  variant="outline"
+                  className="border-warning/50 text-warning hover:bg-warning/10 gap-1.5"
                   onClick={() => handleSaveRequisicao('enviada_fornecedor')}
                 >
                   <Send className="h-4 w-4" />
@@ -1049,7 +1050,8 @@ export default function RequisicaoCompraPage() {
                 {isFiscalOrManager && editingRequisicaoId && (
                   <Button
                     type="button"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                    variant="outline"
+                    className="gap-1.5"
                     onClick={() => handleSaveRequisicao('liquidada')}
                   >
                     <Check className="h-4 w-4" />
@@ -1083,26 +1085,26 @@ export default function RequisicaoCompraPage() {
               <p className="mt-2 font-mono text-2xl font-bold text-text-primary">{requisicoes.length}</p>
             </Card>
 
-            <Card className="border border-border-default bg-surface-card p-4 shadow-soft">
+            <Card className="border border-border bg-card p-4 shadow-soft">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-medium uppercase tracking-wider text-text-muted">Rascunhos</p>
-                <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-700">Rascunho</Badge>
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Rascunhos</p>
+                <Badge variant="outline" className="border-border bg-muted text-muted-foreground">Rascunho</Badge>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold text-text-primary">
+              <p className="mt-2 font-mono text-2xl font-bold text-foreground">
                 {requisicoes.filter((r) => r.status === 'draft' || r.status === 'rejected').length}
               </p>
             </Card>
 
-            <Card className="border border-amber-200 bg-amber-50/40 p-4 shadow-soft">
+            <Card className="border border-border bg-card p-4 shadow-soft">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-medium uppercase tracking-wider text-amber-900">Enviadas ao Fornecedor</p>
-                <Badge variant="outline" className="border-amber-300 bg-amber-100 text-amber-800">Comprometido</Badge>
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Enviadas ao Fornecedor</p>
+                <Badge variant="outline" className="border-warning/35 bg-warning/10 text-warning">Comprometido</Badge>
               </div>
               <div className="mt-2 flex items-baseline justify-between">
-                <p className="font-mono text-2xl font-bold text-amber-950">
+                <p className="font-mono text-2xl font-bold text-foreground">
                   {requisicoes.filter((r) => r.status === 'enviada_fornecedor' || r.status === 'review' || r.status === 'approved').length}
                 </p>
-                <p className="font-mono text-xs font-bold text-amber-800">
+                <p className="font-mono text-xs font-bold text-warning">
                   {formatCurrency(
                     requisicoes
                       .filter((r) => r.status === 'enviada_fornecedor' || r.status === 'review' || r.status === 'approved')
@@ -1112,16 +1114,16 @@ export default function RequisicaoCompraPage() {
               </div>
             </Card>
 
-            <Card className="border border-emerald-200 bg-emerald-50/40 p-4 shadow-soft">
+            <Card className="border border-border bg-card p-4 shadow-soft">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-medium uppercase tracking-wider text-emerald-900">Enviadas para Pagamento</p>
-                <Badge variant="outline" className="border-emerald-300 bg-emerald-100 text-emerald-800">Enviada para Pagamento</Badge>
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Enviadas para Pagamento</p>
+                <Badge variant="outline" className="border-success/35 bg-success/10 text-success">Enviada para Pagamento</Badge>
               </div>
               <div className="mt-2 flex items-baseline justify-between">
-                <p className="font-mono text-2xl font-bold text-emerald-950">
+                <p className="font-mono text-2xl font-bold text-foreground">
                   {requisicoes.filter((r) => r.status === 'liquidada').length}
                 </p>
-                <p className="font-mono text-xs font-bold text-emerald-800">
+                <p className="font-mono text-xs font-bold text-success">
                   {formatCurrency(
                     requisicoes
                       .filter((r) => r.status === 'liquidada')
@@ -1223,7 +1225,7 @@ export default function RequisicaoCompraPage() {
                             )}
                             {requisicaoEmpenhoLabels.length > 0 && (
                               <div className="flex gap-1.5 items-center">
-                                <Coins className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                                <Coins className="h-3.5 w-3.5 text-warning shrink-0" />
                                 <span>
                                   Empenho{requisicaoEmpenhoLabels.length > 1 ? 's' : ''}:{' '}
                                   <span className="font-bold text-text-primary">{requisicaoEmpenhoLabels.join(', ')}</span>
@@ -1293,25 +1295,25 @@ export default function RequisicaoCompraPage() {
                                     onClick={() => handleChangeStatus(requisicao.id, 'draft')}
                                     className="gap-2 text-xs font-medium cursor-pointer"
                                   >
-                                    <div className="h-2 w-2 rounded-full bg-slate-400" />
+                                    <div className="h-2 w-2 rounded-full bg-muted-foreground" />
                                     <span>Rascunho</span>
                                     {isDraft && <Check className="ml-auto h-3.5 w-3.5 text-primary" />}
                                   </DropdownMenuItem>
                                   <DropdownMenuItem
                                     onClick={() => handleChangeStatus(requisicao.id, 'enviada_fornecedor')}
-                                    className="gap-2 text-xs font-medium cursor-pointer text-amber-900 focus:text-amber-950 focus:bg-amber-50"
+                                    className="gap-2 text-xs font-medium cursor-pointer text-warning focus:text-warning focus:bg-warning/10"
                                   >
-                                    <div className="h-2 w-2 rounded-full bg-amber-500" />
+                                    <div className="h-2 w-2 rounded-full bg-warning" />
                                     <span>Enviada ao Fornecedor</span>
-                                    {isEnviada && <Check className="ml-auto h-3.5 w-3.5 text-amber-600" />}
+                                    {isEnviada && <Check className="ml-auto h-3.5 w-3.5 text-warning" />}
                                   </DropdownMenuItem>
                                   <DropdownMenuItem
                                     onClick={() => handleChangeStatus(requisicao.id, 'liquidada')}
-                                    className="gap-2 text-xs font-medium cursor-pointer text-emerald-900 focus:text-emerald-950 focus:bg-emerald-50"
+                                    className="gap-2 text-xs font-medium cursor-pointer text-success focus:text-success focus:bg-success/10"
                                   >
-                                    <div className="h-2 w-2 rounded-full bg-emerald-500" />
+                                    <div className="h-2 w-2 rounded-full bg-success" />
                                     <span>Enviada para Pagamento</span>
-                                    {isLiquidada && <Check className="ml-auto h-3.5 w-3.5 text-emerald-600" />}
+                                    {isLiquidada && <Check className="ml-auto h-3.5 w-3.5 text-success" />}
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>
@@ -1322,7 +1324,7 @@ export default function RequisicaoCompraPage() {
                               <Button
                                 type="button"
                                 size="sm"
-                                className="bg-amber-600 hover:bg-amber-700 text-white h-8 px-2.5 gap-1 text-xs font-semibold shrink-0"
+                                className="h-8 px-2.5 gap-1 text-xs font-semibold shrink-0"
                                 title="Enviar ao Fornecedor"
                                 aria-label={`Enviar requisição ${requisicao.number} ao fornecedor`}
                                 onClick={() => handleChangeStatus(requisicao.id, 'enviada_fornecedor')}

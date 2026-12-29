@@ -110,9 +110,9 @@ const mapAcaoLabel: Record<string, string> = {
 
 const mapAcaoBadge: Record<string, string> = {
   limpeza_padrao: 'border-info/20 bg-info/10 text-info',
-  reposicao_insumos: 'border-purple-200 bg-purple-50 text-purple-700',
-  inspecao: 'border-amber-200 bg-amber-50 text-amber-700',
-  manutencao_corretiva: 'border-red-200 bg-red-50 text-red-700',
+  reposicao_insumos: 'border-info/30 bg-info/10 text-info',
+  inspecao: 'border-warning/35 bg-warning/10 text-warning',
+  manutencao_corretiva: 'border-destructive/30 bg-destructive/10 text-destructive',
 };
 
 const materialLabels: Record<string, string> = {
@@ -1511,7 +1511,7 @@ export default function ManutencaoAdmin() {
               type="button"
               className={`px-5 py-2.5 text-xs font-bold font-ui transition-all duration-200 border rounded-t-radius-lg whitespace-nowrap ${
                 activeTab === 'dashboard'
-                  ? 'bg-surface-card border-border-default/80 border-b-surface-card text-emerald-700 shadow-sm relative z-20 pb-[11px]'
+                  ? 'bg-surface-card border-border-default/80 border-b-surface-card text-primary shadow-sm relative z-20 pb-[11px]'
                   : 'bg-surface-subtle/30 text-text-muted hover:text-text-primary hover:bg-surface-subtle/60 border-transparent border-b-border-default/80 cursor-pointer relative z-10 pb-2.5'
               }`}
               onClick={() => setActiveTab('dashboard')}
@@ -1522,7 +1522,7 @@ export default function ManutencaoAdmin() {
               type="button"
               className={`px-5 py-2.5 text-xs font-bold font-ui transition-all duration-200 border rounded-t-radius-lg whitespace-nowrap ${
                 activeTab === 'mapa'
-                  ? 'bg-surface-card border-border-default/80 border-b-surface-card text-emerald-700 shadow-sm relative z-20 pb-[11px]'
+                  ? 'bg-surface-card border-border-default/80 border-b-surface-card text-primary shadow-sm relative z-20 pb-[11px]'
                   : 'bg-surface-subtle/30 text-text-muted hover:text-text-primary hover:bg-surface-subtle/60 border-transparent border-b-border-default/80 cursor-pointer relative z-10 pb-2.5'
               }`}
               onClick={() => setActiveTab('mapa')}
@@ -1533,7 +1533,7 @@ export default function ManutencaoAdmin() {
               type="button"
               className={`px-5 py-2.5 text-xs font-bold font-ui transition-all duration-200 border rounded-t-radius-lg whitespace-nowrap ${
                 activeTab === 'ocorrencias'
-                  ? 'bg-surface-card border-border-default/80 border-b-surface-card text-emerald-700 shadow-sm relative z-20 pb-[11px]'
+                  ? 'bg-surface-card border-border-default/80 border-b-surface-card text-primary shadow-sm relative z-20 pb-[11px]'
                   : 'bg-surface-subtle/30 text-text-muted hover:text-text-primary hover:bg-surface-subtle/60 border-transparent border-b-border-default/80 cursor-pointer relative z-10 pb-2.5'
               }`}
               onClick={() => setActiveTab('ocorrencias')}
@@ -1551,19 +1551,19 @@ export default function ManutencaoAdmin() {
             <div className="bg-surface-subtle/40 border border-border-default/60 rounded-xl p-3.5 mb-6 flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-text-secondary pr-1">
-                  <Filter className="h-3.5 w-3.5 text-emerald-600" />
+                  <Filter className="h-3.5 w-3.5 text-primary" />
                   <span>Filtros do Painel:</span>
                 </div>
 
                 {/* Seletor Radio: Avaliações vs Insumos */}
-                <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-300 shadow-2xs">
+                <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-border shadow-2xs">
                   <label
                     onClick={() => setDashViewMode('avaliacoes')}
                     className={cn(
                       'flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md cursor-pointer transition-all select-none',
                       dashViewMode === 'avaliacoes'
-                        ? 'bg-emerald-700 text-white shadow-xs'
-                        : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
+                        ? 'bg-primary text-primary-foreground shadow-xs'
+                        : 'text-foreground hover:text-foreground hover:bg-muted'
                     )}
                   >
                     <input
@@ -1574,8 +1574,8 @@ export default function ManutencaoAdmin() {
                       onChange={() => setDashViewMode('avaliacoes')}
                       className="sr-only"
                     />
-                    <Star className={cn('h-3.5 w-3.5 shrink-0', dashViewMode === 'avaliacoes' ? 'fill-white text-white' : 'text-slate-600')} />
-                    <span className={dashViewMode === 'avaliacoes' ? 'text-white font-bold' : 'text-slate-700 font-semibold'}>Avaliações</span>
+                    <Star className={cn('h-3.5 w-3.5 shrink-0', dashViewMode === 'avaliacoes' ? 'fill-white text-white' : 'text-muted-foreground')} />
+                    <span className={dashViewMode === 'avaliacoes' ? 'text-white font-bold' : 'text-foreground font-semibold'}>Avaliações</span>
                   </label>
 
                   <label
@@ -1583,8 +1583,8 @@ export default function ManutencaoAdmin() {
                     className={cn(
                       'flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md cursor-pointer transition-all select-none',
                       dashViewMode === 'insumos'
-                        ? 'bg-emerald-700 text-white shadow-xs'
-                        : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
+                        ? 'bg-primary text-primary-foreground shadow-xs'
+                        : 'text-foreground hover:text-foreground hover:bg-muted'
                     )}
                   >
                     <input
@@ -1595,8 +1595,8 @@ export default function ManutencaoAdmin() {
                       onChange={() => setDashViewMode('insumos')}
                       className="sr-only"
                     />
-                    <Boxes className={cn('h-3.5 w-3.5 shrink-0', dashViewMode === 'insumos' ? 'text-white' : 'text-slate-600')} />
-                    <span className={dashViewMode === 'insumos' ? 'text-white font-bold' : 'text-slate-700 font-semibold'}>Insumos</span>
+                    <Boxes className={cn('h-3.5 w-3.5 shrink-0', dashViewMode === 'insumos' ? 'text-white' : 'text-muted-foreground')} />
+                    <span className={dashViewMode === 'insumos' ? 'text-white font-bold' : 'text-foreground font-semibold'}>Insumos</span>
                   </label>
                 </div>
 
@@ -1681,7 +1681,7 @@ export default function ManutencaoAdmin() {
                     setDashTipoFilter('todos');
                     setDashMaterialFilter('todos');
                   }}
-                  className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 h-8"
+                  className="text-xs text-destructive hover:text-destructive hover:bg-destructive/10 h-8"
                 >
                   Restaurar Padrão
                 </Button>
@@ -1696,9 +1696,9 @@ export default function ManutencaoAdmin() {
                   <div className="p-3.5 bg-surface-card rounded-xl border border-border-default/70 shadow-xs space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-text-muted">Satisfação Média</span>
-                      <Star className="h-4 w-4 text-amber-500 fill-amber-500 opacity-70" />
+                      <Star className="h-4 w-4 text-warning fill-warning opacity-70" />
                     </div>
-                    <div className="text-2xl font-black text-amber-600">
+                    <div className="text-2xl font-black text-warning">
                       {dashMediaAvaliacoes !== null ? `${dashMediaAvaliacoes}` : '—'}
                       <span className="text-xs font-normal text-text-muted"> ★</span>
                     </div>
@@ -1710,9 +1710,9 @@ export default function ManutencaoAdmin() {
                   <div className="p-3.5 bg-surface-card rounded-xl border border-border-default/70 shadow-xs space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-text-muted">Total de Ocorrências</span>
-                      <AlertTriangle className="h-4 w-4 text-rose-600 opacity-70" />
+                      <AlertTriangle className="h-4 w-4 text-destructive opacity-70" />
                     </div>
-                    <div className="text-2xl font-black text-rose-700">
+                    <div className="text-2xl font-black text-destructive">
                       {dashFilteredOcorrencias.length}
                     </div>
                     <div className="text-[10px] text-text-muted truncate">
@@ -1723,9 +1723,9 @@ export default function ManutencaoAdmin() {
                   <div className="p-3.5 bg-surface-card rounded-xl border border-border-default/70 shadow-xs space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-text-muted">Taxa de Resolução</span>
-                      <ClipboardList className="h-4 w-4 text-purple-600 opacity-70" />
+                      <ClipboardList className="h-4 w-4 text-info opacity-70" />
                     </div>
-                    <div className="text-2xl font-black text-purple-700">
+                    <div className="text-2xl font-black text-info">
                       {dashTaxaResolucao}%
                     </div>
                     <div className="text-[10px] text-text-muted truncate">
@@ -1736,9 +1736,9 @@ export default function ManutencaoAdmin() {
                   <div className="p-3.5 bg-surface-card rounded-xl border border-border-default/70 shadow-xs space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-text-muted">Tempo Médio Resolução</span>
-                      <Clock className="h-4 w-4 text-slate-600 opacity-70" />
+                      <Clock className="h-4 w-4 text-muted-foreground opacity-70" />
                     </div>
-                    <div className="text-2xl font-black text-slate-800">
+                    <div className="text-2xl font-black text-foreground">
                       {dashMttrText}
                     </div>
                     <div className="text-[10px] text-text-muted truncate">
@@ -1753,7 +1753,7 @@ export default function ManutencaoAdmin() {
                   <div className="bg-surface-card rounded-xl p-4 border border-border-default/70 shadow-sm space-y-3">
                     <div className="space-y-0.5">
                       <h4 className="font-extrabold text-text-primary text-sm uppercase tracking-wide flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                        <span className="w-2 h-2 rounded-full bg-warning"></span>
                         Distribuição de Avaliações
                       </h4>
                       <p className="text-xs text-text-muted">Nível de satisfação registrado pelos usuários nos ambientes.</p>
@@ -1817,7 +1817,7 @@ export default function ManutencaoAdmin() {
                   <div className="bg-surface-card rounded-xl p-4 border border-border-default/70 shadow-sm space-y-3">
                     <div className="space-y-0.5">
                       <h4 className="font-extrabold text-text-primary text-sm uppercase tracking-wide flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                        <span className="w-2 h-2 rounded-full bg-destructive"></span>
                         Principais Problemas Relatados
                       </h4>
                       <p className="text-xs text-text-muted">Ranking de queixas e falhas mais frequentes reportadas pelos usuários.</p>
@@ -1848,14 +1848,14 @@ export default function ManutencaoAdmin() {
                 <div className="bg-surface-card rounded-xl p-4 border border-border-default/70 shadow-sm space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="font-extrabold text-text-primary text-sm uppercase tracking-wide flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 text-amber-500" />
+                      <AlertTriangle className="h-4 w-4 text-warning" />
                       Ambientes com Atenção Prioritária
                     </h4>
                     <span className="text-[10px] text-text-muted font-mono">alertas & notas</span>
                   </div>
                   {dashAmbientesCriticos.length === 0 ? (
-                    <div className="py-8 text-center text-emerald-600 font-medium text-xs flex flex-col items-center gap-1">
-                      <CheckCircle2 className="h-6 w-6 text-emerald-500" />
+                    <div className="py-8 text-center text-primary font-medium text-xs flex flex-col items-center gap-1">
+                      <CheckCircle2 className="h-6 w-6 text-success" />
                       Todos os ambientes estão operando em conformidade e sem pendências críticas.
                     </div>
                   ) : (
@@ -1876,17 +1876,17 @@ export default function ManutencaoAdmin() {
                             {amb.media !== null && (
                               <span className={cn(
                                 "text-[10px] font-bold px-1.5 py-0.5 rounded border",
-                                Number(amb.media) <= 2.5 ? "bg-red-50 text-red-700 border-red-200" : "bg-amber-50 text-amber-700 border-amber-200"
+                                Number(amb.media) <= 2.5 ? "bg-destructive/10 text-destructive border-destructive/30" : "bg-warning/10 text-warning border-warning/35"
                               )}>
                                 {amb.media} ★
                               </span>
                             )}
                             {amb.pendentes > 0 ? (
-                              <Badge className="bg-red-100 hover:bg-red-100 text-red-700 text-[10px] border-none font-bold py-0.5 px-2">
+                              <Badge className="bg-destructive/10 hover:bg-destructive/10 text-destructive text-[10px] border-none font-bold py-0.5 px-2">
                                 {amb.pendentes} pendente{amb.pendentes > 1 && 's'}
                               </Badge>
                             ) : (
-                              <Badge className="bg-emerald-100 hover:bg-emerald-100 text-emerald-700 text-[10px] border-none font-bold py-0.5 px-2">
+                              <Badge className="bg-accent hover:bg-accent text-primary text-[10px] border-none font-bold py-0.5 px-2">
                                 OK
                               </Badge>
                             )}
@@ -1907,9 +1907,9 @@ export default function ManutencaoAdmin() {
                   <div className="p-3.5 bg-surface-card rounded-xl border border-border-default/70 shadow-xs space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-text-muted">Total de Requisições</span>
-                      <ClipboardList className="h-4 w-4 text-emerald-600 opacity-70" />
+                      <ClipboardList className="h-4 w-4 text-primary opacity-70" />
                     </div>
-                    <div className="text-2xl font-black text-emerald-700">
+                    <div className="text-2xl font-black text-primary">
                       {dashTotalRequisicoes}
                     </div>
                     <div className="text-[10px] text-text-muted truncate">
@@ -1920,9 +1920,9 @@ export default function ManutencaoAdmin() {
                   <div className="p-3.5 bg-surface-card rounded-xl border border-border-default/70 shadow-xs space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-text-muted">Valor Total Gasto</span>
-                      <TrendingUp className="h-4 w-4 text-teal-600 opacity-70" />
+                      <TrendingUp className="h-4 w-4 text-primary opacity-70" />
                     </div>
-                    <div className="text-2xl font-black text-teal-700">
+                    <div className="text-2xl font-black text-primary">
                       {formatCurrency(dashTotalValor)}
                     </div>
                     <div className="text-[10px] text-text-muted truncate">
@@ -1938,7 +1938,7 @@ export default function ManutencaoAdmin() {
                     <div className="flex items-center justify-between gap-2">
                       <div className="space-y-0.5">
                         <h4 className="font-extrabold text-text-primary text-sm uppercase tracking-wide flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-teal-500"></span>
+                          <span className="w-2 h-2 rounded-full bg-primary"></span>
                           Distribuição por Categoria
                         </h4>
                         <p className="text-xs text-text-muted">
@@ -1955,7 +1955,7 @@ export default function ManutencaoAdmin() {
                           setConsumoDrilldownSearch('');
                           setIsConsumoDrilldownOpen(true);
                         }}
-                        className="h-7 text-xs gap-1.5 text-teal-700 border-teal-200 hover:bg-teal-50 shrink-0 font-semibold"
+                        className="h-7 text-xs gap-1.5 text-primary border-primary/30 hover:bg-accent shrink-0 font-semibold"
                         title="Abrir detalhamento de insumos"
                       >
                         <Maximize2 className="h-3.5 w-3.5" />
@@ -2046,7 +2046,7 @@ export default function ManutencaoAdmin() {
                     <div className="flex items-center justify-between gap-2">
                       <div className="space-y-0.5">
                         <h4 className="font-extrabold text-text-primary text-sm uppercase tracking-wide flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                          <span className="w-2 h-2 rounded-full bg-success"></span>
                           Valor Gasto com Insumos
                         </h4>
                         <p className="text-xs text-text-muted">Valor diário gasto com materiais e insumos repostos.</p>
@@ -2060,7 +2060,7 @@ export default function ManutencaoAdmin() {
                           setConsumoDrilldownSearch('');
                           setIsConsumoDrilldownOpen(true);
                         }}
-                        className="h-7 text-xs gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50 shrink-0 font-semibold"
+                        className="h-7 text-xs gap-1.5 text-primary border-primary/30 hover:bg-accent shrink-0 font-semibold"
                         title="Abrir detalhamento de consumo"
                       >
                         <Maximize2 className="h-3.5 w-3.5" />
@@ -2103,19 +2103,19 @@ export default function ManutencaoAdmin() {
                                 if (!active || !payload || !payload.length) return null;
                                 const item = payload[0].payload;
                                 return (
-                                  <div className="bg-white dark:bg-neutral-800 p-2.5 rounded-lg shadow-md border border-slate-200 dark:border-neutral-700 text-xs space-y-1">
-                                    <p className="font-semibold text-slate-800 dark:text-neutral-100">{item.dateStr}</p>
-                                    <div className="flex items-center justify-between gap-4 text-slate-600 dark:text-neutral-300 pt-1 border-t border-slate-100 dark:border-neutral-700/60">
+                                  <div className="bg-white p-2.5 rounded-lg shadow-md border border-border text-xs space-y-1">
+                                    <p className="font-semibold text-foreground">{item.dateStr}</p>
+                                    <div className="flex items-center justify-between gap-4 text-muted-foreground pt-1 border-t border-border">
                                       <span>Valor Gasto:</span>
-                                      <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                                      <span className="font-bold text-primary">
                                         {formatCurrency(item.valor || 0)}
                                       </span>
                                     </div>
-                                    <div className="flex items-center justify-between gap-4 text-slate-500 dark:text-neutral-400 text-[11px]">
+                                    <div className="flex items-center justify-between gap-4 text-muted-foreground text-[11px]">
                                       <span>Quantidade:</span>
                                       <span className="font-semibold">{item.insumos || 0} un</span>
                                     </div>
-                                    <p className="text-[10px] text-slate-400 dark:text-neutral-400 italic pt-0.5">
+                                    <p className="text-[10px] text-muted-foreground italic pt-0.5">
                                       Clique para detalhar
                                     </p>
                                   </div>
@@ -2140,7 +2140,7 @@ export default function ManutencaoAdmin() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="space-y-0.5">
                         <h4 className="font-extrabold text-text-primary text-sm uppercase tracking-wide flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-teal-500"></span>
+                          <span className="w-2 h-2 rounded-full bg-primary"></span>
                           Consumo Geral de Insumos
                         </h4>
                         <p className="text-xs text-text-muted">Distribuição acumulada de reposição por tipo de material no período.</p>
@@ -2153,7 +2153,7 @@ export default function ManutencaoAdmin() {
                               onClick={() => setDashMaterialsLimit('top8')}
                               className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                                 dashMaterialsLimit === 'top8'
-                                  ? 'bg-white shadow-xs text-teal-700 font-semibold dark:bg-neutral-800 dark:text-teal-400'
+                                  ? 'bg-white shadow-xs text-primary font-semibold'
                                   : 'text-text-muted hover:text-text-primary'
                               }`}
                             >
@@ -2164,7 +2164,7 @@ export default function ManutencaoAdmin() {
                               onClick={() => setDashMaterialsLimit('all')}
                               className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                                 dashMaterialsLimit === 'all'
-                                  ? 'bg-white shadow-xs text-teal-700 font-semibold dark:bg-neutral-800 dark:text-teal-400'
+                                  ? 'bg-white shadow-xs text-primary font-semibold'
                                   : 'text-text-muted hover:text-text-primary'
                               }`}
                             >
@@ -2181,7 +2181,7 @@ export default function ManutencaoAdmin() {
                             setConsumoDrilldownSearch('');
                             setIsConsumoDrilldownOpen(true);
                           }}
-                          className="h-7 text-xs gap-1.5 text-teal-700 border-teal-200 hover:bg-teal-50 shrink-0 font-semibold"
+                          className="h-7 text-xs gap-1.5 text-primary border-primary/30 hover:bg-accent shrink-0 font-semibold"
                           title="Abrir detalhamento de consumo"
                         >
                           <Maximize2 className="h-3.5 w-3.5" />
@@ -2235,20 +2235,20 @@ export default function ManutencaoAdmin() {
                                 if (!active || !payload || !payload.length) return null;
                                 const item = payload[0].payload;
                                 return (
-                                  <div className="bg-white dark:bg-neutral-800 p-2.5 rounded-lg shadow-md border border-slate-200 dark:border-neutral-700 text-xs max-w-xs space-y-1">
-                                    <p className="font-semibold text-slate-800 dark:text-neutral-100 leading-snug break-words">
+                                  <div className="bg-white p-2.5 rounded-lg shadow-md border border-border text-xs max-w-xs space-y-1">
+                                    <p className="font-semibold text-foreground leading-snug break-words">
                                       {item.displayTitle || item.name}
                                     </p>
                                     {item.fullName && item.fullName !== item.displayTitle && (
-                                      <p className="text-[11px] text-slate-500 dark:text-neutral-400 line-clamp-2">
+                                      <p className="text-[11px] text-muted-foreground line-clamp-2">
                                         {item.fullName}
                                       </p>
                                     )}
-                                    <div className="flex items-center justify-between text-slate-600 dark:text-neutral-300 pt-1 border-t border-slate-100 dark:border-neutral-700/60">
+                                    <div className="flex items-center justify-between text-muted-foreground pt-1 border-t border-border">
                                       <span>Quantidade:</span>
-                                      <span className="font-bold text-teal-700 dark:text-teal-400">{item.quantidade} un</span>
+                                      <span className="font-bold text-primary">{item.quantidade} un</span>
                                     </div>
-                                    <p className="text-[10px] text-slate-400 dark:text-neutral-400 italic pt-0.5">
+                                    <p className="text-[10px] text-muted-foreground italic pt-0.5">
                                       Clique na barra para detalhar
                                     </p>
                                   </div>
@@ -2272,7 +2272,7 @@ export default function ManutencaoAdmin() {
                 <div className="bg-surface-card rounded-xl p-4 border border-border-default/70 shadow-sm space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="font-extrabold text-text-primary text-sm uppercase tracking-wide flex items-center gap-2">
-                      <Boxes className="h-4 w-4 text-emerald-600" />
+                      <Boxes className="h-4 w-4 text-primary" />
                       Top 5 Ambientes em Consumo de Insumos
                     </h4>
                     <Button
@@ -2284,7 +2284,7 @@ export default function ManutencaoAdmin() {
                         setConsumoDrilldownSearch('');
                         setIsConsumoDrilldownOpen(true);
                       }}
-                      className="h-6 text-[11px] text-emerald-700 hover:bg-emerald-50 px-2 font-semibold"
+                      className="h-6 text-[11px] text-primary hover:bg-accent px-2 font-semibold"
                     >
                       Ver detalhamento
                     </Button>
@@ -2306,7 +2306,7 @@ export default function ManutencaoAdmin() {
                               setConsumoDrilldownFilterMaterial(null);
                               setIsConsumoDrilldownOpen(true);
                             }}
-                            className="space-y-1.5 p-2.5 rounded-lg border border-border-default/50 bg-surface-subtle/30 hover:bg-emerald-50/60 transition-colors cursor-pointer"
+                            className="space-y-1.5 p-2.5 rounded-lg border border-border-default/50 bg-surface-subtle/30 hover:bg-accent transition-colors cursor-pointer"
                             title="Clique para ver o detalhamento deste ambiente"
                           >
                             <div className="flex items-center justify-between text-xs">
@@ -2314,11 +2314,11 @@ export default function ManutencaoAdmin() {
                                 {amb.nome}
                                 <span className="text-text-muted font-normal text-[10px] ml-1.5">({amb.bloco})</span>
                               </div>
-                              <span className="font-mono font-bold text-emerald-700">{amb.total} un</span>
+                              <span className="font-mono font-bold text-primary">{amb.total} un</span>
                             </div>
                             <div className="w-full h-2 bg-surface-subtle rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                                className="h-full bg-success rounded-full transition-all duration-300"
                                 style={{ width: `${percentage}%` }}
                               />
                             </div>
@@ -2338,7 +2338,7 @@ export default function ManutencaoAdmin() {
           {/* Campus map */}
           <div className="bg-white p-4 border border-border-default/80 shadow-soft space-y-3 relative z-0 rounded-2xl">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-extrabold text-slate-800 text-sm uppercase tracking-wide">
+                  <h3 className="font-extrabold text-foreground text-sm uppercase tracking-wide">
                     Mapa do Campus - Currais Novos
                   </h3>
                   <div className="flex items-center gap-2">
@@ -2356,18 +2356,18 @@ export default function ManutencaoAdmin() {
                       {isEditMapMode ? "Sair da Edição" : "Configurar Mapa"}
                     </Button>
                     {selectedBloco && (
-                      <Button variant="ghost" size="xs" onClick={() => setSelectedBlocoId(null)} className="text-xs text-rose-500 hover:text-rose-600 font-bold">
+                      <Button variant="ghost" size="xs" onClick={() => setSelectedBlocoId(null)} className="text-xs text-destructive hover:text-destructive font-bold">
                         Limpar Filtro
                       </Button>
                     )}
                   </div>
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted-foreground">
                   Passe o mouse sobre os blocos para informações detalhadas. Clique em um prédio para filtrar seus ambientes.
                 </p>
                 
                 <div className="relative map-container overflow-visible">
-                  <svg viewBox="0 0 1000 650" className="w-full h-auto border border-slate-100 rounded-xl bg-slate-50 shadow-inner select-none">
+                  <svg viewBox="0 0 1000 650" className="w-full h-auto border border-border rounded-xl bg-muted/70 shadow-inner select-none">
                     <style>
                       {`
                         @keyframes pulse-alert {
@@ -2566,19 +2566,19 @@ export default function ManutencaoAdmin() {
                     const stats = getBuildingStats(bInfo.nome);
                     return (
                       <div
-                        className="absolute pointer-events-none z-50 backdrop-blur-md bg-slate-900/90 border border-slate-700/80 text-white rounded-xl p-3 shadow-xl space-y-1 text-xs transition-all duration-150"
+                        className="absolute pointer-events-none z-50 bg-card border border-border text-foreground rounded-md p-3 shadow-lg space-y-1 text-xs transition-all duration-150"
                         style={{
                           left: `${tooltipPos.x + 15}px`,
                           top: `${tooltipPos.y + 15}px`,
                         }}
                       >
-                        <div className="font-extrabold text-sm text-emerald-400">
+                        <div className="font-bold text-sm text-primary">
                           {bInfo.nome}
                         </div>
-                        <div className="border-t border-slate-800 my-1 pt-1 space-y-0.5 text-slate-400">
-                          <div>Salas cadastradas: <span className="text-white font-bold">{stats.roomsCount}</span></div>
-                          <div>Ocorrências em aberto: <span className={cn("font-bold", stats.alertsCount > 0 ? "text-red-400" : "text-emerald-400")}>{stats.alertsCount}</span></div>
-                          <div>Última conservação: <span className="text-white font-medium">{stats.lastCheckin}</span></div>
+                        <div className="border-t border-border my-1 pt-1 space-y-0.5 text-muted-foreground">
+                          <div>Salas cadastradas: <span className="text-foreground font-bold">{stats.roomsCount}</span></div>
+                          <div>Ocorrências em aberto: <span className={cn("font-bold", stats.alertsCount > 0 ? "text-destructive" : "text-success")}>{stats.alertsCount}</span></div>
+                          <div>Última conservação: <span className="text-foreground font-medium">{stats.lastCheckin}</span></div>
                         </div>
                       </div>
                     );
@@ -2590,8 +2590,8 @@ export default function ManutencaoAdmin() {
               {isEditMapMode ? (
                 <Card className="border shadow-sm bg-white rounded-2xl">
                   <CardHeader className="pb-3 border-b">
-                    <CardTitle className="text-sm font-extrabold uppercase text-slate-800 flex items-center gap-2">
-                      <Building2 className="h-5 w-5 text-emerald-600" />
+                    <CardTitle className="text-sm font-extrabold uppercase text-foreground flex items-center gap-2">
+                      <Building2 className="h-5 w-5 text-primary" />
                       {!editingBloco ? 'Configurar Blocos' : 'Editar Bloco'}
                     </CardTitle>
                     <CardDescription className="text-xs">
@@ -2610,7 +2610,7 @@ export default function ManutencaoAdmin() {
                               geometria_tipo: 'polygon',
                               geometria_data: {}
                             })}
-                            className="h-9 gap-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                            className="h-9 gap-1.5 text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             Novo Bloco
@@ -2618,24 +2618,24 @@ export default function ManutencaoAdmin() {
                           <Button
                             variant="outline"
                             onClick={handleRestoreDefaults}
-                            className="h-9 text-xs font-bold border-slate-200 text-slate-600 hover:bg-slate-50 shrink-0"
+                            className="h-9 text-xs font-bold border-border text-muted-foreground hover:bg-muted shrink-0"
                           >
                             Restaurar Padrão
                           </Button>
                         </div>
                         <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 max-h-[350px] overflow-y-auto pr-1">
                           {activeBlocos.map(bloco => (
-                            <div key={bloco.id} className="p-2.5 rounded-xl border border-slate-100 bg-slate-50/50 flex items-center justify-between gap-2 text-xs">
+                            <div key={bloco.id} className="p-2.5 rounded-xl border border-border bg-muted/70 flex items-center justify-between gap-2 text-xs">
                               <div className="min-w-0">
-                                <div className="font-bold text-slate-700 truncate">{bloco.nome}</div>
-                                <div className="text-[10px] text-slate-400 capitalize">{bloco.geometria_tipo}</div>
+                                <div className="font-bold text-foreground truncate">{bloco.nome}</div>
+                                <div className="text-[10px] text-muted-foreground capitalize">{bloco.geometria_tipo}</div>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
                                 <Button
                                   variant="ghost"
                                   size="icon"
                                   onClick={() => setEditingBloco(bloco)}
-                                  className="h-7 w-7 text-slate-500 hover:text-slate-700 hover:bg-slate-100"
+                                  className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted"
                                 >
                                   <Building2 className="h-3.5 w-3.5" />
                                 </Button>
@@ -2643,7 +2643,7 @@ export default function ManutencaoAdmin() {
                                   variant="ghost"
                                   size="icon"
                                   onClick={() => handleDeleteBloco(bloco.id)}
-                                  className="h-7 w-7 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
+                                  className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </Button>
@@ -2655,7 +2655,7 @@ export default function ManutencaoAdmin() {
                     ) : (
                       <div className="space-y-4 max-w-2xl">
                         <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-600">Nome do Bloco</label>
+                          <label className="text-xs font-semibold text-muted-foreground">Nome do Bloco</label>
                           <Input
                             value={editingBloco.nome || ''}
                             onChange={e => setEditingBloco({ ...editingBloco, nome: e.target.value })}
@@ -2665,7 +2665,7 @@ export default function ManutencaoAdmin() {
                         </div>
 
                         <div className="space-y-2 pt-2 border-t">
-                          <div className="text-xs font-bold text-slate-700">Desenhar Delimitação no Mapa</div>
+                          <div className="text-xs font-bold text-foreground">Desenhar Delimitação no Mapa</div>
                           <div className="grid grid-cols-2 gap-2">
                             <Button
                               type="button"
@@ -2713,7 +2713,7 @@ export default function ManutencaoAdmin() {
                           </div>
 
                           {drawingTool && (
-                            <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-800 space-y-1.5">
+                            <div className="p-2.5 bg-warning/10 border border-warning/35 rounded-lg text-[11px] text-warning space-y-1.5">
                               {drawingTool === 'polygon' && (
                                 <>
                                   <span className="font-extrabold">Polígono Ativo:</span>
@@ -2723,7 +2723,7 @@ export default function ManutencaoAdmin() {
                                       <Button size="xs" variant="outline" className="h-6 text-[10px]" onClick={concludePolygon}>
                                         Concluir ({tempPoints.length})
                                       </Button>
-                                      <Button size="xs" variant="ghost" className="h-6 text-[10px] text-rose-600 hover:text-rose-700" onClick={() => setTempPoints(tempPoints.slice(0, -1))}>
+                                      <Button size="xs" variant="ghost" className="h-6 text-[10px] text-destructive hover:text-destructive" onClick={() => setTempPoints(tempPoints.slice(0, -1))}>
                                         Desfazer
                                       </Button>
                                     </div>
@@ -2766,7 +2766,7 @@ export default function ManutencaoAdmin() {
                           </Button>
                           <Button
                             onClick={handleSaveBloco}
-                            className="flex-1 h-9 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                            className="flex-1 h-9 text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground"
                           >
                             Salvar
                           </Button>
@@ -2820,7 +2820,7 @@ export default function ManutencaoAdmin() {
                           variant="outline"
                           size="xs"
                           onClick={() => setSelectedBlocoId(null)}
-                          className="h-8 text-xs text-slate-600 hover:text-slate-900 border-slate-200 shrink-0"
+                          className="h-8 text-xs text-muted-foreground hover:text-foreground border-border shrink-0"
                         >
                           Ver Todos os Blocos
                         </Button>
@@ -2831,7 +2831,7 @@ export default function ManutencaoAdmin() {
                           <Button
                             onClick={printSelectedQrCodes}
                             size="sm"
-                            className="h-8 gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs shrink-0 font-bold shadow-xs"
+                            className="h-8 gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs shrink-0 font-bold shadow-xs"
                           >
                             <Printer className="h-3.5 w-3.5" />
                             Imprimir Selecionados ({selectedAmbienteIds.size})
@@ -2840,7 +2840,7 @@ export default function ManutencaoAdmin() {
                             variant="ghost"
                             size="xs"
                             onClick={() => setSelectedAmbienteIds(new Set())}
-                            className="h-8 text-xs text-slate-500 hover:text-slate-800"
+                            className="h-8 text-xs text-muted-foreground hover:text-foreground"
                           >
                             Limpar
                           </Button>
@@ -2851,7 +2851,7 @@ export default function ManutencaoAdmin() {
                             onClick={printAllQrCodes}
                             size="sm"
                             variant="outline"
-                            className="h-8 gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50 text-xs shrink-0"
+                            className="h-8 gap-1.5 text-primary border-primary/30 hover:bg-accent text-xs shrink-0"
                           >
                             <Printer className="h-3.5 w-3.5" />
                             Imprimir Todos ({mapaFilteredAmbientes.length})
@@ -2862,7 +2862,7 @@ export default function ManutencaoAdmin() {
                       <Button
                         onClick={() => setIsAddRoomOpen(true)}
                         size="sm"
-                        className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs shrink-0 shadow-xs"
+                        className="h-8 gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs shrink-0 shadow-xs"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         Cadastrar Ambiente
@@ -2872,7 +2872,7 @@ export default function ManutencaoAdmin() {
                 >
                   <div className="overflow-x-auto">
                     <Table className="table-system">
-                      <TableHeader className="bg-slate-50/80">
+                      <TableHeader className="bg-muted/70">
                         <TableRow>
                           <TableHead className="w-[40px] text-center">
                             <Checkbox
@@ -2915,8 +2915,8 @@ export default function ManutencaoAdmin() {
                               <TableRow
                                 key={amb.id}
                                 className={cn(
-                                  'hover:bg-slate-50/50 transition-colors cursor-pointer',
-                                  isSelected && 'bg-emerald-50/50'
+                                  'hover:bg-muted transition-colors cursor-pointer',
+                                  isSelected && 'bg-accent'
                                 )}
                                 onClick={() => handleToggleSelectAmbiente(amb.id)}
                               >
@@ -2927,46 +2927,46 @@ export default function ManutencaoAdmin() {
                                     aria-label={`Selecionar ${amb.nome}`}
                                   />
                                 </TableCell>
-                                <TableCell className="font-mono font-semibold text-slate-700 text-xs">
+                                <TableCell className="font-mono font-semibold text-foreground text-xs">
                                   {amb.codigo}
                                 </TableCell>
-                                <TableCell className="font-medium text-slate-900 text-xs">
+                                <TableCell className="font-medium text-foreground text-xs">
                                   {amb.nome}
                                 </TableCell>
-                                <TableCell className="text-xs text-slate-600">
+                                <TableCell className="text-xs text-muted-foreground">
                                   {amb.bloco || '-'}
                                 </TableCell>
-                                <TableCell className="capitalize text-slate-600 text-xs">
+                                <TableCell className="capitalize text-muted-foreground text-xs">
                                   {tipoLabels[amb.tipo] || amb.tipo}
                                 </TableCell>
                                 <TableCell>
-                                  <Badge variant="secondary" className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] px-2 py-0.5">
+                                  <Badge variant="secondary" className="bg-accent text-primary border border-primary/30 text-[10px] px-2 py-0.5">
                                     Ativo
                                   </Badge>
                                 </TableCell>
-                                <TableCell className="text-xs text-slate-600">
+                                <TableCell className="text-xs text-muted-foreground">
                                   {lastCheckin ? (
                                     <div>
-                                      <div className="font-medium text-slate-800">
+                                      <div className="font-medium text-foreground">
                                         {new Date(lastCheckin.created_at).toLocaleDateString('pt-BR')} às {new Date(lastCheckin.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                       </div>
-                                      <div className="text-[10px] text-slate-400">{lastCheckin.responsavel_nome}</div>
+                                      <div className="text-[10px] text-muted-foreground">{lastCheckin.responsavel_nome}</div>
                                     </div>
                                   ) : (
-                                    <span className="text-slate-400 italic text-[11px]">Sem registro</span>
+                                    <span className="text-muted-foreground italic text-[11px]">Sem registro</span>
                                   )}
                                 </TableCell>
                                 <TableCell>
                                   {roomOcorrencias.length > 0 ? (
-                                    <Badge className="bg-red-100 hover:bg-red-100 text-red-700 text-[10px] border-none font-bold py-0.5 px-2">
+                                    <Badge className="bg-destructive/10 hover:bg-destructive/10 text-destructive text-[10px] border-none font-bold py-0.5 px-2">
                                       {roomOcorrencias.length} alerta{roomOcorrencias.length > 1 && 's'}
                                     </Badge>
                                   ) : lastCheckin ? (
-                                    <Badge className="bg-emerald-100 hover:bg-emerald-100 text-emerald-700 text-[10px] border-none font-bold py-0.5 px-2">
+                                    <Badge className="bg-accent hover:bg-accent text-primary text-[10px] border-none font-bold py-0.5 px-2">
                                       OK / Limpo
                                     </Badge>
                                   ) : (
-                                    <Badge className="bg-slate-100 hover:bg-slate-100 text-slate-600 text-[10px] border-none font-medium py-0.5 px-2">
+                                    <Badge className="bg-muted/70 hover:bg-muted text-muted-foreground text-[10px] border-none font-medium py-0.5 px-2">
                                       Pendente
                                     </Badge>
                                   )}
@@ -2977,7 +2977,7 @@ export default function ManutencaoAdmin() {
                                       onClick={() => setQrCodeData({ codigo: amb.codigo, nome: amb.nome })}
                                       size="sm"
                                       variant="outline"
-                                      className="h-8 gap-1.5 text-slate-700 text-xs"
+                                      className="h-8 gap-1.5 text-foreground text-xs"
                                       title="Imprimir / Ver QR Code"
                                     >
                                       <QrCode className="h-3.5 w-3.5" />
@@ -2987,7 +2987,7 @@ export default function ManutencaoAdmin() {
                                       onClick={() => void handleDeleteRoom(amb.id)}
                                       size="sm"
                                       variant="ghost"
-                                      className="h-8 text-red-500 hover:text-red-700 hover:bg-red-50 p-2"
+                                      className="h-8 text-destructive hover:text-destructive hover:bg-destructive/10 p-2"
                                       title="Excluir Ambiente"
                                     >
                                       <Trash2 className="h-4 w-4" />
@@ -3051,7 +3051,7 @@ export default function ManutencaoAdmin() {
                       setStatusFilter('pendente');
                       setOcFilterNota('todos');
                     }}
-                    className="h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                    className="h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
                   >
                     Restaurar Padrão
                   </Button>
@@ -3060,7 +3060,7 @@ export default function ManutencaoAdmin() {
             }
           >
             <Table className="table-system">
-              <TableHeader className="bg-slate-50/80">
+              <TableHeader className="bg-muted/70">
                 <TableRow>
                   <TableHead className="w-1/4">Ambiente</TableHead>
                   <TableHead className="w-12 text-center">Avaliação</TableHead>
@@ -3079,15 +3079,15 @@ export default function ManutencaoAdmin() {
                   <TableRow><TableCell colSpan={8} className="h-28 text-center italic text-muted-foreground">Nenhuma ocorrência encontrada.</TableCell></TableRow>
                 ) : (
                   filteredOcorrencias.map((oc) => (
-                    <TableRow key={oc.id} className={cn('hover:bg-slate-50/50', oc.status === 'pendente' && 'bg-red-50/20')}>
+                    <TableRow key={oc.id} className={cn('hover:bg-muted', oc.status === 'pendente' && 'bg-destructive/10')}>
                       <TableCell className="align-top">
-                        <div className="font-semibold text-slate-900">{oc.ambiente?.nome}</div>
-                        <div className="text-xs font-mono text-slate-500">{oc.ambiente?.codigo}</div>
+                        <div className="font-semibold text-foreground">{oc.ambiente?.nome}</div>
+                        <div className="text-xs font-mono text-muted-foreground">{oc.ambiente?.codigo}</div>
                       </TableCell>
                       <TableCell className="align-top font-bold text-center">
                         <span className={cn(
                           'inline-flex items-center justify-center w-6 h-6 rounded-full text-xs text-white',
-                          oc.avaliacao <= 2 ? 'bg-red-500' : oc.avaliacao === 3 ? 'bg-amber-500' : 'bg-emerald-500'
+                          oc.avaliacao <= 2 ? 'bg-destructive' : oc.avaliacao === 3 ? 'bg-warning' : 'bg-success'
                         )}>
                           {oc.avaliacao}
                         </span>
@@ -3096,20 +3096,20 @@ export default function ManutencaoAdmin() {
                         <div className="flex flex-wrap gap-1">
                           {oc.problemas.length > 0 ? (
                             oc.problemas.map((prob) => (
-                              <Badge key={prob} variant="secondary" className="bg-slate-100 text-slate-700 border-none text-[10px]">
+                              <Badge key={prob} variant="secondary" className="bg-muted/70 text-foreground border-none text-[10px]">
                                 {problemLabels[prob] || prob.replace(/_/g, ' ')}
                               </Badge>
                             ))
                           ) : (
-                            <span className="text-xs text-emerald-600 font-medium">Tudo certo/Limpo</span>
+                            <span className="text-xs text-primary font-medium">Tudo certo/Limpo</span>
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="align-top text-xs text-slate-700 min-w-[200px] max-w-md whitespace-normal break-words leading-relaxed">
+                      <TableCell className="align-top text-xs text-foreground min-w-[200px] max-w-md whitespace-normal break-words leading-relaxed">
                         {oc.observacao ? (
                           <span className="select-text whitespace-pre-wrap">{oc.observacao}</span>
                         ) : (
-                          <span className="italic text-slate-400">Sem observações</span>
+                          <span className="italic text-muted-foreground">Sem observações</span>
                         )}
                       </TableCell>
                       <TableCell className="align-top">
@@ -3121,7 +3121,7 @@ export default function ManutencaoAdmin() {
                               title: `Foto da ocorrência - ${oc.ambiente?.nome || 'Ambiente'}`,
                               desc: oc.observacao || (oc.problemas.length > 0 ? `Problemas: ${oc.problemas.map(p => problemLabels[p] || p).join(', ')}` : undefined),
                             })}
-                            className="group relative inline-flex overflow-hidden rounded-lg border border-slate-200 bg-slate-50 transition hover:border-emerald-500 shadow-xs cursor-pointer"
+                            className="group relative inline-flex overflow-hidden rounded-lg border border-border bg-muted/70 transition hover:border-primary shadow-xs cursor-pointer"
                             title="Clique para ampliar a foto"
                           >
                             <img
@@ -3129,38 +3129,38 @@ export default function ManutencaoAdmin() {
                               alt={`Foto da ocorrência em ${oc.ambiente?.nome || 'ambiente'}`}
                               className="h-14 w-16 object-cover transition-transform duration-200 group-hover:scale-105"
                             />
-                            <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <div className="absolute inset-0 bg-foreground/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                               <ZoomIn className="h-4 w-4 text-white drop-shadow" />
                             </div>
                           </button>
                         ) : (
-                          <span className="text-xs italic text-slate-400">Sem foto</span>
+                          <span className="text-xs italic text-muted-foreground">Sem foto</span>
                         )}
                       </TableCell>
-                      <TableCell className="align-top text-xs text-slate-500">
+                      <TableCell className="align-top text-xs text-muted-foreground">
                         {formatDateTime(oc.created_at)}
                       </TableCell>
                       <TableCell className="align-top">
                         <Badge variant="secondary" className={cn(
                           'text-[10px] border font-medium px-2 py-0.5',
-                          oc.status === 'pendente' && 'border-red-200 bg-red-50 text-red-700',
-                          oc.status === 'resolvido' && 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          oc.status === 'pendente' && 'border-destructive/30 bg-destructive/10 text-destructive',
+                          oc.status === 'resolvido' && 'border-primary/30 bg-accent text-primary'
                         )}>
                           {oc.status === 'pendente' ? 'Pendente' : 'Resolvido'}
                         </Badge>
                         {oc.status === 'resolvido' && (
-                          <div className="text-[10px] text-slate-400 mt-1">
+                          <div className="text-[10px] text-muted-foreground mt-1">
                             em {formatDateTime(oc.resolvido_em)}
                           </div>
                         )}
                       </TableCell>
                       <TableCell className="align-top text-right">
                         {oc.status === 'pendente' ? (
-                          <Button onClick={() => void handleResolveOcorrencia(oc.id)} size="sm" variant="outline" className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 h-8 px-3">
+                          <Button onClick={() => void handleResolveOcorrencia(oc.id)} size="sm" variant="outline" className="border-primary/30 text-primary hover:bg-accent h-8 px-3">
                             Resolver
                           </Button>
                         ) : (
-                          <span className="text-xs text-slate-400 italic">Tratada</span>
+                          <span className="text-xs text-muted-foreground italic">Tratada</span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -3176,25 +3176,25 @@ export default function ManutencaoAdmin() {
       <Dialog open={isAddRoomOpen} onOpenChange={setIsAddRoomOpen}>
         <DialogContent className="sm:max-w-[425px] bg-white rounded-2xl shadow-lifted">
           <DialogHeader>
-            <DialogTitle className="text-xl font-black text-slate-900">Cadastrar Novo Ambiente</DialogTitle>
+            <DialogTitle className="text-xl font-black text-foreground">Cadastrar Novo Ambiente</DialogTitle>
             <DialogDescription>Crie o cadastro de um espaço do campus para gerar seu QR Code de controle.</DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleCreateRoom(e)} className="space-y-4 pt-2">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Código Único (ex: SALA-101, BANHEIRO-A)</label>
+              <label className="text-xs font-semibold text-muted-foreground">Código Único (ex: SALA-101, BANHEIRO-A)</label>
               <Input required value={newRoom.codigo} onChange={(e) => setNewRoom({ ...newRoom, codigo: e.target.value })} placeholder="SALA-101" className="h-10 input-system" />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Nome do Ambiente (ex: Sala de Aula 101)</label>
+              <label className="text-xs font-semibold text-muted-foreground">Nome do Ambiente (ex: Sala de Aula 101)</label>
               <Input required value={newRoom.nome} onChange={(e) => setNewRoom({ ...newRoom, nome: e.target.value })} placeholder="Sala de Aula 101" className="h-10 input-system" />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Bloco (ex: Bloco A)</label>
+                <label className="text-xs font-semibold text-muted-foreground">Bloco (ex: Bloco A)</label>
                 <Input value={newRoom.bloco} onChange={(e) => setNewRoom({ ...newRoom, bloco: e.target.value })} placeholder="Bloco A" className="h-10 input-system" />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Tipo</label>
+                <label className="text-xs font-semibold text-muted-foreground">Tipo</label>
                 <Select value={newRoom.tipo} onValueChange={(value) => setNewRoom({ ...newRoom, tipo: value as Ambiente['tipo'] })}>
                   <SelectTrigger className="h-10 input-system">
                     <SelectValue placeholder="Selecione..." />
@@ -3213,7 +3213,7 @@ export default function ManutencaoAdmin() {
               <Button type="button" variant="ghost" onClick={() => setIsAddRoomOpen(false)} className="h-10">
                 Cancelar
               </Button>
-              <Button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-5 shadow-sm">
+              <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground h-10 px-5 shadow-sm">
                 Cadastrar
               </Button>
             </DialogFooter>
@@ -3225,11 +3225,11 @@ export default function ManutencaoAdmin() {
       <Dialog open={qrCodeData !== null} onOpenChange={(open) => { if (!open) setQrCodeData(null); }}>
         <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto bg-white rounded-2xl shadow-lifted p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-black text-slate-900 flex items-center gap-2">
-              <QrCode className="h-5 w-5 text-emerald-600" />
+            <DialogTitle className="text-lg font-black text-foreground flex items-center gap-2">
+              <QrCode className="h-5 w-5 text-primary" />
               Cartaz com QR Code do Ambiente
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
+            <DialogDescription className="text-xs text-muted-foreground">
               Cartaz oficial institucional com o QR Code inserido no espaço reservado para afixação e feedback da comunidade acadêmica.
             </DialogDescription>
           </DialogHeader>
@@ -3237,7 +3237,7 @@ export default function ManutencaoAdmin() {
 
           {/* Poster Preview Container */}
           {qrCodeData && (
-            <div className="relative w-full aspect-[1024/819] rounded-xl overflow-hidden border border-slate-300 shadow-md bg-white my-2">
+            <div className="relative w-full aspect-[1024/819] rounded-xl overflow-hidden border border-border shadow-md bg-white my-2">
               <img
                 src="/cartaz-qr-template.png"
                 alt="Cartaz Institucional IFRN"
@@ -3256,9 +3256,9 @@ export default function ManutencaoAdmin() {
               </div>
 
               {/* Tag de identificação do ambiente */}
-              <div className="absolute left-[6.5%] bottom-[13.5%] max-w-[48%] bg-white/95 backdrop-blur-xs border border-emerald-600/60 rounded-lg px-2.5 py-1.5 flex items-center gap-2 shadow-xs">
-                <span className="text-xs font-black text-emerald-950 truncate">{qrCodeData.nome}</span>
-                <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">
+              <div className="absolute left-[6.5%] bottom-[13.5%] max-w-[48%] bg-white/95 backdrop-blur-xs border border-primary/60 rounded px-2.5 py-1.5 flex items-center gap-2 shadow-xs">
+                <span className="text-xs font-black text-foreground truncate">{qrCodeData.nome}</span>
+                <span className="text-[10px] font-mono font-bold text-primary bg-accent px-1.5 py-0.5 rounded border border-primary/30 shrink-0">
                   {qrCodeData.codigo}
                 </span>
               </div>
@@ -3271,7 +3271,7 @@ export default function ManutencaoAdmin() {
                 href={`${qrBaseUrl}/feedback-ambiente/${qrCodeData.codigo}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:underline font-semibold mr-auto pl-1"
+                className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-semibold mr-auto pl-1"
               >
                 Testar link público
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -3280,7 +3280,7 @@ export default function ManutencaoAdmin() {
             <Button type="button" variant="ghost" onClick={() => setQrCodeData(null)} className="h-9 text-xs">
               Fechar
             </Button>
-            <Button onClick={printQrCode} className="bg-emerald-700 hover:bg-emerald-800 text-white h-9 px-4 gap-2 text-xs shadow-xs font-bold">
+            <Button onClick={printQrCode} className="bg-primary hover:bg-primary/90 text-primary-foreground h-9 px-4 gap-2 text-xs shadow-xs font-bold">
               <Printer className="h-4 w-4" />
               Imprimir Cartaz
             </Button>
@@ -3292,19 +3292,19 @@ export default function ManutencaoAdmin() {
       <Dialog open={selectedPhoto !== null} onOpenChange={(open) => { if (!open) setSelectedPhoto(null); }}>
         <DialogContent className="sm:max-w-[580px] bg-white rounded-2xl shadow-lifted p-5">
           <DialogHeader>
-            <DialogTitle className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-              <Eye className="h-4 w-4 text-emerald-600" />
+            <DialogTitle className="text-base font-extrabold text-foreground flex items-center gap-2">
+              <Eye className="h-4 w-4 text-primary" />
               {selectedPhoto?.title}
             </DialogTitle>
             {selectedPhoto?.desc && (
-              <DialogDescription className="text-xs text-slate-600">
+              <DialogDescription className="text-xs text-muted-foreground">
                 {selectedPhoto.desc}
               </DialogDescription>
             )}
           </DialogHeader>
 
           {selectedPhoto && (
-            <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-900 flex items-center justify-center my-2 max-h-[420px]">
+            <div className="rounded-xl overflow-hidden border border-border bg-foreground/95 flex items-center justify-center my-2 max-h-[420px]">
               <img
                 src={selectedPhoto.url}
                 alt={selectedPhoto.title}
@@ -3319,7 +3319,7 @@ export default function ManutencaoAdmin() {
                 href={selectedPhoto.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs text-emerald-700 hover:underline font-semibold mr-auto pl-1"
+                className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline font-semibold mr-auto pl-1"
               >
                 Abrir imagem original
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -3338,17 +3338,17 @@ export default function ManutencaoAdmin() {
           <DialogHeader className="pb-3 border-b border-border-default/60">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-emerald-100 text-emerald-800">
+                <div className="p-2 rounded-lg bg-accent text-primary">
                   <Boxes className="h-5 w-5" />
                 </div>
                 <div>
-                  <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
                     Detalhamento de Consumo de Insumos
-                    <Badge variant="outline" className="text-[11px] font-normal border-emerald-300 text-emerald-800 bg-emerald-50">
+                    <Badge variant="outline" className="text-[11px] font-normal border-primary/30 text-primary bg-accent">
                       Detalhamento
                     </Badge>
                   </DialogTitle>
-                  <DialogDescription className="text-xs text-slate-500">
+                  <DialogDescription className="text-xs text-muted-foreground">
                     Registro analítico detalhado das reposições realizadas no período ({sortedConsumoData.length} registros).
                   </DialogDescription>
                 </div>
@@ -3357,15 +3357,15 @@ export default function ManutencaoAdmin() {
               {(consumoDrilldownFilterDate || consumoDrilldownFilterMaterial) && (
                 <div className="flex items-center gap-1.5">
                   {consumoDrilldownFilterDate && (
-                    <Badge variant="secondary" className="text-xs gap-1 bg-blue-100 text-blue-800">
+                    <Badge variant="secondary" className="text-xs gap-1 bg-info/10 text-info">
                       Data: {consumoDrilldownFilterDate}
-                      <button onClick={() => setConsumoDrilldownFilterDate(null)} className="ml-1 hover:text-blue-950 font-bold">×</button>
+                      <button onClick={() => setConsumoDrilldownFilterDate(null)} className="ml-1 hover:text-info font-bold">×</button>
                     </Badge>
                   )}
                   {consumoDrilldownFilterMaterial && (
-                    <Badge variant="secondary" className="text-xs gap-1 bg-emerald-100 text-emerald-800">
+                    <Badge variant="secondary" className="text-xs gap-1 bg-accent text-primary">
                       Material: {materialLabels[consumoDrilldownFilterMaterial] || consumoDrilldownFilterMaterial}
-                      <button onClick={() => setConsumoDrilldownFilterMaterial(null)} className="ml-1 hover:text-emerald-950 font-bold">×</button>
+                      <button onClick={() => setConsumoDrilldownFilterMaterial(null)} className="ml-1 hover:text-primary font-bold">×</button>
                     </Badge>
                   )}
                 </div>
@@ -3374,7 +3374,7 @@ export default function ManutencaoAdmin() {
           </DialogHeader>
 
           {/* Drilldown Toolbar */}
-          <div className="py-3 flex items-center justify-between gap-3 flex-wrap bg-slate-50/70 px-4 -mx-6 border-b border-slate-200/80">
+          <div className="py-3 flex items-center justify-between gap-3 flex-wrap bg-muted/70 px-4 -mx-6 border-b border-border">
             <div className="flex items-center gap-2 flex-1 min-w-[240px]">
               <div className="relative w-full max-w-xs">
                 <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -3397,7 +3397,7 @@ export default function ManutencaoAdmin() {
                     setConsumoDrilldownFilterDate(null);
                     setConsumoDrilldownFilterMaterial(null);
                   }}
-                  className="h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                  className="h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
                 >
                   Limpar Filtros
                 </Button>
@@ -3408,7 +3408,7 @@ export default function ManutencaoAdmin() {
           {/* Drilldown Table Content */}
           <div className="flex-1 overflow-y-auto -mx-6 px-6 pt-2">
             <Table className="table-system">
-              <TableHeader className="sticky top-0 bg-slate-50/95 backdrop-blur z-10 shadow-xs">
+              <TableHeader className="sticky top-0 bg-muted/70 backdrop-blur z-10 shadow-xs">
                 <TableRow>
                   <TableHead>Ambiente</TableHead>
                   <TableHead>Material</TableHead>
@@ -3436,39 +3436,39 @@ export default function ManutencaoAdmin() {
                     );
 
                     return (
-                      <TableRow key={`${row.origem}-${row.id}`} className="hover:bg-slate-50/60">
+                      <TableRow key={`${row.origem}-${row.id}`} className="hover:bg-muted">
                         <TableCell>
-                          <div className="font-semibold text-slate-900">{row.ambiente_nome}</div>
+                          <div className="font-semibold text-foreground">{row.ambiente_nome}</div>
                           {(showCodigo || showBloco) && (
-                            <div className="text-xs font-mono text-slate-500 flex items-center gap-1.5">
+                            <div className="text-xs font-mono text-muted-foreground flex items-center gap-1.5">
                               {showCodigo && <span>{row.ambiente_codigo}</span>}
                               {showCodigo && showBloco && <span>•</span>}
                               {showBloco && <span>{row.ambiente_bloco}</span>}
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="font-medium text-slate-800">
+                        <TableCell className="font-medium text-foreground">
                           {materialLabels[row.material] || row.material}
                         </TableCell>
                         <TableCell>
                           {row.origem === 'requisicao_compra' ? (
                             <div className="space-y-0.5">
-                              <div className="font-semibold text-slate-900">{row.requisicao_numero}</div>
-                              <div className="text-xs text-slate-500">
+                              <div className="font-semibold text-foreground">{row.requisicao_numero}</div>
+                              <div className="text-xs text-muted-foreground">
                                 {row.requisicao_status === 'liquidada' ? 'Enviada para pagamento' : 'Enviada ao fornecedor'}
                               </div>
                             </div>
                           ) : (
-                            <Badge variant="outline" className="border-blue-300 bg-blue-50 text-blue-800">Check-in</Badge>
+                            <Badge variant="outline" className="border-info/30 bg-info/10 text-info">Check-in</Badge>
                           )}
                         </TableCell>
-                        <TableCell className="font-medium text-slate-700">
+                        <TableCell className="font-medium text-foreground">
                           {new Date(row.consumo_em).toLocaleDateString('pt-BR')}
                         </TableCell>
-                        <TableCell className="text-right font-extrabold text-emerald-800 font-mono bg-emerald-50/40">
+                        <TableCell className="text-right font-extrabold text-primary font-mono bg-accent">
                           {row.quantidade} {row.unidade}
                         </TableCell>
-                        <TableCell className="text-right font-bold text-slate-800 font-mono">
+                        <TableCell className="text-right font-bold text-foreground font-mono">
                           {Number(row.valor_total || 0) > 0 ? formatCurrency(Number(row.valor_total)) : '—'}
                         </TableCell>
                       </TableRow>
@@ -3480,17 +3480,17 @@ export default function ManutencaoAdmin() {
           </div>
 
           <DialogFooter className="pt-3 border-t border-border-default/60 flex items-center justify-between w-full">
-            <div className="text-xs text-slate-500 flex items-center gap-2">
+            <div className="text-xs text-muted-foreground flex items-center gap-2">
               <span>
                 Total consolidado:{' '}
-                <strong className="text-slate-800">
+                <strong className="text-foreground">
                   {sortedConsumoData.reduce((acc, r) => acc + r.quantidade, 0).toLocaleString('pt-BR')} unidades
                 </strong>
               </span>
               <span>•</span>
               <span>
                 Valor:{' '}
-                <strong className="text-emerald-700 font-bold">
+                <strong className="text-primary font-bold">
                   {formatCurrency(sortedConsumoData.reduce((acc, r) => acc + Number(r.valor_total || 0), 0))}
                 </strong>
               </span>
@@ -3513,17 +3513,17 @@ export default function ManutencaoAdmin() {
           <DialogHeader className="pb-3 border-b border-border-default/60">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-blue-100 text-blue-800">
+                <div className="p-2 rounded-lg bg-info/10 text-info">
                   <Sparkles className="h-5 w-5" />
                 </div>
                 <div>
-                  <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
                     Detalhamento de Limpezas Realizadas
-                    <Badge variant="outline" className="text-[11px] font-normal border-blue-300 text-blue-800 bg-blue-50">
+                    <Badge variant="outline" className="text-[11px] font-normal border-info/30 text-info bg-info/10">
                       Detalhamento
                     </Badge>
                   </DialogTitle>
-                  <DialogDescription className="text-xs text-slate-500">
+                  <DialogDescription className="text-xs text-muted-foreground">
                     Registro analítico de passagens e intervenções de limpeza no período ({filteredLimpezasDrilldown.length} registros).
                   </DialogDescription>
                 </div>
@@ -3532,15 +3532,15 @@ export default function ManutencaoAdmin() {
               {(limpezasDrilldownFilterDate || limpezasDrilldownFilterAcao !== 'todos') && (
                 <div className="flex items-center gap-1.5">
                   {limpezasDrilldownFilterDate && (
-                    <Badge variant="secondary" className="text-xs gap-1 bg-blue-100 text-blue-800">
+                    <Badge variant="secondary" className="text-xs gap-1 bg-info/10 text-info">
                       Data: {limpezasDrilldownFilterDate}
-                      <button onClick={() => setLimpezasDrilldownFilterDate(null)} className="ml-1 hover:text-blue-950 font-bold">×</button>
+                      <button onClick={() => setLimpezasDrilldownFilterDate(null)} className="ml-1 hover:text-info font-bold">×</button>
                     </Badge>
                   )}
                   {limpezasDrilldownFilterAcao !== 'todos' && (
-                    <Badge variant="secondary" className="text-xs gap-1 bg-purple-100 text-purple-800">
+                    <Badge variant="secondary" className="text-xs gap-1 bg-info/10 text-info">
                       Ação: {mapAcaoLabel[limpezasDrilldownFilterAcao] || limpezasDrilldownFilterAcao}
-                      <button onClick={() => setLimpezasDrilldownFilterAcao('todos')} className="ml-1 hover:text-purple-950 font-bold">×</button>
+                      <button onClick={() => setLimpezasDrilldownFilterAcao('todos')} className="ml-1 hover:text-info font-bold">×</button>
                     </Badge>
                   )}
                 </div>
@@ -3549,7 +3549,7 @@ export default function ManutencaoAdmin() {
           </DialogHeader>
 
           {/* Drilldown Toolbar */}
-          <div className="py-3 flex items-center justify-between gap-3 flex-wrap bg-slate-50/70 px-4 -mx-6 border-b border-slate-200/80">
+          <div className="py-3 flex items-center justify-between gap-3 flex-wrap bg-muted/70 px-4 -mx-6 border-b border-border">
             <div className="flex items-center gap-2 flex-1 min-w-[240px]">
               <div className="relative w-full max-w-xs">
                 <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -3563,7 +3563,7 @@ export default function ManutencaoAdmin() {
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500">Filtrar por ação:</span>
+              <span className="text-xs font-semibold text-muted-foreground">Filtrar por ação:</span>
               <Select value={limpezasDrilldownFilterAcao} onValueChange={setLimpezasDrilldownFilterAcao}>
                 <SelectTrigger className="h-8 text-xs w-48 bg-white input-system">
                   <SelectValue placeholder="Todas ações" />
@@ -3587,7 +3587,7 @@ export default function ManutencaoAdmin() {
                     setLimpezasDrilldownFilterDate(null);
                     setLimpezasDrilldownFilterAcao('todos');
                   }}
-                  className="h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                  className="h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
                 >
                   Limpar Filtros
                 </Button>
@@ -3598,7 +3598,7 @@ export default function ManutencaoAdmin() {
           {/* Drilldown Table Content */}
           <div className="flex-1 overflow-y-auto -mx-6 px-6 pt-2">
             <Table className="table-system">
-              <TableHeader className="sticky top-0 bg-slate-50/95 backdrop-blur z-10 shadow-xs">
+              <TableHeader className="sticky top-0 bg-muted/70 backdrop-blur z-10 shadow-xs">
                 <TableRow>
                   <TableHead className="w-1/4">Ambiente</TableHead>
                   <TableHead className="w-1/4">Responsável</TableHead>
@@ -3616,16 +3616,16 @@ export default function ManutencaoAdmin() {
                   </TableRow>
                 ) : (
                   filteredLimpezasDrilldown.map((ch) => (
-                    <TableRow key={ch.id} className="hover:bg-slate-50/60">
+                    <TableRow key={ch.id} className="hover:bg-muted">
                       <TableCell>
-                        <div className="font-semibold text-slate-900">{ch.ambiente?.nome}</div>
-                        <div className="text-xs font-mono text-slate-500 flex items-center gap-1.5">
+                        <div className="font-semibold text-foreground">{ch.ambiente?.nome}</div>
+                        <div className="text-xs font-mono text-muted-foreground flex items-center gap-1.5">
                           {ch.ambiente?.codigo && <span>{ch.ambiente?.codigo}</span>}
                           {ch.ambiente?.bloco && <span>• {ch.ambiente?.bloco}</span>}
                         </div>
                       </TableCell>
-                      <TableCell className="font-medium text-slate-800 flex items-center gap-2">
-                        <User className="h-3.5 w-3.5 text-slate-400" />
+                      <TableCell className="font-medium text-foreground flex items-center gap-2">
+                        <User className="h-3.5 w-3.5 text-muted-foreground" />
                         {ch.responsavel_nome}
                       </TableCell>
                       <TableCell>
@@ -3641,13 +3641,13 @@ export default function ManutencaoAdmin() {
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs text-slate-600 max-w-xs align-top">
+                      <TableCell className="text-xs text-muted-foreground max-w-xs align-top">
                         <div className="space-y-1">
                           {ch.observacao && <div>{ch.observacao}</div>}
                           {ch.materiais && ch.materiais.length > 0 && (
                             <div className="flex flex-wrap gap-1 mt-1">
                               {ch.materiais.map((mat) => (
-                                <span key={mat.material} className="inline-flex items-center text-[10px] bg-slate-100 text-slate-600 rounded px-1.5 py-0.5 font-bold font-mono">
+                                <span key={mat.material} className="inline-flex items-center text-[10px] bg-muted/70 text-muted-foreground rounded px-1.5 py-0.5 font-bold font-mono">
                                   {materialEmojis[mat.material] || '📦'} {mat.quantidade}
                                 </span>
                               ))}
@@ -3655,7 +3655,7 @@ export default function ManutencaoAdmin() {
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs text-slate-500 text-right">
+                      <TableCell className="text-xs text-muted-foreground text-right">
                         {formatDateTime(ch.created_at)}
                       </TableCell>
                     </TableRow>
@@ -3666,9 +3666,9 @@ export default function ManutencaoAdmin() {
           </div>
 
           <DialogFooter className="pt-3 border-t border-border-default/60 flex items-center justify-between w-full">
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-muted-foreground">
               Total consolidado:{' '}
-              <strong className="text-slate-800">
+              <strong className="text-foreground">
                 {filteredLimpezasDrilldown.length} passagem(ns)
               </strong>
             </div>

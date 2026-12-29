@@ -140,18 +140,18 @@ const getProcessCompleteness = (processo: SuapProcesso) => {
 const getCaixaBadgeColor = (caixa: string) => {
   const normalized = caixa.toLowerCase();
   if (normalized.includes('entrada') || normalized.includes('recebido')) {
-    return 'bg-emerald-50 text-emerald-700 border-emerald-200/80 hover:bg-emerald-50';
+    return 'bg-success/10 text-success border-success/30 hover:bg-success/10';
   }
   if (normalized.includes('meus') || normalized.includes('criado')) {
-    return 'bg-sky-50 text-sky-700 border-sky-200/80 hover:bg-sky-50';
+    return 'bg-info/10 text-info border-info/30 hover:bg-info/10';
   }
   if (normalized.includes('interessado')) {
-    return 'bg-violet-50 text-violet-700 border-violet-200/80 hover:bg-violet-50';
+    return 'bg-accent text-primary border-primary/30 hover:bg-accent';
   }
   if (normalized.includes('aguardando') || normalized.includes('envio') || normalized.includes('saida')) {
-    return 'bg-amber-50 text-amber-700 border-amber-200/80 hover:bg-amber-50';
+    return 'bg-warning/10 text-warning border-warning/35 hover:bg-warning/10';
   }
-  return 'bg-slate-50 text-slate-700 border-slate-200/80 hover:bg-slate-50';
+  return 'bg-muted text-muted-foreground border-border hover:bg-muted';
 };
 
 const getVisibleProcesses = (
@@ -221,8 +221,8 @@ const getStatusMeta = (processo: SuapProcesso) => {
   if (isProcessConcluded(processo) || processo.status.toLowerCase() === 'concluido') {
     return {
       label: 'Concluído',
-      badgeClassName: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      accentClassName: 'before:bg-emerald-500',
+      badgeClassName: 'bg-success/10 text-success border-success/30',
+      accentClassName: 'before:bg-success',
     };
   }
 
@@ -231,55 +231,55 @@ const getStatusMeta = (processo: SuapProcesso) => {
   if (normalized === 'pending_extraction') {
     return {
       label: 'Inventário',
-      badgeClassName: 'bg-slate-50 text-slate-700 border-slate-200',
-      accentClassName: 'before:bg-slate-400',
+      badgeClassName: 'bg-muted text-muted-foreground border-border',
+      accentClassName: 'before:bg-muted-foreground',
     };
   }
 
   if (normalized === 'pdf_uploaded') {
     return {
       label: 'PDF pronto',
-      badgeClassName: 'bg-blue-50 text-blue-700 border-blue-200',
-      accentClassName: 'before:bg-blue-500',
+      badgeClassName: 'bg-info/10 text-info border-info/30',
+      accentClassName: 'before:bg-info',
     };
   }
 
   if (normalized === 'queued_extraction') {
     return {
       label: 'IA em fila',
-      badgeClassName: 'bg-amber-50 text-amber-700 border-amber-200',
-      accentClassName: 'before:bg-amber-500',
+      badgeClassName: 'bg-warning/10 text-warning border-warning/35',
+      accentClassName: 'before:bg-warning',
     };
   }
 
   if (normalized === 'processing_extraction' || normalized === 'processing_chunks') {
     return {
       label: 'IA processando',
-      badgeClassName: 'bg-amber-50 text-amber-700 border-amber-200',
-      accentClassName: 'before:bg-amber-500',
+      badgeClassName: 'bg-warning/10 text-warning border-warning/35',
+      accentClassName: 'before:bg-warning',
     };
   }
 
   if (normalized === 'success' || normalized === 'incomplete_extraction') {
     return {
       label: 'Extraído',
-      badgeClassName: 'bg-sky-50 text-sky-700 border-sky-200',
-      accentClassName: 'before:bg-sky-500',
+      badgeClassName: 'bg-info/10 text-info border-info/30',
+      accentClassName: 'before:bg-info',
     };
   }
 
   if (isErrorStatus(normalized)) {
     return {
       label: 'Erro',
-      badgeClassName: 'bg-rose-50 text-rose-700 border-rose-200',
-      accentClassName: 'before:bg-rose-500',
+      badgeClassName: 'bg-destructive/10 text-destructive border-destructive/30',
+      accentClassName: 'before:bg-destructive',
     };
   }
 
   return {
     label: processo.status,
-    badgeClassName: 'bg-slate-100 text-slate-700 border-slate-200',
-    accentClassName: 'before:bg-slate-400',
+    badgeClassName: 'bg-muted text-muted-foreground border-border',
+    accentClassName: 'before:bg-muted-foreground',
   };
 };
 
@@ -305,8 +305,8 @@ const getExtractionIssue = (processo: SuapProcesso) => {
 const getAnaliseMeta = (status?: 'ok' | 'warning' | 'error') => {
   if (status === 'ok') {
     return {
-      badgeClassName: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-      itemClassName: 'border-emerald-200/70 bg-emerald-50/70',
+      badgeClassName: 'border-success/30 bg-success/10 text-success',
+      itemClassName: 'border-success/25 bg-success/5',
       icon: CheckCircle2,
       label: 'Análise sem divergências',
     };
@@ -314,16 +314,16 @@ const getAnaliseMeta = (status?: 'ok' | 'warning' | 'error') => {
 
   if (status === 'error') {
     return {
-      badgeClassName: 'border-rose-200 bg-rose-50 text-rose-700',
-      itemClassName: 'border-rose-200/70 bg-rose-50/70',
+      badgeClassName: 'border-destructive/30 bg-destructive/10 text-destructive',
+      itemClassName: 'border-destructive/25 bg-destructive/5',
       icon: AlertTriangle,
       label: 'Análise com erros',
     };
   }
 
   return {
-    badgeClassName: 'border-amber-200 bg-amber-50 text-amber-700',
-    itemClassName: 'border-amber-200/70 bg-amber-50/70',
+    badgeClassName: 'border-warning/35 bg-warning/10 text-warning',
+    itemClassName: 'border-warning/25 bg-warning/5',
     icon: Sparkles,
     label: 'Análise com alertas',
   };
@@ -346,8 +346,8 @@ function CopyAction({
       disabled={!canCopy}
       title={message}
       className={cn(
-        'inline-flex h-8 w-8 items-center justify-center border border-slate-200 bg-white/90 text-slate-500 shadow-sm transition',
-        'hover:border-slate-300 hover:bg-white hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-card text-muted-foreground shadow-xs transition',
+        'hover:border-primary/40 hover:bg-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40',
         className,
       )}
       onClick={() => {
@@ -376,40 +376,40 @@ function InfoPanel({
 }) {
   const toneClasses = {
     slate: {
-      shell: 'border-slate-200/80 bg-white',
-      label: 'text-slate-500',
-      iconWrap: 'bg-slate-100/90 text-slate-500',
-      accent: 'bg-slate-300',
+      shell: 'border-border bg-card',
+      label: 'text-muted-foreground',
+      iconWrap: 'bg-muted text-muted-foreground',
+      accent: 'bg-border',
     },
     blue: {
-      shell: 'border-sky-200/70 bg-sky-50/35',
-      label: 'text-sky-700/85',
-      iconWrap: 'bg-sky-50 text-sky-600',
-      accent: 'bg-sky-400',
+      shell: 'border-border bg-card',
+      label: 'text-info',
+      iconWrap: 'bg-info/10 text-info',
+      accent: 'bg-info',
     },
     emerald: {
-      shell: 'border-emerald-200/70 bg-emerald-50/35',
-      label: 'text-emerald-700/85',
-      iconWrap: 'bg-emerald-50 text-emerald-600',
-      accent: 'bg-emerald-400',
+      shell: 'border-border bg-card',
+      label: 'text-primary',
+      iconWrap: 'bg-accent text-primary',
+      accent: 'bg-primary',
     },
     amber: {
-      shell: 'border-amber-200/70 bg-amber-50/35',
-      label: 'text-amber-700/85',
-      iconWrap: 'bg-amber-50 text-amber-600',
-      accent: 'bg-amber-400',
+      shell: 'border-border bg-card',
+      label: 'text-warning',
+      iconWrap: 'bg-warning/10 text-warning',
+      accent: 'bg-warning',
     },
     violet: {
-      shell: 'border-violet-200/70 bg-violet-50/35',
-      label: 'text-violet-700/85',
-      iconWrap: 'bg-violet-50 text-violet-600',
-      accent: 'bg-violet-400',
+      shell: 'border-border bg-card',
+      label: 'text-primary',
+      iconWrap: 'bg-accent text-primary',
+      accent: 'bg-primary/70',
     },
     cyan: {
-      shell: 'border-cyan-200/70 bg-cyan-50/35',
-      label: 'text-cyan-700/85',
-      iconWrap: 'bg-cyan-50 text-cyan-600',
-      accent: 'bg-cyan-400',
+      shell: 'border-border bg-card',
+      label: 'text-info',
+      iconWrap: 'bg-info/10 text-info',
+      accent: 'bg-info',
     },
   }[tone];
 
@@ -519,12 +519,12 @@ function ProcessDetailsContent({ processo }: { processo: SuapProcesso }) {
             <InfoPanel icon={<Wallet className="h-3.5 w-3.5" />} label="Valor e NS" tone="blue">
               {isCopyableValue(valorLiquido) ? (
                 <div className="flex items-center justify-between gap-3">
-                  <p className="font-ui text-lg font-black tracking-tight text-sky-700">{valorLiquido}</p>
+                  <p className="font-ui text-lg font-black tracking-tight text-info">{valorLiquido}</p>
                   <CopyAction value={valorLiquido} message="Valor copiado." />
                 </div>
               ) : null}
               {isCopyableValue(nsNumero) ? (
-                <div className="mt-3 flex items-center justify-between gap-3 border-t border-sky-100 pt-3 font-ui text-sm text-text-primary">
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-info/30 pt-3 font-ui text-sm text-text-primary">
                   <span>NS final: <span className="font-mono font-semibold">{nsNumero}</span></span>
                   <CopyAction value={nsNumero} message="NS copiada." />
                 </div>
@@ -557,15 +557,15 @@ function ProcessDetailsContent({ processo }: { processo: SuapProcesso }) {
                 </div>
               ) : null}
               {notasFiscais.length > 0 ? (
-                <div className="mt-3 space-y-2 border-t border-violet-100 pt-3">
+                <div className="mt-3 space-y-2 border-t border-info/30 pt-3">
                   <p className="text-xs uppercase tracking-[0.12em] text-text-muted">Notas Fiscais</p>
                   {notasFiscais.map((nota, index) => (
-                    <div key={`${nota.numero || 'nota'}-${index}`} className="flex items-start justify-between gap-3 rounded-lg border border-violet-100 bg-violet-50/50 px-3 py-2">
+                    <div key={`${nota.numero || 'nota'}-${index}`} className="flex items-start justify-between gap-3 rounded-lg border border-info/30 bg-info/10 px-3 py-2">
                       <div className="font-ui text-sm text-text-secondary">
                         <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-text-muted">
                           {notasFiscais.length > 1 ? `Nota Fiscal ${index + 1}` : 'Nota Fiscal'}
                         </p>
-                        {isCopyableValue(nota.numero) ? <p className="mt-1 font-semibold text-violet-700">{nota.numero}</p> : null}
+                        {isCopyableValue(nota.numero) ? <p className="mt-1 font-semibold text-info">{nota.numero}</p> : null}
                         {isCopyableValue(nota.data_emissao) ? <p className="mt-1 text-xs text-text-secondary">{nota.data_emissao}</p> : null}
                         {isCopyableValue(nota.valor) ? <p className="mt-1 text-xs text-text-secondary">Valor: {nota.valor}</p> : null}
                       </div>
@@ -592,9 +592,9 @@ function ProcessDetailsContent({ processo }: { processo: SuapProcesso }) {
                 </div>
               ) : null}
               {isCopyableValue(dadosBancarios?.agencia) || isCopyableValue(dadosBancarios?.conta) ? (
-                <div className="mt-3 grid gap-2 border-t border-emerald-100 pt-3 sm:grid-cols-2">
+                <div className="mt-3 grid gap-2 border-t border-primary/30 pt-3 sm:grid-cols-2">
                   {isCopyableValue(dadosBancarios?.agencia) ? (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2">
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-accent px-3 py-2">
                       <div>
                         <p className="font-ui text-[11px] uppercase tracking-[0.12em] text-text-muted">Agência</p>
                         <p className="mt-1 font-mono text-sm font-semibold text-text-primary">{dadosBancarios?.agencia}</p>
@@ -603,7 +603,7 @@ function ProcessDetailsContent({ processo }: { processo: SuapProcesso }) {
                     </div>
                   ) : null}
                   {isCopyableValue(dadosBancarios?.conta) ? (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2">
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-accent px-3 py-2">
                       <div>
                         <p className="font-ui text-[11px] uppercase tracking-[0.12em] text-text-muted">Conta</p>
                         <p className="mt-1 font-mono text-sm font-semibold text-text-primary">{dadosBancarios?.conta}</p>
@@ -621,7 +621,7 @@ function ProcessDetailsContent({ processo }: { processo: SuapProcesso }) {
       {hasRetencoesEmpenhosPanel ? (
         <InfoPanel icon={<ShieldCheck className="h-3.5 w-3.5" />} label="Retenções e Empenhos" tone="slate">
           {retencoes?.optante_simples_nacional ? (
-            <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">
+            <Badge variant="outline" className="border-warning/35 bg-warning/10 text-warning">
               Optante pelo Simples Nacional
             </Badge>
           ) : null}
@@ -658,17 +658,17 @@ function ProcessDetailsContent({ processo }: { processo: SuapProcesso }) {
       ) : null}
 
       {workflow?.concluido ? (
-        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-4">
+        <div className="rounded-xl border border-primary/30 bg-accent p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Conclusão do processo
               </div>
-              <p className="mt-2 text-sm font-semibold text-slate-900">
+              <p className="mt-2 text-sm font-semibold text-foreground">
                 NS registrada: <span className="font-mono">{workflow.nsNumero || nsNumero}</span>
               </p>
-              <p className="mt-1 text-xs text-slate-600">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {workflow.concluidoEm ? `Concluído em ${formatUpdatedAt(new Date(workflow.concluidoEm))}` : 'Processo concluído sem data registrada.'}
                 {workflow.concluidoPor ? ` por ${workflow.concluidoPor}` : ''}
               </p>
@@ -681,8 +681,8 @@ function ProcessDetailsContent({ processo }: { processo: SuapProcesso }) {
             ) : null}
           </div>
           {analiseLiquidacao ? (
-            <div className="mt-4 border-t border-emerald-200/70 pt-4">
-              <p className="text-sm leading-6 text-slate-700">{analiseLiquidacao.resumo}</p>
+            <div className="mt-4 border-t border-primary/30 pt-4">
+              <p className="text-sm leading-6 text-foreground">{analiseLiquidacao.resumo}</p>
             </div>
           ) : null}
         </div>
@@ -1097,7 +1097,7 @@ export default function Suap() {
             variant="outline"
             size="sm"
             onClick={() => window.open(suapExtensionGithubUrl, '_blank', 'noopener,noreferrer')}
-            className="h-space-9 gap-space-2 border-border-default bg-white text-slate-700 shadow-shadow-sm hover:bg-[hsl(var(--secondary))]"
+            className="h-space-9 gap-space-2 border-border-default bg-white text-foreground shadow-shadow-sm hover:bg-[hsl(var(--secondary))]"
           >
             <ExternalLink className="h-4 w-4" />
             Baixar extensão
@@ -1179,7 +1179,7 @@ export default function Suap() {
                 </div>
               </div>
               <div className="flex justify-end">
-                <Button type="submit" size="sm" disabled={isAddingCaixa} className="h-9 gap-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+                <Button type="submit" size="sm" disabled={isAddingCaixa} className="h-9 gap-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold">
                   <Plus className="h-4 w-4" />
                   Adicionar Caixa
                 </Button>
@@ -1200,7 +1200,7 @@ export default function Suap() {
               ) : (
                 <div className="max-h-60 overflow-y-auto border border-border-default/50 rounded-xl divide-y divide-border-default/50 bg-white w-full min-w-0">
                   {registeredCaixas.map((caixa) => (
-                    <div key={caixa.id} className="flex items-center justify-between p-3 hover:bg-slate-50/50 transition-colors w-full min-w-0">
+                    <div key={caixa.id} className="flex items-center justify-between p-3 hover:bg-muted transition-colors w-full min-w-0">
                       <div className="space-y-0.5 min-w-0 flex-1 pr-4">
                         <p className="text-xs font-bold text-text-primary truncate">{caixa.nome}</p>
                         <p className="text-[10px] text-muted-foreground truncate block" title={caixa.url}>{caixa.url}</p>
@@ -1215,7 +1215,7 @@ export default function Suap() {
                             window.open(`${caixa.url}${separator}suap-auto-sync=true`, '_blank', 'noopener,noreferrer');
                           }}
                           title="Sincronizar esta caixa"
-                          className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg"
+                          className="h-8 w-8 text-primary hover:text-primary hover:bg-accent rounded-lg"
                         >
                           <RefreshCw className="h-4 w-4" />
                         </Button>
@@ -1225,7 +1225,7 @@ export default function Suap() {
                           size="icon"
                           onClick={() => void handleDeleteCaixa(caixa.id)}
                           title="Excluir caixa"
-                          className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                          className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10 rounded-lg"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -1305,7 +1305,7 @@ export default function Suap() {
               type="checkbox"
               checked={allVisibleSelected}
               onChange={toggleSelectVisibleProcesses}
-              className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              className="h-4 w-4 rounded border-border text-primary focus:ring-ring"
             />
             {selectedProcesses.length > 0
               ? `${selectedProcesses.length} processo(s) selecionado(s)`
@@ -1367,7 +1367,7 @@ export default function Suap() {
               size="sm"
               disabled={selectedProcesses.length === 0 || bulkAction !== null}
               onClick={() => void runBulkAction('full')}
-              className="h-9 gap-2 bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700"
+              className="h-9 gap-2 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90"
             >
               <RefreshCw className={cn('h-4 w-4', bulkAction === 'full' && 'animate-spin')} />
               {bulkAction === 'full' ? 'Executando...' : 'Fluxo completo'}
@@ -1378,7 +1378,7 @@ export default function Suap() {
               size="sm"
               disabled={selectedProcesses.length === 0 || bulkAction !== null}
               onClick={() => setSelectedProcessIds(new Set())}
-              className="h-9 text-xs text-slate-600"
+              className="h-9 text-xs text-muted-foreground"
             >
               Limpar seleção
             </Button>
@@ -1387,18 +1387,18 @@ export default function Suap() {
       ) : null}
 
       {isError ? (
-        <Card className="border-rose-200 bg-rose-50/60">
-          <CardContent className="flex flex-col gap-3 py-6 text-rose-800 sm:flex-row sm:items-center sm:justify-between">
+        <Card className="border-destructive/30 bg-destructive/10">
+          <CardContent className="flex flex-col gap-3 py-6 text-destructive sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5" />
               <div>
                 <p className="font-semibold">Não consegui carregar o espelho do SUAP.</p>
-                <p className="text-sm text-rose-700">
+                <p className="text-sm text-destructive">
                   {error instanceof Error ? error.message : 'Erro desconhecido ao consultar o Supabase.'}
                 </p>
               </div>
             </div>
-            <Button variant="outline" onClick={() => void refetch()} className="border-rose-200 bg-white">
+            <Button variant="outline" onClick={() => void refetch()} className="border-destructive/30 bg-white">
               Tentar de novo
             </Button>
           </CardContent>
@@ -1416,7 +1416,7 @@ export default function Suap() {
                     checked={allVisibleSelected}
                     onChange={toggleSelectVisibleProcesses}
                     aria-label="Selecionar processos filtrados"
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    className="h-4 w-4 rounded border-border text-primary focus:ring-ring"
                   />
                 </TableHead>
                 <TableHead>Processo</TableHead>
@@ -1482,7 +1482,7 @@ export default function Suap() {
                           checked={isSelected}
                           onChange={() => toggleProcessSelection(processo.id)}
                           aria-label={`Selecionar processo ${processLabel}`}
-                          className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                          className="h-4 w-4 rounded border-border text-primary focus:ring-ring"
                         />
                       </TableCell>
                       <TableCell>
@@ -1539,8 +1539,8 @@ export default function Suap() {
                               className={cn(
                                 'whitespace-nowrap border text-[11px]',
                                 processo.pdfUrl
-                                  ? 'border-blue-200 bg-blue-50 text-blue-700'
-                                  : 'border-slate-200 bg-slate-50 text-slate-500',
+                                  ? 'border-info/30 bg-info/10 text-info'
+                                  : 'border-border bg-muted/70 text-muted-foreground',
                               )}
                             >
                               {processo.pdfUrl ? 'PDF pronto' : 'Sem PDF'}
@@ -1550,7 +1550,7 @@ export default function Suap() {
                             Atualizado em {formatUpdatedAt(processo.updatedAt)}
                           </p>
                           {extractionIssue ? (
-                            <p className="max-w-[220px] text-xs text-rose-700" title={processo.dadosCompletos?.extraction_job?.last_error_message}>
+                            <p className="max-w-[220px] text-xs text-destructive" title={processo.dadosCompletos?.extraction_job?.last_error_message}>
                               {extractionIssue}
                             </p>
                           ) : null}
@@ -1566,7 +1566,7 @@ export default function Suap() {
                                 size="icon"
                                 title="Gerar documento"
                                 aria-label={`Gerar documento para ${processLabel}`}
-                                className="h-8 w-8 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                                className="h-8 w-8 text-primary hover:bg-accent hover:text-primary"
                               >
                                 <FilePenLine className="h-4 w-4" />
                               </Button>
@@ -1583,7 +1583,7 @@ export default function Suap() {
                             variant="ghost"
                             size="icon"
                             title="Visualizar detalhes"
-                            className="h-8 w-8 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                            className="h-8 w-8 text-muted-foreground hover:bg-muted hover:text-foreground"
                             onClick={() => setDetailsProcesso(processo)}
                           >
                             <Eye className="h-4 w-4" />
@@ -1593,7 +1593,7 @@ export default function Suap() {
                             variant="ghost"
                             size="icon"
                             title="Abrir processo no SUAP"
-                            className="h-8 w-8 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                            className="h-8 w-8 text-muted-foreground hover:bg-muted hover:text-foreground"
                             onClick={() => window.open(processo.url, '_blank', 'noopener,noreferrer')}
                           >
                             <ExternalLink className="h-4 w-4" />
@@ -1603,7 +1603,7 @@ export default function Suap() {
                             variant="ghost"
                             size="icon"
                             title={processo.pdfUrl ? 'Atualizar PDF' : 'Baixar PDF'}
-                            className="h-8 w-8 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                            className="h-8 w-8 text-muted-foreground hover:bg-muted hover:text-foreground"
                             disabled={isDownloading || processActionId !== null}
                             onClick={() => void handleDownloadPdfStage(processo, Boolean(processo.pdfUrl))}
                           >
@@ -1615,7 +1615,7 @@ export default function Suap() {
                             size="icon"
                             title="Extrair com PDFs individuais — piloto"
                             aria-label={`Extrair com PDFs individuais — piloto: ${processLabel}`}
-                            className="h-8 w-8 text-violet-600 hover:bg-violet-50 hover:text-violet-700"
+                            className="h-8 w-8 text-info hover:bg-info/10 hover:text-info"
                             disabled={isExtractingIndividual || processActionId !== null}
                             onClick={() => void handleIndividualDocumentPilot(processo)}
                           >
@@ -1626,7 +1626,7 @@ export default function Suap() {
                             variant="ghost"
                             size="icon"
                             title={processo.status === 'success' ? 'Refazer extração por IA' : 'Extrair com IA'}
-                            className="h-8 w-8 text-amber-600 hover:bg-amber-50 hover:text-amber-700"
+                            className="h-8 w-8 text-warning hover:bg-warning/15 hover:text-warning"
                             disabled={!processo.pdfUrl || isExtractingAi || processActionId !== null}
                             onClick={() => void handleAiExtractionStage(processo, processo.status === 'success')}
                           >
@@ -1638,7 +1638,7 @@ export default function Suap() {
                               variant="ghost"
                               size="icon"
                               title="Reabrir processo"
-                              className="h-8 w-8 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                              className="h-8 w-8 text-muted-foreground hover:bg-muted hover:text-foreground"
                               disabled={reopeningProcessId === processo.id}
                               onClick={() => void handleReopenProcess(processo)}
                             >
@@ -1650,7 +1650,7 @@ export default function Suap() {
                               variant="ghost"
                               size="icon"
                               title="Concluir processo"
-                              className="h-8 w-8 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
+                              className="h-8 w-8 text-primary hover:bg-accent hover:text-primary"
                               onClick={() => handleOpenConclusaoDialog(processo)}
                             >
                               <CheckCircle2 className="h-4 w-4" />
@@ -1670,7 +1670,7 @@ export default function Suap() {
       {!isLoading && !isError && visibleProcesses.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="py-16 text-center flex flex-col items-center justify-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-muted/70 text-muted-foreground">
               <Search className="h-6 w-6" />
             </div>
             <h3 className="mt-4 text-lg font-semibold text-foreground">Nenhum processo encontrado</h3>
@@ -1688,9 +1688,9 @@ export default function Suap() {
                     const separator = selectedCaixaObj.url.includes('?') ? '&' : '?';
                     window.open(`${selectedCaixaObj.url}${separator}suap-auto-sync=true`, '_blank', 'noopener,noreferrer');
                   }}
-                  className="mt-4 gap-2 border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold"
+                  className="mt-4 gap-2 border-primary/30 bg-accent text-primary hover:bg-accent font-semibold"
                 >
-                  <RefreshCw className="h-4 w-4 text-emerald-600" />
+                  <RefreshCw className="h-4 w-4 text-primary" />
                   Sincronizar caixa "{selectedCaixaObj.nome}" agora
                 </Button>
               );

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useMyProfilePhoto } from '@/services/userProfile';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -58,7 +58,9 @@ import { SugerirMelhoriaDialog } from '@/components/sugestoes/SugerirMelhoriaDia
 import { NotificationCenter } from '@/components/notifications/NotificationCenter';
 import { LogoIcon } from './Logo';
 import { IfrnSignature } from './brand/IfrnSignature';
-import { AutoPageHeader, usePageHeaderRegistry } from '@/components/design-system/PageHeader';
+import { appScreenGroups } from '@/lib/appScreens';
+import { AutoPageHeader, findScreenForPath, usePageHeaderRegistry } from '@/components/design-system/PageHeader';
+import { useHeaderBreadcrumbRegistry, type PageBreadcrumbItem } from '@/components/design-system/PageBreadcrumb';
 import { DataAvailabilityBoundary } from '@/components/DataAvailabilityBoundary';
 
 // O assistente puxa as bibliotecas de planilha e PDF (~750 kB): só baixa quando for aberto.
@@ -87,6 +89,11 @@ export function Layout({ children }: LayoutProps) {
   const { settings: maintenanceSettings, toggleMaintenance } = useMaintenance();
   const dataContext = useOptionalData();
   const { hasPageHeader, registry: pageHeaderRegistry, Provider: PageHeaderProvider } = usePageHeaderRegistry();
+  const {
+    items: pageBreadcrumbItems,
+    registry: headerBreadcrumbRegistry,
+    Provider: HeaderBreadcrumbProvider,
+  } = useHeaderBreadcrumbRegistry();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
@@ -118,6 +125,58 @@ export function Layout({ children }: LayoutProps) {
   const savedCampus = campusConsulta.campusProprio ?? activeCampus;
 
   const navigationSections = useMemo(() => buildNavigationSections(canAccessScreen), [canAccessScreen]);
+
+  const headerTrailItems = useMemo<PageBreadcrumbItem[]>(() => {
+    const screen = findScreenForPath(location.pathname);
+    const group = screen ? appScreenGroups.find((item) => item.id === screen.groupId) : undefined;
+    const groupName = group?.name ?? null;
+
+    if (pageBreadcrumbItems && pageBreadcrumbItems.length > 0) {
+      const firstLabel = pageBreadcrumbItems[0]?.label.trim().toLowerCase();
+      const shouldPrependGroup = Boolean(groupName) && firstLabel !== groupName?.trim().toLowerCase();
+      return shouldPrependGroup
+        ? [{ label: groupName! }, ...pageBreadcrumbItems]
+        : pageBreadcrumbItems;
+    }
+
+    // Verifica se a rota atual corresponde a um subitem da navegação (ex.: Planejamento › Campus)
+    for (const section of navigationSections) {
+      for (const item of section.items) {
+        if (!item.children?.length) continue;
+        const activeChild = item.children.find((child) => isChildPathActive(location.pathname, child.href));
+        if (activeChild) {
+          const items: PageBreadcrumbItem[] = [{ label: section.title }];
+          if (item.name.trim().toLowerCase() !== section.title.trim().toLowerCase()) {
+            items.push({ label: item.name, to: item.href });
+          }
+          items.push({ label: activeChild.name });
+          return items;
+        }
+      }
+    }
+
+    if (!screen) return [];
+    return [
+      ...(groupName ? [{ label: groupName }] : []),
+      { label: screen.name },
+    ];
+  }, [location.pathname, navigationSections, pageBreadcrumbItems]);
+
+  const handleCampusChange = (codigo: string) => {
+    if (codigo === savedCampus.codigo && !campusConsulta.campus) return;
+    // Trocar o campus dos dados encerra a consulta de outro campus.
+    if (campusConsulta.campus) {
+      campusConsulta.encerrar();
+      if (getPainelCampusUasg(location.pathname)) navigate('/');
+    }
+    setIsUpdatingCampus(true);
+    void updateUserCampus?.(codigo)?.then(() => {
+        toast.success('Campus atualizado. Os dados serão recarregados.');
+        void dataContext?.refreshData();
+      })
+      .catch((error) => toast.error(error instanceof Error ? error.message : 'Não foi possível atualizar o campus.'))
+      .finally(() => setIsUpdatingCampus(false));
+  };
 
   const defaultPasswordToastRef = useRef<string | null>(null);
   // O menu abre só a seção (e o submenu) da tela atual. Abrir outra seção fecha a anterior.
@@ -251,6 +310,7 @@ export function Layout({ children }: LayoutProps) {
         )}
 
         <aside
+          data-layout-sidebar=""
           className={cn(
             'fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar transition-all duration-250 ease-out lg:relative lg:translate-x-0',
             isSidebarCollapsed ? 'w-18' : 'w-72',
@@ -258,7 +318,9 @@ export function Layout({ children }: LayoutProps) {
           )}
         >
           {/* Brand Header */}
-          <div className={cn(
+          <div
+            data-layout-brand=""
+            className={cn(
             'h-16 border-b border-sidebar-border flex items-center transition-all duration-200 relative bg-sidebar',
             // Filete institucional IF (verde + vermelho) no topo da marca
             "before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:content-[''] before:bg-[linear-gradient(90deg,hsl(var(--brand-sky))_0_88%,hsl(var(--brand-red))_88%)]",
@@ -320,6 +382,8 @@ export function Layout({ children }: LayoutProps) {
                           <TooltipTrigger asChild>
                             <Link
                               to={item.href}
+                              data-layout-nav-item=""
+                              data-active={active ? 'true' : 'false'}
                               onClick={() => setSidebarOpen(false)}
                               className={cn(
                                 'flex h-10 w-10 items-center justify-center rounded-[9px] transition-all duration-150 relative group',
@@ -386,6 +450,8 @@ export function Layout({ children }: LayoutProps) {
                           <div key={item.screenId}>
                             <button
                               type="button"
+                              data-layout-nav-item=""
+                              data-active={parentDirectlyActive ? 'true' : 'false'}
                               aria-expanded={submenuExpanded}
                               className={cn(
                                 'relative flex w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-3 py-2 text-left text-[13px] font-medium text-sidebar-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground group',
@@ -423,6 +489,8 @@ export function Layout({ children }: LayoutProps) {
                                   <Link
                                     key={child.screenId}
                                     to={child.href}
+                                    data-layout-nav-item=""
+                                    data-active={childActive ? 'true' : 'false'}
                                     onClick={() => setSidebarOpen(false)}
                                     className={cn(
                                       'relative flex items-center gap-2 rounded-md py-2 pl-3 pr-2 text-[13px] font-normal text-sidebar-foreground transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground',
@@ -443,6 +511,8 @@ export function Layout({ children }: LayoutProps) {
                         <Link
                           key={item.screenId}
                           to={item.href}
+                          data-layout-nav-item=""
+                          data-active={active ? 'true' : 'false'}
                           onClick={() => setSidebarOpen(false)}
                           className={cn(
                             'relative flex items-center gap-2.5 rounded-[9px] px-3 py-2 text-[13px] font-medium text-sidebar-foreground no-underline transition-colors duration-150 hover-hover:hover:bg-muted hover-hover:hover:text-foreground group',
@@ -458,7 +528,7 @@ export function Layout({ children }: LayoutProps) {
                             />
                           )}
                           <span className="truncate">{item.name}</span>
-                          {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />}
+                          {active && <span data-layout-nav-dot="" className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />}
                         </Link>
                       );
                     })}
@@ -561,41 +631,93 @@ export function Layout({ children }: LayoutProps) {
               </div>
             </div>
           ) : null}
-          <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-sidebar-border bg-card px-4 lg:px-8">
+          <header data-layout-header="" className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-sidebar-border bg-card px-4 lg:px-8">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               {/* Mobile menu trigger */}
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-9 w-9 rounded-lg lg:hidden text-foreground"
+                className="h-9 w-9 shrink-0 rounded-lg lg:hidden text-foreground"
                 onClick={openMobileSidebar}
                 aria-label="Abrir menu"
               >
                 <Menu className="h-5 w-5" />
               </Button>
 
-
-
+              {/* Contexto completo da tela atual (módulo › tela › detalhe) */}
+              {headerTrailItems.length > 0 ? (
+                <nav
+                  aria-label="Localização atual"
+                  data-testid="header-context-trail"
+                  className="flex min-w-0 items-center gap-1.5 text-sm"
+                >
+                  {headerTrailItems.map((item, index) => {
+                    const isLast = index === headerTrailItems.length - 1;
+                    const hideOnMobile = !isLast;
+                    return (
+                      <Fragment key={`${item.label}-${index}`}>
+                        {index > 0 ? (
+                          <ChevronRight
+                            className={cn(
+                              'h-3.5 w-3.5 shrink-0 text-muted-foreground/60',
+                              'hidden sm:inline',
+                            )}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        {isLast ? (
+                          <span aria-current="page" className="truncate font-bold text-foreground">
+                            {item.label}
+                          </span>
+                        ) : item.to ? (
+                          <Link
+                            to={item.to}
+                            className={cn(
+                              'truncate text-xs font-semibold text-primary transition-colors hover:text-primary/80 hover:underline underline-offset-4',
+                              hideOnMobile && 'hidden sm:inline',
+                            )}
+                          >
+                            {item.label}
+                          </Link>
+                        ) : (
+                          <span
+                            className={cn(
+                              'truncate text-xs font-semibold text-muted-foreground',
+                              hideOnMobile && 'hidden sm:inline',
+                            )}
+                          >
+                            {item.label}
+                          </span>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </nav>
+              ) : null}
             </div>
 
-            <div className="flex items-center gap-2 md:gap-3">
-              {/* dynamic page action buttons (eg sync) */}
-              <div id="header-actions" className="flex items-center gap-2" />
+            <div className="flex shrink-0 items-center gap-2 md:gap-2.5">
+              {/* Ações e metadados contextuais da tela atual (ex.: "Dados atualizados...", filtros) */}
+              <div id="header-actions" className="flex items-center gap-1.5" />
 
-              {/* Busca: só a lupa no cabeçalho; abre a central de comandos (Ctrl K) */}
+              {/* Busca rápida / Command Palette (lupa no celular, campo compacto no desktop) */}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="icon"
                     onClick={() => setIsCommandPaletteOpen(true)}
-                    className="h-9 w-9 shrink-0 rounded-lg text-foreground/70 hover:bg-muted hover:text-foreground"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:w-52 md:justify-between md:border-border md:bg-background/80 md:px-3.5 lg:w-64"
                     aria-label="Abrir busca e comandos"
                   >
-                    <Search className="h-4 w-4" />
-                  </Button>
+                    <span className="inline-flex items-center gap-2 truncate">
+                      <Search className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="hidden truncate text-xs font-medium text-muted-foreground md:inline">
+                        Pesquisar no SIAGES...
+                      </span>
+                    </span>
+                    <kbd className="kbd-shortcut hidden md:inline-flex">Ctrl K</kbd>
+                  </button>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">Pesquisar no SIAGES (Ctrl K)</TooltipContent>
               </Tooltip>
@@ -659,21 +781,7 @@ export function Layout({ children }: LayoutProps) {
                           aria-label="Campus dos dados"
                           value={savedCampus.codigo}
                           disabled={isUpdatingCampus}
-                          onChange={(event) => {
-                            const codigo = event.target.value;
-                            // Trocar o campus dos dados encerra a consulta de outro campus.
-                            if (campusConsulta.campus) {
-                              campusConsulta.encerrar();
-                              if (getPainelCampusUasg(location.pathname)) navigate('/');
-                            }
-                            setIsUpdatingCampus(true);
-                            void updateUserCampus?.(codigo)?.then(() => {
-                                toast.success('Campus atualizado. Os dados serão recarregados.');
-                                void dataContext?.refreshData();
-                              })
-                              .catch((error) => toast.error(error instanceof Error ? error.message : 'Não foi possível atualizar o campus.'))
-                              .finally(() => setIsUpdatingCampus(false));
-                          }}
+                          onChange={(event) => handleCampusChange(event.target.value)}
                           className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary"
                         >
                           {IFRN_CAMPUSES.map((campus) => (
@@ -758,17 +866,19 @@ export function Layout({ children }: LayoutProps) {
               )}
             >
               <PageHeaderProvider value={pageHeaderRegistry}>
-                {!isFullScreenPage ? <CampusConsultaTrail /> : null}
-                {!isFullScreenPage && !hasPageHeader ? <AutoPageHeader /> : null}
-                <DataAvailabilityBoundary
-                  error={dataContext?.dataError}
-                  hasInitialDataError={dataContext?.hasInitialDataError}
-                  isRefreshing={dataContext?.isRefreshing}
-                  blocksContent={location.pathname === '/' || ['/planejamento/', '/empenhos', '/descentralizacoes', '/credito-disponivel', '/contratos'].some(path => location.pathname.startsWith(path))}
-                  onRetry={() => dataContext?.refreshData()}
-                >
-                  {children}
-                </DataAvailabilityBoundary>
+                <HeaderBreadcrumbProvider value={headerBreadcrumbRegistry}>
+                  {!isFullScreenPage ? <CampusConsultaTrail /> : null}
+                  {!isFullScreenPage && !hasPageHeader ? <AutoPageHeader /> : null}
+                  <DataAvailabilityBoundary
+                    error={dataContext?.dataError}
+                    hasInitialDataError={dataContext?.hasInitialDataError}
+                    isRefreshing={dataContext?.isRefreshing}
+                    blocksContent={location.pathname === '/' || ['/planejamento/', '/empenhos', '/descentralizacoes', '/credito-disponivel', '/contratos'].some(path => location.pathname.startsWith(path))}
+                    onRetry={() => dataContext?.refreshData()}
+                  >
+                    {children}
+                  </DataAvailabilityBoundary>
+                </HeaderBreadcrumbProvider>
               </PageHeaderProvider>
             </div>
             {!isFullScreenPage ? (

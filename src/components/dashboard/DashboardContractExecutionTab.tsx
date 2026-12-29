@@ -116,27 +116,27 @@ function getProjectionStatus(item: ContractProjectionBulletItem) {
   if (item.projetado === 0) {
     return {
       label: 'Sem gasto',
-      className: 'border-slate-200 bg-slate-50 text-slate-600',
+      className: 'border-border bg-muted text-muted-foreground',
     };
   }
 
   if (item.percentualProjetado > 100) {
     return {
       label: 'Acima do saldo',
-      className: 'border-red-200 bg-red-50 text-red-700',
+      className: 'border-destructive/30 bg-destructive/10 text-destructive',
     };
   }
 
   if (item.percentualProjetado >= 85) {
     return {
       label: 'Atencao',
-      className: 'border-amber-200 bg-amber-50 text-amber-700',
+      className: 'border-warning/35 bg-warning/10 text-warning',
     };
   }
 
   return {
     label: 'Dentro do ritmo',
-    className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    className: 'border-success/30 bg-success/10 text-success',
   };
 }
 
@@ -151,7 +151,7 @@ function ContractProjectionTraceHover({ item, targetMonths = 12 }: { item: Contr
       <HoverCardTrigger asChild>
         <button
           type="button"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border-default/70 bg-white text-text-muted shadow-sm transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={`Ver rastreabilidade de ${item.label}`}
         >
           <Info className="h-4 w-4" />
@@ -213,7 +213,7 @@ function ContractProjectionTraceHover({ item, targetMonths = 12 }: { item: Contr
                           {formatTraceDate(liquidacao.dataEmissao)} · {liquidacao.situacao}
                         </p>
                       </div>
-                      <p className="font-ui text-xs font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(liquidacao.valor)}</p>
+                      <p className="font-ui text-xs font-bold text-success">{formatCurrency(liquidacao.valor)}</p>
                     </div>
                   ))}
                   {hiddenLiquidacoes > 0 ? <p className="px-3 py-2 font-ui text-xs font-semibold text-text-muted">+{hiddenLiquidacoes} liquidacao(oes)</p> : null}
@@ -436,7 +436,7 @@ export function DashboardContractExecutionTab({
                         {selectedContractExpenseIds.length} selecionado(s)
                       </span>
                     )}
-                    <div className="hidden sm:block text-slate-200">|</div>
+                    <div className="hidden sm:block text-border">|</div>
                     <div>Fórmula: (Liquidado + Saldo) / Projetado</div>
                   </div>
                 </div>
@@ -552,52 +552,52 @@ export function DashboardContractExecutionTab({
                                   <span className="text-text-muted font-medium">Saldo Empenhos</span>
                                   <p className="font-bold text-text-primary mt-0.5">{formatCurrency(item.saldoEmpenhos)}</p>
                                 </div>
-                                <div className="col-span-2 bg-slate-50 rounded-xl p-2.5 mt-1 border border-slate-100">
+                                <div className="col-span-2 bg-muted/60 rounded-lg p-2.5 mt-1 border border-border/70">
                                   <div className="flex justify-between items-center text-xs">
-                                    <span className="text-text-muted font-semibold">Capacidade Vigente</span>
-                                    <span className="font-bold text-text-primary">{formatCurrency(totalCapacidade)}</span>
+                                    <span className="text-muted-foreground font-semibold">Capacidade Vigente</span>
+                                    <span className="font-bold text-foreground">{formatCurrency(totalCapacidade)}</span>
                                   </div>
-                                  <div className="flex justify-between items-center text-xs mt-1.5 pt-1.5 border-t border-slate-200/60">
-                                    <span className="text-text-muted font-semibold">Projetado</span>
-                                    <span className="font-bold text-text-primary">{formatCurrency(item.projetado)}</span>
+                                  <div className="flex justify-between items-center text-xs mt-1.5 pt-1.5 border-t border-border/70">
+                                    <span className="text-muted-foreground font-semibold">Projetado</span>
+                                    <span className="font-bold text-foreground">{formatCurrency(item.projetado)}</span>
                                   </div>
                                 </div>
                               </div>
 
                               {item.totalParcelasContrato != null && item.totalParcelasContrato > 0 && (
-                                <div className="space-y-1 rounded-xl bg-slate-50 p-2.5 border border-slate-100 text-[11px]">
-                                  <div className="flex justify-between items-center text-text-muted">
+                                <div className="space-y-1 rounded-lg bg-muted/60 p-2.5 border border-border/70 text-[11px]">
+                                  <div className="flex justify-between items-center text-muted-foreground">
                                     <span>Parcelas previstas:</span>
-                                    <span className="font-bold text-text-primary">{item.totalParcelasContrato}</span>
+                                    <span className="font-bold text-foreground">{item.totalParcelasContrato}</span>
                                   </div>
-                                  <div className="flex justify-between items-center text-text-muted">
+                                  <div className="flex justify-between items-center text-muted-foreground">
                                     <span>• Liquidadas:</span>
-                                    <span className="font-bold text-emerald-600">{item.parcelasApropriadas ?? 0}</span>
+                                    <span className="font-bold text-success">{item.parcelasApropriadas ?? 0}</span>
                                   </div>
                                   {(item.parcelasPendentes ?? 0) > 0 && (
-                                    <div className="flex justify-between items-center text-amber-700">
+                                    <div className="flex justify-between items-center text-warning">
                                       <span>• Pendentes:</span>
                                       <span className="font-bold">{item.parcelasPendentes} ({formatCurrency(item.valorPendente ?? 0)})</span>
                                     </div>
                                   )}
                                   {(item.parcelasNaoEmitidas ?? 0) > 0 && (
-                                    <div className="flex justify-between items-center text-text-muted">
+                                    <div className="flex justify-between items-center text-muted-foreground">
                                       <span>• A emitir:</span>
-                                      <span className="font-bold text-text-primary">{item.parcelasNaoEmitidas}</span>
+                                      <span className="font-bold text-foreground">{item.parcelasNaoEmitidas}</span>
                                     </div>
                                   )}
-                                  <div className="flex justify-between items-center pt-1 border-t border-slate-200/60 font-semibold text-text-primary">
+                                  <div className="flex justify-between items-center pt-1 border-t border-border/70 font-semibold text-foreground">
                                     <span>Faltam liquidar:</span>
                                     <span className="font-bold text-primary">{item.parcelasRestantes ?? 0} parcela(s)</span>
                                   </div>
                                 </div>
                               )}
 
-                              <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 border border-slate-100 text-xs">
-                                <span className="font-semibold text-text-muted">Cobertura Realizada</span>
+                              <div className="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 border border-border/70 text-xs">
+                                <span className="font-semibold text-muted-foreground">Cobertura Realizada</span>
                                 <span className={cn(
                                   'font-black',
-                                  ratio === 0 ? 'text-slate-400' : ratio < 80 ? 'text-[#ef4444]' : ratio < 90 ? 'text-[#f97316]' : ratio < 100 ? 'text-[#b45309]' : 'text-[#16a34a]'
+                                  ratio === 0 ? 'text-muted-foreground' : ratio < 80 ? 'text-destructive' : ratio < 100 ? 'text-warning' : 'text-success'
                                 )}>
                                   {truncatePercent(ratio).toFixed(1)}%
                                 </span>
@@ -605,35 +605,35 @@ export function DashboardContractExecutionTab({
 
                               {/* Indicadores de Teto e Vigência no Heatmap */}
                               {(item.isCapped || item.exceedsValiditySugestion) && (
-                                <div className="space-y-2 pt-2 border-t border-slate-100">
+                                <div className="space-y-2 pt-2 border-t border-border/70">
                                   {item.isCapped && !item.isRenewalAllowed && (
-                                    <div className="rounded-lg bg-amber-50 px-2 py-1.5 border border-amber-200/50 text-[10px] font-semibold text-amber-700 leading-relaxed">
+                                    <div className="rounded-md bg-warning/10 px-2 py-1.5 border border-warning/30 text-[10px] font-semibold text-warning leading-relaxed">
                                       ⚠️ Projeção limitada ao valor vigente do contrato ({formatCurrency(item.valorTotalContrato)}).
                                     </div>
                                   )}
                                   {item.isRenewalAllowed && (
-                                    <div className="rounded-lg bg-sky-50 px-2 py-1.5 border border-sky-200/50 text-[10px] font-semibold text-sky-700 leading-relaxed">
+                                    <div className="rounded-md bg-info/10 px-2 py-1.5 border border-info/30 text-[10px] font-semibold text-info leading-relaxed">
                                       🔮 Simulação de Renovação (teto desconsiderado).
                                     </div>
                                   )}
                                   {item.exceedsValiditySugestion && !item.isCapped && !item.isRenewalAllowed && (
-                                    <div className="rounded-lg bg-slate-50 px-2 py-1.5 border border-slate-200/50 text-[10px] font-semibold text-slate-500 leading-relaxed">
+                                    <div className="rounded-md bg-muted px-2 py-1.5 border border-border text-[10px] font-semibold text-muted-foreground leading-relaxed">
                                       💡 A data final excede a vigência deste contrato (que encerra em {formatTraceDate(item.vigenciaFim ?? null)}).
                                     </div>
                                   )}
                                   {onToggleContractRenewal && (
                                     item.prorrogavel === 'Sim' ? (
-                                      <label className="flex items-center gap-2 cursor-pointer select-none font-ui text-[11px] font-semibold text-text-secondary hover:text-text-primary transition-colors py-1">
+                                      <label className="flex items-center gap-2 cursor-pointer select-none font-ui text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors py-1">
                                         <input
                                           type="checkbox"
                                           checked={item.isRenewalAllowed}
                                           onChange={() => onToggleContractRenewal(item.id)}
-                                          className="h-3.5 w-3.5 rounded border-slate-300 text-primary focus:ring-primary focus:ring-offset-0 cursor-pointer"
+                                          className="h-3.5 w-3.5 rounded border-input text-primary focus:ring-ring focus:ring-offset-0 cursor-pointer"
                                         />
                                         <span>Simular renovação (ignorar limite)</span>
                                       </label>
                                     ) : (
-                                      <span className="text-[10px] text-text-muted font-bold py-1 block">
+                                      <span className="text-[10px] text-muted-foreground font-bold py-1 block">
                                         🚫 Renovação indisponível (não prorrogável)
                                       </span>
                                     )
@@ -648,11 +648,11 @@ export function DashboardContractExecutionTab({
                   </div>
 
                   {/* Heatmap Legend Plate */}
-                  <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px] text-muted-gray bg-slate-50/50 p-4 rounded-xl mt-2 font-ui">
-                    <div className="font-semibold text-slate-600 uppercase tracking-wider">Legenda de Cobertura (Heatmap):</div>
+                  <div className="pt-4 border-t border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px] text-muted-foreground bg-muted/50 p-4 rounded-lg mt-2 font-ui">
+                    <div className="font-semibold text-foreground uppercase tracking-wider">Legenda de Cobertura (Heatmap):</div>
                     <div className="flex flex-wrap items-center gap-4">
                       <div className="flex items-center gap-1.5">
-                        <span className="w-3.5 h-3.5 rounded bg-slate-50 border border-slate-200/50" />
+                        <span className="w-3.5 h-3.5 rounded bg-muted border border-border" />
                         <span>Sem Gasto / Vazio (0%)</span>
                       </div>
                       
@@ -794,18 +794,18 @@ export function DashboardContractExecutionTab({
           >
             {contractProjectionBullets.length > 0 ? (
               <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-slate-50 p-4 border border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-muted/50 p-4 border border-border/70">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                      <span className="h-3 w-0.5 rounded-full bg-slate-700" />
+                    <span className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground">
+                      <span className="h-3 w-0.5 rounded-full bg-foreground" />
                       Saldo dos empenhos
                     </span>
-                    <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                      <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                    <span className="inline-flex items-center gap-2 rounded-full bg-success/10 px-3 py-1 text-xs font-semibold text-success">
+                      <span className="h-2 w-2 rounded-full bg-success" />
                       Liquidado
                     </span>
-                    <span className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                      <span className="h-2 w-5 rounded-full bg-blue-500/45" />
+                    <span className="inline-flex items-center gap-2 rounded-full bg-info/10 px-3 py-1 text-xs font-semibold text-info">
+                      <span className="h-2 w-5 rounded-full bg-info/45" />
                       Projetado
                     </span>
                   </div>
@@ -832,21 +832,21 @@ export function DashboardContractExecutionTab({
                     const totalCapacidade = item.liquidado + item.saldoEmpenhos;
                     const ratio = item.projetado > 0 ? (totalCapacidade / item.projetado) * 100 : 0;
                     
-                    let statusColor = 'bg-emerald-600';
-                    let statusBg = 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
+                    let statusColor = 'bg-success';
+                    let statusBg = 'bg-success/10 text-success border-success/30';
                     let statusText = 'Adequado';
 
                     if (ratio === 0) {
-                      statusColor = 'bg-slate-400';
+                      statusColor = 'bg-muted-foreground';
                       statusBg = 'bg-muted text-muted-foreground border-border';
                       statusText = 'Sem Gasto';
                     } else if (ratio < 70) {
-                      statusColor = 'bg-rose-600';
-                      statusBg = 'bg-destructive/15 text-destructive border-destructive/30';
+                      statusColor = 'bg-destructive';
+                      statusBg = 'bg-destructive/10 text-destructive border-destructive/30';
                       statusText = 'Crítico';
                     } else if (ratio < 100) {
-                      statusColor = 'bg-yellow-500';
-                      statusBg = 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30';
+                      statusColor = 'bg-warning';
+                      statusBg = 'bg-warning/10 text-warning border-warning/30';
                       statusText = 'Atenção';
                     }
 
@@ -884,16 +884,16 @@ export function DashboardContractExecutionTab({
 
                         <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-center">
                           <div className="flex-1">
-                            <div className="h-6 w-full overflow-hidden rounded-full bg-slate-100 border border-slate-200/50 p-0.5 flex relative">
+                            <div className="h-6 w-full overflow-hidden rounded-full bg-muted border border-border/70 p-0.5 flex relative">
                               {/* Barra de Liquidado */}
                               <div
-                                className="h-full rounded-l-full bg-emerald-500 transition-all duration-500"
+                                className="h-full rounded-l-full bg-success transition-all duration-500"
                                 style={{ width: `${item.projetado > 0 ? (item.liquidado / item.projetado) * 100 : 0}%` }}
                                 title={`Liquidado: ${formatCurrency(item.liquidado)}`}
                               />
                               {/* Barra de Saldo Empenhado */}
                               <div
-                                className="h-full bg-slate-400/90 transition-all duration-500"
+                                className="h-full bg-muted-foreground/50 transition-all duration-500"
                                 style={{ width: `${item.projetado > 0 ? (item.saldoEmpenhos / item.projetado) * 100 : 0}%` }}
                                 title={`Saldo Empenhos: ${formatCurrency(item.saldoEmpenhos)}`}
                               />
@@ -902,58 +902,58 @@ export function DashboardContractExecutionTab({
 
                           <div className="grid grid-cols-3 gap-4 shrink-0 text-right font-ui text-xs">
                             <div>
-                              <span className="text-[10px] font-semibold text-text-muted uppercase">Liquidado</span>
-                              <p className="font-bold text-text-primary mt-0.5">{formatCurrency(item.liquidado)}</p>
+                              <span className="text-[10px] font-semibold text-muted-foreground uppercase">Liquidado</span>
+                              <p className="font-bold text-foreground mt-0.5">{formatCurrency(item.liquidado)}</p>
                             </div>
                             <div>
-                              <span className="text-[10px] font-semibold text-text-muted uppercase">Saldo Empenhos</span>
-                              <p className="font-bold text-text-primary mt-0.5">{formatCurrency(item.saldoEmpenhos)}</p>
+                              <span className="text-[10px] font-semibold text-muted-foreground uppercase">Saldo Empenhos</span>
+                              <p className="font-bold text-foreground mt-0.5">{formatCurrency(item.saldoEmpenhos)}</p>
                             </div>
                             <div>
-                              <span className="text-[10px] font-semibold text-text-muted uppercase">Projetado</span>
-                              <p className="font-bold text-text-primary mt-0.5">{formatCurrency(item.projetado)}</p>
+                              <span className="text-[10px] font-semibold text-muted-foreground uppercase">Projetado</span>
+                              <p className="font-bold text-foreground mt-0.5">{formatCurrency(item.projetado)}</p>
                             </div>
                           </div>
                         </div>
 
                         {/* Indicadores de Teto, Vigência e Necessidade */}
                         {(item.isCapped || item.exceedsValiditySugestion || item.necessidadeEmpenho > 0) && (
-                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 text-[10px] font-semibold text-text-secondary leading-relaxed">
+                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/70 pt-2 text-[10px] font-semibold text-muted-foreground leading-relaxed">
                             {item.isCapped && !item.isRenewalAllowed && (
-                              <div className="rounded-lg bg-amber-50 px-2 py-1 border border-amber-200/40 text-amber-700">
+                              <div className="rounded-md bg-warning/10 px-2 py-1 border border-warning/30 text-warning">
                                 ⚠️ Projeção limitada ao valor vigente do contrato ({formatCurrency(item.valorTotalContrato)}).
                               </div>
                             )}
                             {item.isRenewalAllowed && (
-                              <div className="rounded-lg bg-sky-50 px-2 py-1 border border-sky-200/40 text-sky-700">
+                              <div className="rounded-md bg-info/10 px-2 py-1 border border-info/30 text-info">
                                 🔮 Simulação de Renovação ativa (limite de teto desconsiderado).
                               </div>
                             )}
                             {item.exceedsValiditySugestion && !item.isCapped && !item.isRenewalAllowed && (
-                              <div className="rounded-lg bg-slate-50 px-2 py-1 border border-slate-200/40 text-slate-500">
+                              <div className="rounded-md bg-muted px-2 py-1 border border-border text-muted-foreground">
                                 💡 Cobertura provável até:{' '}
                                 <span className="font-bold">{item.coberturaMes || 'N/D'}</span> devido ao encerramento do contrato em{' '}
                                 <span className="font-bold">{formatTraceDate(item.vigenciaFim ?? null)}</span>.
                               </div>
                             )}
                             {item.necessidadeEmpenho > 0 && (
-                              <div className="rounded-lg bg-rose-50 px-2 py-1 border border-rose-200/45 text-rose-700">
+                              <div className="rounded-md bg-destructive/10 px-2 py-1 border border-destructive/30 text-destructive">
                                 🚨 Necessidade de empenho complementar: {formatCurrency(item.necessidadeEmpenho)}.
                               </div>
                             )}
                             {onToggleContractRenewal && (
                               item.prorrogavel === 'Sim' ? (
-                                <label className="rounded-lg bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1 border border-slate-300/40 text-slate-700 flex items-center gap-2 cursor-pointer select-none font-ui text-[10px] font-semibold transition-colors">
+                                <label className="rounded-md bg-muted hover:bg-muted/80 px-2.5 py-1 border border-border text-foreground flex items-center gap-2 cursor-pointer select-none font-ui text-[10px] font-semibold transition-colors">
                                   <input
                                     type="checkbox"
                                     checked={item.isRenewalAllowed}
                                     onChange={() => onToggleContractRenewal(item.id)}
-                                    className="h-3.5 w-3.5 rounded border-slate-300 text-primary focus:ring-primary focus:ring-offset-0 cursor-pointer"
+                                    className="h-3.5 w-3.5 rounded border-input text-primary focus:ring-ring focus:ring-offset-0 cursor-pointer"
                                   />
                                   <span>Simular renovação (ignorar limite)</span>
                                 </label>
                               ) : (
-                                <div className="rounded-lg bg-slate-50 px-2 py-1 border border-slate-200/30 text-text-muted text-[10px] font-bold flex items-center gap-1.5">
+                                <div className="rounded-md bg-muted px-2 py-1 border border-border/70 text-muted-foreground text-[10px] font-bold flex items-center gap-1.5">
                                   🚫 Renovação indisponível (não prorrogável)
                                 </div>
                               )

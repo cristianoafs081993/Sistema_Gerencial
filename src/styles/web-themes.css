@@ -1,0 +1,373 @@
+/* ============================================================
+   SIAGES Web — Design System Oficial (Gov.br DS + Verde IFRN)
+   Escopo: somente SIAGES Web (`data-web-theme="govbr-verde"`).
+   Rotas embarcadas da extensão (/suap-extensao/* e
+   /comprasnet-extensao/*) NÃO recebem este atributo e mantêm
+   o estilo original inalterado.
+   ============================================================ */
+
+:root[data-web-theme='govbr-verde'] {
+  --gov-primary: #015F33;
+  --gov-primary-hover: #004424;
+  --gov-primary-soft: #E9F5EE;
+  --gov-input-hover: #F3F8F5;
+
+  /* Superfícies neutras DSGOV */
+  --background: 0 0% 97.3%;             /* #F8F8F8 gray-2 */
+  --foreground: 0 0% 20%;               /* #333333 gray-80 */
+
+  --card: 0 0% 100%;                    /* #FFFFFF */
+  --card-foreground: 0 0% 20%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 20%;
+
+  --border: 0 0% 80%;                   /* #CCCCCC gray-20 */
+  --input: 0 0% 53.3%;                  /* #888888 gray-40 (br-input) */
+  --ring: 40 88% 40%;                   /* #C2850C gold-vivid-40 (foco Gov.br) */
+
+  --muted: 0 0% 92.9%;                  /* #EDEDED gray-5 */
+  --muted-foreground: 0 0% 33.3%;       /* #555555 gray-60 */
+
+  /* Verde institucional IFRN (contraste AAA sobre branco) */
+  --primary: 152 98% 19%;               /* #015F33 */
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 145 45% 94%;             /* #E9F5EE */
+  --secondary-foreground: 152 98% 19%;
+
+  --accent: 145 45% 92%;                /* #E2F3E9 */
+  --accent-foreground: 152 98% 19%;
+
+  --brand-sky: 130 54% 40%;             /* #2F9E41 verde IF */
+  --brand-cyan: 152 98% 19%;            /* #015F33 */
+  --brand-red: 358 78% 45%;             /* #CD191E vermelho IF (só filete/marca) */
+  --brand-navy: 152 100% 13%;           /* #004424 */
+  --brand-navy-foreground: 0 0% 100%;
+
+  /* Feedback semântico oficial DSGOV */
+  --destructive: 7 94% 46%;             /* #E52207 red-vivid-50 */
+  --destructive-foreground: 0 0% 100%;
+  --success: 126 72% 31%;               /* #168821 green-cool-vivid-50 */
+  --success-foreground: 0 0% 100%;
+  --warning: 42 100% 36%;               /* #B87D00 (contraste AA sobre branco) */
+  --warning-foreground: 0 0% 20%;
+  --info: 214 82% 44%;                  /* #155BCB blue-warm-vivid-60 */
+  --info-foreground: 0 0% 100%;
+
+  /* Raio característico DSGOV (4px em containers/inputs) */
+  --radius: 0.25rem;
+
+  /* Sidebar br-menu */
+  --sidebar-background: 0 0% 100%;
+  --sidebar-foreground: 0 0% 20%;
+  --sidebar-primary: 152 98% 19%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 145 45% 94%;
+  --sidebar-accent-foreground: 152 98% 19%;
+  --sidebar-border: 0 0% 85%;           /* #D9D9D9 */
+  --sidebar-ring: 40 88% 40%;
+
+  /* Sombras DSGOV (br-card / br-header) */
+  --shadow-xs: 0 1px 3px rgba(51, 51, 51, 0.08);
+  --shadow-sm: 0 2px 6px rgba(51, 51, 51, 0.12);
+  --shadow-md: 0 3px 8px rgba(51, 51, 51, 0.16);
+  --shadow-lg: 0 6px 16px rgba(51, 51, 51, 0.18);
+  --shadow-xl: 0 10px 24px rgba(51, 51, 51, 0.22);
+  --shadow-primary: 0 3px 8px rgba(1, 95, 51, 0.24);
+
+  /* Gradientes limpos */
+  --gradient-primary: linear-gradient(135deg, #015F33 0%, #004424 100%);
+  --gradient-accent: linear-gradient(135deg, #015F33 0%, #2F9E41 100%);
+  --gradient-warning: linear-gradient(135deg, #FFCD07 0%, #C2850C 100%);
+  --gradient-card: linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 100%);
+}
+
+/* Tipografia oficial Rawline (com números alinhados/tabulares) */
+:root[data-web-theme='govbr-verde'] body,
+:root[data-web-theme='govbr-verde'] .font-ui,
+:root[data-web-theme='govbr-verde'] h1,
+:root[data-web-theme='govbr-verde'] h2,
+:root[data-web-theme='govbr-verde'] h3,
+:root[data-web-theme='govbr-verde'] h4,
+:root[data-web-theme='govbr-verde'] p,
+:root[data-web-theme='govbr-verde'] .label-eyebrow,
+:root[data-web-theme='govbr-verde'] .table-pagination__summary,
+:root[data-web-theme='govbr-verde'] .table-pagination__label {
+  font-family: 'Rawline', 'Raleway', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+:root[data-web-theme='govbr-verde'] h1,
+:root[data-web-theme='govbr-verde'] h2,
+:root[data-web-theme='govbr-verde'] h3 {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Foco acessível característico do Gov.br DS */
+:root[data-web-theme='govbr-verde'] :focus-visible {
+  outline: 3px dashed #C2850C !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+}
+
+/* Botões estilo br-button (pílula + variantes institucionais) */
+:root[data-web-theme='govbr-verde'] [data-ui='button'] {
+  border-radius: 9999px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  box-shadow: none;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='button'][data-variant='default'],
+:root[data-web-theme='govbr-verde'] [data-ui='button'][data-variant='suap'],
+:root[data-web-theme='govbr-verde'] [data-ui='button'][data-variant='brand'] {
+  background-color: var(--gov-primary);
+  color: #FFFFFF;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='button'][data-variant='default']:hover,
+:root[data-web-theme='govbr-verde'] [data-ui='button'][data-variant='suap']:hover,
+:root[data-web-theme='govbr-verde'] [data-ui='button'][data-variant='brand']:hover {
+  background-color: var(--gov-primary-hover);
+  box-shadow: none;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='button'][data-variant='outline'] {
+  background-color: #FFFFFF;
+  border-color: var(--gov-primary);
+  color: var(--gov-primary);
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='button'][data-variant='outline']:hover {
+  background-color: var(--gov-primary-soft);
+  border-color: var(--gov-primary-hover);
+  color: var(--gov-primary-hover);
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='button'][data-variant='ghost']:hover {
+  background-color: var(--gov-primary-soft);
+  color: var(--gov-primary);
+}
+
+:root[data-web-theme='govbr-verde'] .btn-primary,
+:root[data-web-theme='govbr-verde'] .btn-secondary,
+:root[data-web-theme='govbr-verde'] .btn-strong {
+  border-radius: 9999px;
+  font-weight: 600;
+}
+
+/* Cards e painéis estilo br-card */
+:root[data-web-theme='govbr-verde'] [data-ui='card'],
+:root[data-web-theme='govbr-verde'] [data-ui='stat-card'],
+:root[data-web-theme='govbr-verde'] .card-system,
+:root[data-web-theme='govbr-verde'] .filter-panel,
+:root[data-web-theme='govbr-verde'] .stat-card,
+:root[data-web-theme='govbr-verde'] .data-table-container {
+  border-radius: 4px;
+  border-color: #DCDCDC;
+  box-shadow: 0 2px 6px rgba(51, 51, 51, 0.08);
+}
+
+/* Inputs, textareas, selects e checkboxes estilo br-input / br-select */
+:root[data-web-theme='govbr-verde'] [data-ui='input'],
+:root[data-web-theme='govbr-verde'] [data-ui='textarea'],
+:root[data-web-theme='govbr-verde'] .input-system {
+  border-radius: 4px;
+  border-color: #888888;
+  background-color: #FFFFFF;
+  color: #333333;
+  box-shadow: none;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='input']:hover,
+:root[data-web-theme='govbr-verde'] [data-ui='textarea']:hover,
+:root[data-web-theme='govbr-verde'] .input-system:hover {
+  background-color: var(--gov-input-hover);
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='select-content'] {
+  border-radius: 4px;
+  border-color: #CCCCCC;
+  box-shadow: 0 4px 12px rgba(51, 51, 51, 0.16);
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='checkbox'] {
+  border-radius: 4px;
+  border-color: #888888;
+}
+
+/* Abas e SegmentedControl estilo br-tab (linha inferior verde IFRN) */
+:root[data-web-theme='govbr-verde'] [data-ui='tabs-list'],
+:root[data-web-theme='govbr-verde'] [data-ui='segmented-control'] {
+  background-color: transparent;
+  border: 0;
+  border-bottom: 1px solid #CCCCCC;
+  border-radius: 0;
+  padding: 0;
+  gap: 0.25rem;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='tabs-trigger'],
+:root[data-web-theme='govbr-verde'] [data-ui='segmented-option'] {
+  border-radius: 4px 4px 0 0;
+  border-bottom: 3px solid transparent;
+  color: #555555;
+  font-weight: 600;
+  padding-inline: 0.875rem;
+  box-shadow: none;
+  background-color: transparent;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='tabs-trigger']:hover,
+:root[data-web-theme='govbr-verde'] [data-ui='segmented-option']:hover {
+  background-color: var(--gov-primary-soft);
+  color: var(--gov-primary);
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='tabs-trigger'][data-state='active'],
+:root[data-web-theme='govbr-verde'] [data-ui='segmented-option'][aria-pressed='true'] {
+  background-color: transparent;
+  color: var(--gov-primary);
+  border-bottom-color: var(--gov-primary);
+  box-shadow: none;
+  font-weight: 700;
+}
+
+/* Tabelas estilo br-table */
+:root[data-web-theme='govbr-verde'] [data-ui='table-header'] {
+  background-color: #F0F0F0;
+  border-bottom: 1px solid #CCCCCC;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='table-head'] {
+  color: #333333;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='table-row'] {
+  border-bottom-color: #DCDCDC;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='table-row']:hover {
+  background-color: var(--gov-primary-soft);
+}
+
+/* Badges estilo br-tag */
+:root[data-web-theme='govbr-verde'] [data-ui='badge'] {
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+/* Paginação tabular */
+:root[data-web-theme='govbr-verde'] .table-pagination__page-chip {
+  border-radius: 9999px;
+}
+
+:root[data-web-theme='govbr-verde'] .table-pagination__page-chip--active {
+  background-color: var(--gov-primary) !important;
+  color: #FFFFFF !important;
+  box-shadow: none;
+}
+
+/* Shell estilo br-header + br-menu */
+:root[data-web-theme='govbr-verde'] [data-layout-brand]::before {
+  background: var(--gov-primary);
+  height: 4px;
+}
+
+:root[data-web-theme='govbr-verde'] [data-layout-header] {
+  background-color: #FFFFFF;
+  border-bottom-color: #DCDCDC;
+  box-shadow: 0 3px 6px rgba(51, 51, 51, 0.08);
+}
+
+:root[data-web-theme='govbr-verde'] [data-layout-sidebar] {
+  border-right-color: #DCDCDC;
+  box-shadow: 2px 0 6px rgba(51, 51, 51, 0.06);
+}
+
+:root[data-web-theme='govbr-verde'] [data-layout-nav-item][data-active='true'] {
+  border-radius: 4px;
+  background-color: var(--gov-primary-soft);
+  color: var(--gov-primary);
+  box-shadow: inset 4px 0 0 var(--gov-primary);
+}
+
+:root[data-web-theme='govbr-verde'] [data-layout-nav-dot] {
+  display: none;
+}
+
+:root[data-web-theme='govbr-verde'] [data-testid='app-institutional-footer'] {
+  border-top: 3px solid var(--gov-primary);
+  background-color: #FFFFFF;
+}
+
+/* Overlays, modais (br-modal), gavetas, popovers e dropdowns */
+:root[data-web-theme='govbr-verde'] [data-ui='dialog-overlay'] {
+  background-color: rgba(0, 0, 0, 0.52);
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='dialog-content'] {
+  border-radius: 4px;
+  border-color: #CCCCCC;
+  box-shadow: 0 8px 24px rgba(51, 51, 51, 0.22);
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='sheet-content'] {
+  border-color: #CCCCCC;
+  box-shadow: 0 8px 24px rgba(51, 51, 51, 0.18);
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='popover-content'],
+:root[data-web-theme='govbr-verde'] [data-ui='dropdown-content'] {
+  border-radius: 4px;
+  border-color: #CCCCCC;
+  box-shadow: 0 4px 12px rgba(51, 51, 51, 0.16);
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='dropdown-item'] {
+  border-radius: 4px;
+}
+
+/* Alertas estilo br-message (barra lateral semântica de 4px + alto contraste) */
+:root[data-web-theme='govbr-verde'] [data-ui='alert'] {
+  border-radius: 4px;
+  border-width: 1px;
+  border-left-width: 4px;
+  color: #333333;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='alert'][data-variant='default'] {
+  background-color: #F2F2F2;
+  border-color: #DCDCDC;
+  border-left-color: #555555;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='alert'][data-variant='info'] {
+  background-color: #EDF5FF;
+  border-color: #C5DDFC;
+  border-left-color: #155BCB;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='alert'][data-variant='success'] {
+  background-color: #E9F5EE;
+  border-color: #BCE3CB;
+  border-left-color: #168821;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='alert'][data-variant='warning'] {
+  background-color: #FFF7D6;
+  border-color: #F2D675;
+  border-left-color: #C2850C;
+}
+
+:root[data-web-theme='govbr-verde'] [data-ui='alert'][data-variant='destructive'] {
+  background-color: #FDECEB;
+  border-color: #F5C2BE;
+  border-left-color: #E52207;
+}
