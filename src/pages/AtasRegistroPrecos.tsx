@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Building2,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   CornerDownRight,
@@ -13,6 +14,7 @@ import {
   Loader2,
   Search,
   X,
+  XCircle,
 } from 'lucide-react';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
@@ -202,64 +204,48 @@ function AdesaoItemCell({
 }
 
 function AtaAdesaoResumoCell({
-  totalItens,
   resumo,
   isLoading,
 }: {
-  totalItens: number;
   resumo: AtaAdesaoResumo | undefined;
   isLoading: boolean;
 }) {
-  const itensTexto = `${totalItens} ${totalItens === 1 ? 'item' : 'itens'}`;
   if (!resumo || !resumo.temAdesaoSincronizada) {
     return (
-      <div className="text-right text-xs">
-        <div className="font-medium tabular-nums text-text-primary">{itensTexto}</div>
-        {!isLoading ? <div className="text-[11px] text-muted-foreground">Aguardando sincronização</div> : null}
-      </div>
+      <span
+        className="inline-flex items-center justify-center text-xs text-muted-foreground"
+        title={isLoading ? 'Verificando adesão...' : 'Aguardando sincronização'}
+        aria-label={isLoading ? 'Verificando adesão' : 'Aguardando sincronização'}
+      >
+        -
+      </span>
     );
   }
 
   if (resumo.itensAceitamAdesao === 0) {
     return (
-      <div className="ml-auto min-w-[175px] max-w-[225px] space-y-0.5 text-right text-xs">
-        <div className="font-semibold text-muted-foreground">Não aceita adesão</div>
-        <div className="text-[11px] tabular-nums text-muted-foreground">{itensTexto}</div>
-      </div>
+      <span
+        className="inline-flex items-center justify-center text-destructive"
+        title="Não aceita adesão"
+        aria-label="Não aceita adesão"
+      >
+        <XCircle className="h-5 w-5" aria-hidden="true" />
+      </span>
     );
   }
 
-  const limite = resumo.qtdLimiteAdesaoTotal;
-  const saldo = Math.max(0, resumo.saldoAdesoesTotal);
-  const usado = limite > 0 ? Math.min(100, Math.max(0, Math.round(((limite - Math.min(saldo, limite)) / limite) * 100))) : 0;
-  const semSaldo = resumo.itensComSaldoAdesao === 0;
-  const saldoBaixo = !semSaldo && limite > 0 && saldo / limite < 0.2;
-  const bar = semSaldo ? 'bg-destructive/70' : saldoBaixo ? 'bg-warning' : 'bg-brand-500';
-  const labelColor = semSaldo ? 'text-destructive' : saldoBaixo ? 'text-warning' : 'text-brand-700';
+  const tooltip = resumo.itensComSaldoAdesao > 0
+    ? `Aceita adesão (${resumo.itensComSaldoAdesao}/${resumo.itensAceitamAdesao} ${resumo.itensAceitamAdesao === 1 ? 'item' : 'itens'} com saldo)`
+    : 'Aceita adesão (sem saldo disponível)';
 
   return (
-    <div className="ml-auto min-w-[180px] max-w-[235px] space-y-1 text-right">
-      <div className={cn('text-xs font-semibold tabular-nums', labelColor)}>
-        {semSaldo
-          ? 'Aceita adesão · Sem saldo'
-          : `Aceita adesão · ${resumo.itensComSaldoAdesao}/${resumo.itensAceitamAdesao} ${resumo.itensAceitamAdesao === 1 ? 'item' : 'itens'}`}
-      </div>
-      {limite > 0 ? (
-        <div
-          className="h-1.5 overflow-hidden rounded-full bg-muted"
-          role="progressbar"
-          aria-label="Percentual do limite de adesão já utilizado na ata"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={usado}
-        >
-          <div className={cn('h-full rounded-full', bar)} style={{ width: `${usado}%` }} />
-        </div>
-      ) : null}
-      <div className="text-[11px] tabular-nums text-muted-foreground">
-        Saldo {formatQuantidade(saldo)} de {formatQuantidade(limite)} (limite)
-      </div>
-    </div>
+    <span
+      className="inline-flex items-center justify-center text-emerald-600"
+      title={tooltip}
+      aria-label="Aceita adesão"
+    >
+      <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+    </span>
   );
 }
 
@@ -791,7 +777,7 @@ export default function AtasRegistroPrecos() {
               <TableHead>Objeto</TableHead>
               {isCampusScope ? <TableHead>Papel</TableHead> : null}
               <TableHead>Vigência</TableHead>
-              <TableHead className="text-right">Adesão</TableHead>
+              <TableHead className="text-center">Aceita adesão?</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -886,9 +872,8 @@ export default function AtasRegistroPrecos() {
                     </TableCell>
                     {isCampusScope ? <TableCell className="align-top text-xs text-muted-foreground">{papel}</TableCell> : null}
                     <TableCell className="align-top"><VigenciaBadge dias={diasParaVencerDe(ata.dataVigenciaFinal)} /></TableCell>
-                    <TableCell className="align-top text-right">
+                    <TableCell className="align-top text-center">
                       <AtaAdesaoResumoCell
-                        totalItens={ata.totalItens}
                         resumo={adesaoPorAta[ata.ataKey]}
                         isLoading={adesaoResumoQuery.isLoading}
                       />

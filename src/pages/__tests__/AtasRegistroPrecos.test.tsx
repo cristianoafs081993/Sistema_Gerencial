@@ -160,7 +160,7 @@ describe('AtasRegistroPrecos', () => {
     });
   });
 
-  it('abre direto na lista unica de atas com resumo de adesao e sem dados de empenho', async () => {
+  it('abre direto na lista unica de atas com icone de aceita adesao e sem dados de empenho', async () => {
     renderPage();
 
     expect(await screen.findByText('Aquisição de recarga de Gás Liquefeito de Petróleo (GLP)')).toBeInTheDocument();
@@ -178,10 +178,28 @@ describe('AtasRegistroPrecos', () => {
     expect(screen.queryByRole('button', { name: /Exportar/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/ata\(s\) no filtro atual/)).not.toBeInTheDocument();
     expect(screen.queryByText(/a empenhar/i)).not.toBeInTheDocument();
-    expect(await screen.findByText('Aceita adesão · 1/2 itens')).toBeInTheDocument();
-    expect(screen.getByText('Saldo 60 de 80 (limite)')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Aceita adesão?' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Aceita adesão')).toBeInTheDocument();
+    expect(screen.queryByText('Saldo 60 de 80 (limite)')).not.toBeInTheDocument();
     expect(screen.getByText('Vence em 20 dias')).toBeInTheDocument();
     expect(await screen.findByText(/Dados atualizados há 2 horas/)).toBeInTheDocument();
+  });
+
+  it('exibe icone negativo na coluna Aceita adesao? quando nenhum item aceita adesao', async () => {
+    mockedService.listAdesaoResumoDasAtas.mockResolvedValue({
+      '158366-00002/2026': {
+        itensSincronizados: 2,
+        itensAceitamAdesao: 0,
+        itensNaoAceitamAdesao: 2,
+        itensComSaldoAdesao: 0,
+        qtdLimiteAdesaoTotal: 0,
+        saldoAdesoesTotal: 0,
+        temAdesaoSincronizada: true,
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByLabelText('Não aceita adesão')).toBeInTheDocument();
   });
 
   it('revela os itens correspondentes abaixo da ata ao digitar na busca, com preco e dados de adesao', async () => {
