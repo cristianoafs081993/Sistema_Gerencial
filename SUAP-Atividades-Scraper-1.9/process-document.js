@@ -2682,10 +2682,18 @@
     const match = raw.match(/(\d{4}(?:NP|RP)\d+)$/i);
     return match ? match[1].toUpperCase() : raw;
   }
+  function formatBeneficiaryDocCopyValue(id) {
+    const code = formatBeneficiaryDocCode(id);
+    const match = code.match(/(\d{6})$/);
+    if (match) return match[1];
+    const digits = code.replace(/\D/g, '');
+    return digits.length >= 6 ? digits.slice(-6) : code;
+  }
   function createBeneficiaryDocRow(item, { rowClass = 'suape-bdocs-row', includeDetails = false } = {}) {
     const row = createElement('div', rowClass);
     const main = createElement('div', 'suape-bdocs-main');
     const code = formatBeneficiaryDocCode(item.id);
+    const copyValue = formatBeneficiaryDocCopyValue(item.id);
     const top = createElement('div', 'suape-bdocs-top');
     top.appendChild(createElement('span', 'suape-bdocs-code', code));
     const badge = createElement('span', 'suape-bdocs-badge', item.estado || 'Pendente');
@@ -2699,8 +2707,9 @@
     main.append(top, meta);
     const copy = createElement('button', 'suape-copy', '⧉');
     copy.type = 'button';
-    copy.setAttribute('aria-label', `Copiar ${code}`);
-    copy.addEventListener('click', () => void copyText(code, copy));
+    copy.title = `Copiar ${copyValue}`;
+    copy.setAttribute('aria-label', `Copiar ${copyValue}`);
+    copy.addEventListener('click', () => void copyText(copyValue, copy));
     row.append(main, copy);
     return row;
   }

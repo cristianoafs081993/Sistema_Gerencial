@@ -1960,6 +1960,15 @@ describe('process-document 1.9', () => {
     const previewCodes = [...(rpsSection?.querySelectorAll('.suape-bdocs-code') ?? [])].map((el) => el.textContent);
     expect(previewCodes).toEqual(['2026RP000099', '2026NP000010']);
 
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const cardCopyButtons = [...(rpsSection?.querySelectorAll<HTMLButtonElement>('.suape-bdocs-row .suape-copy') ?? [])];
+    expect(cardCopyButtons).toHaveLength(2);
+    cardCopyButtons[0].click();
+    cardCopyButtons[1].click();
+    expect(writeText).toHaveBeenNthCalledWith(1, '000099');
+    expect(writeText).toHaveBeenNthCalledWith(2, '000010');
+
     const openAllBtn = [...(rpsSection?.querySelectorAll('button') ?? [])].find((btn) => btn.textContent?.includes('Ver todas (6)'));
     expect(openAllBtn).toBeTruthy();
     (openAllBtn as HTMLButtonElement).click();
@@ -1972,6 +1981,12 @@ describe('process-document 1.9', () => {
     (pendingChip as HTMLButtonElement).click();
     expect(modal?.querySelectorAll('.suape-bdocs-modal-row')).toHaveLength(1);
     expect(modal).toHaveTextContent('2026RP000099');
+
+    writeText.mockClear();
+    const modalCopyBtn = modal?.querySelector<HTMLButtonElement>('.suape-bdocs-modal-row .suape-copy');
+    expect(modalCopyBtn?.getAttribute('aria-label')).toBe('Copiar 000099');
+    modalCopyBtn?.click();
+    expect(writeText).toHaveBeenCalledWith('000099');
 
     const loadMoreBtn = [...(modal?.querySelectorAll('button') ?? [])].find((btn) => btn.textContent === 'Carregar mais');
     expect(loadMoreBtn).toBeTruthy();
