@@ -1152,14 +1152,10 @@ export function CommandPalette({
 
                     <div className="text-right shrink-0">
                       <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block">Saldo Disponível</span>
-                      <span className="font-mono font-extrabold text-sm text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      <span className="font-mono font-extrabold text-sm text-success tabular-nums">
                         {formatCurrency(saldo)}
                       </span>
                     </div>
-
-                    <CommandShortcut className="hidden sm:inline-flex opacity-0 group-data-[selected=true]:opacity-100 transition-opacity text-xs font-semibold text-primary">
-                      Abrir ↵
-                    </CommandShortcut>
                   </CommandItem>
                 );
               })}
@@ -1267,15 +1263,11 @@ export function CommandPalette({
                           {formatCurrency(contrato.valor || 0)}
                         </span>
                         {contrato.empenhado > 0 || contrato.aLiquidar > 0 || contrato.empenhosCount > 0 ? (
-                          <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold block mt-0.5 tabular-nums">
+                          <span className="text-[10px] font-mono text-success font-semibold block mt-0.5 tabular-nums">
                             A liquidar: {formatCurrency(contrato.aLiquidar)}
                           </span>
                         ) : null}
                       </div>
-
-                      <CommandShortcut className="hidden sm:inline-flex opacity-0 group-data-[selected=true]:opacity-100 transition-opacity text-xs font-semibold text-blue-600">
-                        Ver ↵
-                      </CommandShortcut>
                     </CommandItem>
                   );
                 })}
@@ -1371,9 +1363,6 @@ export function CommandPalette({
                                 {formatCurrency(documento.valor_original)}
                               </span>
                             </div>
-                            <CommandShortcut className="hidden sm:inline-flex opacity-0 group-data-[selected=true]:opacity-100 transition-opacity text-xs font-semibold text-primary">
-                              Detalhes ↵
-                            </CommandShortcut>
                           </CommandItem>
                         );
                       })}
@@ -1444,7 +1433,7 @@ export function CommandPalette({
                       </div>
                       <p className="text-xs text-muted-foreground font-medium truncate mt-1">Abrir consulta no SUAP</p>
                     </div>
-                    <CommandShortcut className="hidden sm:inline-flex opacity-0 group-data-[selected=true]:opacity-100 transition-opacity text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    <CommandShortcut className="hidden sm:inline-flex opacity-0 group-data-[selected=true]:opacity-100 transition-opacity text-[10px] font-semibold text-primary">
                       Enter · Ctrl+Enter nova aba
                     </CommandShortcut>
                   </CommandItem>
@@ -1597,7 +1586,7 @@ export function CommandPalette({
                     <LogOut className="h-4 w-4" />
                   </div>
                   <div className="flex-1 min-w-0 font-semibold text-sm">Encerrar Sessão</div>
-                  <CommandShortcut className="text-rose-600">↵</CommandShortcut>
+                  <CommandShortcut className="text-destructive">↵</CommandShortcut>
                 </CommandItem>
               </CommandGroup>
             </>
