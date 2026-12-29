@@ -2136,4 +2136,75 @@ describe('process-document 1.9', () => {
     sendSnapshot({ val_nf: 'R$ 800,00', notas_fiscais: [] });
     expect(document.querySelectorAll('a[data-action="open-contratos-fatura"]')).toHaveLength(0);
   });
+
+  it('exibe deducao consolidada no bloco Documento e pagamento (Layout A) com copia rapida de DARF, natureza e valor', async () => {
+    const win = window as typeof window & Record<string, unknown>;
+    win.eval(readFileSync(extensionFixturePath('siafi-deduction-rules.js'), 'utf8'));
+    win.__SIAGES_DEDUCTION_INVENTORY__ = JSON.parse(readFileSync(extensionFixturePath('siafi-inventario-deducoes.json'), 'utf8'));
+    localValues['siages-extension-session'] = {
+      accessToken: 'token-cn',
+      refreshToken: 'refresh-cn',
+      expiresAt: Date.now() / 1000 + 3600,
+      campusUasg: '158366',
+      user: { email: 'servidor@ifrn.edu.br' },
+    };
+    const api = loadProcessScript();
+    await api.installToolkit();
+    await waitFor(() => expect(document.getElementById('siages-suap-finance-frame')).toBeTruthy());
+    const frame = document.getElementById('siages-suap-finance-frame') as HTMLIFrameElement;
+    const currentSuapId = api.getProcessId() || '321';
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://www.siages.com.br',
+      source: frame.contentWindow,
+      data: {
+        source: 'siages',
+        type: 'siages:suap-process-snapshot',
+        version: 1,
+        payload: {
+          fallback: { suapId: currentSuapId, processNumber: '23035.000505.2026-11' },
+          process: {
+            suapId: currentSuapId,
+            numProcesso: '23035.000505.2026-11',
+            status: 'success',
+            beneficiario: 'COMPANHIA DE AGUAS E ESGOTOS DO RIO GRANDE DO NORTE',
+            cpfCnpj: '08.334.385/0001-35',
+            contrato: '00374/2024',
+            dadosCompletos: {
+              val_nf: '304.80',
+              notas_fiscais: [{ numero: '003982289', data_emissao: '07/11/2026', valor: '304.80' }],
+            },
+          },
+        },
+      },
+    }));
+
+    const box = document.querySelector('.suape-deduction-box');
+    expect(box).toBeTruthy();
+    expect(box).toHaveTextContent('Dedução consolidada');
+    expect(box).toHaveTextContent('DARF 6243');
+    expect(box).toHaveTextContent('Nat. 17028');
+    expect(box).toHaveTextContent('3,00%');
+    expect(box).toHaveTextContent('R$ 9,14');
+    expect(box).toHaveTextContent('DARF 6228');
+    expect(box).toHaveTextContent('R$ 3,05');
+    expect(box).toHaveTextContent('DARF 6230');
+    expect(box).toHaveTextContent('R$ 1,98');
+    expect(box).toHaveTextContent('Total (4,65%): R$ 14,17');
+    expect(box).toHaveTextContent('Líq. R$ 290,63');
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar DARF 6243"]')?.click();
+    box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar natureza 17028"]')?.click();
+    box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar valor da dedução 6243"]')?.click();
+    box?.querySelector<HTMLButtonElement>('button[aria-label="Copiar total retido"]')?.click();
+    expect(writeText).toHaveBeenNthCalledWith(1, '6243');
+    expect(writeText).toHaveBeenNthCalledWith(2, '17028');
+    expect(writeText).toHaveBeenNthCalledWith(3, '9,14');
+    expect(writeText).toHaveBeenNthCalledWith(4, '14,17');
+
+    delete win.__SIAGES_DEDUCTION_INVENTORY__;
+    delete win.SiagesSiafiDeductionRules;
+  });
 });

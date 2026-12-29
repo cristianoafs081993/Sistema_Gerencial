@@ -9,6 +9,7 @@
   let uploadMode = false, uploadGeneration = 0;
   let objectUrls = [];
   let returnFocus = null;
+  let auditInventoryCache = null;
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   const byId = id => document.getElementById(id);
   const root = () => byId(core.TABS);
@@ -251,12 +252,12 @@
     return btoa(binary);
   }
   // printup: entrega o PDF ao worker, que o guarda no SIAGES e abre o upload do processo no SUAP.
-  async function sendToSuap(record, name, pdfBytes) {
+  async function sendToSuap(record, name, pdfBytes, options = {}) {
     const generation = ++uploadGeneration;
     const line = toolbar.querySelector('[data-suap-upload]'), actions = toolbar.querySelector('[data-suap-actions]');
     const report = text => { if (generation !== uploadGeneration) return; line.hidden = false; line.textContent = text; };
     // Cópia local primeiro: se a rede ou a sessão SIAGES falharem, o arquivo já está em Downloads para o seletor do SUAP.
-    toolbar.querySelector('[data-results] a[download$=".pdf"]')?.click();
+    if (!options.skipLocalDownload) toolbar.querySelector('[data-results] a[download$=".pdf"]')?.click();
     const local = `Cópia salva no computador (${name}.pdf).`;
     const process = processNumber(record);
     if (process.replace(/\D/g, '').length !== 17) { report(`${local} O DH não informa o processo em Dados Básicos; anexe o PDF manualmente no SUAP.`); return; }
@@ -282,6 +283,62 @@
     });
     actions.replaceChildren(here);
   }
+  async function loadAuditInventory(record) {
+    if (globalThis.__SIAGES_DEDUCTION_INVENTORY__) return globalThis.__SIAGES_DEDUCTION_INVENTORY__;
+    if (auditInventoryCache) return auditInventoryCache;
+    if (typeof chrome?.runtime?.getURL !== 'function' || typeof fetch !== 'function') return null;
+    const creditor = basicField(record, /:credorDevedor$/, /^codigo do credor/).replace(/\D/g, '');
+    const hasDedSection = (record.sections || []).some(s => s.key === 'deducoes' && s.status === 'captured');
+    if (!hasDedSection && (creditor.length !== 14 || creditor === '00000000000191')) return null;
+    try {
+      const response = await fetch(chrome.runtime.getURL('siafi-inventario-deducoes.json'));
+      if (!response?.ok) return null;
+      const data = await response.json();
+      if (data && Array.isArray(data.credores)) auditInventoryCache = data;
+      return auditInventoryCache;
+    } catch (_) {
+      return null;
+    }
+  }
+  async function runCaptureAudit(record) {
+    const rules = globalThis.SiagesSiafiDeductionRules;
+    if (rules?.auditCaptureRecord) {
+      const inventory = await loadAuditInventory(record);
+      return rules.auditCaptureRecord(record, { inventory });
+    }
+    const fallback = [];
+    for (const predoc of record.predocs || []) {
+      if (predoc.status === 'missing' || predoc.filled === false) {
+        const where = predoc.sectionKey === 'dados-pagamento' ? 'pagamento' : predoc.sectionKey === 'deducoes' ? 'dedução' : (predoc.sectionKey || 'documento');
+        fallback.push({ severity: 'error', category: 'predoc-missing', message: `Pré-doc de ${where} sem preenchimento: ${core.clean(predoc.row) || predoc.id}.` });
+      }
+    }
+    return fallback;
+  }
+  function renderAlerts(alerts) {
+    const box = toolbar?.querySelector('[data-alerts]');
+    if (!box) return;
+    box.replaceChildren();
+    if (!Array.isArray(alerts) || !alerts.length) {
+      box.hidden = true;
+      return;
+    }
+    const errors = alerts.filter(a => a.severity === 'error').length;
+    box.dataset.severity = errors > 0 ? 'error' : 'warning';
+    const heading = document.createElement('strong');
+    heading.textContent = errors > 0
+      ? `Alertas na conferência (${alerts.length})`
+      : `Pontos de atenção (${alerts.length})`;
+    const list = document.createElement('ul');
+    alerts.forEach(alert => {
+      const item = document.createElement('li');
+      item.dataset.severity = alert.severity || 'warning';
+      item.textContent = alert.message;
+      list.appendChild(item);
+    });
+    box.append(heading, list);
+    box.hidden = false;
+  }
   function downloads(record, pages) {
     objectUrls.forEach(url => URL.revokeObjectURL(url)); objectUrls = [];
     const name = fileName(record);
@@ -305,6 +362,7 @@
     uploadGeneration++;
     toolbar.querySelector('[data-suap-upload]').hidden = true;
     toolbar.querySelector('[data-suap-actions]').replaceChildren();
+    renderAlerts([]);
     const refuse = message => { status(message); return { ok: false, error: message }; };
     if (modal()) return refuse('Retorne do pré-doc antes de iniciar a captura.');
     if (pendingEdits()) return refuse('Conclua a edição da aba no SIAFI antes de capturar.');
@@ -339,13 +397,20 @@
       lastRecord.finishedAt = new Date().toISOString();
     }
     if (failure) return refuse(`Não foi gerado comprovante: ${failure.message}`);
+    const alerts = await runCaptureAudit(lastRecord);
+    lastRecord.alerts = alerts;
+    renderAlerts(alerts);
     let files;
     try {
       files = downloads(lastRecord, pages);
-      status(lastRecord.status === 'complete' ? 'Captura pronta. O PDF foi baixado; baixe o JSON se precisar.' : `Captura parcial: ${lastRecord.warnings.join(' ')} Confira os avisos no JSON.`);
+      const alertNotice = alerts.length ? ` ${alerts.length} alerta(s) encontrado(s) na conferência.` : '';
+      status(lastRecord.status === 'complete'
+        ? `Captura pronta. O PDF foi baixado; baixe o JSON se precisar.${alertNotice}`
+        : `Captura parcial: ${lastRecord.warnings.join(' ')} Confira os avisos no JSON.${alertNotice}`);
     } catch (error) { return refuse(`Falha ao gerar os arquivos: ${error.message}`); }
     // print baixa o PDF sozinho; no printup, sendToSuap faz esse download antes do envio.
     let download = null;
+    const criticalAlerts = alerts.filter(alert => alert.severity === 'error');
     if (options?.batch) {
       // prints (lote): o worker salva pelo chrome.downloads, sem o aviso de "vários downloads" do Chrome,
       // que expira se não for respondido. Na falta da API, volta ao download pelo link.
@@ -353,11 +418,27 @@
         download = await chrome.runtime.sendMessage({ source: 'siages-siafi-evidence', type: 'download', fileName: `${files.name}.pdf`, pdfBase64: toBase64(files.pdfBytes) });
       } catch (error) { download = { ok: false, error: error.message }; }
       if (!download?.ok) toolbar.querySelector('[data-results] a[download$=".pdf"]')?.click();
+    } else if (uploadMode && criticalAlerts.length > 0) {
+      toolbar.querySelector('[data-results] a[download$=".pdf"]')?.click();
+      const line = toolbar.querySelector('[data-suap-upload]');
+      const actions = toolbar.querySelector('[data-suap-actions]');
+      line.hidden = false;
+      line.textContent = `Cópia salva no computador (${files.name}.pdf). Envio ao SUAP pausado por ${criticalAlerts.length} alerta(s) crítico(s). Revise os alertas acima antes de anexar.`;
+      const forceBtn = document.createElement('button');
+      forceBtn.type = 'button';
+      forceBtn.dataset.forceUpload = 'true';
+      forceBtn.textContent = 'Enviar ao SUAP mesmo assim';
+      forceBtn.addEventListener('click', () => {
+        forceBtn.disabled = true;
+        actions.replaceChildren();
+        void sendToSuap(lastRecord, files.name, files.pdfBytes, { skipLocalDownload: true });
+      });
+      actions.replaceChildren(forceBtn);
     } else if (uploadMode) await sendToSuap(lastRecord, files.name, files.pdfBytes);
     else toolbar.querySelector('[data-results] a[download$=".pdf"]')?.click();
     // prints (lote) fecha a janela para seguir ao próximo DH.
     if (options?.batch) close();
-    return { ok: true, status: lastRecord.status, fileName: `${files.name}.pdf`, downloaded: Boolean(download?.ok), warnings: lastRecord.warnings.slice() };
+    return { ok: true, status: lastRecord.status, fileName: `${files.name}.pdf`, downloaded: Boolean(download?.ok), warnings: lastRecord.warnings.slice(), alerts: alerts.slice() };
   }
   function blockDuringCapture(event) {
     if (running && event.type === 'keydown' && event.key === 'Escape') {
@@ -377,7 +458,7 @@
   function show() {
     if (!toolbar) {
       toolbar = document.createElement('div'); toolbar.id = ID; toolbar.hidden = true;
-      toolbar.innerHTML = '<section role="dialog" aria-modal="true" aria-labelledby="siages-evidence-title"><div class="siages-evidence-header"><strong id="siages-evidence-title">Comprovante da liquidação</strong><button type="button" data-close aria-label="Fechar comprovante">Fechar</button></div><label><input type="checkbox" checked> Incluir pré-docs preenchidos</label><div class="siages-evidence-actions"><button type="button" data-start>Nova captura</button><button type="button" data-cancel hidden>Cancelar captura</button><span data-results></span></div><p role="status" aria-live="polite">Gera PDF das telas e dados em JSON neste navegador.</p><p data-suap-upload aria-live="polite" hidden></p><div class="siages-evidence-actions" data-suap-actions></div></section>';
+      toolbar.innerHTML = '<section role="dialog" aria-modal="true" aria-labelledby="siages-evidence-title"><div class="siages-evidence-header"><strong id="siages-evidence-title">Comprovante da liquidação</strong><button type="button" data-close aria-label="Fechar comprovante">Fechar</button></div><label><input type="checkbox" checked> Incluir pré-docs preenchidos</label><div class="siages-evidence-actions"><button type="button" data-start>Nova captura</button><button type="button" data-cancel hidden>Cancelar captura</button><span data-results></span></div><div data-alerts role="alert" hidden></div><p role="status" aria-live="polite">Gera PDF das telas e dados em JSON neste navegador.</p><p data-suap-upload aria-live="polite" hidden></p><div class="siages-evidence-actions" data-suap-actions></div></section>';
       toolbar.querySelector('[data-start]').addEventListener('click', () => { void start(); });
       toolbar.querySelector('[data-cancel]').addEventListener('click', cancelCapture);
       toolbar.querySelector('[data-close]').addEventListener('click', close);

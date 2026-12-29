@@ -73,6 +73,140 @@
   let documentAnalysisObserver = null;
   let documentAnalysisCleanup = null;
   let suapThemeWatcherDispose = null;
+  let deductionInventoryCache = null;
+  let deductionInventoryPromise = null;
+
+  function getDeductionRules() {
+    return globalThis.SiagesSiafiDeductionRules || null;
+  }
+  function getLoadedDeductionInventory() {
+    if (globalThis.__SIAGES_DEDUCTION_INVENTORY__) return globalThis.__SIAGES_DEDUCTION_INVENTORY__;
+    return deductionInventoryCache;
+  }
+  function ensureDeductionInventoryLoaded() {
+    if (getLoadedDeductionInventory()) return;
+    if (deductionInventoryPromise || typeof chrome?.runtime?.getURL !== 'function' || typeof fetch !== 'function') return;
+    deductionInventoryPromise = Promise.resolve()
+      .then(() => fetch(chrome.runtime.getURL('siafi-inventario-deducoes.json')))
+      .then((response) => (response?.ok ? response.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.credores)) {
+          deductionInventoryCache = data;
+          if (state.snapshot && document.getElementById(ROOT_ID)) renderSummary();
+        }
+      })
+      .catch(() => undefined);
+  }
+  function resolveGrossBaseValue(full, invoices) {
+    const rules = getDeductionRules();
+    if (!rules) return full?.val_nf || '';
+    const direct = rules.centsFrom(full?.val_nf);
+    if (direct !== null && direct > 0n) return direct;
+    if (Array.isArray(invoices) && invoices.length > 0) {
+      const parsed = invoices.map((inv) => rules.centsFrom(inv?.valor)).filter((c) => c !== null && c > 0n);
+      if (parsed.length === invoices.length) return parsed.reduce((sum, c) => sum + c, 0n);
+    }
+    return null;
+  }
+  function createCompactCopyChip(label, copyValue, titleText) {
+    const btn = createElement('button', 'suape-deduction-chip', label);
+    btn.type = 'button';
+    btn.title = titleText || `Copiar ${copyValue}`;
+    btn.setAttribute('aria-label', titleText || `Copiar ${copyValue}`);
+    btn.addEventListener('click', () => void copyText(copyValue, btn));
+    return btn;
+  }
+  function appendConsolidatedDeduction(section, process, full, invoices, taxes) {
+    const rules = getDeductionRules();
+    const cnpj = String(process?.cpfCnpj || '').replace(/\D/g, '');
+    if (!rules || cnpj.length !== 14) return;
+    const inventory = getLoadedDeductionInventory();
+    if (!inventory) {
+      ensureDeductionInventoryLoaded();
+      return;
+    }
+    const baseCents = resolveGrossBaseValue(full, invoices);
+    const plan = rules.resolveSupplierDeduction(inventory, cnpj, baseCents);
+    if (!plan) return;
+
+    const box = createElement('div', 'suape-deduction-box');
+    const head = createElement('div', 'suape-deduction-header');
+    const title = plan.mode === 'alternatives' ? 'Dedução (conferir objeto)' : 'Dedução consolidada';
+    head.appendChild(createElement('span', 'suape-deduction-title', title));
+    if (plan.baseBr) head.appendChild(createElement('span', 'suape-deduction-base', `Base R$ ${plan.baseBr}`));
+    box.appendChild(head);
+
+    if (taxes?.optante_simples_nacional) {
+      box.appendChild(createElement('p', 'suape-deduction-warn', 'Optante pelo Simples Nacional — conferir dispensa de retenção.'));
+    }
+
+    const list = createElement('div', 'suape-deduction-list');
+    plan.items.forEach((item) => {
+      const row = createElement('div', 'suape-deduction-item');
+      const left = createElement('div', 'suape-deduction-codes');
+      left.appendChild(createCompactCopyChip(`DARF ${item.code}`, item.code, `Copiar DARF ${item.code}`));
+      if (item.nature) left.appendChild(createCompactCopyChip(`Nat. ${item.nature}`, item.nature, `Copiar natureza ${item.nature}`));
+      left.appendChild(createElement('span', 'suape-deduction-rate', item.rateDisplay));
+
+      const right = createElement('div', 'suape-deduction-amount');
+      if (item.amountBr) {
+        right.appendChild(createElement('span', 'suape-deduction-value', `R$ ${item.amountBr}`));
+        const copyVal = createElement('button', 'suape-copy', '⧉');
+        copyVal.type = 'button';
+        copyVal.title = `Copiar valor da dedução ${item.code} (${item.amountPlain})`;
+        copyVal.setAttribute('aria-label', `Copiar valor da dedução ${item.code}`);
+        copyVal.addEventListener('click', () => void copyText(item.amountPlain, copyVal));
+        right.appendChild(copyVal);
+      } else {
+        right.appendChild(createElement('span', 'suape-deduction-value', '—'));
+      }
+      row.append(left, right);
+      list.appendChild(row);
+    });
+
+    if (plan.inss) {
+      const row = createElement('div', 'suape-deduction-item suape-deduction-inss');
+      const left = createElement('div', 'suape-deduction-codes');
+      left.appendChild(createCompactCopyChip(`INSS ${plan.inss.code}`, plan.inss.code, `Copiar código INSS ${plan.inss.code}`));
+      left.appendChild(createElement('span', 'suape-deduction-rate', `${plan.inss.rateDisplay} ref.`));
+      const right = createElement('div', 'suape-deduction-amount');
+      if (plan.inss.amountBr) {
+        right.appendChild(createElement('span', 'suape-deduction-value', `R$ ${plan.inss.amountBr}`));
+        const copyVal = createElement('button', 'suape-copy', '⧉');
+        copyVal.type = 'button';
+        copyVal.title = `Copiar referência INSS (${plan.inss.amountPlain})`;
+        copyVal.setAttribute('aria-label', 'Copiar referência INSS');
+        copyVal.addEventListener('click', () => void copyText(plan.inss.amountPlain, copyVal));
+        right.appendChild(copyVal);
+      }
+      row.append(left, right);
+      list.appendChild(row);
+    }
+
+    box.appendChild(list);
+
+    if (plan.mode === 'split' && plan.totalBr) {
+      const totalRow = createElement('div', 'suape-deduction-total');
+      const totalLabel = createElement(
+        'span',
+        '',
+        `Total (${plan.totalRateDisplay}): R$ ${plan.totalBr}${plan.netBr ? ` · Líq. R$ ${plan.netBr}` : ''}`,
+      );
+      const copyTotal = createElement('button', 'suape-copy', '⧉');
+      copyTotal.type = 'button';
+      copyTotal.title = `Copiar total retido (${plan.totalPlain})`;
+      copyTotal.setAttribute('aria-label', 'Copiar total retido');
+      copyTotal.addEventListener('click', () => void copyText(plan.totalPlain, copyTotal));
+      totalRow.append(totalLabel, copyTotal);
+      box.appendChild(totalRow);
+    } else if (plan.mode === 'single' && plan.netBr) {
+      const netRow = createElement('div', 'suape-deduction-total');
+      netRow.appendChild(createElement('span', '', `Líquido estimado: R$ ${plan.netBr}`));
+      box.appendChild(netRow);
+    }
+
+    section.appendChild(box);
+  }
 
   function cleanText(value) { return value ? String(value).replace(/\s+/g, ' ').trim() : ''; }
   function normalizeDocumentReviewText(value) {
@@ -1359,6 +1493,7 @@
           appendCopyRow(section, `Emissão${suffix}`, invoice.data_emissao);
           appendCopyRow(section, `Valor NF${suffix}`, invoice.valor);
         });
+        appendConsolidatedDeduction(section, process, full, invoices, taxes);
         contratosNotes(full.contratos_instrumento_cobranca).forEach((text) => section.appendChild(createElement('p', 'suape-beneficiary-note', text)));
       });
       if (isSummaryBlockVisible('dados-bancarios')) appendSection(container, 'Dados bancários', (section) => {

@@ -639,6 +639,12 @@ async function lookupSiafiDeductionProcess(processNumber) {
   };
 }
 
+const BUILTIN_SPLIT_DARF_RATES = Object.freeze({
+  '6228': Object.freeze({ documento_id: 'in-rfb-1234-individual', codigo_receita: '6228', ir: 0, csll: 1.00, cofins: 0, pis_pasep: 0, percentual_total: 1.00 }),
+  '6230': Object.freeze({ documento_id: 'in-rfb-1234-individual', codigo_receita: '6230', ir: 0, csll: 0, cofins: 0, pis_pasep: 0.65, percentual_total: 0.65 }),
+  '6243': Object.freeze({ documento_id: 'in-rfb-1234-individual', codigo_receita: '6243', ir: 0, csll: 0, cofins: 3.00, pis_pasep: 0, percentual_total: 3.00 }),
+});
+
 async function lookupSiafiDdf055Rate(code) {
   const normalizedCode = String(code || '').replace(/\D/g, '');
   if (!/^\d{4}$/.test(normalizedCode)) throw new Error('Informe um código DARF de quatro dígitos para consultar a alíquota.');
@@ -646,9 +652,10 @@ async function lookupSiafiDdf055Rate(code) {
   if (!session?.accessToken) throw new Error('Entre no SIAGES para consultar a alíquota cadastrada.');
   const query = `referencias_retencao_aliquotas?select=documento_id,codigo_receita,ir,csll,cofins,pis_pasep,percentual_total&documento_id=eq.coad-orientacao&codigo_receita=eq.${encodeURIComponent(normalizedCode)}&limit=2`;
   const rows = await fetchSupabaseRest(query, session.accessToken);
-  if (!Array.isArray(rows) || rows.length === 0) throw new Error(`Não há alíquota cadastrada para o código ${normalizedCode}.`);
-  if (rows.length > 1) throw new Error(`Há mais de uma alíquota cadastrada para o código ${normalizedCode}; confira a fonte antes de calcular.`);
-  return rows[0];
+  if (Array.isArray(rows) && rows.length === 1) return rows[0];
+  if (Array.isArray(rows) && rows.length > 1) throw new Error(`Há mais de uma alíquota cadastrada para o código ${normalizedCode}; confira a fonte antes de calcular.`);
+  if (BUILTIN_SPLIT_DARF_RATES[normalizedCode]) return { ...BUILTIN_SPLIT_DARF_RATES[normalizedCode] };
+  throw new Error(`Não há alíquota cadastrada para o código ${normalizedCode}.`);
 }
 
 const PROCESS_REGISTRY_SOURCE = 'suape-process-registry';

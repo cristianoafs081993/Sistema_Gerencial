@@ -126,6 +126,22 @@
 .suape-lc-facts { color: var(--suape-muted); font-weight: 700; }
 .suape-lc-warning { padding: 6px 8px; border-radius: 7px; background: var(--suape-primary-soft); color: var(--suape-text); }
 .suape-beneficiary-note { margin: 6px 10px 8px; padding: 6px 8px; border-radius: 7px; background: var(--suape-primary-soft); color: var(--suape-text); font-size: 11px; line-height: 1.35; }
+.suape-deduction-box { padding: 8px 10px; border-top: 1px solid var(--suape-border); display: grid; gap: 6px; background: var(--suape-surface); }
+.suape-deduction-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.suape-deduction-title { color: var(--suape-heading, var(--suape-primary)); font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.suape-deduction-base { color: var(--suape-muted); font-size: 10px; font-family: "IBM Plex Mono", Consolas, monospace; }
+.suape-deduction-warn { margin: 0; padding: 5px 7px; border-radius: 6px; background: rgba(217, 119, 6, 0.14); color: #b45309; font-size: 10.5px; font-weight: 600; line-height: 1.35; }
+#siages-suap-toolkit[data-theme="dark"] .suape-deduction-warn { color: #fbbf24; }
+.suape-deduction-list { display: grid; gap: 5px; }
+.suape-deduction-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 7px; border: 1px solid var(--suape-border); border-radius: 7px; background: var(--suape-bg); }
+.suape-deduction-inss { border-style: dashed; }
+.suape-deduction-codes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.suape-deduction-chip { display: inline-flex; align-items: center; border: 1px solid var(--suape-border); border-radius: 5px; padding: 2px 5px; background: var(--suape-surface); color: var(--suape-text); font: 700 10.5px/1.2 "IBM Plex Mono", Consolas, monospace; cursor: pointer; }
+.suape-deduction-chip:hover, .suape-deduction-chip:focus-visible { border-color: var(--suape-primary); color: var(--suape-primary); outline: none; }
+.suape-deduction-rate { color: var(--suape-muted); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.suape-deduction-amount { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.suape-deduction-value { color: var(--suape-text); font: 700 11.5px/1.2 "IBM Plex Mono", Consolas, monospace; white-space: nowrap; }
+.suape-deduction-total { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 4px; border-top: 1px dashed var(--suape-border); color: var(--suape-muted); font-size: 10.5px; font-weight: 700; }
 .suape-lc-card[data-stage="error"] .suape-lc-message { color: var(--suape-danger); }
 .suape-lc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .suape-lc-actions .suape-button { min-height: 32px; padding: 6px 10px; text-decoration: none; font-size: 11px; }

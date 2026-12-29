@@ -120,8 +120,15 @@
     const log = root.querySelector('[data-log]');
     log.replaceChildren(...(state?.results || []).map(result => {
       const item = document.createElement('li');
-      item.textContent = result.ok ? `${result.code}: ${result.fileName || 'capturado'}${result.status === 'partial' ? ' (parcial)' : ''}${result.downloaded === false ? ' (salvo pelo link do navegador)' : ''}` : `${result.code}: ${result.error}`;
+      const alertList = Array.isArray(result.alerts) ? result.alerts : [];
+      const alertSummary = alertList.length
+        ? ` — ${alertList.length} alerta(s): ${alertList.map(a => a.message).join(' | ')}`
+        : '';
+      item.textContent = result.ok
+        ? `${result.code}: ${result.fileName || 'capturado'}${result.status === 'partial' ? ' (parcial)' : ''}${result.downloaded === false ? ' (salvo pelo link do navegador)' : ''}${alertSummary}`
+        : `${result.code}: ${result.error}`;
       if (!result.ok) item.dataset.error = 'true';
+      else if (alertList.length) item.dataset.alert = alertList.some(a => a.severity === 'error') ? 'error' : 'warning';
       return item;
     }));
     root.querySelector('[data-stop]').hidden = !state?.active;

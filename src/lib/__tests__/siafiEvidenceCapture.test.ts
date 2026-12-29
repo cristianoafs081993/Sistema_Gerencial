@@ -332,6 +332,37 @@ describe('coletor completo de comprovantes SIAFI',()=>{
     expect(api.getRecord().status).toBe('partial');expect(api.getRecord().predocs[0].status).toBe('missing');
     expect(screenshots).toHaveBeenCalledTimes(3);expect(confirm).not.toHaveBeenCalled();
     expect(document.querySelector('[role="status"]')).toHaveTextContent('Captura parcial');
+    const alertsBox = document.querySelector('#siages-siafi-evidence [data-alerts]');
+    expect(alertsBox).not.toHaveAttribute('hidden');
+    expect(alertsBox).toHaveTextContent(/Pré-doc de pagamento sem preenchimento/i);
+  });
+  it('pausa envio automatico no printup quando ha alerta critico e permite enviar mesmo assim', async () => {
+    const payment = document.getElementById(`${prefix}:abaDadosPagRecId`)!;
+    const prior = payment.onclick!;
+    payment.onclick = function (event) {
+      prior.call(this, event);
+      setTimeout(() => document.getElementById(`${prefix}:lista_DPgtoOB:0:btnPredoc`)?.classList.remove('checked'), 410);
+    };
+    const stageMessages: unknown[] = [];
+    screenshots.mockImplementation(async (msg: { type?: string }) => {
+      if (msg?.type === 'stage-upload') {
+        stageMessages.push(msg);
+        return { ok: true, opened: true, capture: { id: 'cap-1' } };
+      }
+      return { ok: true, dataUrl: 'data:image/png;base64,AAA=' };
+    });
+    const api = (window as TestWindow).__siagesSiafiEvidence!;
+    const task = api.start({ upload: true });
+    await vi.runAllTimersAsync();
+    await task;
+
+    expect(stageMessages).toHaveLength(0);
+    expect(document.querySelector('[data-suap-upload]')).toHaveTextContent(/Envio ao SUAP pausado/i);
+    const forceBtn = document.querySelector<HTMLButtonElement>('[data-force-upload="true"]');
+    expect(forceBtn).toBeTruthy();
+    forceBtn!.click();
+    await vi.runAllTimersAsync();
+    expect(stageMessages).toHaveLength(1);
   });
   it('cancelamento durante AJAX interrompe a coleta e restaura a aba',async()=>{
     const api=(window as TestWindow).__siagesSiafiEvidence!;

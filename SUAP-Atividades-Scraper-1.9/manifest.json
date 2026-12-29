@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SIAGES",
-  "version": "1.9.178",
+  "version": "1.9.179",
   "description": "Paleta Ctrl+K, resumo de processos, caminho BPMN, dados financeiros, atalhos e documentos com IA no SIAGES, SUAP e Comprasnet.",
   "permissions": [
     "activeTab",
@@ -197,6 +197,7 @@
       "js": [
         "extension-auth-client.js",
         "siafi-predoc-alert.js",
+        "siafi-deduction-rules.js",
         "siafi-deducoes-assistidas.js",
         "siafi-evidence-core.js",
         "siafi-evidence-pdf.js",
@@ -272,6 +273,7 @@
         "user-preferences.js",
         "invoice-dedupe.js",
         "suap-theme.js",
+        "siafi-deduction-rules.js",
         "process-classifier.js",
         "process-document.js"
       ],
