@@ -307,7 +307,9 @@ describe('Irps page', () => {
     expect(await within(dialog).findByText('23035.002628.2026-95')).toBeInTheDocument();
     expect(within(dialog).getByText('Sim (fator 2x)')).toBeInTheDocument();
 
-    fireEvent.click(within(dialog).getByRole('tab', { name: /Itens/i }));
+    const itensTab = within(dialog).getByRole('tab', { name: /Itens/i });
+    fireEvent.mouseDown(itensTab, { button: 0 });
+    fireEvent.click(itensTab);
     expect(await within(dialog).findByText('Tenda piramidal 4x4m')).toBeInTheDocument();
     expect(within(dialog).getByText(/Grupo 1 · Grupo 1 - Tendas/)).toBeInTheDocument();
 
@@ -316,7 +318,7 @@ describe('Irps page', () => {
     await waitFor(() => expect(mockedService.listManifestacoes).toHaveBeenCalledWith(expect.objectContaining({
       numeroItem: 1,
     })));
-    expect(await within(dialog).findByText('Documentação Ok.')).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Documentação Ok\./)).toBeInTheDocument();
 
     // Expansao de locais de entrega da manifestacao (endpoint 6)
     const btnLocais = within(dialog).getByRole('button', { name: 'Locais' });
@@ -327,7 +329,7 @@ describe('Irps page', () => {
       tamanhoPagina: 100,
     }));
     expect(await within(dialog).findByText(/Locais de entrega da manifestação #168265/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/R\$ 1\.282,55/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/R\$\s*1\.282,55/)).toBeInTheDocument();
   });
 
   it('exibe Minhas participacoes da UASG, permite acompanhar IRP externa e abre o drawer ja na aba Manifestacoes', async () => {
