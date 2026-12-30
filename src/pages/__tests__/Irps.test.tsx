@@ -296,6 +296,7 @@ describe('Irps page', () => {
       escopoIfrn: false,
       situacao: 'Aberta',
     })));
+    expect(screen.getByLabelText('Estado (UF)')).toBeInTheDocument();
   });
 
   it('abre o drawer completo com Resumo, Itens, Locais e Manifestacoes (com expansao de locais)', async () => {

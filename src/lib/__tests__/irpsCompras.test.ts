@@ -18,6 +18,8 @@ import {
   mapIrpResumo,
   matchesIrpSearch,
   normalizeIrpUasg,
+  normalizeIrpUf,
+  normalizeUasgCodePadded,
   parseIrpCodigoManual,
   resumirManifestacoes,
   sortIrpsByAberturaDesc,
@@ -28,6 +30,12 @@ describe('irpsCompras helpers', () => {
     expect(normalizeIrpUasg('158366')).toBe('158366');
     expect(normalizeIrpUasg('158.366')).toBe('158366');
     expect(normalizeIrpUasg('1583')).toBeNull();
+    expect(normalizeIrpUf('rn')).toBe('RN');
+    expect(normalizeIrpUf(' SP ')).toBe('SP');
+    expect(normalizeIrpUf('XX')).toBeNull();
+    expect(normalizeUasgCodePadded('90007')).toBe('090007');
+    expect(normalizeUasgCodePadded('158366')).toBe('158366');
+    expect(normalizeUasgCodePadded('')).toBeNull();
 
     const resumo = mapIrpResumo({
       uasgGerenciadora: '158366',

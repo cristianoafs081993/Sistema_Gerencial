@@ -243,6 +243,49 @@ function mapArtefatosDigitais(value: unknown): IrpArtefatoDigital[] {
   });
 }
 
+export const BRASIL_UFS: ReadonlyArray<{ sigla: string; nome: string }> = [
+  { sigla: 'AC', nome: 'Acre' },
+  { sigla: 'AL', nome: 'Alagoas' },
+  { sigla: 'AP', nome: 'Amapá' },
+  { sigla: 'AM', nome: 'Amazonas' },
+  { sigla: 'BA', nome: 'Bahia' },
+  { sigla: 'CE', nome: 'Ceará' },
+  { sigla: 'DF', nome: 'Distrito Federal' },
+  { sigla: 'ES', nome: 'Espírito Santo' },
+  { sigla: 'GO', nome: 'Goiás' },
+  { sigla: 'MA', nome: 'Maranhão' },
+  { sigla: 'MT', nome: 'Mato Grosso' },
+  { sigla: 'MS', nome: 'Mato Grosso do Sul' },
+  { sigla: 'MG', nome: 'Minas Gerais' },
+  { sigla: 'PA', nome: 'Pará' },
+  { sigla: 'PB', nome: 'Paraíba' },
+  { sigla: 'PR', nome: 'Paraná' },
+  { sigla: 'PE', nome: 'Pernambuco' },
+  { sigla: 'PI', nome: 'Piauí' },
+  { sigla: 'RJ', nome: 'Rio de Janeiro' },
+  { sigla: 'RN', nome: 'Rio Grande do Norte' },
+  { sigla: 'RS', nome: 'Rio Grande do Sul' },
+  { sigla: 'RO', nome: 'Rondônia' },
+  { sigla: 'RR', nome: 'Roraima' },
+  { sigla: 'SC', nome: 'Santa Catarina' },
+  { sigla: 'SP', nome: 'São Paulo' },
+  { sigla: 'SE', nome: 'Sergipe' },
+  { sigla: 'TO', nome: 'Tocantins' },
+];
+
+const BRASIL_UF_SET = new Set(BRASIL_UFS.map((item) => item.sigla));
+
+export function normalizeIrpUf(value: unknown): string | null {
+  const normalized = String(value ?? '').trim().toUpperCase();
+  return BRASIL_UF_SET.has(normalized) ? normalized : null;
+}
+
+export function normalizeUasgCodePadded(value: unknown): string | null {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (!digits || digits.length > 6) return null;
+  return digits.padStart(6, '0');
+}
+
 export function normalizeIrpUasg(value: unknown): string | null {
   const digits = String(value ?? '').replace(/\D/g, '');
   return digits.length === 6 ? digits : null;

@@ -10,6 +10,8 @@ import {
   mapIrpManifestacao,
   mapIrpResumo,
   normalizeIrpUasg,
+  normalizeIrpUf,
+  normalizeUasgCodePadded,
   sortIrpsByAberturaDesc,
   type IrpManifestacao,
   type IrpPageResult,
@@ -21,6 +23,11 @@ const COMPRAS_DADOS_ABERTOS_BASE = 'https://dadosabertos.compras.gov.br';
 const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_PAGE_SIZE = 500;
 const MIN_PAGE_SIZE = 10;
+const MAX_UF_UASG_PAGES = 15;
+const MAX_UF_IRP_PAGES = 15;
+const UF_UASG_CACHE_TTL_MS = 60 * 60_000;
+
+const uasgsByUfCache = new Map<string, { expiresAt: number; uasgs: Set<string> }>();
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -184,6 +191,47 @@ function buildIrpListFilterParams(body: IrpProxyRequest): Record<string, string>
   return params;
 }
 
+async function fetchUasgsByUf(uf: string): Promise<Set<string>> {
+  const now = Date.now();
+  const cached = uasgsByUfCache.get(uf);
+  if (cached && cached.expiresAt > now) {
+    return cached.uasgs;
+  }
+
+  const firstPage = await fetchComprasIrp('/modulo-uasg/1_consultarUasg', {
+    siglaUf: uf,
+    statusUasg: 'true',
+    pagina: '1',
+    tamanhoPagina: '500',
+  });
+
+  const uasgs = new Set<string>();
+  const collect = (items: unknown[] | undefined) => {
+    for (const raw of items ?? []) {
+      const code = normalizeUasgCodePadded((raw as Record<string, unknown> | null)?.codigoUasg);
+      if (code) uasgs.add(code);
+    }
+  };
+  collect(firstPage.resultado);
+
+  const totalPages = Math.min(Number(firstPage.totalPaginas ?? 1), MAX_UF_UASG_PAGES);
+  if (totalPages > 1) {
+    const pages = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
+    await mapWithConcurrency(pages, async (pagina) => {
+      const next = await fetchComprasIrp('/modulo-uasg/1_consultarUasg', {
+        siglaUf: uf,
+        statusUasg: 'true',
+        pagina: String(pagina),
+        tamanhoPagina: '500',
+      });
+      collect(next.resultado);
+    }, 4);
+  }
+
+  uasgsByUfCache.set(uf, { expiresAt: now + UF_UASG_CACHE_TTL_MS, uasgs });
+  return uasgs;
+}
+
 async function handleListar(body: IrpProxyRequest): Promise<IrpPageResult<IrpResumo> & { warnings?: string[] }> {
   const filterParams = buildIrpListFilterParams(body);
 
@@ -218,6 +266,68 @@ async function handleListar(body: IrpProxyRequest): Promise<IrpPageResult<IrpRes
   }
 
   const uasg = normalizeIrpUasg(body.uasgGerenciadora);
+  const uf = normalizeIrpUf(body.uf);
+
+  // A API /modulo-irp/1_consultarIrps nao aceita parametro UF diretamente.
+  // Quando UF e informada sem UASG especifica, cruzamos com as UASGs ativas do estado (/modulo-uasg/1_consultarUasg).
+  if (uf && !uasg) {
+    const warnings: string[] = [];
+    const [uasgsDoEstado, firstPage] = await Promise.all([
+      fetchUasgsByUf(uf),
+      fetchComprasIrp('/modulo-irp/1_consultarIrps', {
+        ...filterParams,
+        pagina: '1',
+        tamanhoPagina: '500',
+      }),
+    ]);
+
+    const byKey = new Map<string, IrpResumo>();
+    const collectMatching = (items: unknown[] | undefined) => {
+      for (const raw of items ?? []) {
+        const mapped = mapIrpResumo(raw);
+        if (!mapped) continue;
+        const padded = normalizeUasgCodePadded(mapped.uasgGerenciadora);
+        if (padded && uasgsDoEstado.has(padded)) {
+          byKey.set(mapped.key, mapped);
+        }
+      }
+    };
+    collectMatching(firstPage.resultado);
+
+    const totalPagesRaw = Number(firstPage.totalPaginas ?? 1);
+    const pagesToFetch = Math.min(totalPagesRaw, MAX_UF_IRP_PAGES);
+    if (pagesToFetch > 1) {
+      const pages = Array.from({ length: pagesToFetch - 1 }, (_, i) => i + 2);
+      await mapWithConcurrency(pages, async (pagina) => {
+        try {
+          const next = await fetchComprasIrp('/modulo-irp/1_consultarIrps', {
+            ...filterParams,
+            pagina: String(pagina),
+            tamanhoPagina: '500',
+          });
+          collectMatching(next.resultado);
+        } catch (error) {
+          warnings.push(`Pagina ${pagina}: ${errorToMessage(error)}`);
+        }
+      }, 5);
+    }
+
+    if (totalPagesRaw > MAX_UF_IRP_PAGES) {
+      warnings.push(
+        `A consulta nacional excedeu ${MAX_UF_IRP_PAGES * 500} IRPs; filtre tambem por Ano ou Situacao para garantir cobertura completa em ${uf}.`,
+      );
+    }
+
+    const resultado = sortIrpsByAberturaDesc(Array.from(byKey.values()));
+    return {
+      resultado,
+      totalRegistros: resultado.length,
+      totalPaginas: resultado.length > 0 ? 1 : 0,
+      paginasRestantes: 0,
+      warnings: warnings.length ? warnings : undefined,
+    };
+  }
+
   const params: Record<string, string> = {
     ...filterParams,
     pagina: String(clampPage(body.pagina)),

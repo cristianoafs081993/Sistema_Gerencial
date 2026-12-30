@@ -24,6 +24,7 @@ export type IrpIdentity = {
 export type IrpsListParams = {
   escopoIfrn?: boolean;
   uasgGerenciadora?: string;
+  uf?: string;
   anoIrp?: number;
   sequencialIrp?: number;
   situacao?: IrpSituacao;
@@ -146,6 +147,7 @@ export const irpsComprasService = {
       action: 'listar',
       escopoIfrn: params.escopoIfrn === true,
       uasgGerenciadora: params.uasgGerenciadora?.trim() || undefined,
+      uf: params.uf?.trim().toUpperCase() || undefined,
       anoIrp: params.anoIrp,
       sequencialIrp: params.sequencialIrp,
       situacao: params.situacao,

@@ -31,6 +31,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { formatDataCurta, formatMoeda, formatQuantidade } from '@/lib/atasSaldoView';
 import { DEFAULT_IFRN_CAMPUS_UASG, IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import {
+  BRASIL_UFS,
   diasParaConclusaoIrp,
   formatPrazoManifestacao,
   getIrpSituacaoTone,
@@ -47,6 +48,7 @@ import { irpsComprasService } from '@/services/irpsCompras';
 
 type IrpViewMode = 'ifrn' | 'participacoes' | 'abertas-brasil' | 'consulta-geral';
 const TODO_IFRN = '__ifrn__';
+const TODAS_UFS = '__todas_ufs__';
 const TODAS_SITUACOES = '__todas__';
 const TODOS_ANOS = '__todos__';
 
@@ -126,6 +128,7 @@ export default function Irps() {
   const [campusParticipanteOverride, setCampusParticipanteOverride] = useState<string | null>(null);
   const campusParticipante = campusParticipanteOverride ?? defaultCampusUasg;
   const setCampusParticipante = (value: string) => setCampusParticipanteOverride(value);
+  const [uf, setUf] = useState<string>(TODAS_UFS);
   const [uasgInput, setUasgInput] = useState('');
   const [situacao, setSituacao] = useState<string>(TODAS_SITUACOES);
   const [ano, setAno] = useState<string>(String(currentYear));
@@ -192,6 +195,8 @@ export default function Irps() {
   const uasgAtiva = viewMode === 'ifrn'
     ? (campusIfrn === TODO_IFRN ? undefined : campusIfrn)
     : (normalizeIrpUasg(uasgInput) ?? undefined);
+  const ufEfetiva = !isParticipacoes && viewMode !== 'ifrn' && uf !== TODAS_UFS ? uf : undefined;
+  const isClientPaginated = isTodoIfrn || Boolean(ufEfetiva && !uasgAtiva);
   const situacaoEfetiva: IrpSituacao | undefined = viewMode === 'abertas-brasil'
     ? 'Aberta'
     : (situacao === TODAS_SITUACOES ? undefined : (situacao as IrpSituacao));
@@ -216,6 +221,7 @@ export default function Irps() {
   const queryParams = useMemo(() => ({
     escopoIfrn: isTodoIfrn,
     uasgGerenciadora: uasgAtiva,
+    uf: ufEfetiva,
     anoIrp: anoEfetivo,
     situacao: situacaoEfetiva,
     tipoContratacao: tipoContratacao.trim() || undefined,
@@ -224,8 +230,8 @@ export default function Irps() {
     dataInicioRecebimentoAte: dataAberturaAte || undefined,
     dataConclusaoEstimadaDe: dataConclusaoDe || undefined,
     dataConclusaoEstimadaAte: dataConclusaoAte || undefined,
-    pagina: isTodoIfrn ? 1 : page,
-    tamanhoPagina: isTodoIfrn ? 100 : pageSize,
+    pagina: isClientPaginated ? 1 : page,
+    tamanhoPagina: isClientPaginated ? 100 : pageSize,
   }), [
     anoEfetivo,
     contratacao,
@@ -233,12 +239,14 @@ export default function Irps() {
     dataAberturaDe,
     dataConclusaoAte,
     dataConclusaoDe,
+    isClientPaginated,
     isTodoIfrn,
     page,
     pageSize,
     situacaoEfetiva,
     tipoContratacao,
     uasgAtiva,
+    ufEfetiva,
   ]);
 
   const irpsQuery = useQuery({
@@ -352,10 +360,10 @@ export default function Irps() {
     [rawRows, search],
   );
   const visibleRows = useMemo(() => {
-    if (!isTodoIfrn) return filteredRows;
+    if (!isClientPaginated) return filteredRows;
     const start = (page - 1) * pageSize;
     return filteredRows.slice(start, start + pageSize);
-  }, [filteredRows, isTodoIfrn, page, pageSize]);
+  }, [filteredRows, isClientPaginated, page, pageSize]);
 
   // Listagem de participacoes da UASG
   const rawParticipacoes = participacoesQuery.data?.resultado ?? [];
@@ -370,13 +378,13 @@ export default function Irps() {
 
   const totalItems = isParticipacoes
     ? filteredParticipacoes.length
-    : isTodoIfrn
+    : isClientPaginated
       ? filteredRows.length
       : (search ? filteredRows.length : (irpsQuery.data?.totalRegistros ?? filteredRows.length));
 
   const totalPages = isParticipacoes
     ? Math.max(1, Math.ceil(filteredParticipacoes.length / pageSize))
-    : isTodoIfrn
+    : isClientPaginated
       ? Math.max(1, Math.ceil(filteredRows.length / pageSize))
       : Math.max(1, search ? 1 : (irpsQuery.data?.totalPaginas ?? 1));
 
@@ -439,7 +447,13 @@ export default function Irps() {
 
       <FilterPanel title={null}>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">
-          <FilterField label="Buscar" className="md:col-span-2 xl:col-span-5">
+          <FilterField
+            label="Buscar"
+            className={cn(
+              'md:col-span-2',
+              isParticipacoes || viewMode === 'ifrn' ? 'xl:col-span-5' : 'xl:col-span-4',
+            )}
+          >
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
               <Input
@@ -486,15 +500,28 @@ export default function Irps() {
               </Select>
             </FilterField>
           ) : (
-            <FilterField label="UASG gerenciadora" className="xl:col-span-3">
-              <Input
-                value={uasgInput}
-                maxLength={6}
-                onChange={(event) => { setUasgInput(event.target.value.replace(/\D/g, '')); setPage(1); }}
-                placeholder="Opcional (6 dígitos)"
-                aria-label="UASG gerenciadora"
-              />
-            </FilterField>
+            <>
+              <FilterField label="Estado (UF)" className="xl:col-span-2">
+                <Select value={uf} onValueChange={(value) => { setUf(value); setPage(1); }}>
+                  <SelectTrigger aria-label="Estado (UF)"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={TODAS_UFS}>Todos os estados</SelectItem>
+                    {BRASIL_UFS.map((item) => (
+                      <SelectItem key={item.sigla} value={item.sigla}>{item.sigla} — {item.nome}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FilterField>
+              <FilterField label="UASG gerenciadora" className="xl:col-span-2">
+                <Input
+                  value={uasgInput}
+                  maxLength={6}
+                  onChange={(event) => { setUasgInput(event.target.value.replace(/\D/g, '')); setPage(1); }}
+                  placeholder="Opcional (6 díg.)"
+                  aria-label="UASG gerenciadora"
+                />
+              </FilterField>
+            </>
           )}
 
           <FilterField label="Situação" className="xl:col-span-2">
@@ -636,7 +663,9 @@ export default function Irps() {
         <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-xs text-warning">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Algumas consultas ao Compras.gov oscilaram ({warnings.length}). Os demais resultados foram carregados normalmente.
+            {warnings.length === 1 && warnings[0].startsWith('A consulta nacional')
+              ? warnings[0]
+              : `Algumas consultas ao Compras.gov oscilaram (${warnings.length}). Os demais resultados foram carregados normalmente.`}
           </span>
         </div>
       ) : null}

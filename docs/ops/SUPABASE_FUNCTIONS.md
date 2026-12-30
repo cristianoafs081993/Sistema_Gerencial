@@ -767,7 +767,7 @@ Uso:
 
 - proxy em tempo real (sem gravacao em banco) para todos os 6 endpoints do Modulo 12 (`/modulo-irp/*`) da API de Dados Abertos do Compras.gov.br (`https://dadosabertos.compras.gov.br`), evitando restricoes de CORS no navegador
 - acoes (`body.action`):
-  - `listar`: consulta `/modulo-irp/1_consultarIrps` (suporta `escopoIfrn: true` varrendo as 19 UASGs do IFRN em concorrencia controlada, ou consulta paginada por `uasgGerenciadora`, `situacao`, `anoIrp`, `sequencialIrp`, `tipoContratacao`, `contratacao`, `dataInicioRecebimentoDe/Ate` e `dataConclusaoEstimadaDe/Ate`)
+  - `listar`: consulta `/modulo-irp/1_consultarIrps` (suporta `escopoIfrn: true` varrendo as 19 UASGs do IFRN em concorrencia controlada; filtro opcional `uf` cruzando em tempo real com as UASGs ativas do estado em `/modulo-uasg/1_consultarUasg` com cache de 60 min por UF; ou consulta paginada por `uasgGerenciadora`, `situacao`, `anoIrp`, `sequencialIrp`, `tipoContratacao`, `contratacao`, `dataInicioRecebimentoDe/Ate` e `dataConclusaoEstimadaDe/Ate`)
   - `detalhe`: consulta `/modulo-irp/2_consultarIrp` (`uasgGerenciadora`, `anoIrp`, `sequencialIrp`)
   - `itens`: consulta `/modulo-irp/3_consultarItensIrp` (com filtros opcionais `numeroItem`, `codigoItem`, `tipoItem` e `possuiBeneficio`)
   - `locais-item`: consulta `/modulo-irp/4_consultarLocaisEntregaItemIrp` (com filtros `numeroItem`, `uasgEntrega`, `uf` e `municipio`)
