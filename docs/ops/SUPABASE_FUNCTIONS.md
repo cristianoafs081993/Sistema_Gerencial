@@ -757,6 +757,28 @@ Observacao:
 - `mode: "adesao-item"` com `numeroAta`, `unidadeGerenciadora`, `numeroItem` e opcional `fornecedorNi` consulta a primeira pagina de `/modulo-arp/3_consultarUnidadesItem` sem gravar no banco e retorna `{ aceitaAdesao, qtdLimiteAdesao, saldoAdesoes, dataHoraAtualizacao }` (`extractAdesaoItemFromUnidades`) para verificacao sob demanda na busca de Carona
 - o botao "Sincronizar agora" da tela envia a UASG do campus selecionado com `includeParticipantes`, `apenasVigentes` e `janelaDoisAnos`
 
+### `consultar-irps-compras`
+
+Local:
+
+- [consultar-irps-compras/index.ts](../../supabase/functions/consultar-irps-compras/index.ts)
+
+Uso:
+
+- proxy em tempo real (sem gravacao em banco) para todos os 6 endpoints do Modulo 12 (`/modulo-irp/*`) da API de Dados Abertos do Compras.gov.br (`https://dadosabertos.compras.gov.br`), evitando restricoes de CORS no navegador
+- acoes (`body.action`):
+  - `listar`: consulta `/modulo-irp/1_consultarIrps` (suporta `escopoIfrn: true` varrendo as 19 UASGs do IFRN em concorrencia controlada, ou consulta paginada por `uasgGerenciadora`, `situacao`, `anoIrp`, `sequencialIrp`, `tipoContratacao`, `contratacao`, `dataInicioRecebimentoDe/Ate` e `dataConclusaoEstimadaDe/Ate`)
+  - `detalhe`: consulta `/modulo-irp/2_consultarIrp` (`uasgGerenciadora`, `anoIrp`, `sequencialIrp`)
+  - `itens`: consulta `/modulo-irp/3_consultarItensIrp` (com filtros opcionais `numeroItem`, `codigoItem`, `tipoItem` e `possuiBeneficio`)
+  - `locais-item`: consulta `/modulo-irp/4_consultarLocaisEntregaItemIrp` (com filtros `numeroItem`, `uasgEntrega`, `uf` e `municipio`)
+  - `manifestacoes`: consulta `/modulo-irp/5_consultarManifestacoesInteresseIrp` (com filtros `idManifestacao`, `numeroItem`, `uasgParticipante` e `situacao`)
+  - `locais-manifestacao`: consulta `/modulo-irp/6_consultarLocaisEntregaManifestacaoIrp` (`idManifestacao`, `uasgEntrega`, `uf`, `municipio`)
+  - `participacoes`: recebe `uasgParticipante` (6 dígitos), filtros opcionais (`anoIrp`, `situacao`) e lista `acompanhadas` (vinda de `irp_acompanhamentos`); varre as IRPs dos 19 campi do IFRN (`1_consultarIrps`), mescla as IRPs acompanhadas (enriquecendo cada uma via `1_consultarIrps`) e consulta `5_consultarManifestacoesInteresseIrp` filtrando por `uasgParticipante` em concorrência controlada, devolvendo o consolidado de manifestações (`aceitas`, `emAnalise`, `recusadas`, `itensManifestados`, `quantidadeTotal`) por IRP
+
+Observacao:
+
+- publicada com `verify_jwt = false`, seguindo o padrao das functions publicas de consulta ao Compras.gov.br; timeouts individuais de 20 s por requisicao externa
+
 ### `refresh-comprasnet-liquidacoes-cache` (aposentada em 2026-12)
 
 - removida do repositório; o cron `refresh-comprasnet-liquidacoes-cache-hourly` é desagendado pela migration `20261205140000_remove_refresh_liquidacoes_cache_cron.sql`

@@ -1,0 +1,369 @@
+import type { ReactNode } from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import Irps from '@/pages/Irps';
+import { useAuth } from '@/contexts/AuthContext';
+import { irpsComprasService } from '@/services/irpsCompras';
+import type {
+  IrpAcompanhamento,
+  IrpDetalhe,
+  IrpItem,
+  IrpLocalEntregaItem,
+  IrpLocalEntregaManifestacao,
+  IrpManifestacao,
+  IrpParticipacaoResumo,
+  IrpResumo,
+} from '@/lib/irpsCompras';
+
+vi.mock('@/components/HeaderParts', () => ({
+  HeaderActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  HeaderSubtitle: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: vi.fn() }));
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
+
+vi.mock('@/services/irpsCompras', () => ({
+  irpsComprasService: {
+    list: vi.fn(),
+    getDetalhe: vi.fn(),
+    listItens: vi.fn(),
+    listLocaisEntregaItem: vi.fn(),
+    listManifestacoes: vi.fn(),
+    listLocaisEntregaManifestacao: vi.fn(),
+    listParticipacoes: vi.fn(),
+    listAcompanhamentos: vi.fn(),
+    seguirIrp: vi.fn(),
+    deixarDeSeguirIrp: vi.fn(),
+  },
+}));
+
+const mockedAuth = vi.mocked(useAuth);
+const mockedService = vi.mocked(irpsComprasService);
+
+const irpMock: IrpResumo = {
+  key: '158366-2026-27',
+  uasgGerenciadora: '158366',
+  nomeUasgGerenciadora: 'INST.FED.DO R.G.DO NORTE/CAMPUS CURRAIS NOVOS',
+  anoIrp: 2026,
+  sequencialIrp: 27,
+  numeroIrp: '27/2026',
+  quantidadeArtefatosDigitais: 0,
+  artefatosDigitais: [],
+  contratacao: '158366-27/2026',
+  tipoContratacao: 'Pregão',
+  titulo: 'Serviço de apoio a eventos institucionais do IFRN',
+  valorEstimado: 9916889.09,
+  dataAbertura: '2026-09-29',
+  dataConclusaoEstimada: '2026-10-09',
+  dataFimValidadeAta: null,
+  situacao: 'Finalizada',
+};
+
+const detalheMock: IrpDetalhe = {
+  key: '158366-2026-27',
+  uasgGerenciadora: '158366',
+  nomeUasgGerenciadora: 'INST.FED.DO R.G.DO NORTE/CAMPUS CURRAIS NOVOS',
+  anoIrp: 2026,
+  sequencialIrp: 27,
+  numeroIrp: '27/2026',
+  contratacao: '158366-27/2026',
+  tipoContratacao: 'Pregão',
+  titulo: 'Serviço de apoio a eventos institucionais do IFRN',
+  categoria: 'Serviços',
+  tipoObjeto: 'Serviços comuns',
+  descricaoObjeto: 'Serviços comuns',
+  criterioJulgamento: 'Menor Preço/Maior Desconto',
+  modoDisputa: 'Aberto',
+  formaRealizacao: 'Eletrônico',
+  regimeExecucao: null,
+  fundamentoLegal: 'Lei 14.133/2021, Art. 28, I',
+  numeroProcesso: '23035.002628.2026-95',
+  numeroControleInternoUasg: null,
+  possuiProcessoEletronico: true,
+  linkProcessoEletronicoJustificativa: null,
+  compraSrp: true,
+  permitirAdesao: true,
+  adesaoAta: 2,
+  tratamentoEspecificoSrp: 'Sem tratamento específico',
+  orcamentoSigiloso: false,
+  participacaoPreferencialMeEpp: true,
+  contratacaoInternacional: false,
+  moedaCompra: 'Real',
+  valorEstimado: 9916889.09,
+  valorContrapartida: null,
+  valorCotacao: null,
+  dataCotacao: null,
+  numeroContrato: null,
+  outrasOrigens: null,
+  tiposRecurso: ['Federal'],
+  prazoEtapaLances: null,
+  informacoesComplementares: null,
+  justificativaNaoPlanejada: null,
+  justificativaRealizacaoPresencial: null,
+  quantidadeArtefatosDigitais: 0,
+  artefatosDigitais: [],
+  dataHoraRegistro: '2026-09-29T10:00:00',
+  dataAbertura: '2026-09-29',
+  dataEstimadaConclusaoProcessoManifestacao: '2026-10-09',
+  dataEstimadaInicioProcessoContratacao: null,
+  dataEstimadaConclusaoProcessoContratacao: null,
+  dataHoraInicioRecebimentoPropostas: null,
+  dataHoraFimRecebimentoPropostas: null,
+  dataHoraFinalizacao: '2026-10-15T12:32:40',
+  dataFimValidadeAta: null,
+  situacao: 'Finalizada',
+};
+
+const itemMock: IrpItem = {
+  key: '158366-2026-27-item-1',
+  uasgGerenciadora: '158366',
+  anoIrp: 2026,
+  sequencialIrp: 27,
+  numeroItem: 1,
+  numeroGrupo: 1,
+  apelidoGrupo: 'Grupo 1 - Tendas',
+  apelidoItem: 'Tenda piramidal 4x4m',
+  classeGrupo: null,
+  codigoItem: '13099',
+  tipoItem: 'Serviço',
+  nomeItem: 'Locação de stands',
+  descricaoItem: 'Tenda piramidal 4x4m com montagem',
+  unidadeFornecimento: 'UNIDADE',
+  codigoNbs: null,
+  codigoNcm: null,
+  criterioJulgamento: 'Menor preço',
+  criterioJulgamentoGrupo: null,
+  tipoVariacao: null,
+  intervaloMinimoLances: null,
+  quantidadeMinimaAquisicao: null,
+  quantidadeTotal: 298,
+  valorEstimadoUnitario: 1282.55,
+  valorEstimadoTotal: 382199.9,
+  valorTotalGrupo: 952937.1,
+  orcamentoSigiloso: false,
+  possuiBeneficioCadastrado: true,
+  utilizaBeneficioMeEpp: true,
+  tipoBeneficio: 'Apenas Desempate Ficto',
+  tipoBeneficioGrupo: null,
+  utilizarMargemPreferencia: false,
+  margemPreferenciaGrupo: false,
+  margemPreferenciaNormal: null,
+  margemPreferenciaAdicional: null,
+  exigenciaConteudoNacional: false,
+  percentualMinimoSubcontratacao: null,
+  percentualMaximoSubcontratacao: null,
+  numeroItemOrigemDesdobramento: null,
+  numeroItemParticipacaoAberta: null,
+  numeroItemParticipacaoExclusiva: null,
+};
+
+const localMock: IrpLocalEntregaItem = {
+  key: 'loc-1',
+  uasgGerenciadora: '158366',
+  anoIrp: 2026,
+  sequencialIrp: 27,
+  numeroItem: 1,
+  uasgEntrega: '152756',
+  nomeUasgEntrega: 'IFRN PARNAMIRIM',
+  uf: 'RN',
+  municipio: 'Parnamirim',
+  logradouro: 'Rua Antônia de Lima Paiva',
+  numero: null,
+  complemento: null,
+  bairro: 'Nova Esperança',
+  cep: '59143455',
+  quantidade: 1,
+  participacaoAberta: null,
+  participacaoExclusiva: null,
+};
+
+const manifestacaoMock: IrpManifestacao = {
+  key: '168265-1',
+  uasgGerenciadora: '158366',
+  anoIrp: 2026,
+  sequencialIrp: 27,
+  idManifestacao: 168265,
+  numeroItem: 1,
+  uasgParticipante: '152756',
+  nomeUasgParticipante: 'IFRN PARNAMIRIM',
+  situacao: 'Aceita',
+  quantidadeTotal: 1,
+  participacaoAberta: null,
+  participacaoExclusiva: null,
+  dataHoraRegistro: '2026-10-07T08:33:05',
+  dataAvaliacao: '2026-10-14',
+  justificativaAvaliacao: 'Documentação Ok.',
+  geradaAoDesdobrarItem: false,
+  pca: '152756/000025/2027',
+};
+
+const localManifestacaoMock: IrpLocalEntregaManifestacao = {
+  key: 'lm-1',
+  idManifestacao: 168265,
+  numeroUasgEntrega: '152756',
+  nomeUasgEntrega: 'IFRN PARNAMIRIM',
+  uf: 'RN',
+  municipio: 'Parnamirim',
+  logradouro: 'Rua Antônia de Lima Paiva',
+  numero: null,
+  complemento: null,
+  bairro: 'Nova Esperança',
+  cep: '59143455',
+  quantidade: 1,
+  valorTotal: 1282.55,
+};
+
+const acompanhamentoMock: IrpAcompanhamento = {
+  id: 'acomp-1',
+  key: '160455-2026-73',
+  campusUasg: '158366',
+  uasgGerenciadora: '160455',
+  anoIrp: 2026,
+  sequencialIrp: 73,
+  numeroIrp: '73/2026',
+  nomeUasgGerenciadora: 'COMANDO DO EXERCITO',
+  titulo: 'Aquisição de equipamentos de informática',
+  observacao: null,
+  createdAt: '2026-12-30T20:00:00Z',
+};
+
+const participacaoMock: IrpParticipacaoResumo = {
+  irp: {
+    ...irpMock,
+    key: '158155-2026-12',
+    uasgGerenciadora: '158155',
+    nomeUasgGerenciadora: 'REITORIA IFRN',
+    sequencialIrp: 12,
+    numeroIrp: '12/2026',
+    contratacao: '158155-12/2026',
+    titulo: 'Material de expediente para campi do IFRN',
+    situacao: 'Aberta',
+  },
+  origem: 'ifrn',
+  acompanhada: false,
+  totalManifestacoes: 3,
+  itensManifestados: 2,
+  aceitas: 2,
+  emAnalise: 1,
+  recusadas: 0,
+  quantidadeTotal: 50,
+  ultimaAvaliacao: '2026-10-10',
+  ultimoRegistro: '2026-10-08T10:00:00',
+};
+
+function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <MemoryRouter initialEntries={['/irps']}>
+      <QueryClientProvider client={queryClient}>
+        <Irps />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+}
+
+describe('Irps page', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedAuth.mockReturnValue({
+      userCampus: { codigo: '158366', nome: 'Currais Novos' },
+      userOrg: { id: 'org-1', slug: 'ifrn-cn', name: 'IFRN CN' },
+    } as ReturnType<typeof useAuth>);
+    mockedService.list.mockResolvedValue({ resultado: [irpMock], totalRegistros: 1, totalPaginas: 1, paginasRestantes: 0 });
+    mockedService.getDetalhe.mockResolvedValue(detalheMock);
+    mockedService.listItens.mockResolvedValue({ resultado: [itemMock], totalRegistros: 1, totalPaginas: 1, paginasRestantes: 0 });
+    mockedService.listLocaisEntregaItem.mockResolvedValue({ resultado: [localMock], totalRegistros: 1, totalPaginas: 1, paginasRestantes: 0 });
+    mockedService.listManifestacoes.mockResolvedValue({ resultado: [manifestacaoMock], totalRegistros: 1, totalPaginas: 1, paginasRestantes: 0 });
+    mockedService.listLocaisEntregaManifestacao.mockResolvedValue({ resultado: [localManifestacaoMock], totalRegistros: 1, totalPaginas: 1, paginasRestantes: 0 });
+    mockedService.listAcompanhamentos.mockResolvedValue([acompanhamentoMock]);
+    mockedService.listParticipacoes.mockResolvedValue({ resultado: [participacaoMock], totalVerificadas: 14 });
+    mockedService.seguirIrp.mockResolvedValue(acompanhamentoMock);
+    mockedService.deixarDeSeguirIrp.mockResolvedValue(undefined);
+  });
+
+  it('carrega as IRPs do IFRN por padrao e alterna para Abertas (Brasil)', async () => {
+    renderPage();
+
+    expect(await screen.findByText('Serviço de apoio a eventos institucionais do IFRN')).toBeInTheDocument();
+    expect(mockedService.list).toHaveBeenCalledWith(expect.objectContaining({ escopoIfrn: true }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abertas (Brasil)' }));
+    await waitFor(() => expect(mockedService.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      escopoIfrn: false,
+      situacao: 'Aberta',
+    })));
+  });
+
+  it('abre o drawer completo com Resumo, Itens, Locais e Manifestacoes (com expansao de locais)', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByText('27/2026'));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('IRP 27/2026')).toBeInTheDocument();
+    expect(await within(dialog).findByText('23035.002628.2026-95')).toBeInTheDocument();
+    expect(within(dialog).getByText('Sim (fator 2x)')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Itens/i }));
+    expect(await within(dialog).findByText('Tenda piramidal 4x4m')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Grupo 1 · Grupo 1 - Tendas/)).toBeInTheDocument();
+
+    // Atalho do item para Manifestacoes ja filtrado
+    fireEvent.click(within(dialog).getByRole('button', { name: /Manifestações/i }));
+    await waitFor(() => expect(mockedService.listManifestacoes).toHaveBeenCalledWith(expect.objectContaining({
+      numeroItem: 1,
+    })));
+    expect(await within(dialog).findByText('Documentação Ok.')).toBeInTheDocument();
+
+    // Expansao de locais de entrega da manifestacao (endpoint 6)
+    const btnLocais = within(dialog).getByRole('button', { name: 'Locais' });
+    fireEvent.click(btnLocais);
+    await waitFor(() => expect(mockedService.listLocaisEntregaManifestacao).toHaveBeenCalledWith({
+      idManifestacao: 168265,
+      pagina: 1,
+      tamanhoPagina: 100,
+    }));
+    expect(await within(dialog).findByText(/Locais de entrega da manifestação #168265/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/R\$ 1\.282,55/)).toBeInTheDocument();
+  });
+
+  it('exibe Minhas participacoes da UASG, permite acompanhar IRP externa e abre o drawer ja na aba Manifestacoes', async () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Minhas participações' }));
+
+    expect(await screen.findByText('Material de expediente para campi do IFRN')).toBeInTheDocument();
+    expect(mockedService.listParticipacoes).toHaveBeenCalledWith(expect.objectContaining({
+      uasgParticipante: '158366',
+      acompanhadas: [acompanhamentoMock],
+    }));
+    expect(screen.getByText('2 aceita(s)')).toBeInTheDocument();
+    expect(screen.getByText('1 em análise')).toBeInTheDocument();
+
+    // Acompanhar IRP externa por codigo manual
+    const codigoInput = screen.getByLabelText('Código da IRP externa para acompanhar');
+    fireEvent.change(codigoInput, { target: { value: '160455-73/2026' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Acompanhar$/i }));
+
+    await waitFor(() => expect(mockedService.seguirIrp).toHaveBeenCalledWith(expect.objectContaining({
+      campusUasg: '158366',
+      uasgGerenciadora: '160455',
+      anoIrp: 2026,
+      sequencialIrp: 73,
+    })));
+
+    // Clicar numa participacao abre o drawer direto na aba Manifestacoes pre-filtrada na UASG do campus
+    fireEvent.click(screen.getByText('12/2026'));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(mockedService.listManifestacoes).toHaveBeenCalledWith(expect.objectContaining({
+      uasgGerenciadora: '158155',
+      anoIrp: 2026,
+      sequencialIrp: 12,
+      uasgParticipante: '158366',
+    })));
+    expect(within(dialog).getByLabelText('Filtrar manifestações por UASG participante')).toHaveValue('158366');
+  });
+});

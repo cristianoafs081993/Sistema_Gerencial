@@ -50,7 +50,7 @@ A migration `20260716103000` adiciona `public.default_org_id()` como default de 
 `contratos`, `requisicoes_compra`, `financeiro_fonte_vinculacao`, `lc_credores`,
 `retencoes_efd_reinf`, `energia_import_runs`, `energia_consumo_faturas`,
 `energia_solar_geracao`, `energia_contratos`, `energia_contrato_execucoes`,
-`price_researches`, `suppliers`, `supplier_certificates`
+`price_researches`, `suppliers`, `supplier_certificates`, `irp_acompanhamentos`
 
 `process_mappings` tambem e isolada por `org_id`; somente mapas publicados sao consumidos pela extensao, enquanto a escrita e a publicacao ficam restritas ao administrador do orgao ou superadmin.
 
@@ -139,6 +139,7 @@ Contratos do espelho Comprasnet usam `contratos_api_campus_scope`: contratos dir
 - `atas_registro_precos_unidades`
 - `atas_registro_precos_adesoes`
 - `atas_registro_precos_sync_runs`
+- `irp_acompanhamentos` (acompanhamento manual de IRPs por campus/órgão, migration `20261230210812`)
 - view `atas_registro_precos_resumo`
 - view `atas_registro_precos_itens_saldo` (saldo oficial por item e unidade) e funcao `atas_registro_precos_indicadores`
 - `price_researches`

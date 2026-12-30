@@ -109,6 +109,7 @@ export const appScreens: AppScreen[] = [
   { id: 'pesquisa-precos', groupId: 'licitacoes', name: 'Pesquisa de Preços', path: '/pesquisa-precos', icon: SearchCheck, sortOrder: 5 },
   { id: 'pesquisa-precos-ead', groupId: 'licitacoes', name: 'Capacitação EAD', path: '/pesquisa-precos/ead', icon: GraduationCap, sortOrder: 6, hiddenFromNavigation: true },
   { id: 'licitacoes-pregoes', groupId: 'licitacoes', name: 'Pregões por UASG', path: '/licitacoes-pregoes', icon: ScrollText, sortOrder: 10 },
+  { id: 'irps', groupId: 'licitacoes', name: 'IRPs', path: '/irps', icon: ClipboardCheck, sortOrder: 15 },
   { id: 'atas-registro-precos', groupId: 'licitacoes', name: 'Atas e ARP', path: '/atas-registro-precos', icon: ClipboardList, sortOrder: 20 },
   { id: 'cadastro-fornecedores', groupId: 'licitacoes', name: 'Cadastro de Fornecedores', path: '/cadastro-fornecedores', icon: Users, sortOrder: 30, hiddenFromNavigation: true },
   { id: 'energia-visao-geral', groupId: 'energia', name: 'Visão Geral', path: '/energia', icon: Zap, sortOrder: 10 },

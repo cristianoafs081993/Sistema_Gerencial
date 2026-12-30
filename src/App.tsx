@@ -57,6 +57,7 @@ const PesquisaPrecos = lazy(() => import('./pages/PesquisaPrecos'));
 const PriceResearchEad = lazy(() => import('./pages/PriceResearchEad'));
 const PriceResearchValidation = lazy(() => import('./pages/PriceResearchValidation'));
 const LicitacoesPregoes = lazy(() => import('./pages/LicitacoesPregoes'));
+const Irps = lazy(() => import('./pages/Irps'));
 const AtasRegistroPrecos = lazy(() => import('./pages/AtasRegistroPrecos'));
 const EnergiaCampus = lazy(() => import('./pages/energia/EnergiaCampus'));
 const Consultor = lazy(() => import('./pages/ConsultorSessions'));
@@ -236,6 +237,7 @@ const App = () => {
                   <Route path="/pesquisa-precos" element={<PesquisaPrecos />} />
                   <Route path="/pesquisa-precos/ead" element={<PriceResearchEad />} />
                   <Route path="/licitacoes-pregoes" element={<LicitacoesPregoes />} />
+                  <Route path="/irps" element={<Irps />} />
                   <Route path="/atas-registro-precos" element={<AtasRegistroPrecos />} />
                   <Route path="/cadastro-fornecedores" element={<CadastroFornecedores />} />
                   <Route path="/energia" element={<EnergiaCampus />} />

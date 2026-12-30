@@ -1899,3 +1899,18 @@ Consumido por:
 - [bolsasService.ts](../../src/services/bolsasService.ts)
 - [Bolsas.tsx](../../src/pages/Bolsas.tsx), [BolsaProjetoDetalhe.tsx](../../src/pages/BolsaProjetoDetalhe.tsx), [BolsaCompetencia.tsx](../../src/pages/BolsaCompetencia.tsx), [BolsasLotes.tsx](../../src/pages/BolsasLotes.tsx), [BolsaLoteDetalhe.tsx](../../src/pages/BolsaLoteDetalhe.tsx), [BolsasOrientador.tsx](../../src/pages/BolsasOrientador.tsx)
 - Edge Function `cleanup-bolsas-pdfs`
+
+## Intenções de Registro de Preços (IRP)
+
+### `irp_acompanhamentos`
+
+Migration `20261230210812_create_irp_acompanhamentos.sql`. Armazena a lista de IRPs acompanhadas manualmente por campus (especialmente IRPs gerenciadas por órgãos externos fora do IFRN), para que a visão **Minhas participações** em `/irps` consulte automaticamente situação e manifestações da UASG participante.
+
+- Chave única: `(org_id, campus_uasg, uasg_gerenciadora, ano_irp, sequencial_irp)`
+- Colunas principais: `id`, `org_id` (FK `orgs`, default `default_org_id()`), `campus_uasg` (FK `licitacoes_pncp_uasgs.codigo_uasg`), `uasg_gerenciadora` (6 dígitos), `ano_irp`, `sequencial_irp`, `numero_irp`, `nome_uasg_gerenciadora`, `titulo`, `observacao`, `created_by` (default `auth.uid()`), `created_at`, `updated_at` (trigger `trg_update_irp_acompanhamentos_updated_at`).
+- RLS habilitada para `authenticated` (SELECT/INSERT/UPDATE/DELETE) isolada por `org_id = public.current_user_org_id()`.
+
+Consumido por:
+- [irpsCompras.ts](../../src/services/irpsCompras.ts)
+- [Irps.tsx](../../src/pages/Irps.tsx) e [IrpDetalheSheet.tsx](../../src/components/licitacoes/IrpDetalheSheet.tsx)
+- Edge Function `consultar-irps-compras` (`action: "participacoes"`)
