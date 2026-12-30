@@ -23,6 +23,7 @@ import {
   consolidateExtractionPayloads,
   corsHeaders,
   detectErrorCode,
+  isGeminiAccessErrorCode,
   downloadPdfBytes,
   enqueueJob,
   fetchJob,
@@ -809,6 +810,7 @@ async function processChunk(job: ExtractionJobRow, processoNumeroAtual: string |
       last_error_message: message,
     });
     if (detectErrorCode({ error }) === "provider_rate_limit" || errorCodeOf(error) === "worker_limit") throw error;
+    if (isGeminiAccessErrorCode(detectErrorCode({ error }))) throw error;
     return null;
   }
 }

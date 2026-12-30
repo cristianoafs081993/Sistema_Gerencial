@@ -10,6 +10,22 @@ export const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
 export const OPENROUTER_MODEL = Deno.env.get("OPENROUTER_MODEL") ?? "nvidia/nemotron-3-super-120b-a12b:free";
 export const OPENROUTER_BASE_URL = Deno.env.get("OPENROUTER_BASE_URL") ?? "https://openrouter.ai/api/v1";
 export const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash-lite";
+// O Google nao libera os modelos 2.5 para chaves novas (404 "no longer available to new users").
+// Quando o modelo principal responde 404, a leitura tenta este modelo com a mesma chave.
+export const GEMINI_FALLBACK_MODEL = Deno.env.get("GEMINI_FALLBACK_MODEL") ?? "gemini-3.5-flash-lite";
+const geminiKeysWithoutPrimaryModel = new Set<string>();
+
+export class GeminiModelUnavailableError extends Error {
+  constructor(model: string, status: number, details: string) {
+    super(`gemini_modelo_indisponivel: ${model} ${status} details: ${details.substring(0, 200)}`);
+    this.name = "GeminiModelUnavailableError";
+  }
+}
+
+export function geminiModelsToTry(primary: string, fallback: string, primaryUnavailable: boolean): string[] {
+  const models = primaryUnavailable ? [fallback] : [primary, fallback];
+  return [...new Set(models.filter(Boolean))];
+}
 export const GEMINI_TIMEOUT_MS = Number(Deno.env.get("GEMINI_TIMEOUT_MS") ?? "90000");
 export const OPENROUTER_TIMEOUT_MS = Number(Deno.env.get("OPENROUTER_TIMEOUT_MS") ?? "90000");
 export const PROCESS_PDF_WORKER_SECRET = Deno.env.get("PROCESS_PDF_WORKER_SECRET") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -509,20 +525,9 @@ export async function callGeminiWithText(
   );
 }
 
-async function callGeminiWithParts(
-  parts: Array<Record<string, unknown>>,
-  processoNumeroAtual: string | null,
-  label: string,
-  usageContext: AiUsageContext | null,
-  timeoutMs = GEMINI_TIMEOUT_MS,
-) {
-  const geminiApiKey = contextGeminiKey(GEMINI_API_KEY);
-  if (!geminiApiKey) throw new Error("Missing environment variable: GEMINI_API_KEY");
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
-
-  console.time(`[process-pdf-worker] gemini:${label}`);
-  try {
-    const response = await withTimeout(Math.max(1000, Math.min(timeoutMs, GEMINI_TIMEOUT_MS)), async (signal) => {
+async function requestGemini(model: string, geminiApiKey: string, parts: Array<Record<string, unknown>>, timeoutMs: number) {
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+  return await withTimeout(Math.max(1000, Math.min(timeoutMs, GEMINI_TIMEOUT_MS)), async (signal) => {
       const res = await fetch(geminiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -541,6 +546,10 @@ async function callGeminiWithParts(
         if (res.status === 429 || res.status >= 500) {
           throw new Error(`provider unavailable: gemini ${res.status} ${errText}`);
         }
+        if (res.status === 404) throw new GeminiModelUnavailableError(model, res.status, errText);
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(`gemini_chave_sem_acesso: o Google recusou a chave do Gemini (${res.status}) details: ${errText.substring(0, 200)}`);
+        }
         throw new Error(`Gemini API error: ${res.status} details: ${errText.substring(0, 200)}`);
       }
       try {
@@ -548,12 +557,41 @@ async function callGeminiWithParts(
       } catch (error) {
         throw new Error(`invalid json from gemini response: ${(error as Error).message}`);
       }
-    });
+  });
+}
+
+async function callGeminiWithParts(
+  parts: Array<Record<string, unknown>>,
+  processoNumeroAtual: string | null,
+  label: string,
+  usageContext: AiUsageContext | null,
+  timeoutMs = GEMINI_TIMEOUT_MS,
+) {
+  const geminiApiKey = contextGeminiKey(GEMINI_API_KEY);
+  if (!geminiApiKey) throw new Error("Missing environment variable: GEMINI_API_KEY");
+  console.time(`[process-pdf-worker] gemini:${label}`);
+  try {
+    let usedModel = GEMINI_MODEL;
+    let response: Awaited<ReturnType<typeof requestGemini>> = null;
+    const models = geminiModelsToTry(GEMINI_MODEL, GEMINI_FALLBACK_MODEL, geminiKeysWithoutPrimaryModel.has(geminiApiKey));
+    for (let index = 0; index < models.length; index++) {
+      const model = models[index];
+      try {
+        response = await requestGemini(model, geminiApiKey, parts, timeoutMs);
+        usedModel = model;
+        break;
+      } catch (error) {
+        const isLast = index === models.length - 1;
+        if (!(error instanceof GeminiModelUnavailableError) || isLast) throw error;
+        if (model === GEMINI_MODEL) geminiKeysWithoutPrimaryModel.add(geminiApiKey);
+        console.warn(`[process-pdf-worker] gemini model ${model} indisponivel para esta chave; tentando ${models[index + 1]}`);
+      }
+    }
 
     const usageWithKeySource = usageContext
       ? { ...usageContext, keySource: geminiApiKey === GEMINI_API_KEY ? "siages" as const : "usuario" as const }
       : usageContext;
-    await recordAiUsage(supabase, usageWithKeySource, "google", GEMINI_MODEL, response);
+    await recordAiUsage(supabase, usageWithKeySource, "google", usedModel, response);
     const rawText = response?.candidates?.[0]?.content?.parts?.find((part: { text?: string }) => typeof part?.text === "string")?.text ?? "{}";
     try {
       const extracted = normalizePayload(normalizeJson(rawText), processoNumeroAtual);
@@ -975,9 +1013,16 @@ export function detectErrorCode(input: { error?: unknown; validation?: Extractio
   const message = error.message.toLowerCase();
   if (message.includes("timeout") || error.name === "AbortError") return "provider_timeout";
   if (message.includes("429")) return "provider_rate_limit";
+  if (message.includes("gemini_modelo_indisponivel")) return "gemini_modelo_indisponivel";
+  if (message.includes("gemini_chave_sem_acesso")) return "gemini_chave_sem_acesso";
   if (message.includes("worker_limit")) return "worker_limit";
   if (message.includes("provider unavailable")) return "provider_timeout";
   return "unknown";
+}
+
+// Erros da chave ou do modelo nao melhoram tentando de novo: param a leitura no primeiro bloco.
+export function isGeminiAccessErrorCode(code: string): boolean {
+  return code === "gemini_chave_sem_acesso" || code === "gemini_modelo_indisponivel";
 }
 
 export function isRetryableErrorCode(code: string): boolean {
