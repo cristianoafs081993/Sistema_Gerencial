@@ -158,12 +158,13 @@
       title: 'Consultas pela paleta',
       lessons: [
         {
-          id: 'empenhos', title: 'Achar empenho, contrato e RP/NP', hint: 'Por número, nome ou CNPJ', shortcut: 'ne · con · condh', section: 'templates-commands', sectionLabel: 'Ver todos os comandos',
+          id: 'empenhos', title: 'Achar empenho, contrato e RP/NP', hint: 'Por número, nome ou CNPJ', shortcut: 'ne · con · condh · conns · conob', section: 'templates-commands', sectionLabel: 'Ver todos os comandos',
           where: 'Na paleta',
           steps: [
             ['Digite ne e o número, o nome do fornecedor ou o CNPJ para achar um empenho.', image('paleta-ne')],
             ['Digite con para contratos.', image('paleta-con')],
             ['Digite condh para RP e NP: pelo final do número, pelo CPF ou CNPJ ou por parte do nome.', image('paleta-condh')],
+            ['Digite conns para NS e conob para OB: pelo número ou final, pelo empenho, pelo processo, pelo CPF ou CNPJ ou pelo nome.', palette('conns 1905', [['2026NS001905', 'DH 2026NP000176 • NE 2026NE000010'], ['2026OB000418', 'Pela conob, a OB que pagou a NS']])],
             ['Aperte Enter para ver os detalhes sem sair da página.', image('paleta-condh-detalhe')],
           ],
         },

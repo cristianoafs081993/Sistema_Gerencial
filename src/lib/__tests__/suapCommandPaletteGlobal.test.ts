@@ -42,8 +42,31 @@ function documentRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function portalRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    ug: '158366',
+    empenho_numero: '2026NE000010',
+    documento: '2026NS001905',
+    doc_tipo: 'NS',
+    fase: 'Liquidação',
+    data_emissao: '2026-06-20',
+    favorecido_nome: 'MERCATTO COMERCIALIZADORA DE ENERGIA LTDA',
+    favorecido_codigo: '37.028.928/0001-94',
+    valor: 6076.54,
+    valor_documento: null,
+    observacao: 'PGTO DO(S) INSTR.(S) DE COBRANCA(S) NUM.(S): 1.774',
+    processo: '23421.003656/2026-76',
+    documento_habil_id: '2026NP000176',
+    vinculo_metodo: 'processo_favorecido',
+    ns_pareada: null,
+    ...overrides,
+  };
+}
+
 function createFetchMock(options: {
   documents?: Record<string, unknown>[];
+  portalRows?: Record<string, unknown>[];
   screenPermission?: boolean;
 } = {}) {
   const requests: Array<{ url: URL; init: RequestInit }> = [];
@@ -91,6 +114,25 @@ function createFetchMock(options: {
       const allRows = rows;
       rows = allRows.slice(start, end + 1);
       contentRange = `${start}-${Math.max(start, start + rows.length - 1)}/${allRows.length}`;
+    } else if (table === 'portal_documentos_empenho') {
+      const params = url.searchParams;
+      const eq = (name: string) => params.get(name)?.startsWith('eq.') ? params.get(name)!.slice(3) : null;
+      const likeEnd = (name: string) => params.get(name)?.startsWith('like.*') ? params.get(name)!.slice('like.*'.length) : null;
+      const pattern = (value: string | null) => (value?.startsWith('match.') ? new RegExp(value.slice('match.'.length)) : null);
+      rows = (options.portalRows || [portalRow()]).filter((row) => {
+        const text = (key: string) => String(row[key] ?? '');
+        if (eq('doc_tipo') && text('doc_tipo') !== eq('doc_tipo')) return false;
+        if (eq('documento') && text('documento') !== eq('documento')) return false;
+        if (eq('empenho_numero') && text('empenho_numero') !== eq('empenho_numero')) return false;
+        if (eq('ns_pareada') && text('ns_pareada') !== eq('ns_pareada')) return false;
+        if (likeEnd('documento') && !text('documento').endsWith(likeEnd('documento')!)) return false;
+        const codigo = pattern(params.get('favorecido_codigo'));
+        if (codigo && !codigo.test(text('favorecido_codigo'))) return false;
+        const nameWords = Array.from((params.get('and') || '').matchAll(/favorecido_nome\.ilike\.\*([^*]+)\*/g)).map((match) => match[1]);
+        if (nameWords.length && !nameWords.every((word) => text('favorecido_nome').toLowerCase().includes(word))) return false;
+        return true;
+      });
+      contentRange = `0-${Math.max(0, rows.length - 1)}/${rows.length}`;
     } else if (table === 'documentos_habeis_itens') {
       rows = [{ id: '158366264352026OB000176', doc_tipo: 'OB', data_emissao: '2026-03-02', valor: 1250.75, observacao: 'Pagamento efetuado' }];
     } else if (table === 'documentos_habeis_situacoes') {
@@ -612,6 +654,95 @@ describe('paleta global da extensao Suape', () => {
     await waitFor(() => expect(document.body.textContent).toContain('Nenhuma RP ou NP encontrada'));
     expect(document.body.textContent).not.toContain('2026NS000085');
     expect(document.body.textContent).not.toContain('2026OB000085');
+  });
+
+  it('conns busca NS do Portal por número, final, CNPJ em parte e nome, e abre o detalhe com a RP/NP ligada', async () => {
+    installExtensionAuth();
+    const portalRows = [
+      portalRow({ id: 1 }),
+      portalRow({ id: 2, documento: '2026NS000478', favorecido_nome: 'COMPANHIA DE AGUAS E ESGOTOS', favorecido_codigo: '08.334.385/0001-35', documento_habil_id: null, vinculo_metodo: null }),
+      portalRow({ id: 3, documento: '2026OB000418', doc_tipo: 'OB', fase: 'Pagamento', valor_documento: 6076.54, ns_pareada: '2026NS001905', vinculo_metodo: 'ns_anterior' }),
+    ];
+    const { fetchMock, requests } = createFetchMock({ portalRows });
+    vi.stubGlobal('fetch', fetchMock);
+    window.eval(contentScript);
+    const input = openPalette();
+    await flushMicrotasks();
+    const portalRequests = () => requests.filter(({ url }) => url.pathname.endsWith('/portal_documentos_empenho'));
+
+    fireEvent.input(input, { target: { value: 'conns' } });
+    expect(document.body.textContent).toContain('Buscar NS');
+    expect(portalRequests()).toHaveLength(0);
+
+    const itemTitles = () => Array.from(document.querySelectorAll('.suape-cp-item-title-text')).map((element) => element.textContent);
+
+    fireEvent.input(input, { target: { value: 'conns 2026NS1905' } });
+    await waitFor(() => expect(itemTitles()).toEqual(['2026NS001905']));
+    expect(portalRequests().at(-1)!.url.searchParams.get('documento')).toBe('eq.2026NS001905');
+    expect(portalRequests().at(-1)!.url.searchParams.get('doc_tipo')).toBe('eq.NS');
+    expect(document.body.textContent).toContain('DH 2026NP000176');
+
+    fireEvent.input(input, { target: { value: 'conns 478' } });
+    await waitFor(() => expect(itemTitles()).toEqual(['2026NS000478']));
+    expect(portalRequests().at(-1)!.url.searchParams.get('documento')).toBe('like.*478');
+    expect(document.body.textContent).toContain('Sem RP/NP ligada');
+
+    fireEvent.input(input, { target: { value: 'conns 08.334.385' } });
+    await waitFor(() => expect(portalRequests().at(-1)!.url.searchParams.get('favorecido_codigo')).toBe('match.0[^0-9]*8[^0-9]*3[^0-9]*3[^0-9]*4[^0-9]*3[^0-9]*8[^0-9]*5'));
+    await waitFor(() => expect(itemTitles()).toEqual(['2026NS000478']));
+
+    fireEvent.input(input, { target: { value: 'conns mercatto energia' } });
+    await waitFor(() => expect(portalRequests().at(-1)!.url.searchParams.get('and')).toBe('(favorecido_nome.ilike.*mercatto*,favorecido_nome.ilike.*energia*)'));
+    await waitFor(() => expect(itemTitles()).toEqual(['2026NS001905']));
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(document.querySelector('.suape-cp-detail-body')?.textContent).toContain('OB que pagaram esta NS (1)'));
+    const detail = document.querySelector('.suape-cp-detail-body')!.textContent!;
+    expect(document.querySelector('.suape-cp-detail-title')?.textContent).toContain('NS: 2026NS001905');
+    expect(detail).toContain('2026OB000418');
+    expect(detail).toContain('2026NP000176 (pelo processo e favorecido)');
+    expect(detail).toContain('PGTO DO(S) INSTR.(S)');
+  });
+
+  it('conob busca OB pelo empenho e pelo processo sem cair na busca de processos do SUAP', async () => {
+    installExtensionAuth();
+    const portalRows = [
+      portalRow({ id: 3, documento: '2026OB000418', doc_tipo: 'OB', fase: 'Pagamento', valor_documento: 6076.54, ns_pareada: '2026NS001905', vinculo_metodo: 'ns_anterior' }),
+      portalRow({ id: 1 }),
+    ];
+    const { fetchMock, requests } = createFetchMock({ portalRows });
+    vi.stubGlobal('fetch', fetchMock);
+    window.eval(contentScript);
+    const input = openPalette();
+    await flushMicrotasks();
+    const portalRequests = () => requests.filter(({ url }) => url.pathname.endsWith('/portal_documentos_empenho'));
+
+    const itemTitles = () => Array.from(document.querySelectorAll('.suape-cp-item-title-text')).map((element) => element.textContent);
+
+    fireEvent.input(input, { target: { value: 'conob 2026NE10' } });
+    await waitFor(() => expect(itemTitles()).toEqual(['2026OB000418']));
+    expect(portalRequests().at(-1)!.url.searchParams.get('empenho_numero')).toBe('eq.2026NE000010');
+    expect(portalRequests().at(-1)!.url.searchParams.get('doc_tipo')).toBe('eq.OB');
+
+    fireEvent.input(input, { target: { value: 'conob 23421.003656/2026-76' } });
+    await waitFor(() => expect(portalRequests().at(-1)!.url.searchParams.get('processo_digitos')).toBe('eq.23421003656202676'));
+    expect(document.body.textContent).not.toContain('no SUAP Processos');
+
+    fireEvent.input(input, { target: { value: 'conob 12345678909' } });
+    await waitFor(() => expect(portalRequests().at(-1)!.url.searchParams.get('favorecido_codigo')).toBe('match.4[^0-9]*5[^0-9]*6[^0-9]*7[^0-9]*8[^0-9]*9'));
+  });
+
+  it('conns respeita a permissão de Liquidações', async () => {
+    installExtensionAuth();
+    const { fetchMock, requests } = createFetchMock({ screenPermission: false });
+    vi.stubGlobal('fetch', fetchMock);
+    window.eval(contentScript);
+    const input = openPalette();
+    await flushMicrotasks();
+
+    fireEvent.input(input, { target: { value: 'conns 2026NS001905' } });
+    await waitFor(() => expect(document.body.textContent).toContain('não tem acesso à tela Liquidações e Pagamentos'));
+    expect(requests.some(({ url }) => url.pathname.endsWith('/portal_documentos_empenho'))).toBe(false);
   });
 
   it('respeita a permissão de Liquidações e não consulta documentos quando ela falta', async () => {
