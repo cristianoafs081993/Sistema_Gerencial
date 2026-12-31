@@ -5,7 +5,6 @@ import { vi } from 'vitest';
 
 import ContratacoesDiretas from '@/pages/ContratacoesDiretas';
 import { contratacoes14133Service } from '@/services/contratacoes14133';
-import { getLimitesArt75 } from '@/lib/contratacoes14133';
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -208,73 +207,19 @@ describe('ContratacoesDiretas page', () => {
     expect(screen.getByText('ELETRICA SERIDO LTDA')).toBeInTheDocument();
   });
 
-  it('exibe o painel de Fracionamento Art. 75 e expande as dispensas que compoem o PDM', async () => {
-    mockedService.getFracionamento.mockResolvedValue({
+  it('nao exibe a aba de Fracionamento Art. 75 devido a ausencia de PDM/Classe nas APIs publicas', async () => {
+    mockedService.listar.mockResolvedValue({
       ano: 2026,
-      uasg: '158366',
-      totalItensLidos: 2,
-      totalResultadosLidos: 1,
-      contratacoesDispensas: [],
-      resumo: {
-        ano: 2026,
-        limites: getLimitesArt75(2026),
-        dispensasAnalisadas: 2,
-        dispensasIncisoI: 0,
-        dispensasIncisoII: 2,
-        dispensasOutrosAmparos: 0,
-        dispensasSemItensDetalhados: 0,
-        totalIncisoI: 0,
-        totalIncisoII: 60000,
-        gruposCriticos: 1,
-        gruposAtencao: 0,
-        grupos: [
-          {
-            key: 'inciso-ii::PDM::8821',
-            enquadramento: 'inciso-ii',
-            tipoClassificacao: 'PDM',
-            codigoClassificacao: '8821',
-            nomeClassificacao: 'CHAVE SECCIONADORA',
-            materialOuServico: 'M',
-            valorTotal: 60000,
-            valorHomologado: 60000,
-            valorEstimadoSemResultado: 0,
-            tetoLegal: 65492.11,
-            percentualTeto: 91.6,
-            saldoRestante: 5492.11,
-            nivelAlerta: 'critico',
-            contratacoesCount: 2,
-            itensCount: 2,
-            ocorrencias: [
-              {
-                contratacaoKey: 'd1',
-                numeroCompra: '10',
-                anoCompra: 2026,
-                processo: '23057.000123/2026-11',
-                objetoCompra: 'Peças subestação',
-                dataPublicacaoPncp: '2026-04-10',
-                amparoLegalNome: 'Art. 75, II',
-                numeroItem: 1,
-                codItemCatalogo: '445566',
-                descricaoItem: 'Chave seccionadora 15kV',
-                valorConsiderado: 60000,
-                origemValor: 'homologado',
-                fornecedorNome: 'ELETRICA SERIDO LTDA',
-                fornecedorNi: '12345678000199',
-              },
-            ],
-          },
-        ],
-      },
+      dataInicial: '2026-01-01',
+      dataFinal: '2026-12-31',
+      modalidades: [8, 9],
+      totalRegistros: 0,
+      contratacoes: [],
     });
 
     renderPage('/contratacoes-diretas?aba=fracionamento');
 
-    const pdmCell = await screen.findByText('CHAVE SECCIONADORA');
-    expect(screen.getByText(/91\.6%/)).toBeInTheDocument();
-    expect(screen.getByText(/Crítico \(≥ 85%\)/)).toBeInTheDocument();
-
-    fireEvent.click(pdmCell);
-    expect(await screen.findByText(/Dispensa 10\/2026/)).toBeInTheDocument();
-    expect(screen.getByText('Chave seccionadora 15kV')).toBeInTheDocument();
+    expect(await screen.findByText(/Nenhuma contratação encontrada/i)).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Fracionamento/i })).not.toBeInTheDocument();
   });
 });
