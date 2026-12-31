@@ -10,15 +10,15 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     userCampus: { codigo: '158366', nome: 'Currais Novos' },
     userOrg: { id: 'org-1', slug: 'ifrn-cn' },
+    isSuperAdmin: false,
   }),
 }));
 
 vi.mock('@/services/contratacoes14133', () => ({
   contratacoes14133Service: {
     listar: vi.fn(),
-    getFracionamento: vi.fn(),
     getItensCompra: vi.fn(),
-    getDossieFornecedor: vi.fn(),
+    syncYear: vi.fn(),
   },
 }));
 
@@ -42,7 +42,7 @@ describe('ContratacoesDiretas page', () => {
     vi.clearAllMocks();
   });
 
-  it('lista dispensas e inexigibilidades, abre o drawer com itens e navega para o dossie do fornecedor', async () => {
+  it('lista dispensas e inexigibilidades, abre o drawer com itens e nao exibe dossie do fornecedor', async () => {
     mockedService.listar.mockResolvedValue({
       ano: 2026,
       dataInicial: '2026-01-01',
@@ -148,47 +148,12 @@ describe('ContratacoesDiretas page', () => {
       ],
     });
 
-    mockedService.getDossieFornecedor.mockResolvedValue({
-      ano: 2026,
-      escopo: 'ifrn',
-      dossie: {
-        niFornecedor: '12345678000199',
-        nomeFornecedor: 'ELETRICA SERIDO LTDA',
-        porteFornecedorNome: 'EPP',
-        totalHomologado: 15200,
-        itensVencidosCount: 1,
-        comprasDistintasCount: 1,
-        orgaosDistintosCount: 1,
-        itensComBeneficioMeepp: 1,
-        porOrgao: [
-          {
-            orgaoCnpj: '10877412000168',
-            orgaoNome: 'IFRN',
-            uasgs: ['158366'],
-            itensCount: 1,
-            valorTotal: 15200,
-          },
-        ],
-        resultados: [],
-      },
-      contratosSiages: [
-        {
-          id: 'ct-1',
-          numero: '00005/2026',
-          objeto: 'Manutenção de subestação elétrica',
-          valorGlobal: 45000,
-          vigenciaFim: '2027-04-01',
-          situacaoDerivada: true,
-          unidadeCodigo: '158366',
-          unidadeNomeResumido: 'CURRAIS NOVOS',
-        },
-      ],
-      atasItensSiages: [],
-    });
-
     renderPage();
 
     const rowText = await screen.findByText(/Aquisição emergencial de peças para subestação/);
+    expect(screen.queryByRole('tab', { name: /Fornecedor/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Fracionamento/i })).not.toBeInTheDocument();
+
     fireEvent.click(rowText);
 
     const dialog = await screen.findByRole('dialog');
@@ -200,14 +165,10 @@ describe('ContratacoesDiretas page', () => {
 
     expect(await within(dialog).findByText('Chave seccionadora 15kV')).toBeInTheDocument();
     expect(within(dialog).getByText('ELETRICA SERIDO LTDA')).toBeInTheDocument();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: /Ver dossiê do fornecedor/i }));
-
-    expect(await screen.findByText('Contrato 00005/2026')).toBeInTheDocument();
-    expect(screen.getByText('ELETRICA SERIDO LTDA')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /Ver dossiê do fornecedor/i })).not.toBeInTheDocument();
   });
 
-  it('nao exibe a aba de Fracionamento Art. 75 devido a ausencia de PDM/Classe nas APIs publicas', async () => {
+  it('nao exibe as abas removidas de Fracionamento Art. 75 nem Fornecedor', async () => {
     mockedService.listar.mockResolvedValue({
       ano: 2026,
       dataInicial: '2026-01-01',
@@ -217,9 +178,10 @@ describe('ContratacoesDiretas page', () => {
       contratacoes: [],
     });
 
-    renderPage('/contratacoes-diretas?aba=fracionamento');
+    renderPage('/contratacoes-diretas?aba=fornecedor');
 
     expect(await screen.findByText(/Nenhuma contratação encontrada/i)).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Fracionamento/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Fornecedor/i })).not.toBeInTheDocument();
   });
 });

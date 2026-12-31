@@ -1,6 +1,5 @@
 // @vitest-environment node
 import {
-  buildDossieFornecedor,
   calcularFracionamentoArt75,
   classificarEnquadramentoArt75,
   formatCnpjCpf,
@@ -178,37 +177,9 @@ describe('contratacoes14133 helpers e motor de fracionamento', () => {
     expect(resumo.gruposCriticos).toBe(1);
   });
 
-  it('consolida o dossie do fornecedor ignorando resultados cancelados', () => {
-    const dossie = buildDossieFornecedor('12.345.678/0001-99', [
-      mapResultadoContratacao14133({
-        idCompra: 'c1',
-        numeroItem: 1,
-        niFornecedor: '12345678000199',
-        nomeRazaoSocialFornecedor: 'ELETRICA SERIDO LTDA',
-        porteFornecedorNome: 'EPP',
-        valorTotalHomologado: 15000,
-        aplicacaoBeneficioMeepp: true,
-        orgaoEntidadeCnpj: '10877412000168',
-        orgaoEntidadeRazaoSocial: 'IFRN',
-        unidadeOrgaoCodigoUnidade: '158366',
-        situacaoCompraItemResultadoNome: 'Informado',
-      }),
-      mapResultadoContratacao14133({
-        idCompra: 'c2',
-        numeroItem: 2,
-        niFornecedor: '12345678000199',
-        nomeRazaoSocialFornecedor: 'ELETRICA SERIDO LTDA',
-        valorTotalHomologado: 99000,
-        situacaoCompraItemResultadoNome: 'Cancelado',
-      }),
-    ]);
-
-    expect(formatCnpjCpf(dossie.niFornecedor)).toBe('12.345.678/0001-99');
-    expect(dossie.nomeFornecedor).toBe('ELETRICA SERIDO LTDA');
-    expect(dossie.totalHomologado).toBe(15000);
-    expect(dossie.itensVencidosCount).toBe(1);
-    expect(dossie.itensComBeneficioMeepp).toBe(1);
-    expect(dossie.porOrgao).toHaveLength(1);
+  it('formata CNPJ e CPF corretamente', () => {
+    expect(formatCnpjCpf('12345678000199')).toBe('12.345.678/0001-99');
+    expect(formatCnpjCpf('12345678901')).toBe('123.456.789-01');
   });
 
   it('mapeia payloads aninhados do PNCP oficial e mescla com dados do Compras.gov.br sem duplicar', () => {

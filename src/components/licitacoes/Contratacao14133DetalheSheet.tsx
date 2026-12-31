@@ -7,7 +7,6 @@ import {
   Loader2,
   Package,
   Scale,
-  UserSearch,
 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +26,6 @@ import { contratacoes14133Service } from '@/services/contratacoes14133';
 interface Contratacao14133DetalheSheetProps {
   contratacao: Contratacao14133 | null;
   onOpenChange: (open: boolean) => void;
-  onInspectFornecedor?: (niFornecedor: string) => void;
 }
 
 function enquadramentoLabel(enquadramento: Contratacao14133['enquadramentoArt75']): string | null {
@@ -40,7 +38,6 @@ function enquadramentoLabel(enquadramento: Contratacao14133['enquadramentoArt75'
 export function Contratacao14133DetalheSheet({
   contratacao,
   onOpenChange,
-  onInspectFornecedor,
 }: Contratacao14133DetalheSheetProps) {
   const itensQuery = useQuery({
     queryKey: ['contratacao-14133-itens', contratacao?.key],
@@ -274,20 +271,6 @@ export function Contratacao14133DetalheSheet({
                                     </Badge>
                                   ) : null}
                                 </div>
-                                {vencedor.niFornecedor && onInspectFornecedor ? (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-6 gap-1 px-1.5 text-[11px] text-primary"
-                                    onClick={() => {
-                                      onInspectFornecedor(vencedor.niFornecedor!);
-                                      onOpenChange(false);
-                                    }}
-                                  >
-                                    <UserSearch className="h-3 w-3" /> Ver dossiê do fornecedor
-                                  </Button>
-                                ) : null}
                               </div>
                             ) : (
                               <span className="text-muted-foreground">Sem resultado homologado</span>

@@ -221,25 +221,6 @@ export type ResumoFracionamentoArt75 = {
   grupos: GrupoFracionamentoArt75[];
 };
 
-export type DossieFornecedorResumo = {
-  niFornecedor: string;
-  nomeFornecedor: string | null;
-  porteFornecedorNome: string | null;
-  totalHomologado: number;
-  itensVencidosCount: number;
-  comprasDistintasCount: number;
-  orgaosDistintosCount: number;
-  itensComBeneficioMeepp: number;
-  porOrgao: Array<{
-    orgaoCnpj: string;
-    orgaoNome: string;
-    uasgs: string[];
-    itensCount: number;
-    valorTotal: number;
-  }>;
-  resultados: ResultadoContratacao14133[];
-};
-
 function firstNonEmptyString(raw: ContratacaoRaw, keys: string[]): string | null {
   for (const key of keys) {
     const val = raw[key];
@@ -872,70 +853,5 @@ export function calcularFracionamentoArt75(input: {
     gruposCriticos: grupos.filter((g) => g.nivelAlerta === 'critico').length,
     gruposAtencao: grupos.filter((g) => g.nivelAlerta === 'atencao').length,
     grupos,
-  };
-}
-
-export function buildDossieFornecedor(
-  niFornecedor: string,
-  resultados: ResultadoContratacao14133[],
-): DossieFornecedorResumo {
-  const cleanNi = normalizeDocumentNumber(niFornecedor);
-  const validos = resultados.filter((r) => !isStatusCanceladoOuDeserto(r.situacaoResultadoNome));
-  const comprasSet = new Set<string>();
-  const porOrgaoMap = new Map<
-    string,
-    { orgaoCnpj: string; orgaoNome: string; uasgs: Set<string>; itensCount: number; valorTotal: number }
-  >();
-
-  let totalHomologado = 0;
-  let itensComBeneficioMeepp = 0;
-  let nomeFornecedor: string | null = null;
-  let porteFornecedorNome: string | null = null;
-
-  for (const res of validos) {
-    if (!nomeFornecedor && res.nomeFornecedor) nomeFornecedor = res.nomeFornecedor;
-    if (!porteFornecedorNome && res.porteFornecedorNome) porteFornecedorNome = res.porteFornecedorNome;
-    const valor = res.valorTotalHomologado ?? 0;
-    totalHomologado += valor;
-    if (res.aplicacaoBeneficioMeepp) itensComBeneficioMeepp += 1;
-    const compraKey = res.numeroControlePncp ?? res.idCompra;
-    if (compraKey) comprasSet.add(compraKey);
-
-    const orgaoKey = res.orgaoCnpj ?? res.uasgCodigo ?? 'desconhecido';
-    const orgaoNome = res.orgaoRazaoSocial ?? res.uasgNome ?? `Órgão ${orgaoKey}`;
-    const bucket = porOrgaoMap.get(orgaoKey) ?? {
-      orgaoCnpj: orgaoKey,
-      orgaoNome,
-      uasgs: new Set<string>(),
-      itensCount: 0,
-      valorTotal: 0,
-    };
-    if (res.uasgCodigo) bucket.uasgs.add(res.uasgCodigo);
-    bucket.itensCount += 1;
-    bucket.valorTotal += valor;
-    porOrgaoMap.set(orgaoKey, bucket);
-  }
-
-  const porOrgao = Array.from(porOrgaoMap.values())
-    .map((entry) => ({
-      orgaoCnpj: entry.orgaoCnpj,
-      orgaoNome: entry.orgaoNome,
-      uasgs: Array.from(entry.uasgs),
-      itensCount: entry.itensCount,
-      valorTotal: Math.round(entry.valorTotal * 100) / 100,
-    }))
-    .sort((a, b) => b.valorTotal - a.valorTotal);
-
-  return {
-    niFornecedor: cleanNi,
-    nomeFornecedor,
-    porteFornecedorNome,
-    totalHomologado: Math.round(totalHomologado * 100) / 100,
-    itensVencidosCount: validos.length,
-    comprasDistintasCount: comprasSet.size,
-    orgaosDistintosCount: porOrgao.length,
-    itensComBeneficioMeepp,
-    porOrgao,
-    resultados: validos.sort((a, b) => (b.dataResultado ?? '').localeCompare(a.dataResultado ?? '')),
   };
 }

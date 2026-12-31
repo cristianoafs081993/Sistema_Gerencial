@@ -818,11 +818,10 @@ Chamador:
 Uso:
 
 - sincronizador e proxy que combina a **API oficial de Consulta do PNCP** (`https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao`, sem `tamanhoPagina`) com o Modulo 07 (`/modulo-contratacoes/*`) da API de Dados Abertos do Compras.gov.br (`https://dadosabertos.compras.gov.br`), alem de itens/resultados oficiais do PNCP (`https://pncp.gov.br/api/pncp/v1/orgaos/...`)
-- persistencia rotineira (`migration 20261231220240`): a tela `/contratacoes-diretas` le direto de `contratacoes_14133`, `contratacoes_14133_itens`, `contratacoes_14133_resultados` e `contratacoes_14133_sync_runs` (eliminando chamadas ao PNCP ao abrir a pagina e evitando `HTTP 429`); apenas compras ainda sem itens no cache ou o escopo `brasil` do dossie de fornecedor acionam a Edge Function sob demanda
+- persistencia rotineira (`migration 20261231220240`): a tela `/contratacoes-diretas` le direto de `contratacoes_14133`, `contratacoes_14133_itens`, `contratacoes_14133_resultados` e `contratacoes_14133_sync_runs` (eliminando chamadas ao PNCP ao abrir a pagina e evitando `HTTP 429`); apenas compras ainda sem itens no cache acionam a Edge Function sob demanda
 - acoes (`body.action`):
   - `sync`: executada de forma escalonada a cada 4 horas pelos crons `sync-contratacoes-14133-dispensas` (`5 */4 * * *`, modalidade `8` + itens/resultados), `sync-contratacoes-14133-inexigibilidades` (`25 */4 * * *`, modalidade `9`) e `sync-contratacoes-14133-outras` (`45 */4 * * *`, modalidades `4, 12, 6`, migration `20261231221600`) para evitar burst/HTTP 429 no PNCP, ou sob demanda pelo superadmin; grava via `upsert` incremental nas tabelas espelho + `contratacoes_14133_sync_runs`
   - `itens-compra`: fallback sob demanda para compras ainda sem itens no banco; combina itens do PNCP com PDM/Classe do Compras.gov.br e persiste o resultado em `contratacoes_14133_itens`/`contratacoes_14133_resultados`
-  - `dossie-fornecedor`: usado no escopo `brasil` (fora do IFRN); no escopo `campus` e `ifrn` a leitura e feita direto em `contratacoes_14133_resultados`
   - `listar` / `fracionamento`: mantidos para diagnostico manual (o frontend le diretamente das tabelas no Supabase)
 
 Observacao:

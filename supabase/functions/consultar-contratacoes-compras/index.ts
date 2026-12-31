@@ -3,7 +3,6 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 import {
   MODALIDADE_DISPENSA,
   MODALIDADE_INEXIGIBILIDADE,
-  buildDossieFornecedor,
   calcularFracionamentoArt75,
   mapContratacao14133,
   mapItemContratacao14133,
@@ -113,7 +112,7 @@ const corsHeaders = {
 };
 
 type ProxyRequest = {
-  action?: 'listar' | 'fracionamento' | 'itens-compra' | 'dossie-fornecedor' | 'sync';
+  action?: 'listar' | 'fracionamento' | 'itens-compra' | 'sync';
   source?: string;
   sincronizarItens?: boolean;
   ano?: number;
@@ -132,7 +131,7 @@ type ProxyRequest = {
   idCompra?: string;
   numeroControlePncp?: string;
   dataPublicacaoPncp?: string;
-  niFornecedor?: string;
+  uasgCodigo?: string;
 };
 
 type ComprasPagedResponse = {
@@ -826,61 +825,6 @@ async function handleItensCompra(body: ProxyRequest) {
   });
 }
 
-async function handleDossieFornecedor(body: ProxyRequest) {
-  const ni = normalizeDocumentNumber(body.niFornecedor);
-  if (ni.length !== 14 && ni.length !== 11) {
-    return jsonResponse({ error: 'Informe um CNPJ (14 digitos) ou CPF (11 digitos) valido.' }, 400);
-  }
-  const ano = Number(body.ano ?? new Date().getUTCFullYear());
-  if (!Number.isInteger(ano) || ano < 2021 || ano > 2100) {
-    return jsonResponse({ error: 'Informe um ano valido (a partir de 2021).' }, 400);
-  }
-
-  const escopo = body.escopo ?? 'ifrn';
-  const uasg = String(body.unidadeOrgaoCodigoUnidade ?? '').replace(/\D/g, '');
-  const cnpjOrgao = normalizeDocumentNumber(body.orgaoEntidadeCnpj) || IFRN_CNPJ;
-  const { dataInicial, dataFinal } = resolveYearRange(ano);
-  const windows = splitIsoDateWindows(dataInicial, dataFinal, 180);
-  const warnings: string[] = [];
-
-  const rowsByWindow: ContratacaoRaw[][] = [];
-  for (const win of windows) {
-    try {
-      const res = await fetchComprasPaginated(
-        '/modulo-contratacoes/3_consultarResultadoItensContratacoes_PNCP_14133',
-        {
-          niFornecedor: ni,
-          dataResultadoPncpInicial: win.dataInicial,
-          dataResultadoPncpFinal: win.dataFinal,
-          unidadeOrgaoCodigoUnidade: escopo === 'campus' && uasg.length === 6 ? uasg : undefined,
-          orgaoEntidadeCnpj: escopo === 'brasil' ? undefined : cnpjOrgao,
-        },
-        4,
-      );
-      if (res.truncated) {
-        warnings.push(`Periodo ${win.dataInicial} a ${win.dataFinal} atingiu o limite de paginas do dossie rapido.`);
-      }
-      rowsByWindow.push(res.rows);
-    } catch (error) {
-      warnings.push(`Resultados (${win.dataInicial}..${win.dataFinal}): ${errorToMessage(error)}`);
-    }
-  }
-
-  const uniqueResultados = new Map<string, ResultadoContratacao14133>();
-  for (const raw of rowsByWindow.flat()) {
-    const mapped = mapResultadoContratacao14133(raw);
-    uniqueResultados.set(mapped.key, mapped);
-  }
-
-  const dossie = buildDossieFornecedor(ni, Array.from(uniqueResultados.values()));
-  return jsonResponse({
-    ano,
-    escopo,
-    dossie,
-    warnings,
-  });
-}
-
 async function handleSync(body: ProxyRequest) {
   const ano = Number(body.ano ?? new Date().getUTCFullYear());
   if (!Number.isInteger(ano) || ano < 2021 || ano > 2100) {
@@ -953,7 +897,7 @@ async function handleSync(body: ProxyRequest) {
       }
     }
 
-    // 2) Busca itens e resultados do orgao no Compras.gov.br (para Fracionamento Art. 75 e Dossie IFRN)
+    // 2) Busca itens e resultados do orgao no Compras.gov.br para popular o cache espelho local
     const itensMap = new Map<string, ItemContratacao14133>();
     const resultadosMap = new Map<string, ResultadoContratacao14133>();
     const nowIso = new Date().toISOString();
@@ -1087,8 +1031,6 @@ Deno.serve(async (request) => {
         return await handleFracionamento(body);
       case 'itens-compra':
         return await handleItensCompra(body);
-      case 'dossie-fornecedor':
-        return await handleDossieFornecedor(body);
       case 'sync':
         return await handleSync(body);
       default:
