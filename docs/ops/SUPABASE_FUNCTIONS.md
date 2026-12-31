@@ -782,6 +782,28 @@ Observacao:
 
 - publicada com `verify_jwt = false`, seguindo o padrao das functions publicas de consulta ao Compras.gov.br; timeouts individuais de 20 s por requisicao externa
 
+### `consultar-pgc-compras`
+
+Local:
+
+- [consultar-pgc-compras/index.ts](../../supabase/functions/consultar-pgc-compras/index.ts)
+
+Chamador:
+
+- [pcaCompras.ts](../../src/services/pcaCompras.ts)
+
+Uso:
+
+- proxy em tempo real (sem gravacao em banco) que combina o PCA oficial do **PNCP** (`https://pncp.gov.br/api/pncp/v1/orgaos/{orgao}/pca/{ano}/consolidado/unidades` + `.../{sequencialPca}/itens`, garantindo 100% dos itens publicados por unidade, categoria completa, `valorOrcamentoExercicio`, `unidadeRequisitante`, `grupoContratacaoCodigo`, `dataDesejada` e link oficial) com o Modulo 04 (`/modulo-pgc/1_consultarPgcDetalhe` e `/modulo-pgc/3_consultarPgcAgregacao`) do Compras.gov.br (`https://dadosabertos.compras.gov.br`, enriquecendo com cronograma de processo, DFD, prioridade, sustentabilidade e projeto de compra)
+- merge deterministico (`mergePncpWithPgcItens`) por `(codigoUasg, numeroItemPncp)` com fallback por `(UASG, artefato, codigoItemCatalogo, valor)` e resiliencia: se uma das duas APIs falhar, devolve os dados da outra e registra aviso em `warnings`
+- acoes (`body.action`):
+  - `detalhe`: consulta o PCA do exercicio (`ano`) por CNPJ do orgao (`orgao`, padrao IFRN `10877412000168`) e opcionalmente por UASG (`codigoUasg`), devolvendo `unidadePncp`, `origens`, `itens`, `contratacoes` e `warnings`
+  - `rede-ifrn`: varre todas as unidades do PCA no PNCP e o PGC do IFRN, consolida resumo por campus (`resumoPorCampus` com link oficial ao PNCP) e identifica oportunidades de compra conjunta (`oportunidadesConjuntas`, PDMs/classes/servicos planejados por 2 ou mais campi no mesmo ano)
+
+Observacao:
+
+- publicada com `verify_jwt = false` (tambem registrada em `supabase/config.toml`), seguindo o padrao das functions publicas de consulta ao PNCP/Compras.gov.br; o parametro `orgao` exige CNPJ de 14 digitos (`10877412000168`), e nao o codigo SIAFI (`26435`)
+
 ### `refresh-comprasnet-liquidacoes-cache` (aposentada em 2026-12)
 
 - removida do repositório; o cron `refresh-comprasnet-liquidacoes-cache-hourly` é desagendado pela migration `20261205140000_remove_refresh_liquidacoes_cache_cron.sql`

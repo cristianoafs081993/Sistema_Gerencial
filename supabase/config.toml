@@ -123,3 +123,6 @@ verify_jwt = false
 
 [functions.sync-portal-documentos-empenho]
 verify_jwt = false
+
+[functions.consultar-pgc-compras]
+verify_jwt = false
