@@ -38,6 +38,8 @@ vi.mock('@/services/irpsCompras', () => ({
     listAcompanhamentos: vi.fn(),
     seguirIrp: vi.fn(),
     deixarDeSeguirIrp: vi.fn(),
+    listStatusEventos: vi.fn(),
+    verificarAcompanhadas: vi.fn(),
   },
 }));
 
@@ -228,6 +230,9 @@ const acompanhamentoMock: IrpAcompanhamento = {
   nomeUasgGerenciadora: 'COMANDO DO EXERCITO',
   titulo: 'Aquisição de equipamentos de informática',
   observacao: null,
+  ultimaSituacao: 'Aberta',
+  ultimaDataConclusao: '2027-01-15',
+  ultimaVerificacaoEm: '2026-12-30T20:00:00Z',
   createdAt: '2026-12-30T20:00:00Z',
 };
 
@@ -255,10 +260,10 @@ const participacaoMock: IrpParticipacaoResumo = {
   ultimoRegistro: '2026-10-08T10:00:00',
 };
 
-function renderPage() {
+function renderPage(initialEntry = '/irps') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={['/irps']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <QueryClientProvider client={queryClient}>
         <Irps />
       </QueryClientProvider>
@@ -295,8 +300,21 @@ describe('Irps page', () => {
     await waitFor(() => expect(mockedService.list).toHaveBeenLastCalledWith(expect.objectContaining({
       escopoIfrn: false,
       situacao: 'Aberta',
+      somenteNoPrazo: true,
     })));
     expect(screen.getByLabelText('Estado (UF)')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Incluir prazo encerrado'));
+    await waitFor(() => expect(mockedService.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      situacao: 'Aberta',
+      somenteNoPrazo: false,
+    })));
+  });
+
+  it('abre o drawer automaticamente via deep link ?irp= vindo das notificacoes', async () => {
+    renderPage('/irps?irp=158366-2026-27');
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('IRP 27/2026')).toBeInTheDocument();
   });
 
   it('abre o drawer completo com Resumo, Itens, Locais e Manifestacoes (com expansao de locais)', async () => {

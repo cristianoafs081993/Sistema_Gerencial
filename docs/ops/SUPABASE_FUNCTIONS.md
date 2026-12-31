@@ -767,13 +767,14 @@ Uso:
 
 - proxy em tempo real (sem gravacao em banco) para todos os 6 endpoints do Modulo 12 (`/modulo-irp/*`) da API de Dados Abertos do Compras.gov.br (`https://dadosabertos.compras.gov.br`), evitando restricoes de CORS no navegador
 - acoes (`body.action`):
-  - `listar`: consulta `/modulo-irp/1_consultarIrps` (suporta `escopoIfrn: true` varrendo as 19 UASGs do IFRN em concorrencia controlada; filtro opcional `uf` cruzando em tempo real com as UASGs ativas do estado em `/modulo-uasg/1_consultarUasg` com cache de 60 min por UF; ou consulta paginada por `uasgGerenciadora`, `situacao`, `anoIrp`, `sequencialIrp`, `tipoContratacao`, `contratacao`, `dataInicioRecebimentoDe/Ate` e `dataConclusaoEstimadaDe/Ate`)
+  - `listar`: consulta `/modulo-irp/1_consultarIrps` (suporta `escopoIfrn: true` varrendo as 19 UASGs do IFRN em concorrencia controlada; filtro opcional `uf` cruzando em tempo real com as UASGs ativas do estado em `/modulo-uasg/1_consultarUasg` com cache de 60 min por UF; `somenteNoPrazo: true` para excluir IRPs marcadas como `Aberta` cujo prazo estimado de manifestacao ja venceu; ou consulta paginada por `uasgGerenciadora`, `situacao`, `anoIrp`, `sequencialIrp`, `tipoContratacao`, `contratacao`, `dataInicioRecebimentoDe/Ate` e `dataConclusaoEstimadaDe/Ate`)
   - `detalhe`: consulta `/modulo-irp/2_consultarIrp` (`uasgGerenciadora`, `anoIrp`, `sequencialIrp`)
   - `itens`: consulta `/modulo-irp/3_consultarItensIrp` (com filtros opcionais `numeroItem`, `codigoItem`, `tipoItem` e `possuiBeneficio`)
   - `locais-item`: consulta `/modulo-irp/4_consultarLocaisEntregaItemIrp` (com filtros `numeroItem`, `uasgEntrega`, `uf` e `municipio`)
   - `manifestacoes`: consulta `/modulo-irp/5_consultarManifestacoesInteresseIrp` (com filtros `idManifestacao`, `numeroItem`, `uasgParticipante` e `situacao`)
   - `locais-manifestacao`: consulta `/modulo-irp/6_consultarLocaisEntregaManifestacaoIrp` (`idManifestacao`, `uasgEntrega`, `uf`, `municipio`)
   - `participacoes`: recebe `uasgParticipante` (6 dígitos), filtros opcionais (`anoIrp`, `situacao`) e lista `acompanhadas` (vinda de `irp_acompanhamentos`); varre as IRPs dos 19 campi do IFRN (`1_consultarIrps`), mescla as IRPs acompanhadas (enriquecendo cada uma via `1_consultarIrps`) e consulta `5_consultarManifestacoesInteresseIrp` filtrando por `uasgParticipante` em concorrência controlada, devolvendo o consolidado de manifestações (`aceitas`, `emAnalise`, `recusadas`, `itensManifestados`, `quantidadeTotal`) por IRP
+  - `verificar-acompanhadas`: acionada pelo cron `monitor-irps-acompanhadas` a cada 30 min (ou sob demanda com `campusUasg` opcional); lê `irp_acompanhamentos` via `SUPABASE_SERVICE_ROLE_KEY`, consulta a situação atual de cada IRP única em `/modulo-irp/1_consultarIrps`, atualiza `ultima_situacao`/`ultima_data_conclusao`/`ultima_verificacao_em` e grava eventos em `irp_status_eventos` quando a situação muda em relação à última conhecida (primeira leitura sem `ultima_situacao` apenas preenche a linha de base sem disparar notificação falsa)
 
 Observacao:
 

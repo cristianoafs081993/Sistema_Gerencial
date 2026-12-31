@@ -1,6 +1,7 @@
 import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Bookmark,
@@ -35,9 +36,11 @@ import {
   diasParaConclusaoIrp,
   formatPrazoManifestacao,
   getIrpSituacaoTone,
+  isIrpPrazoEncerrado,
   matchesIrpSearch,
   normalizeIrpUasg,
   parseIrpCodigoManual,
+  parseIrpKey,
   type IrpParticipacaoResumo,
   type IrpResumo,
   type IrpSituacao,
@@ -72,7 +75,28 @@ function FilterField({ label, children, className }: { label: string; children: 
   );
 }
 
-function SituacaoBadge({ situacao }: { situacao: string | null }) {
+function SituacaoBadge({
+  situacao,
+  dataConclusaoEstimada,
+}: {
+  situacao: string | null;
+  dataConclusaoEstimada?: string | null;
+}) {
+  const prazoEncerrado = isIrpPrazoEncerrado({
+    situacao,
+    dataConclusaoEstimada: dataConclusaoEstimada ?? null,
+  });
+  if (prazoEncerrado) {
+    return (
+      <Badge
+        variant="outline"
+        title="Situação no Compras.gov.br: Aberta (prazo de manifestação já vencido; aguardando finalização pelo órgão gerenciador)"
+        className="whitespace-nowrap border-warning/40 bg-warning/10 text-[11px] font-semibold text-warning"
+      >
+        Prazo encerrado
+      </Badge>
+    );
+  }
   return (
     <Badge variant="outline" className={cn('whitespace-nowrap text-[11px] font-semibold', situacaoBadgeClass[getIrpSituacaoTone(situacao)])}>
       {situacao ?? 'Sem situação'}
@@ -119,6 +143,7 @@ function ParticipacaoManifestacoesResumo({ item }: { item: IrpParticipacaoResumo
 export default function Irps() {
   const { userCampus, userOrg } = useAuth();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const currentYear = new Date().getUTCFullYear();
   const yearOptions = useMemo(() => [currentYear, currentYear - 1, currentYear - 2], [currentYear]);
   const defaultCampusUasg = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
@@ -129,6 +154,7 @@ export default function Irps() {
   const campusParticipante = campusParticipanteOverride ?? defaultCampusUasg;
   const setCampusParticipante = (value: string) => setCampusParticipanteOverride(value);
   const [uf, setUf] = useState<string>(TODAS_UFS);
+  const [incluirPrazoEncerrado, setIncluirPrazoEncerrado] = useState(false);
   const [uasgInput, setUasgInput] = useState('');
   const [situacao, setSituacao] = useState<string>(TODAS_SITUACOES);
   const [ano, setAno] = useState<string>(String(currentYear));
@@ -164,6 +190,32 @@ export default function Irps() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
+  // Deep link vindo da Central de Notificacoes (/irps?irp=UASG-ANO-SEQ)
+  const deepLinkIrpParam = searchParams.get('irp');
+  useEffect(() => {
+    const parsed = parseIrpKey(deepLinkIrpParam);
+    if (!parsed) return;
+    setSheetOptions({ initialTab: 'resumo', initialUasgParticipante: null });
+    setSelectedIrp({
+      key: `${parsed.uasgGerenciadora}-${parsed.anoIrp}-${parsed.sequencialIrp}`,
+      uasgGerenciadora: parsed.uasgGerenciadora,
+      nomeUasgGerenciadora: null,
+      anoIrp: parsed.anoIrp,
+      sequencialIrp: parsed.sequencialIrp,
+      numeroIrp: `${parsed.sequencialIrp}/${parsed.anoIrp}`,
+      quantidadeArtefatosDigitais: 0,
+      artefatosDigitais: [],
+      contratacao: null,
+      tipoContratacao: null,
+      titulo: null,
+      valorEstimado: null,
+      dataAbertura: null,
+      dataConclusaoEstimada: null,
+      dataFimValidadeAta: null,
+      situacao: null,
+    });
+  }, [deepLinkIrpParam]);
+
   const handleViewChange = (next: IrpViewMode) => {
     setViewMode(next);
     setPage(1);
@@ -196,7 +248,8 @@ export default function Irps() {
     ? (campusIfrn === TODO_IFRN ? undefined : campusIfrn)
     : (normalizeIrpUasg(uasgInput) ?? undefined);
   const ufEfetiva = !isParticipacoes && viewMode !== 'ifrn' && uf !== TODAS_UFS ? uf : undefined;
-  const isClientPaginated = isTodoIfrn || Boolean(ufEfetiva && !uasgAtiva);
+  const somenteNoPrazo = viewMode === 'abertas-brasil' && !incluirPrazoEncerrado;
+  const isClientPaginated = isTodoIfrn || Boolean((ufEfetiva || somenteNoPrazo) && !uasgAtiva);
   const situacaoEfetiva: IrpSituacao | undefined = viewMode === 'abertas-brasil'
     ? 'Aberta'
     : (situacao === TODAS_SITUACOES ? undefined : (situacao as IrpSituacao));
@@ -220,6 +273,7 @@ export default function Irps() {
 
   const queryParams = useMemo(() => ({
     escopoIfrn: isTodoIfrn,
+    somenteNoPrazo,
     uasgGerenciadora: uasgAtiva,
     uf: ufEfetiva,
     anoIrp: anoEfetivo,
@@ -244,6 +298,7 @@ export default function Irps() {
     page,
     pageSize,
     situacaoEfetiva,
+    somenteNoPrazo,
     tipoContratacao,
     uasgAtiva,
     ufEfetiva,
@@ -284,6 +339,8 @@ export default function Irps() {
       numeroIrp?: string | null;
       nomeUasgGerenciadora?: string | null;
       titulo?: string | null;
+      situacao?: string | null;
+      dataConclusaoEstimada?: string | null;
     }) => irpsComprasService.seguirIrp({
       campusUasg: campusParticipante,
       orgId: userOrg?.id ?? null,
@@ -332,6 +389,8 @@ export default function Irps() {
         numeroIrp: irp.numeroIrp,
         nomeUasgGerenciadora: irp.nomeUasgGerenciadora,
         titulo: irp.titulo,
+        situacao: irp.situacao,
+        dataConclusaoEstimada: irp.dataConclusaoEstimada,
       });
     }
   };
@@ -356,8 +415,11 @@ export default function Irps() {
   // Listagem geral (IFRN / Abertas / Consulta geral)
   const rawRows = irpsQuery.data?.resultado ?? [];
   const filteredRows = useMemo(
-    () => (search ? rawRows.filter((row) => matchesIrpSearch(row, search)) : rawRows),
-    [rawRows, search],
+    () => rawRows.filter((row) => {
+      if (somenteNoPrazo && isIrpPrazoEncerrado(row)) return false;
+      return search ? matchesIrpSearch(row, search) : true;
+    }),
+    [rawRows, search, somenteNoPrazo],
   );
   const visibleRows = useMemo(() => {
     if (!isClientPaginated) return filteredRows;
@@ -476,7 +538,29 @@ export default function Irps() {
             </div>
           </FilterField>
 
-          {isParticipacoes ? (
+          {viewMode === 'abertas-brasil' ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs text-muted-foreground">
+            <span>
+              {incluirPrazoEncerrado
+                ? 'Exibindo todas as IRPs marcadas como Abertas no Compras.gov.br, inclusive com prazo de manifestação vencido.'
+                : 'Exibindo apenas IRPs ainda dentro do prazo de manifestação.'}
+            </span>
+            <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-text-secondary select-none">
+              <input
+                type="checkbox"
+                className="h-3.5 w-3.5 rounded border-border accent-primary"
+                checked={incluirPrazoEncerrado}
+                onChange={(event) => {
+                  setIncluirPrazoEncerrado(event.target.checked);
+                  setPage(1);
+                }}
+              />
+              Incluir prazo encerrado
+            </label>
+          </div>
+        ) : null}
+
+        {isParticipacoes ? (
             <FilterField label="UASG participante" className="xl:col-span-3">
               <Select value={campusParticipante} onValueChange={(value) => { setCampusParticipante(value); setPage(1); }}>
                 <SelectTrigger aria-label="UASG participante"><SelectValue /></SelectTrigger>
@@ -568,6 +652,28 @@ export default function Irps() {
             </div>
           </FilterField>
         </div>
+
+        {viewMode === 'abertas-brasil' ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs text-muted-foreground">
+            <span>
+              {incluirPrazoEncerrado
+                ? 'Exibindo todas as IRPs marcadas como Abertas no Compras.gov.br, inclusive com prazo de manifestação vencido.'
+                : 'Exibindo apenas IRPs ainda dentro do prazo de manifestação.'}
+            </span>
+            <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-text-secondary select-none">
+              <input
+                type="checkbox"
+                className="h-3.5 w-3.5 rounded border-border accent-primary"
+                checked={incluirPrazoEncerrado}
+                onChange={(event) => {
+                  setIncluirPrazoEncerrado(event.target.checked);
+                  setPage(1);
+                }}
+              />
+              Incluir prazo encerrado
+            </label>
+          </div>
+        ) : null}
 
         {isParticipacoes ? (
           <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 lg:flex-row lg:items-center lg:justify-between">
@@ -698,7 +804,7 @@ export default function Irps() {
                     eyebrow={`IRP ${irp.numeroIrp}`}
                     badges={
                       <>
-                        <SituacaoBadge situacao={irp.situacao} />
+                        <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
                         {item.acompanhada ? <Badge variant="secondary" className="text-[10px]">Acompanhada</Badge> : null}
                         {prazo ? <Badge variant="outline" className="text-[10px]">{prazo}</Badge> : null}
                       </>
@@ -798,7 +904,7 @@ export default function Irps() {
                       </div>
                     </TableCell>
                     <TableCell className="align-top text-xs">
-                      <SituacaoBadge situacao={irp.situacao} />
+                      <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
                       <div className="mt-1 tabular-nums text-muted-foreground">
                         {formatDataCurta(irp.dataAbertura)} → {formatDataCurta(irp.dataConclusaoEstimada)}
                       </div>
@@ -864,7 +970,7 @@ export default function Irps() {
                     eyebrow={`IRP ${irp.numeroIrp}`}
                     badges={
                       <>
-                        <SituacaoBadge situacao={irp.situacao} />
+                        <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
                         {isAcompanhada ? <Badge variant="secondary" className="text-[10px]">Acompanhando</Badge> : null}
                         {prazo ? <Badge variant="outline" className="text-[10px]">{prazo}</Badge> : null}
                       </>
@@ -962,7 +1068,7 @@ export default function Irps() {
                       </div>
                     </TableCell>
                     <TableCell className="align-top">
-                      <SituacaoBadge situacao={irp.situacao} />
+                      <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
                     </TableCell>
                     <TableCell className="align-top text-xs">
                       <div className="tabular-nums text-text-primary">
@@ -1020,7 +1126,14 @@ export default function Irps() {
         isTogglingAcompanhamento={isMutatingAcompanhamento}
         onToggleAcompanhar={handleToggleAcompanhar}
         onOpenChange={(open) => {
-          if (!open) setSelectedIrp(null);
+          if (!open) {
+            setSelectedIrp(null);
+            if (searchParams.has('irp')) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('irp');
+              setSearchParams(next, { replace: true });
+            }
+          }
         }}
       />
     </div>

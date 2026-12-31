@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 
 import type { Empenho, Descentralizacao, Atividade, RequisicaoCompra, RequisicaoCompraRecord } from '@/types';
+import type { IrpStatusEvento } from '@/lib/irpsCompras';
 import { formatCurrency, cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +18,7 @@ import { EmpenhoDialog } from '@/components/modals/EmpenhoDialog';
 import { DEFAULT_IFRN_CAMPUS_UASG } from '@/lib/ifrnCampuses';
 import { requisicoesCompraService } from '@/services/requisicoesCompra';
 import { notificationReadsService } from '@/services/notificationReads';
+import { irpsComprasService } from '@/services/irpsCompras';
 
 const STORAGE_KEY = 'siages-notifications-last-read';
 const MAX_EVENTS = 20;
@@ -26,6 +28,7 @@ export interface NotificationCenterProps {
   descentralizacoes?: Descentralizacao[];
   atividades?: Atividade[];
   requisicoesCompra?: (RequisicaoCompraRecord | RequisicaoCompra)[];
+  irpStatusEventos?: IrpStatusEvento[];
   campusUasg?: string;
   onSaveEmpenho?: (id: string, data: Partial<Empenho>) => void;
   className?: string;
@@ -73,6 +76,20 @@ export type NotificationItem =
       dimensao?: string;
       status?: string;
       raw: RequisicaoCompraRecord | RequisicaoCompra;
+    }
+  | {
+      id: string;
+      type: 'irp-status';
+      date: Date;
+      createdAt: Date;
+      documentDate: Date;
+      title: string;
+      subtitle: string;
+      description: string;
+      valor: number;
+      dimensao?: string;
+      status?: string;
+      raw: IrpStatusEvento;
     };
 
 function parseDate(value: Date | string | number | undefined | null): Date {
@@ -115,9 +132,10 @@ function sortNotificationEvents(
   empenhos: NotificationItem[],
   descentralizacoes: NotificationItem[],
   requisicoes: NotificationItem[] = [],
+  irpEventos: NotificationItem[] = [],
   maxTotal = 20,
 ): NotificationItem[] {
-  return [...empenhos, ...descentralizacoes, ...requisicoes]
+  return [...empenhos, ...descentralizacoes, ...requisicoes, ...irpEventos]
     .sort((a, b) => b.date.getTime() - a.date.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .slice(0, maxTotal);
 }
@@ -132,6 +150,7 @@ export function NotificationCenter({
   descentralizacoes = [],
   atividades = [],
   requisicoesCompra: propsRequisicoesCompra,
+  irpStatusEventos: propsIrpStatusEventos,
   campusUasg = DEFAULT_IFRN_CAMPUS_UASG,
   onSaveEmpenho,
   className,
@@ -150,11 +169,25 @@ export function NotificationCenter({
     staleTime: 1000 * 60 * 2,
   });
 
+  const { data: queriedIrpEventos = [] } = useQuery({
+    queryKey: ['irp-status-eventos', activeCampusUasg],
+    queryFn: () => irpsComprasService.listStatusEventos(activeCampusUasg, MAX_EVENTS).catch(() => []),
+    enabled: propsIrpStatusEventos === undefined,
+    staleTime: 1000 * 60 * 2,
+  });
+
   const requisicoes = useMemo(
     () => (propsRequisicoesCompra ?? queriedRequisicoes).filter(
       (r) => !r.campusUasg || r.campusUasg === activeCampusUasg,
     ),
     [propsRequisicoesCompra, queriedRequisicoes, activeCampusUasg],
+  );
+
+  const irpEventos = useMemo(
+    () => (propsIrpStatusEventos ?? queriedIrpEventos).filter(
+      (ev) => !ev.campusUasg || ev.campusUasg === activeCampusUasg,
+    ),
+    [propsIrpStatusEventos, queriedIrpEventos, activeCampusUasg],
   );
 
   const [lastReadTimestamp, setLastReadTimestamp] = useState<number>(() => {
@@ -270,9 +303,37 @@ export function NotificationCenter({
         };
       });
 
+    const irpStatusNotificationEvents: NotificationItem[] = irpEventos.map((ev) => {
+      const detected = parseDate(ev.detectedAt);
+      const transicao = ev.situacaoAnterior
+        ? `${ev.situacaoAnterior} → ${ev.situacaoNova}`
+        : `Situação: ${ev.situacaoNova}`;
+      const orgao = ev.nomeUasgGerenciadora || `UASG ${ev.uasgGerenciadora}`;
+
+      return {
+        id: `irp-${ev.id}`,
+        type: 'irp-status' as const,
+        date: detected,
+        createdAt: detected,
+        documentDate: detected,
+        title: `IRP ${ev.numeroIrp}`,
+        subtitle: transicao,
+        description: ev.titulo ? `${orgao} · ${ev.titulo}` : orgao,
+        valor: 0,
+        status: ev.situacaoNova,
+        raw: ev,
+      };
+    });
+
     // Selecionar os mais recentes somente depois de ordenar todas as categorias.
-    return sortNotificationEvents(empenhoEvents, descentralizacaoEvents, requisicaoEvents, MAX_EVENTS);
-  }, [empenhos, descentralizacoes, requisicoes]);
+    return sortNotificationEvents(
+      empenhoEvents,
+      descentralizacaoEvents,
+      requisicaoEvents,
+      irpStatusNotificationEvents,
+      MAX_EVENTS,
+    );
+  }, [empenhos, descentralizacoes, requisicoes, irpEventos]);
 
   // Contagem de itens não lidos dentre os últimos eventos
   const unreadCount = useMemo(() => {
@@ -311,6 +372,11 @@ export function NotificationCenter({
   const handleRequisicaoClick = () => {
     setIsOpen(false);
     navigate('/requisicao-compra');
+  };
+
+  const handleIrpEventoClick = (evento: IrpStatusEvento) => {
+    setIsOpen(false);
+    navigate(`/irps?irp=${encodeURIComponent(evento.key)}`);
   };
 
   return (
@@ -399,6 +465,8 @@ export function NotificationCenter({
                           handleEmpenhoClick(item.raw as Empenho);
                         } else if (item.type === 'requisicao') {
                           handleRequisicaoClick();
+                        } else if (item.type === 'irp-status') {
+                          handleIrpEventoClick(item.raw);
                         } else {
                           handleDescentralizacaoClick();
                         }
@@ -412,6 +480,8 @@ export function NotificationCenter({
                             handleEmpenhoClick(item.raw as Empenho);
                           } else if (item.type === 'requisicao') {
                             handleRequisicaoClick();
+                          } else if (item.type === 'irp-status') {
+                            handleIrpEventoClick(item.raw);
                           } else {
                             handleDescentralizacaoClick();
                           }
@@ -443,6 +513,14 @@ export function NotificationCenter({
                                 Enviada
                               </Badge>
                             )}
+                            {item.type === 'irp-status' && (
+                              <Badge
+                                variant="brand"
+                                className="text-[9px] px-1.5 py-0 h-4 uppercase tracking-wider font-semibold shrink-0 whitespace-nowrap"
+                              >
+                                IRP
+                              </Badge>
+                            )}
                           </div>
                         </div>
 
@@ -457,9 +535,15 @@ export function NotificationCenter({
                         )}
 
                         <div className="flex items-center justify-between pt-1 gap-2 text-[10px] text-muted-foreground">
-                          <span className="font-bold text-xs text-foreground font-mono tabular-nums shrink-0">
-                            {formatCurrency(item.valor)}
-                          </span>
+                          {item.type === 'irp-status' ? (
+                            <span className="font-mono text-[11px] font-semibold text-primary shrink-0">
+                              UASG {item.raw.uasgGerenciadora}
+                            </span>
+                          ) : (
+                            <span className="font-bold text-xs text-foreground font-mono tabular-nums shrink-0">
+                              {formatCurrency(item.valor)}
+                            </span>
+                          )}
 
                           <div className="flex items-center gap-1.5 min-w-0 shrink-0">
                             {item.dimensao && (

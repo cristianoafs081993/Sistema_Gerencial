@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildParticipacaoResumo,
+  detectarMudancaStatusIrp,
   diasParaConclusaoIrp,
   formatCep,
   formatDataHoraCurta,
@@ -10,6 +11,7 @@ import {
   formatPrazoManifestacao,
   getIrpSituacaoTone,
   getManifestacaoTone,
+  isIrpPrazoEncerrado,
   mapIrpDetalhe,
   mapIrpItem,
   mapIrpLocalEntregaItem,
@@ -21,6 +23,7 @@ import {
   normalizeIrpUf,
   normalizeUasgCodePadded,
   parseIrpCodigoManual,
+  parseIrpKey,
   resumirManifestacoes,
   sortIrpsByAberturaDesc,
 } from '@/lib/irpsCompras';
@@ -169,6 +172,33 @@ describe('irpsCompras helpers', () => {
     expect(formatPrazoManifestacao(-2, 'Aberta')).toBe('Prazo encerrado há 2 dia(s)');
     expect(formatPrazoManifestacao(5, 'Finalizada')).toBeNull();
     expect(formatDataHoraCurta('2026-10-15T12:32:40')).toBe('15/10/2026 12:32');
+
+    expect(isIrpPrazoEncerrado({ situacao: 'Aberta', dataConclusaoEstimada: '2026-09-25' }, today)).toBe(true);
+    expect(isIrpPrazoEncerrado({ situacao: 'Aberta', dataConclusaoEstimada: '2026-12-30' }, today)).toBe(false);
+    expect(isIrpPrazoEncerrado({ situacao: 'Finalizada', dataConclusaoEstimada: '2026-09-25' }, today)).toBe(false);
+
+    expect(parseIrpKey('158366-2026-27')).toEqual({
+      uasgGerenciadora: '158366',
+      anoIrp: 2026,
+      sequencialIrp: 27,
+    });
+    expect(parseIrpKey('invalido')).toBeNull();
+
+    expect(detectarMudancaStatusIrp('Aberta', 'Finalizada')).toEqual({
+      mudou: true,
+      anterior: 'Aberta',
+      nova: 'Finalizada',
+    });
+    expect(detectarMudancaStatusIrp('Aberta', 'aberta')).toEqual({
+      mudou: false,
+      anterior: 'Aberta',
+      nova: 'aberta',
+    });
+    expect(detectarMudancaStatusIrp(null, 'Aberta')).toEqual({
+      mudou: false,
+      anterior: null,
+      nova: 'Aberta',
+    });
   });
 
   it('filtra por busca sem acentos, ordena por abertura e resume manifestacoes', () => {

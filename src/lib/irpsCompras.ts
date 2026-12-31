@@ -544,6 +544,43 @@ export function diasParaConclusaoIrp(dataConclusaoEstimada: string | null | unde
   return Math.round((end - start) / 86_400_000);
 }
 
+export function isIrpPrazoEncerrado(
+  irp: Pick<IrpResumo, 'situacao' | 'dataConclusaoEstimada'>,
+  today = new Date(),
+): boolean {
+  if (getIrpSituacaoTone(irp.situacao) !== 'open') return false;
+  const dias = diasParaConclusaoIrp(irp.dataConclusaoEstimada, today);
+  return dias !== null && dias < 0;
+}
+
+export function parseIrpKey(
+  key: string | null | undefined,
+): { uasgGerenciadora: string; anoIrp: number; sequencialIrp: number } | null {
+  const trimmed = String(key ?? '').trim();
+  const match = trimmed.match(/^(\d{6})-(\d{4})-(\d{1,6})$/);
+  if (!match) return null;
+  const uasgGerenciadora = match[1];
+  const anoIrp = Number(match[2]);
+  const sequencialIrp = Number(match[3]);
+  if (!Number.isInteger(anoIrp) || anoIrp < 2000 || anoIrp > 2100) return null;
+  if (!Number.isInteger(sequencialIrp) || sequencialIrp <= 0) return null;
+  return { uasgGerenciadora, anoIrp, sequencialIrp };
+}
+
+export function detectarMudancaStatusIrp(
+  situacaoAnterior: string | null | undefined,
+  situacaoAtual: string | null | undefined,
+): { mudou: boolean; anterior: string | null; nova: string | null } {
+  const anterior = str(situacaoAnterior);
+  const nova = str(situacaoAtual);
+  if (!anterior || !nova) return { mudou: false, anterior, nova };
+  return {
+    mudou: normalizeTexto(anterior) !== normalizeTexto(nova),
+    anterior,
+    nova,
+  };
+}
+
 export function formatPrazoManifestacao(
   dias: number | null | undefined,
   situacao: string | null | undefined,
@@ -642,7 +679,26 @@ export type IrpAcompanhamento = {
   nomeUasgGerenciadora: string | null;
   titulo: string | null;
   observacao: string | null;
+  ultimaSituacao: string | null;
+  ultimaDataConclusao: string | null;
+  ultimaVerificacaoEm: string | null;
   createdAt: string;
+};
+
+export type IrpStatusEvento = {
+  id: string;
+  key: string;
+  campusUasg: string;
+  acompanhamentoId: string | null;
+  uasgGerenciadora: string;
+  anoIrp: number;
+  sequencialIrp: number;
+  numeroIrp: string;
+  nomeUasgGerenciadora: string | null;
+  titulo: string | null;
+  situacaoAnterior: string | null;
+  situacaoNova: string;
+  detectedAt: string;
 };
 
 export type IrpParticipacaoResumo = {

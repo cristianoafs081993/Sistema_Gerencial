@@ -32,6 +32,7 @@ import {
   formatPrazoManifestacao,
   getIrpSituacaoTone,
   getManifestacaoTone,
+  isIrpPrazoEncerrado,
   resumirManifestacoes,
   type IrpItem,
   type IrpManifestacao,
@@ -959,6 +960,7 @@ export function IrpDetalheSheet({
 
   const dias = diasParaConclusaoIrp(irp?.dataConclusaoEstimada);
   const prazoTexto = formatPrazoManifestacao(dias, irp?.situacao);
+  const prazoEncerrado = irp ? isIrpPrazoEncerrado(irp) : false;
 
   return (
     <Sheet open={Boolean(irp)} onOpenChange={onOpenChange}>
@@ -968,8 +970,17 @@ export function IrpDetalheSheet({
             <div className="flex flex-wrap items-center gap-2">
               <SheetTitle>IRP {irp?.numeroIrp ?? ''}</SheetTitle>
               {irp?.situacao ? (
-                <Badge variant="outline" className={cn('text-[11px] font-semibold', situacaoBadgeClass[getIrpSituacaoTone(irp.situacao)])}>
-                  {irp.situacao}
+                <Badge
+                  variant="outline"
+                  title={prazoEncerrado ? 'Situação no Compras.gov.br: Aberta (prazo de manifestação já vencido)' : undefined}
+                  className={cn(
+                    'text-[11px] font-semibold',
+                    prazoEncerrado
+                      ? 'border-warning/40 bg-warning/10 text-warning'
+                      : situacaoBadgeClass[getIrpSituacaoTone(irp.situacao)],
+                  )}
+                >
+                  {prazoEncerrado ? 'Prazo encerrado' : irp.situacao}
                 </Badge>
               ) : null}
               {prazoTexto ? (

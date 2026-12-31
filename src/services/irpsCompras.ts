@@ -12,6 +12,7 @@ import {
   type IrpParticipacaoResumo,
   type IrpResumo,
   type IrpSituacao,
+  type IrpStatusEvento,
   type IrpTipoItem,
 } from '@/lib/irpsCompras';
 
@@ -23,6 +24,7 @@ export type IrpIdentity = {
 
 export type IrpsListParams = {
   escopoIfrn?: boolean;
+  somenteNoPrazo?: boolean;
   uasgGerenciadora?: string;
   uf?: string;
   anoIrp?: number;
@@ -100,6 +102,8 @@ export type SeguirIrpInput = {
   nomeUasgGerenciadora?: string | null;
   titulo?: string | null;
   observacao?: string | null;
+  situacao?: string | null;
+  dataConclusaoEstimada?: string | null;
   orgId?: string | null;
 };
 
@@ -113,7 +117,25 @@ type IrpAcompanhamentoRow = {
   nome_uasg_gerenciadora: string | null;
   titulo: string | null;
   observacao: string | null;
+  ultima_situacao: string | null;
+  ultima_data_conclusao: string | null;
+  ultima_verificacao_em: string | null;
   created_at: string;
+};
+
+type IrpStatusEventoRow = {
+  id: string;
+  campus_uasg: string;
+  acompanhamento_id: string | null;
+  uasg_gerenciadora: string;
+  ano_irp: number;
+  sequencial_irp: number;
+  numero_irp: string;
+  nome_uasg_gerenciadora: string | null;
+  titulo: string | null;
+  situacao_anterior: string | null;
+  situacao_nova: string;
+  detected_at: string;
 };
 
 function mapAcompanhamentoRow(row: IrpAcompanhamentoRow): IrpAcompanhamento {
@@ -128,7 +150,28 @@ function mapAcompanhamentoRow(row: IrpAcompanhamentoRow): IrpAcompanhamento {
     nomeUasgGerenciadora: row.nome_uasg_gerenciadora,
     titulo: row.titulo,
     observacao: row.observacao,
+    ultimaSituacao: row.ultima_situacao ?? null,
+    ultimaDataConclusao: row.ultima_data_conclusao ?? null,
+    ultimaVerificacaoEm: row.ultima_verificacao_em ?? null,
     createdAt: row.created_at,
+  };
+}
+
+function mapStatusEventoRow(row: IrpStatusEventoRow): IrpStatusEvento {
+  return {
+    id: row.id,
+    key: buildIrpKey(row.uasg_gerenciadora, row.ano_irp, row.sequencial_irp),
+    campusUasg: row.campus_uasg,
+    acompanhamentoId: row.acompanhamento_id,
+    uasgGerenciadora: row.uasg_gerenciadora,
+    anoIrp: row.ano_irp,
+    sequencialIrp: row.sequencial_irp,
+    numeroIrp: row.numero_irp,
+    nomeUasgGerenciadora: row.nome_uasg_gerenciadora,
+    titulo: row.titulo,
+    situacaoAnterior: row.situacao_anterior,
+    situacaoNova: row.situacao_nova,
+    detectedAt: row.detected_at,
   };
 }
 
@@ -146,6 +189,7 @@ export const irpsComprasService = {
     return invokeIrpProxy<IrpsListResponse>({
       action: 'listar',
       escopoIfrn: params.escopoIfrn === true,
+      somenteNoPrazo: params.somenteNoPrazo === true,
       uasgGerenciadora: params.uasgGerenciadora?.trim() || undefined,
       uf: params.uf?.trim().toUpperCase() || undefined,
       anoIrp: params.anoIrp,
@@ -249,7 +293,7 @@ export const irpsComprasService = {
   async listAcompanhamentos(campusUasg: string): Promise<IrpAcompanhamento[]> {
     const { data, error } = await supabase
       .from('irp_acompanhamentos')
-      .select('id, campus_uasg, uasg_gerenciadora, ano_irp, sequencial_irp, numero_irp, nome_uasg_gerenciadora, titulo, observacao, created_at')
+      .select('id, campus_uasg, uasg_gerenciadora, ano_irp, sequencial_irp, numero_irp, nome_uasg_gerenciadora, titulo, observacao, ultima_situacao, ultima_data_conclusao, ultima_verificacao_em, created_at')
       .eq('campus_uasg', campusUasg)
       .order('created_at', { ascending: false });
     if (error) throw error;
@@ -267,15 +311,36 @@ export const irpsComprasService = {
       titulo: input.titulo ?? null,
       observacao: input.observacao ?? null,
     };
+    if (input.situacao) payload.ultima_situacao = input.situacao;
+    if (input.dataConclusaoEstimada) payload.ultima_data_conclusao = input.dataConclusaoEstimada.slice(0, 10);
+    if (input.situacao) payload.ultima_verificacao_em = new Date().toISOString();
     if (input.orgId) payload.org_id = input.orgId;
 
     const { data, error } = await supabase
       .from('irp_acompanhamentos')
       .upsert(payload, { onConflict: 'org_id,campus_uasg,uasg_gerenciadora,ano_irp,sequencial_irp' })
-      .select('id, campus_uasg, uasg_gerenciadora, ano_irp, sequencial_irp, numero_irp, nome_uasg_gerenciadora, titulo, observacao, created_at')
+      .select('id, campus_uasg, uasg_gerenciadora, ano_irp, sequencial_irp, numero_irp, nome_uasg_gerenciadora, titulo, observacao, ultima_situacao, ultima_data_conclusao, ultima_verificacao_em, created_at')
       .single();
     if (error) throw error;
     return mapAcompanhamentoRow(data as IrpAcompanhamentoRow);
+  },
+
+  async listStatusEventos(campusUasg: string, limit = 20): Promise<IrpStatusEvento[]> {
+    const { data, error } = await supabase
+      .from('irp_status_eventos')
+      .select('id, campus_uasg, acompanhamento_id, uasg_gerenciadora, ano_irp, sequencial_irp, numero_irp, nome_uasg_gerenciadora, titulo, situacao_anterior, situacao_nova, detected_at')
+      .eq('campus_uasg', campusUasg)
+      .order('detected_at', { ascending: false })
+      .limit(limit);
+    if (error) throw error;
+    return ((data ?? []) as IrpStatusEventoRow[]).map(mapStatusEventoRow);
+  },
+
+  async verificarAcompanhadas(campusUasg?: string): Promise<{ checked: number; updated: number; eventsCreated: number; warnings?: string[] }> {
+    return invokeIrpProxy({
+      action: 'verificar-acompanhadas',
+      campusUasg,
+    });
   },
 
   async deixarDeSeguirIrp(input: {

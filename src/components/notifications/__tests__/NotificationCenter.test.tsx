@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationCenter, type NotificationCenterProps } from '../NotificationCenter';
 import type { Empenho, Descentralizacao, Atividade, RequisicaoCompraRecord } from '@/types';
+import type { IrpStatusEvento } from '@/lib/irpsCompras';
 
 const mockNavigate = vi.fn();
 
@@ -15,10 +16,11 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
-const { getLastReadMock, setLastReadMock, listRecentRequisicoesMock } = vi.hoisted(() => ({
+const { getLastReadMock, setLastReadMock, listRecentRequisicoesMock, listStatusEventosMock } = vi.hoisted(() => ({
   getLastReadMock: vi.fn(async () => 0),
   setLastReadMock: vi.fn(async () => undefined),
   listRecentRequisicoesMock: vi.fn(async () => []),
+  listStatusEventosMock: vi.fn(async () => []),
 }));
 
 vi.mock('@/services/notificationReads', () => ({
@@ -28,6 +30,12 @@ vi.mock('@/services/notificationReads', () => ({
 vi.mock('@/services/requisicoesCompra', () => ({
   requisicoesCompraService: {
     listRecentRequisicoes: listRecentRequisicoesMock,
+  },
+}));
+
+vi.mock('@/services/irpsCompras', () => ({
+  irpsComprasService: {
+    listStatusEventos: listStatusEventosMock,
   },
 }));
 
@@ -146,6 +154,7 @@ function renderComponent(props: NotificationCenterProps = {}) {
           descentralizacoes={mockDescentralizacoes}
           atividades={mockAtividades}
           requisicoesCompra={mockRequisicoes}
+          irpStatusEventos={[]}
           {...notificationProps}
         />
       </MemoryRouter>
@@ -165,6 +174,7 @@ describe('NotificationCenter', () => {
     getLastReadMock.mockReset().mockResolvedValue(0);
     setLastReadMock.mockReset().mockResolvedValue(undefined);
     listRecentRequisicoesMock.mockReset().mockResolvedValue([]);
+    listStatusEventosMock.mockReset().mockResolvedValue([]);
     localStorage.clear();
     mockNavigate.mockReset();
   });
@@ -491,5 +501,59 @@ describe('NotificationCenter', () => {
     fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
     expect(screen.getByText('Requisição REQ-LOCAL')).toBeInTheDocument();
     expect(screen.queryByText('Requisição REQ-OUTRO')).not.toBeInTheDocument();
+  });
+
+  it('exibe mudanças de status de IRPs acompanhadas do campus ativo e navega para /irps?irp= ao clicar', () => {
+    const irpEventos: IrpStatusEvento[] = [
+      {
+        id: 'ev-1',
+        key: '155013-2026-118',
+        campusUasg: '158366',
+        acompanhamentoId: 'acomp-1',
+        uasgGerenciadora: '155013',
+        anoIrp: 2026,
+        sequencialIrp: 118,
+        numeroIrp: '118/2026',
+        nomeUasgGerenciadora: 'HOSPITAL UNIVERSITÁRIO ONOFRE LOPES',
+        titulo: 'Aquisição de EPIs',
+        situacaoAnterior: 'Aberta',
+        situacaoNova: 'Finalizada',
+        detectedAt: '2026-12-30T22:00:00.000Z',
+      },
+      {
+        id: 'ev-outro',
+        key: '925869-2027-7',
+        campusUasg: '158369',
+        acompanhamentoId: 'acomp-2',
+        uasgGerenciadora: '925869',
+        anoIrp: 2027,
+        sequencialIrp: 7,
+        numeroIrp: '7/2027',
+        nomeUasgGerenciadora: 'TJRN',
+        titulo: 'Mobiliário',
+        situacaoAnterior: 'Aberta',
+        situacaoNova: 'Em Divulgação NDC',
+        detectedAt: '2026-12-30T22:30:00.000Z',
+      },
+    ];
+
+    renderComponent({
+      empenhos: [],
+      descentralizacoes: [],
+      requisicoesCompra: [],
+      irpStatusEventos: irpEventos,
+      campusUasg: '158366',
+    });
+
+    expect(screen.getByTestId('notification-unread-badge')).toHaveTextContent('1');
+    fireEvent.click(screen.getByRole('button', { name: /abrir central de notificações/i }));
+
+    expect(screen.getByText('IRP 118/2026')).toBeInTheDocument();
+    expect(screen.getByText('Aberta → Finalizada')).toBeInTheDocument();
+    expect(screen.getByText('UASG 155013')).toBeInTheDocument();
+    expect(screen.queryByText('IRP 7/2027')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('IRP 118/2026'));
+    expect(mockNavigate).toHaveBeenCalledWith('/irps?irp=155013-2026-118');
   });
 });
