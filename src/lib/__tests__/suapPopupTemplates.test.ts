@@ -783,8 +783,8 @@ it('lista os comandos fixos da paleta e permite trocar só o atalho', async () =
     {
       system: 'siages',
       title: 'SIAGES',
-      count: '8 comandos',
-      shortcuts: ['ne', 'condh', 'comprar', 'credito', 'desc', 'atividade', 'con', 'tela'],
+      count: '10 comandos',
+      shortcuts: ['ne', 'condh', 'conns', 'conob', 'comprar', 'credito', 'desc', 'atividade', 'con', 'tela'],
     },
   ]);
   // Comando fixo não pode ser excluído; Restaurar fica inativo até o atalho mudar.

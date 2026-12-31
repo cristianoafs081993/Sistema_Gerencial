@@ -3305,6 +3305,144 @@
     void loadCondhPage(query, 1);
   }
 
+  // Comandos "conns" e "conob": NS (liquidação) e OB (pagamento) do Portal da Transparência, gravadas por
+  // empenho em portal_documentos_empenho pela sincronização sync-portal-documentos-empenho, com a RP/NP
+  // (documento hábil) ligada a cada uma. Mesma permissão do condh: tela Liquidações e Pagamentos.
+  const PORTAL_DOC_COMMANDS = Object.freeze({
+    conns: Object.freeze({ tipo: 'NS', nome: 'NS', titulo: 'Buscar NS', color: '#7c3aed', exemplo: '2026NS001905' }),
+    conob: Object.freeze({ tipo: 'OB', nome: 'OB', titulo: 'Buscar OB', color: '#2563eb', exemplo: '2026OB000418' }),
+  });
+  const PORTAL_DOC_SELECT = 'id,ug,empenho_numero,documento,doc_tipo,fase,data_emissao,favorecido_nome,favorecido_codigo,valor,valor_documento,observacao,processo,documento_habil_id,vinculo_metodo,ns_pareada';
+  const PORTAL_DOC_PAGE_SIZE = 20;
+  let portalDocSearchState = { key: '', status: 'idle', data: [], total: 0, page: 1, error: '' };
+  let portalDocRequestSequence = 0;
+
+  function findPortalDocCommand(text) {
+    const match = String(text || '').match(/^(conns|conob)(?=$|[:\s])/i);
+    return match ? match[1].toLowerCase() : null;
+  }
+
+  // O Portal grava o CNPJ com máscara (08.334.385/0001-35) e o CPF só com os dígitos do meio (***.832.254-**):
+  // a busca por parte do número aceita qualquer pontuação entre os dígitos.
+  function portalDigitsPattern(digits) {
+    return digits.split('').join('[^0-9]*');
+  }
+
+  // Depois de `conns`/`conob`: número inteiro (2026NS001905) ou final (1905, NS1905), empenho (2026NE000058),
+  // processo, CPF/CNPJ inteiro ou em parte, ou nome do favorecido.
+  function parsePortalDocQuery(queryText, tipo) {
+    const raw = String(queryText || '').trim();
+    if (!raw) return null;
+    const upper = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const digits = raw.replace(/\D/g, '');
+
+    const numero = upper.match(new RegExp(`^(20\\d{2})${tipo}(\\d{1,6})$`));
+    if (numero) {
+      const value = `${numero[1]}${tipo}${numero[2].padStart(6, '0')}`;
+      return { kind: 'numero', value, label: value };
+    }
+    const final = upper.match(new RegExp(`^${tipo}(\\d{1,6})$`));
+    if (final) return { kind: 'numero-parcial', value: final[1], label: `${tipo} terminada em ${final[1]}` };
+    const empenho = upper.match(/^(20\d{2})NE(\d{1,6})$/);
+    if (empenho) {
+      const value = `${empenho[1]}NE${empenho[2].padStart(6, '0')}`;
+      return { kind: 'empenho', value, label: `empenho ${value}` };
+    }
+    if (/^[\d.\-/\s]+$/.test(raw) && digits.length === 17 && /[.\/-]/.test(raw)) {
+      return { kind: 'processo', value: digits, label: `processo ${raw}` };
+    }
+    if (/^[\d.\-/\s]+$/.test(raw) && digits.length === 14) {
+      return { kind: 'cnpj', value: digits, label: formatCondhDocument(digits) };
+    }
+    if (/^[\d.\-/\s]+$/.test(raw) && digits.length === 11) {
+      // CPF: o Portal mostra só os dígitos 4 a 9 (***.832.254-**).
+      return { kind: 'cpf', value: digits.slice(3, 9), label: formatCondhDocument(digits) };
+    }
+    if (/^\d+$/.test(raw)) {
+      return digits.length >= 5
+        ? { kind: 'numero-ou-documento', value: digits, label: `final ou CPF/CNPJ com ${digits}` }
+        : { kind: 'numero-parcial', value: digits, label: `${tipo} terminada em ${digits}` };
+    }
+    if (/^[\d.\-/\s*]+$/.test(raw) && digits.length >= 5) {
+      return { kind: 'documento-parcial', value: digits, label: `CPF/CNPJ com ${raw}` };
+    }
+
+    const words = normalizeSearchText(raw).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+    if (words.join('').replace(/[^a-z]/g, '').length >= 3) {
+      return { kind: 'nome', value: words.join(' '), words, label: `"${raw}"` };
+    }
+    return null;
+  }
+
+  // Filtros da consulta em portal_documentos_empenho (PostgREST). Os valores vêm de parsePortalDocQuery e
+  // têm só letras, dígitos e espaços.
+  function buildPortalDocFilters(query, tipo) {
+    const filters = {
+      select: PORTAL_DOC_SELECT,
+      doc_tipo: `eq.${tipo}`,
+      order: 'data_emissao.desc.nullslast,documento.desc,empenho_numero.asc',
+    };
+    if (query.kind === 'numero') filters.documento = `eq.${query.value}`;
+    else if (query.kind === 'numero-parcial') filters.documento = `like.*${query.value}`;
+    else if (query.kind === 'empenho') filters.empenho_numero = `eq.${query.value}`;
+    else if (query.kind === 'processo') filters.processo_digitos = `eq.${query.value}`;
+    else if (query.kind === 'cnpj') filters.favorecido_codigo = `in.(${query.value},${formatCondhDocument(query.value)})`;
+    else if (query.kind === 'cpf' || query.kind === 'documento-parcial') filters.favorecido_codigo = `match.${portalDigitsPattern(query.value)}`;
+    else if (query.kind === 'numero-ou-documento') {
+      filters.or = `(documento.like.*${query.value},favorecido_codigo.match.${portalDigitsPattern(query.value)})`;
+    } else if (query.kind === 'nome') {
+      filters.and = `(${query.words.map((word) => `favorecido_nome.ilike.*${word}*`).join(',')})`;
+    }
+    return filters;
+  }
+
+  function resetPortalDocSearch() {
+    portalDocRequestSequence += 1;
+    portalDocSearchState = { key: '', status: 'idle', data: [], total: 0, page: 1, error: '' };
+  }
+
+  async function loadPortalDocPage(commandId, query, page) {
+    const { tipo } = PORTAL_DOC_COMMANDS[commandId];
+    const requestId = ++portalDocRequestSequence;
+    const key = `${tipo}:${query.kind}:${query.value}`;
+    portalDocSearchState = { ...portalDocSearchState, key, status: 'loading', data: [], page, error: '' };
+    renderResults();
+
+    try {
+      const accessToken = await getCondhAuthorizedSession();
+      const start = (page - 1) * PORTAL_DOC_PAGE_SIZE;
+      const response = await fetchAuthenticatedFromSupabase(
+        'portal_documentos_empenho', encodeRestQuery(buildPortalDocFilters(query, tipo)), accessToken,
+        { Prefer: 'count=exact', 'Range-Unit': 'items', Range: `${start}-${start + PORTAL_DOC_PAGE_SIZE - 1}` },
+      );
+      const data = (await response.json()).filter((row) => String(row.doc_tipo || '').toUpperCase() === tipo);
+      const contentRange = response.headers?.get('content-range') || '';
+      const totalMatch = contentRange.match(/\/(\d+)$/);
+      const total = totalMatch ? Number(totalMatch[1]) : (data.length === PORTAL_DOC_PAGE_SIZE ? start + PORTAL_DOC_PAGE_SIZE : start + data.length);
+
+      if (requestId !== portalDocRequestSequence) return;
+      portalDocSearchState = { key, status: 'success', data, total, page, error: '' };
+    } catch (error) {
+      if (requestId !== portalDocRequestSequence) return;
+      if (error?.message?.includes('Não foi possível consultar os dados financeiros')) {
+        condhPermissionToken = '';
+        condhPermissionPromise = null;
+      }
+      portalDocSearchState = { key, status: 'error', data: [], total: 0, page, error: error?.message || `Não foi possível consultar as ${tipo}.` };
+    }
+    renderResults();
+  }
+
+  function ensurePortalDocSearch(commandId, query) {
+    const key = `${PORTAL_DOC_COMMANDS[commandId].tipo}:${query.kind}:${query.value}`;
+    if (portalDocSearchState.key === key && ['loading', 'success', 'error'].includes(portalDocSearchState.status)) return;
+    void loadPortalDocPage(commandId, query, 1);
+  }
+
+  function portalDocValue(row) {
+    return row.valor ?? row.valor_documento ?? 0;
+  }
+
   // Comando "comprar <termo>": opções de compra, em ordem de prioridade:
   // 1) atas em que o campus é gerenciador ou participante, 2) pregões do próprio campus sem registro de preços
   // (sem ata; servem de referência de fornecedor e preço), 3) itens em atas de outras unidades do IFRN,
@@ -4538,6 +4676,7 @@
     let isExplicitStudentSearch = false;
     let isExplicitDocumentSearch = false;
     let isExplicitCondhSearch = false;
+    let explicitPortalDocCommand = null;
     let isExplicitComprarSearch = false;
     let explicitDataCommand = null;
     const dataCommandMatch = explicitProcess ? null : findDataCommand(rawVal);
@@ -4560,6 +4699,10 @@
       query = rawVal.replace(/^comprar(?:[:\s]+)?/i, '').trim();
       scope = 'comprar';
       isExplicitComprarSearch = true;
+    } else if (findPortalDocCommand(query)) {
+      explicitPortalDocCommand = findPortalDocCommand(query);
+      query = rawVal.replace(/^(conns|conob)(?:[:\s]+)?/i, '').trim();
+      scope = 'portal_doc';
     } else if (/^condh(?:[:\s]|$)/i.test(query)) {
       query = rawVal.replace(/^condh(?:[:\s]+)?/i, '').trim();
       scope = 'condh';
@@ -4607,9 +4750,9 @@
     }
 
     // Auto-detect format patterns
-    if (!isExplicitCondhSearch && (/^\d{5}\.\d{6}\.\d{4}-\d{2}$/.test(query) || /^230\d{2}\./.test(query))) {
+    if (!isExplicitCondhSearch && !explicitPortalDocCommand && (/^\d{5}\.\d{6}\.\d{4}-\d{2}$/.test(query) || /^230\d{2}\./.test(query))) {
       isExplicitProcessSearch = true;
-    } else if (!isExplicitCondhSearch && (/^20\d{10,14}$/.test(query) || /^\d{13,15}$/.test(query))) {
+    } else if (!isExplicitCondhSearch && !explicitPortalDocCommand && (/^20\d{10,14}$/.test(query) || /^\d{13,15}$/.test(query))) {
       isExplicitStudentSearch = true;
     }
 
@@ -4845,6 +4988,7 @@
       suapDocumentSearchAction,
       isExplicitDocumentSearch,
       isExplicitCondhSearch,
+      explicitPortalDocCommand,
       isExplicitComprarSearch,
       explicitDataCommand,
       matchingEmpenhos,
@@ -4971,6 +5115,109 @@
       button.addEventListener('click', () => {
         selectedIndex = 0;
         void loadCondhPage(query, Number(button.dataset.page));
+      });
+    });
+  }
+
+  function renderPortalDocResults(commandId, queryText) {
+    const command = PORTAL_DOC_COMMANDS[commandId];
+    const { tipo, color } = command;
+    const query = parsePortalDocQuery(queryText, tipo);
+    if (!query) {
+      renderCondhMessage(
+        command.titulo,
+        `Digite o número da ${tipo} (como ${command.exemplo}) ou o final dele, o empenho, o processo, um CPF/CNPJ (inteiro ou em parte) ou o nome do favorecido.`,
+      );
+      return;
+    }
+
+    ensurePortalDocSearch(commandId, query);
+    const state = portalDocSearchState;
+    const allCount = overlayEl?.querySelector('#suape-cp-count-all');
+    if (allCount) {
+      allCount.textContent = state.status === 'success' ? String(state.total) : '0';
+      allCount.style.display = state.status === 'success' && state.total > 0 ? 'inline-flex' : 'none';
+    }
+    ['#suape-cp-count-empenhos', '#suape-cp-count-contratos', '#suape-cp-count-processo'].forEach((selector) => {
+      const count = overlayEl?.querySelector(selector);
+      if (count) {
+        count.textContent = '0';
+        count.style.display = 'none';
+      }
+    });
+    if (state.status === 'loading') {
+      renderCondhMessage(`Consultando ${tipo} no Portal da Transparência...`, `Busca por ${query.label}.`, true);
+      return;
+    }
+    if (state.status === 'error') {
+      renderCondhMessage('Não foi possível fazer a consulta', state.error || 'Verifique sua sessão e tente novamente.');
+      return;
+    }
+    if (state.status !== 'success' || state.data.length === 0) {
+      renderCondhMessage(`Nenhuma ${tipo} encontrada`, `Não há ${tipo} correspondentes a ${query.label}. As ${tipo} vêm do Portal da Transparência, lidas por empenho.`);
+      return;
+    }
+
+    currentResults = state.data.map((row) => ({ type: 'portal_document', data: row }));
+    const totalPages = Math.max(1, Math.ceil(state.total / PORTAL_DOC_PAGE_SIZE));
+    let html = `
+      <div class="suape-cp-group-header">
+        <span class="suape-cp-group-title" style="color: ${color};">${tipo} • ${escapeHtml(query.label)}</span>
+        <span class="suape-cp-group-count">${state.total} registro(s)</span>
+      </div>
+    `;
+
+    state.data.forEach((row, index) => {
+      const isSelected = index === selectedIndex;
+      const dh = row.documento_habil_id ? getCondhDisplayNumber(row.documento_habil_id) : '';
+      html += `
+        <div class="suape-cp-item ${isSelected ? 'suape-cp-item-selected' : ''}" data-index="${index}">
+          <div class="suape-cp-item-icon" style="color: ${color}; background: ${color}15;">${ICONS.fileText}</div>
+          <div class="suape-cp-item-body">
+            <div class="suape-cp-item-title-row">
+              <span class="suape-cp-item-title-text">${escapeHtml(row.documento || tipo)}</span>
+              <span class="suape-cp-badge badge-pago">${tipo}</span>
+              <span class="suape-cp-badge">${dh ? `DH ${escapeHtml(dh)}` : 'Sem RP/NP ligada'}</span>
+            </div>
+            <p class="suape-cp-item-subtitle">
+              <span class="suape-cp-subtitle-main">${highlightMatch(row.favorecido_nome || 'Favorecido não informado', String(queryText || '').trim())}</span>
+              ${row.favorecido_codigo ? `<span class="suape-cp-subtitle-extra">(${escapeHtml(row.favorecido_codigo)})</span>` : ''}
+              <span class="suape-cp-subtitle-extra">• Emissão: ${formatDate(row.data_emissao)}</span>
+              ${row.empenho_numero ? `<span class="suape-cp-subtitle-extra">• NE: <span class="suape-cp-code">${escapeHtml(row.empenho_numero)}</span></span>` : ''}
+            </p>
+          </div>
+          <div class="suape-cp-item-meta">
+            <span class="suape-cp-item-meta-label">Valor</span>
+            <span class="suape-cp-item-meta-value value-dark">${formatCurrency(portalDocValue(row))}</span>
+          </div>
+          <span class="suape-cp-item-action-hint">Detalhes ↵</span>
+        </div>
+      `;
+    });
+
+    html += `
+      <div style="display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 8px 4px;color:var(--suape-cp-text-muted,#64748b);font-size:12px;">
+        <button type="button" class="suape-cp-portal-doc-page-btn" data-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>Anterior</button>
+        <span>Página ${state.page} de ${totalPages}</span>
+        <button type="button" class="suape-cp-portal-doc-page-btn" data-page="${state.page + 1}" ${state.page >= totalPages ? 'disabled' : ''}>Próxima</button>
+      </div>
+    `;
+    setElementHtml(listEl, html);
+
+    listEl.querySelectorAll('.suape-cp-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        const result = currentResults[Number(item.dataset.index)];
+        if (result) openResultDetail(result);
+      });
+      item.addEventListener('mouseenter', () => {
+        selectedIndex = Number(item.dataset.index);
+        updateSelectedVisual();
+      });
+    });
+    listEl.querySelectorAll('.suape-cp-portal-doc-page-btn:not(:disabled)').forEach((button) => {
+      button.addEventListener('click', () => {
+        selectedIndex = 0;
+        void loadPortalDocPage(commandId, query, Number(button.dataset.page));
       });
     });
   }
@@ -5201,14 +5448,14 @@
   // Render Results (Exact visual mirror of SIAGES)
   // Destaque da palavra de comando no campo (ex.: "condh", "ne", "enc"), para separar comando de termo de busca.
   const PREFIX_COMMAND_WORDS = [
-    'ne', 'empenho', 'condh', 'contrato', 'contratos', 'con', 'c',
+    'ne', 'empenho', 'condh', 'conns', 'conob', 'contrato', 'contratos', 'con', 'c',
     'processo', 'processos', 'proc', 'p', 'aluno', 'alunos', 'alu', 'matricula', 'mat', 'a',
     'documento', 'documentos', 'docto', 'doc', 'd', 'tela', 'modulo',
     'upload', 'upld', 'enc', 'encaminhar', 'tramitar',
     'vis', 'cie', 'ciencia', 'notificar',
   ];
   // Comandos que funcionam sozinhos: destacam assim que a palavra está completa.
-  const STANDALONE_COMMAND_WORDS = ['credito', 'creditos', 'desc', 'descentralizacao', 'descentralizacoes', 'ativ', 'atividade', 'atividades', 'condh', 'print', 'printup', 'prints', 'solrecfin', 'dedcod', 'deducao', 'dob035', 'ddf055', 'sincronizar'];
+  const STANDALONE_COMMAND_WORDS = ['credito', 'creditos', 'desc', 'descentralizacao', 'descentralizacoes', 'ativ', 'atividade', 'atividades', 'condh', 'conns', 'conob', 'print', 'printup', 'prints', 'solrecfin', 'dedcod', 'deducao', 'dob035', 'ddf055', 'sincronizar'];
 
   function getCommandKeywordSets() {
     const prefix = new Set(PREFIX_COMMAND_WORDS);
@@ -5286,6 +5533,7 @@
       suapDocumentSearchAction,
       isExplicitDocumentSearch,
       isExplicitCondhSearch,
+      explicitPortalDocCommand,
       isExplicitComprarSearch,
       explicitDataCommand,
       matchingEmpenhos,
@@ -5305,6 +5553,11 @@
 
     if (isExplicitCondhSearch) {
       renderCondhResults(query);
+      return;
+    }
+
+    if (explicitPortalDocCommand) {
+      renderPortalDocResults(explicitPortalDocCommand, query);
       return;
     }
 
@@ -6084,6 +6337,8 @@
       openEmpenhoDetail(result.data);
     } else if (result.type === 'condh_document') {
       void openCondhDocumentDetail(result.data);
+    } else if (result.type === 'portal_document') {
+      void openPortalDocDetail(result.data);
     } else if (result.type === 'data_screen') {
       closePalette();
       window.open(`${SIAGES_APP_URL}${DATA_COMMANDS[result.data.id].screenPath}`, '_blank');
@@ -6367,7 +6622,7 @@
 
   // ===== Modo ampliado =====
   // Os detalhes abrem no painel à direita quando a paleta está ampliada e no modal quando não está.
-  const PREVIEW_RESULT_TYPES = new Set(['empenho', 'contrato', 'condh_document', 'data_row', 'comprar_ata', 'comprar_carona', 'comprar_pregao']);
+  const PREVIEW_RESULT_TYPES = new Set(['empenho', 'contrato', 'condh_document', 'portal_document', 'data_row', 'comprar_ata', 'comprar_carona', 'comprar_pregao']);
 
   function isInlinePreviewActive() {
     return Boolean(paletteExpanded && previewPaneEl?.isConnected && previewBodyEl && overlayEl?.classList.contains('suape-cp-visible'));
@@ -6509,6 +6764,7 @@
       case 'empenho': openEmpenhoDetail(result.data); return;
       case 'contrato': void openContratoDetail(result.data); return;
       case 'condh_document': void openCondhDocumentDetail(result.data); return;
+      case 'portal_document': void openPortalDocDetail(result.data); return;
       case 'data_row': void openDataCommandDetail(result.data.id, result.data.row); return;
       case 'comprar_ata': void openComprarAtaDetail(result.data); return;
       case 'comprar_carona': openComprarCaronaDetail(result.data); return;
@@ -7033,6 +7289,130 @@
     }
   }
 
+  const PORTAL_VINCULO_LABELS = Object.freeze({
+    processo_favorecido: 'pelo processo e favorecido',
+    processo_unico: 'pelo processo (único DH do processo)',
+    favorecido_valor_data: 'pelo favorecido, valor e data',
+    ns_anterior: 'pela NS que esta OB pagou',
+  });
+
+  async function openPortalDocDetail(row) {
+    const tipo = String(row.doc_tipo || '').toUpperCase();
+    const view = beginDetailView(`${tipo}: ${row.documento}`);
+    const body = view.body;
+    setElementHtml(body, `
+      <div class="suape-cp-empty">
+        <div class="suape-cp-spinner"></div>
+        <p class="suape-cp-empty-title">Carregando detalhes de ${escapeHtml(row.documento)}...</p>
+      </div>
+    `);
+    showDetailView(view);
+
+    try {
+      const accessToken = await getCondhAuthorizedSession();
+      // O mesmo documento pode tocar mais de um empenho; a OB aponta a NS que pagou (ns_pareada).
+      const requests = [
+        fetchAuthenticatedFromSupabase('portal_documentos_empenho', encodeRestQuery({
+          select: 'empenho_numero,valor,valor_documento',
+          documento: `eq.${row.documento}`,
+          order: 'empenho_numero.asc',
+        }), accessToken),
+        fetchAuthenticatedFromSupabase('portal_documentos_empenho', encodeRestQuery(tipo === 'OB'
+          ? { select: 'documento,doc_tipo,data_emissao,valor,empenho_numero', documento: `eq.${row.ns_pareada || '-'}`, empenho_numero: `eq.${row.empenho_numero}` }
+          : { select: 'documento,doc_tipo,data_emissao,valor,empenho_numero', ns_pareada: `eq.${row.documento}`, empenho_numero: `eq.${row.empenho_numero}`, order: 'data_emissao.asc' }), accessToken),
+      ];
+      if (row.documento_habil_id) {
+        requests.push(fetchAuthenticatedFromSupabase('documentos_habeis', encodeRestQuery({
+          select: 'id,valor_original,valor_pago,estado,processo,favorecido_nome,favorecido_documento,data_emissao,fonte_sof,empenho_numero',
+          id: `eq.${row.documento_habil_id}`,
+        }), accessToken));
+      }
+      const responses = await Promise.all(requests);
+      const [empenhos, pares, dhs = []] = await Promise.all(responses.map((response) => response.json()));
+      if (!view.isAlive()) return;
+      const dh = Array.isArray(dhs) ? dhs[0] : null;
+      const pairTitle = tipo === 'OB' ? 'NS paga por esta OB' : 'OB que pagaram esta NS';
+
+      setElementHtml(body, `
+        <div class="suape-cp-metric-grid">
+          <div class="suape-cp-metric-card metric-highlight">
+            <p class="suape-cp-metric-label">Valor no empenho</p>
+            <p class="suape-cp-metric-value">${formatCurrency(row.valor ?? 0)}</p>
+          </div>
+          <div class="suape-cp-metric-card">
+            <p class="suape-cp-metric-label">Valor do documento</p>
+            <p class="suape-cp-metric-value">${row.valor_documento == null ? '—' : formatCurrency(row.valor_documento)}</p>
+          </div>
+        </div>
+
+        <div class="suape-cp-info-card">
+          <div class="suape-cp-info-row"><span class="suape-cp-info-key">Tipo:</span><span class="suape-cp-info-val">${escapeHtml(tipo)}${row.fase ? ` (${escapeHtml(row.fase)})` : ''}</span></div>
+          <div class="suape-cp-info-row"><span class="suape-cp-info-key">Favorecido:</span><span class="suape-cp-info-val">${escapeHtml(row.favorecido_nome || 'Não informado')}</span></div>
+          <div class="suape-cp-info-row"><span class="suape-cp-info-key">CPF/CNPJ:</span><span class="suape-cp-info-val font-mono">${escapeHtml(row.favorecido_codigo || '—')}</span></div>
+          <div class="suape-cp-info-row"><span class="suape-cp-info-key">Emissão:</span><span class="suape-cp-info-val">${formatDate(row.data_emissao)}</span></div>
+          <div class="suape-cp-info-row"><span class="suape-cp-info-key">Empenho:</span><span class="suape-cp-info-val font-mono">${escapeHtml(row.empenho_numero || '—')}</span></div>
+          ${row.processo ? `<div class="suape-cp-info-row"><span class="suape-cp-info-key">Processo:</span><span class="suape-cp-info-val font-mono">${escapeHtml(row.processo)}</span></div>` : ''}
+          <div class="suape-cp-info-row"><span class="suape-cp-info-key">RP/NP:</span><span class="suape-cp-info-val font-mono">${row.documento_habil_id ? `${escapeHtml(getCondhDisplayNumber(row.documento_habil_id))}${PORTAL_VINCULO_LABELS[row.vinculo_metodo] ? ` (${PORTAL_VINCULO_LABELS[row.vinculo_metodo]})` : ''}` : 'Ainda não ligada'}</span></div>
+        </div>
+
+        ${row.observacao ? `
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+            <div class="suape-cp-group-header"><span class="suape-cp-group-title">Observação</span></div>
+            <p class="suape-cp-entry-desc" style="white-space:pre-wrap;">${escapeHtml(row.observacao)}</p>
+          </div>` : ''}
+
+        ${dh ? `
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+            <div class="suape-cp-group-header"><span class="suape-cp-group-title">Documento hábil</span></div>
+            <button type="button" class="suape-cp-entry-card suape-cp-portal-doc-dh" style="text-align:left;cursor:pointer;width:100%;">
+              <div class="suape-cp-entry-top">
+                <span class="suape-cp-entry-title">${escapeHtml(getCondhDisplayNumber(dh.id))}</span>
+                <span class="suape-cp-entry-value">${formatCurrency(dh.valor_original ?? dh.valor_pago ?? 0)}</span>
+              </div>
+              <p class="suape-cp-entry-desc">${escapeHtml(dh.estado || 'Situação não informada')} • Emissão: ${formatDate(dh.data_emissao)} • Abrir detalhes</p>
+            </button>
+          </div>` : ''}
+
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+          <div class="suape-cp-group-header"><span class="suape-cp-group-title">${pairTitle} (${pares.length})</span></div>
+          ${pares.length ? pares.map((par) => `
+            <div class="suape-cp-entry-card">
+              <div class="suape-cp-entry-top">
+                <span class="suape-cp-entry-title">${escapeHtml(par.documento || '')}</span>
+                <span class="suape-cp-entry-value">${formatCurrency(par.valor)}</span>
+              </div>
+              <p class="suape-cp-entry-desc">Emissão: ${formatDate(par.data_emissao)}</p>
+            </div>
+          `).join('') : `<p class="suape-cp-empty-desc">${tipo === 'OB' ? 'Nenhuma NS pareada com esta OB.' : 'Nenhuma OB pareada com esta NS.'}</p>`}
+        </div>
+
+        ${empenhos.length > 1 ? `
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+            <div class="suape-cp-group-header"><span class="suape-cp-group-title">Empenhos deste documento (${empenhos.length})</span></div>
+            ${empenhos.map((item) => `
+              <div class="suape-cp-entry-card">
+                <div class="suape-cp-entry-top">
+                  <span class="suape-cp-entry-title">${escapeHtml(item.empenho_numero || '')}</span>
+                  <span class="suape-cp-entry-value">${formatCurrency(item.valor ?? item.valor_documento ?? 0)}</span>
+                </div>
+              </div>
+            `).join('')}
+          </div>` : ''}
+      `);
+      body.querySelector('.suape-cp-portal-doc-dh')?.addEventListener('click', () => {
+        void openCondhDocumentDetail(dh);
+      });
+    } catch (error) {
+      if (!view.isAlive()) return;
+      setElementHtml(body, `
+        <div class="suape-cp-empty">
+          <p class="suape-cp-empty-title">Não foi possível carregar os detalhes</p>
+          <p class="suape-cp-empty-desc">${escapeHtml(error?.message || 'Verifique sua sessão e tente novamente.')}</p>
+        </div>
+      `);
+    }
+  }
+
   // Contrato Detail Modal
   async function openContratoDetail(cont) {
     const view = beginDetailView(`Contrato ${cont.numero}`);
@@ -7295,6 +7675,7 @@
     updateProcessChip();
     overlayEl.classList.add('suape-cp-visible');
     resetCondhSearch();
+    resetPortalDocSearch();
     resetComprarSearch();
     inputEl.value = localCommand;
     const procId = getCurrentProcessId();

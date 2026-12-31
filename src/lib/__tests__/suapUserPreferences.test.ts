@@ -273,7 +273,7 @@ describe('preferências do servidor na extensão', () => {
     expect(ids).not.toContain('encs');
     expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'suap')).toHaveLength(8);
     expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'siafi')).toHaveLength(7);
-    expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'siages')).toHaveLength(8);
+    expect(prefs.PALETTE_COMMANDS.filter((command) => command.system === 'siages')).toHaveLength(10);
   });
 
   it('suporta encaminhamento sem despacho opcional e migra encs da versão 1', () => {

@@ -31,7 +31,7 @@
     'proc', 'processo', 'processos',
     'vis', 'docs', 'arvore', 'timeline',
     'cie', 'ciencia', 'notificar',
-    'ne', 'empenho', 'condh', 'con', 'contrato', 'contratos',
+    'ne', 'empenho', 'condh', 'conns', 'conob', 'con', 'contrato', 'contratos',
     'alu', 'aluno', 'alunos', 'mat', 'matricula',
     'docto', 'documento', 'documentos', 'tela', 'modulo',
     'dedcod', 'codded', 'deducao', 'ddf', 'print', 'printup', 'prints', 'solrecfin', 'sincronizar',
@@ -63,6 +63,8 @@
     Object.freeze({ id: 'solrecfin', system: 'siafi', shortcut: 'solrecfin', label: 'Solicitar financeiro', description: 'Soma das capturas por código e fonte e relatório mensal', example: 'solrecfin' }),
     Object.freeze({ id: 'ne', system: 'siages', shortcut: 'ne', label: 'Buscar empenho', description: 'Saldo e dados da nota de empenho', example: 'ne 2026NE000123' }),
     Object.freeze({ id: 'condh', system: 'siages', shortcut: 'condh', label: 'Consultar RP/NP', description: 'Documentos hábeis por CPF/CNPJ ou número', example: 'condh 12345678000190' }),
+    Object.freeze({ id: 'conns', system: 'siages', shortcut: 'conns', label: 'Consultar NS', description: 'Liquidações do Portal por número, empenho ou favorecido', example: 'conns 2026NS001905' }),
+    Object.freeze({ id: 'conob', system: 'siages', shortcut: 'conob', label: 'Consultar OB', description: 'Pagamentos do Portal por número, empenho ou favorecido', example: 'conob 2026OB000418' }),
     Object.freeze({ id: 'comprar', system: 'siages', shortcut: 'comprar', label: 'Comprar por ata', description: 'Atas do campus, do IFRN e opções de carona', example: 'comprar papel A4' }),
     Object.freeze({ id: 'credito', system: 'siages', shortcut: 'credito', label: 'Crédito disponível', description: 'Saldo por PTRES e PI do último relatório', example: 'credito 231796' }),
     Object.freeze({ id: 'desc', system: 'siages', shortcut: 'desc', label: 'Descentralizações', description: 'Notas de crédito recebidas pelo campus', example: 'desc 2026NC001226' }),
@@ -75,7 +77,7 @@
 
   const CHAIN_KINDS = Object.freeze(['forward', 'upload', 'document', 'command', 'despacho', 'grupo']);
   // Apenas comandos operacionais com ponto claro de conclusão participam do encadeamento automático.
-  // Pesquisas (ne, condh, proc, alu, doc, con, tela, dedcod, comprar, credito, desc, atividade) ficam de fora.
+  // Pesquisas (ne, condh, conns, conob, proc, alu, doc, con, tela, dedcod, comprar, credito, desc, atividade) ficam de fora.
   const COMMAND_CHAIN_RULES = Object.freeze({
     enc: Object.freeze({ fromScope: 'suap', toScope: 'suap' }),
     cie: Object.freeze({ fromScope: 'suap', toScope: 'suap' }),
