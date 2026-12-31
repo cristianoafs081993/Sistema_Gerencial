@@ -98,7 +98,7 @@ Fallback acessivel para rotas carregadas sob demanda. O modo `screen` renderiza 
 
 Arquivo: `src/components/design-system/TablePagination.tsx`
 
-Rodape de tabela com seletor de quantidade, paginas e navegacao.
+Rodapé responsivo de tabela (`<nav aria-label="Paginação da tabela">`) com resumo tabular (`N registros` quando há 1 página; `start–end de total` no celular e `Mostrando start–end de total` em `sm+`), seletor compacto `N / pág` (omitido automaticamente quando há apenas 1 página e `totalItems <= menor opção`) e navegação adaptativa: oculta controles quando há apenas 1 página; abaixo de `sm` exibe barra simétrica `Anterior · página / total · Próxima` com alvos de toque de 36px; em `sm+` mantém botões de primeira/anterior/próxima/última com `aria-label` e chips numerados com `aria-current="page"`.
 
 ## Componentes base
 # COMPONENT_CATALOG
@@ -156,7 +156,7 @@ Fallback acessivel para rotas carregadas sob demanda. O modo `screen` renderiza 
 
 Arquivo: `src/components/design-system/TablePagination.tsx`
 
-Rodape de tabela com seletor de quantidade, paginas e navegacao.
+Rodapé responsivo de tabela (`<nav aria-label="Paginação da tabela">`) com resumo tabular (`N registros` quando há 1 página; `start–end de total` no celular e `Mostrando start–end de total` em `sm+`), seletor compacto `N / pág` (omitido automaticamente quando há apenas 1 página e `totalItems <= menor opção`) e navegação adaptativa: oculta controles quando há apenas 1 página; abaixo de `sm` exibe barra simétrica `Anterior · página / total · Próxima` com alvos de toque de 36px; em `sm+` mantém botões de primeira/anterior/próxima/última com `aria-label` e chips numerados com `aria-current="page"`.
 
 ## Componentes base
 
