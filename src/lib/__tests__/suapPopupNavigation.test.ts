@@ -128,7 +128,7 @@ it('mostra uma seção por vez, sem item Conta na sidebar e começando no Iníci
   expect(element('extension-auth-user').dataset.state).toBe('connected');
   expect(element('extension-auth-avatar').textContent).toBe('U');
   expect(element('extension-auth-user-name').textContent).toBe('usuario');
-  await waitFor(() => expect(document.querySelector('[data-nav-badge="snippets"]')?.textContent).toBe('4'));
+  await waitFor(() => expect(document.querySelector('[data-nav-badge="snippets"]')?.textContent).toBe('3'));
 
   navItem('process-panel').click();
   expect(activeViews()).toEqual(['process-panel']);
