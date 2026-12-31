@@ -12,12 +12,15 @@ import {
 // Busca no Portal da Transparência as NS e OB de cada empenho (documentos
 // relacionados), com observação e processo, e liga cada uma à NP/RP do SIAFI
 // (documentos_habeis) pela função vincular_documentos_portal_aos_dhs.
+// Sem `ugs` no corpo, percorre todas as UGs com empenhos no SIAGES (os 24 campi).
+// O vínculo com RP/NP vale só para as UGs que têm documentos hábeis (hoje 158366).
 // Chamada pelo cron (segredo no Vault) ou manualmente com a service_role.
 
 const PORTAL_API_BASE = 'https://api.portaldatransparencia.gov.br/api-de-dados/despesas';
 const DEFAULT_PORTAL_TRANSPARENCIA_API_KEY = '931d4d57337bef94e775337c318342e9';
 const GESTAO = '26435';
-const DEFAULT_UGS = ['158366'];
+// O PostgREST devolve no máximo 1.000 linhas por consulta: as listas grandes vêm em páginas.
+const PAGINA = 1000;
 const DEFAULT_MAX_CHAMADAS = 240;
 const CONCORRENCIA = 3;
 const REVALIDAR_APOS_HORAS = 6;
@@ -63,23 +66,38 @@ function criarCliente(maxChamadas: number) {
   };
 }
 
-async function listarEmpenhosAlvo(ugs: string[], ano: number, empenhos?: string[]) {
-  if (empenhos?.length) {
-    return ugs.flatMap((ug) => empenhos.map((numero) => ({ ug, numero: numero.toUpperCase() })));
+async function emPaginas<T>(consulta: (inicio: number, fim: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+  const linhas: T[] = [];
+  for (let inicio = 0; ; inicio += PAGINA) {
+    const { data, error } = await consulta(inicio, inicio + PAGINA - 1);
+    if (error) throw error;
+    linhas.push(...(data ?? []));
+    if (!data || data.length < PAGINA) return linhas;
   }
-  const { data, error } = await admin
-    .from('empenhos')
-    .select('numero,campus_uasg,tipo,rap_a_liquidar,rap_liquidado,rap_pago,valor_liquidado_a_pagar')
-    .in('campus_uasg', ugs);
-  if (error) throw error;
-  return (data ?? [])
+}
+
+async function listarEmpenhosAlvo(ugs: string[] | null, ano: number, empenhos?: string[]) {
+  if (empenhos?.length) {
+    return (ugs ?? []).flatMap((ug) => empenhos.map((numero) => ({ ug, numero: numero.toUpperCase() })));
+  }
+  const data = await emPaginas<Record<string, unknown>>((inicio, fim) => {
+    let consulta = admin
+      .from('empenhos')
+      .select('numero,campus_uasg,tipo,rap_a_liquidar,rap_liquidado,rap_pago,valor_liquidado_a_pagar')
+      .not('campus_uasg', 'is', null)
+      .order('campus_uasg')
+      .order('numero');
+    if (ugs) consulta = consulta.in('campus_uasg', ugs);
+    return consulta.range(inicio, fim);
+  });
+  return data
     .filter((row) => {
       const numero = String(row.numero ?? '');
       if (!/^\d{4}NE\d{6}$/.test(numero)) return false;
       if (numero.startsWith(String(ano))) return true;
       // Restos a pagar: só os que ainda têm movimento no ano.
       const movimento = [row.rap_a_liquidar, row.rap_liquidado, row.rap_pago, row.valor_liquidado_a_pagar]
-        .reduce((acc, value) => acc + Math.abs(Number(value ?? 0)), 0);
+        .reduce((acc: number, value) => acc + Math.abs(Number(value ?? 0)), 0);
       return row.tipo === 'rap' && movimento > 0;
     })
     .map((row) => ({ ug: String(row.campus_uasg), numero: String(row.numero) }));
@@ -109,7 +127,7 @@ Deno.serve(async (req) => {
     forcar?: boolean;
   };
   const ano = new Date().getUTCFullYear();
-  const ugs = body.ugs?.length ? body.ugs : DEFAULT_UGS;
+  const ugs = body.ugs?.length ? body.ugs : null;
   const desde = body.desde || `${ano}-01-01`;
   const portal = criarCliente(Math.max(10, Math.min(body.maxChamadas ?? DEFAULT_MAX_CHAMADAS, 600)));
   const resumo = { empenhosAlvo: 0, empenhosSincronizados: 0, documentosNovos: 0, erros: [] as string[], chamadas: 0, vinculo: null as unknown };
@@ -118,16 +136,23 @@ Deno.serve(async (req) => {
     const alvos = await listarEmpenhosAlvo(ugs, ano, body.empenhos);
     resumo.empenhosAlvo = alvos.length;
 
-    const { data: statusRows, error: statusError } = await admin
-      .from('portal_documentos_empenho_status')
-      .select('ug,empenho_numero,sincronizado_em')
-      .in('ug', ugs);
-    if (statusError) throw statusError;
-    const ultimo = new Map((statusRows ?? []).map((row) => [`${row.ug}:${row.empenho_numero}`, row.sincronizado_em as string | null]));
+    const statusRows = await emPaginas<{ ug: string; empenho_numero: string; sincronizado_em: string | null }>((inicio, fim) => {
+      let consulta = admin
+        .from('portal_documentos_empenho_status')
+        .select('ug,empenho_numero,sincronizado_em')
+        .order('ug')
+        .order('empenho_numero');
+      if (ugs) consulta = consulta.in('ug', ugs);
+      return consulta.range(inicio, fim);
+    });
+    const ultimo = new Map(statusRows.map((row) => [`${row.ug}:${row.empenho_numero}`, row.sincronizado_em]));
     const limite = Date.now() - REVALIDAR_APOS_HORAS * 3600 * 1000;
+    // Primeiro os empenhos já lidos que venceram (mais antigos antes), depois os nunca lidos:
+    // a carga inicial de um campus novo usa o que sobra das chamadas e não atrasa os demais.
+    const chave = (alvo: { ug: string; numero: string }) => ultimo.get(`${alvo.ug}:${alvo.numero}`) || '9999';
     const fila = alvos
       .filter((alvo) => body.forcar || body.empenhos?.length || !ultimo.get(`${alvo.ug}:${alvo.numero}`) || Date.parse(ultimo.get(`${alvo.ug}:${alvo.numero}`)!) < limite)
-      .sort((a, b) => (ultimo.get(`${a.ug}:${a.numero}`) ?? '').localeCompare(ultimo.get(`${b.ug}:${b.numero}`) ?? ''));
+      .sort((a, b) => chave(a).localeCompare(chave(b)));
 
     const impactadosCache = new Map<string, PortalEmpenhoImpactado[]>();
     const detalheCache = new Map<string, PortalDocumentoDetalhe>();
@@ -213,9 +238,9 @@ Deno.serve(async (req) => {
       }
     }
 
+    // O vínculo também roda pelo cron portal-documentos-vincular-dhs: uma falha aqui não perde a leitura.
     const { data: vinculo, error: vinculoError } = await admin.rpc('vincular_documentos_portal_aos_dhs');
-    if (vinculoError) throw vinculoError;
-    resumo.vinculo = vinculo;
+    resumo.vinculo = vinculoError ? { erro: vinculoError.message } : vinculo;
     resumo.chamadas = portal.chamadas;
     console.log('Portal documentos por empenho', JSON.stringify(resumo));
     return response(resumo);

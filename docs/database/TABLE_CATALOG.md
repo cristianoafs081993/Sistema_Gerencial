@@ -388,7 +388,7 @@ Vínculo (`vincular_documentos_portal_aos_dhs()`, `vinculo_metodo`):
 - `ns_anterior`: OB paga a NS mais antiga sem OB do mesmo empenho e favorecido, mesmo valor, até 60 dias antes (`ns_pareada`)
 - `processo_unico`: retenções e listas (favorecido sem DH, ex.: Banco do Brasil) quando o processo tem um único DH
 
-Escrita: `sync-portal-documentos-empenho` (service_role) e `vincular_documentos_portal_aos_dhs()` (também pelo cron `portal-documentos-vincular-dhs`). Leitura: `authenticated`, inclusive os comandos `conns` (NS) e `conob` (OB) da paleta da extensão, que pedem a permissão da tela Liquidações e Pagamentos. Migrations `20261219162233` e `20261231120000` (vínculo sem chamar funções por par documento × DH).
+Escrita: `sync-portal-documentos-empenho` (service_role) e `vincular_documentos_portal_aos_dhs()` (também pelo cron `portal-documentos-vincular-dhs`). Leitura: `authenticated`, inclusive os comandos `conns` (NS) e `conob` (OB) da paleta da extensão, que pedem a permissão da tela Liquidações e Pagamentos e filtram pelo campus ativo (`ug`). Desde 31/12/2026 guarda NS/OB dos 24 campi; `documento_habil_id` só é preenchido para `ug = '158366'`, a única UG com RP/NP em `documentos_habeis`. Migrations `20261219162233` e `20261231120000` (vínculo sem chamar funções por par documento × DH).
 
 Consumido por:
 

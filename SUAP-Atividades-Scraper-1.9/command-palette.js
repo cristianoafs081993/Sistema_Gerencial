@@ -3308,12 +3308,15 @@
   // Comandos "conns" e "conob": NS (liquidação) e OB (pagamento) do Portal da Transparência, gravadas por
   // empenho em portal_documentos_empenho pela sincronização sync-portal-documentos-empenho, com a RP/NP
   // (documento hábil) ligada a cada uma. Mesma permissão do condh: tela Liquidações e Pagamentos.
+  // A busca é sempre no campus ativo: o número da NS/OB se repete entre as UGs.
   const PORTAL_DOC_COMMANDS = Object.freeze({
     conns: Object.freeze({ tipo: 'NS', nome: 'NS', titulo: 'Buscar NS', color: '#7c3aed', exemplo: '2026NS001905' }),
     conob: Object.freeze({ tipo: 'OB', nome: 'OB', titulo: 'Buscar OB', color: '#2563eb', exemplo: '2026OB000418' }),
   });
   const PORTAL_DOC_SELECT = 'id,ug,empenho_numero,documento,doc_tipo,fase,data_emissao,favorecido_nome,favorecido_codigo,valor,valor_documento,observacao,processo,documento_habil_id,vinculo_metodo,ns_pareada';
   const PORTAL_DOC_PAGE_SIZE = 20;
+  // UGs com RP/NP em documentos_habeis (mesma lista de v_ugs_com_dh em vincular_documentos_portal_aos_dhs).
+  const PORTAL_UGS_COM_DH = Object.freeze(['158366']);
   let portalDocSearchState = { key: '', status: 'idle', data: [], total: 0, page: 1, error: '' };
   let portalDocRequestSequence = 0;
 
@@ -3376,9 +3379,10 @@
 
   // Filtros da consulta em portal_documentos_empenho (PostgREST). Os valores vêm de parsePortalDocQuery e
   // têm só letras, dígitos e espaços.
-  function buildPortalDocFilters(query, tipo) {
+  function buildPortalDocFilters(query, tipo, ug) {
     const filters = {
       select: PORTAL_DOC_SELECT,
+      ug: `eq.${ug}`,
       doc_tipo: `eq.${tipo}`,
       order: 'data_emissao.desc.nullslast,documento.desc,empenho_numero.asc',
     };
@@ -3404,15 +3408,16 @@
   async function loadPortalDocPage(commandId, query, page) {
     const { tipo } = PORTAL_DOC_COMMANDS[commandId];
     const requestId = ++portalDocRequestSequence;
-    const key = `${tipo}:${query.kind}:${query.value}`;
+    const key = portalDocKey(tipo, query);
     portalDocSearchState = { ...portalDocSearchState, key, status: 'loading', data: [], page, error: '' };
     renderResults();
 
     try {
       const accessToken = await getCondhAuthorizedSession();
+      const ug = normalizeCampusUasg(await readStoredCampusUasg());
       const start = (page - 1) * PORTAL_DOC_PAGE_SIZE;
       const response = await fetchAuthenticatedFromSupabase(
-        'portal_documentos_empenho', encodeRestQuery(buildPortalDocFilters(query, tipo)), accessToken,
+        'portal_documentos_empenho', encodeRestQuery(buildPortalDocFilters(query, tipo, ug)), accessToken,
         { Prefer: 'count=exact', 'Range-Unit': 'items', Range: `${start}-${start + PORTAL_DOC_PAGE_SIZE - 1}` },
       );
       const data = (await response.json()).filter((row) => String(row.doc_tipo || '').toUpperCase() === tipo);
@@ -3433,8 +3438,13 @@
     renderResults();
   }
 
+  // A chave inclui o campus ativo: trocar de campus refaz a busca.
+  function portalDocKey(tipo, query) {
+    return `${cachedCampusUasg || DEFAULT_CAMPUS_UASG}:${tipo}:${query.kind}:${query.value}`;
+  }
+
   function ensurePortalDocSearch(commandId, query) {
-    const key = `${PORTAL_DOC_COMMANDS[commandId].tipo}:${query.kind}:${query.value}`;
+    const key = portalDocKey(PORTAL_DOC_COMMANDS[commandId].tipo, query);
     if (portalDocSearchState.key === key && ['loading', 'success', 'error'].includes(portalDocSearchState.status)) return;
     void loadPortalDocPage(commandId, query, 1);
   }
@@ -5162,7 +5172,7 @@
     const totalPages = Math.max(1, Math.ceil(state.total / PORTAL_DOC_PAGE_SIZE));
     let html = `
       <div class="suape-cp-group-header">
-        <span class="suape-cp-group-title" style="color: ${color};">${tipo} • ${escapeHtml(query.label)}</span>
+        <span class="suape-cp-group-title" style="color: ${color};">${tipo} • ${escapeHtml(query.label)}${IFRN_CAMPUS_NAMES[cachedCampusUasg] ? ` • ${escapeHtml(IFRN_CAMPUS_NAMES[cachedCampusUasg])}` : ''}</span>
         <span class="suape-cp-group-count">${state.total} registro(s)</span>
       </div>
     `;
@@ -5177,7 +5187,7 @@
             <div class="suape-cp-item-title-row">
               <span class="suape-cp-item-title-text">${escapeHtml(row.documento || tipo)}</span>
               <span class="suape-cp-badge badge-pago">${tipo}</span>
-              <span class="suape-cp-badge">${dh ? `DH ${escapeHtml(dh)}` : 'Sem RP/NP ligada'}</span>
+              <span class="suape-cp-badge">${dh ? `DH ${escapeHtml(dh)}` : (PORTAL_UGS_COM_DH.includes(String(row.ug)) ? 'Sem RP/NP ligada' : 'RP/NP fora do SIAGES')}</span>
             </div>
             <p class="suape-cp-item-subtitle">
               <span class="suape-cp-subtitle-main">${highlightMatch(row.favorecido_nome || 'Favorecido não informado', String(queryText || '').trim())}</span>
@@ -7314,12 +7324,13 @@
       const requests = [
         fetchAuthenticatedFromSupabase('portal_documentos_empenho', encodeRestQuery({
           select: 'empenho_numero,valor,valor_documento',
+          ug: `eq.${row.ug}`,
           documento: `eq.${row.documento}`,
           order: 'empenho_numero.asc',
         }), accessToken),
         fetchAuthenticatedFromSupabase('portal_documentos_empenho', encodeRestQuery(tipo === 'OB'
-          ? { select: 'documento,doc_tipo,data_emissao,valor,empenho_numero', documento: `eq.${row.ns_pareada || '-'}`, empenho_numero: `eq.${row.empenho_numero}` }
-          : { select: 'documento,doc_tipo,data_emissao,valor,empenho_numero', ns_pareada: `eq.${row.documento}`, empenho_numero: `eq.${row.empenho_numero}`, order: 'data_emissao.asc' }), accessToken),
+          ? { select: 'documento,doc_tipo,data_emissao,valor,empenho_numero', ug: `eq.${row.ug}`, documento: `eq.${row.ns_pareada || '-'}`, empenho_numero: `eq.${row.empenho_numero}` }
+          : { select: 'documento,doc_tipo,data_emissao,valor,empenho_numero', ug: `eq.${row.ug}`, ns_pareada: `eq.${row.documento}`, empenho_numero: `eq.${row.empenho_numero}`, order: 'data_emissao.asc' }), accessToken),
       ];
       if (row.documento_habil_id) {
         requests.push(fetchAuthenticatedFromSupabase('documentos_habeis', encodeRestQuery({
@@ -7352,7 +7363,7 @@
           <div class="suape-cp-info-row"><span class="suape-cp-info-key">Emissão:</span><span class="suape-cp-info-val">${formatDate(row.data_emissao)}</span></div>
           <div class="suape-cp-info-row"><span class="suape-cp-info-key">Empenho:</span><span class="suape-cp-info-val font-mono">${escapeHtml(row.empenho_numero || '—')}</span></div>
           ${row.processo ? `<div class="suape-cp-info-row"><span class="suape-cp-info-key">Processo:</span><span class="suape-cp-info-val font-mono">${escapeHtml(row.processo)}</span></div>` : ''}
-          <div class="suape-cp-info-row"><span class="suape-cp-info-key">RP/NP:</span><span class="suape-cp-info-val font-mono">${row.documento_habil_id ? `${escapeHtml(getCondhDisplayNumber(row.documento_habil_id))}${PORTAL_VINCULO_LABELS[row.vinculo_metodo] ? ` (${PORTAL_VINCULO_LABELS[row.vinculo_metodo]})` : ''}` : 'Ainda não ligada'}</span></div>
+          <div class="suape-cp-info-row"><span class="suape-cp-info-key">RP/NP:</span><span class="suape-cp-info-val font-mono">${row.documento_habil_id ? `${escapeHtml(getCondhDisplayNumber(row.documento_habil_id))}${PORTAL_VINCULO_LABELS[row.vinculo_metodo] ? ` (${PORTAL_VINCULO_LABELS[row.vinculo_metodo]})` : ''}` : (PORTAL_UGS_COM_DH.includes(String(row.ug)) ? 'Ainda não ligada' : 'As RP/NP deste campus ainda não estão no SIAGES')}</span></div>
         </div>
 
         ${row.observacao ? `

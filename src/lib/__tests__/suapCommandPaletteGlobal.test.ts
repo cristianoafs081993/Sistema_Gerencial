@@ -680,6 +680,7 @@ describe('paleta global da extensao Suape', () => {
     await waitFor(() => expect(itemTitles()).toEqual(['2026NS001905']));
     expect(portalRequests().at(-1)!.url.searchParams.get('documento')).toBe('eq.2026NS001905');
     expect(portalRequests().at(-1)!.url.searchParams.get('doc_tipo')).toBe('eq.NS');
+    expect(portalRequests().at(-1)!.url.searchParams.get('ug')).toBe('eq.158366');
     expect(document.body.textContent).toContain('DH 2026NP000176');
 
     fireEvent.input(input, { target: { value: 'conns 478' } });
@@ -730,6 +731,30 @@ describe('paleta global da extensao Suape', () => {
 
     fireEvent.input(input, { target: { value: 'conob 12345678909' } });
     await waitFor(() => expect(portalRequests().at(-1)!.url.searchParams.get('favorecido_codigo')).toBe('match.4[^0-9]*5[^0-9]*6[^0-9]*7[^0-9]*8[^0-9]*9'));
+  });
+
+  it('conns busca no campus ativo e avisa quando as RP/NP do campus não estão no SIAGES', async () => {
+    installExtensionAuth();
+    vi.stubGlobal('chrome', {
+      storage: { local: { get: (_keys: unknown, callback: (data: Record<string, string>) => void) => callback({ 'siages-user-campus-uasg': '158370' }) } },
+      runtime: {},
+    });
+    const portalRows = [portalRow({ id: 9, ug: '158370', documento: '2026NS000077', documento_habil_id: null, vinculo_metodo: null })];
+    const { fetchMock, requests } = createFetchMock({ portalRows });
+    vi.stubGlobal('fetch', fetchMock);
+    window.eval(contentScript);
+    const input = openPalette();
+    await flushMicrotasks();
+    const portalRequests = () => requests.filter(({ url }) => url.pathname.endsWith('/portal_documentos_empenho'));
+
+    fireEvent.input(input, { target: { value: 'conns 77' } });
+    await waitFor(() => expect(document.querySelector('.suape-cp-item-title-text')?.textContent).toBe('2026NS000077'));
+    expect(portalRequests().at(-1)!.url.searchParams.get('ug')).toBe('eq.158370');
+    expect(document.body.textContent).toContain('RP/NP fora do SIAGES');
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(document.querySelector('.suape-cp-detail-body')?.textContent).toContain('As RP/NP deste campus ainda não estão no SIAGES'));
+    expect(portalRequests().filter(({ url }) => url.searchParams.get('documento') === 'eq.2026NS000077').every(({ url }) => url.searchParams.get('ug') === 'eq.158370')).toBe(true);
   });
 
   it('conns respeita a permissão de Liquidações', async () => {
