@@ -538,29 +538,7 @@ export default function Irps() {
             </div>
           </FilterField>
 
-          {viewMode === 'abertas-brasil' ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs text-muted-foreground">
-            <span>
-              {incluirPrazoEncerrado
-                ? 'Exibindo todas as IRPs marcadas como Abertas no Compras.gov.br, inclusive com prazo de manifestação vencido.'
-                : 'Exibindo apenas IRPs ainda dentro do prazo de manifestação.'}
-            </span>
-            <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-text-secondary select-none">
-              <input
-                type="checkbox"
-                className="h-3.5 w-3.5 rounded border-border accent-primary"
-                checked={incluirPrazoEncerrado}
-                onChange={(event) => {
-                  setIncluirPrazoEncerrado(event.target.checked);
-                  setPage(1);
-                }}
-              />
-              Incluir prazo encerrado
-            </label>
-          </div>
-        ) : null}
-
-        {isParticipacoes ? (
+          {isParticipacoes ? (
             <FilterField label="UASG participante" className="xl:col-span-3">
               <Select value={campusParticipante} onValueChange={(value) => { setCampusParticipante(value); setPage(1); }}>
                 <SelectTrigger aria-label="UASG participante"><SelectValue /></SelectTrigger>
