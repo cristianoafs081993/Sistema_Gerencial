@@ -126,3 +126,6 @@ verify_jwt = false
 
 [functions.consultar-pgc-compras]
 verify_jwt = false
+
+[functions.consultar-contratacoes-compras]
+verify_jwt = false

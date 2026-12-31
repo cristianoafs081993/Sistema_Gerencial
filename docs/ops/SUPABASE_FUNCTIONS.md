@@ -804,6 +804,29 @@ Observacao:
 
 - publicada com `verify_jwt = false` (tambem registrada em `supabase/config.toml`), seguindo o padrao das functions publicas de consulta ao PNCP/Compras.gov.br; o parametro `orgao` exige CNPJ de 14 digitos (`10877412000168`), e nao o codigo SIAFI (`26435`)
 
+### `consultar-contratacoes-compras`
+
+Local:
+
+- [consultar-contratacoes-compras/index.ts](../../supabase/functions/consultar-contratacoes-compras/index.ts)
+
+Chamador:
+
+- [contratacoes14133.ts](../../src/services/contratacoes14133.ts)
+
+Uso:
+
+- proxy em tempo real (sem gravacao em banco) para o Modulo 07 (`/modulo-contratacoes/*`) da API de Dados Abertos do Compras.gov.br (`https://dadosabertos.compras.gov.br`), complementado por fallback de itens/resultados no PNCP oficial (`https://pncp.gov.br/api/pncp/v1/orgaos/...`)
+- acoes (`body.action`):
+  - `listar`: consulta `/modulo-contratacoes/1_consultarContratacoes_PNCP_14133` em janelas seguras de ate 180 dias para qualquer modalidade da Lei 14.133/2021 (padrao `[8, 9]` — Dispensa e Inexigibilidade; suporta Concorrencia `4`, Pregao `6`, Credenciamento `12` etc.), por campus (`unidadeOrgaoCodigoUnidade`) ou todo o IFRN (`orgaoEntidadeCnpj`), classificando automaticamente o enquadramento do Art. 75 (`inciso-i`, `inciso-ii`, `outro-amparo`)
+  - `fracionamento`: consulta em paralelo Dispensas (`1_consultarContratacoes_PNCP_14133`), Itens (`2_consultarItensContratacoes_PNCP_14133`, com fallback PNCP para dispensas sem itens na janela) e Resultados (`3_consultarResultadoItensContratacoes_PNCP_14133`) para uma UASG no exercicio e calcula o consolidado por ramo de atividade (PDM para materiais, Classe/Grupo para servicos) contra os tetos anuais atualizados do Art. 75 (ex.: Decreto nº 12.807/2025 para 2026)
+  - `itens-compra`: combina os itens oficiais da compra no PNCP com o enriquecimento de PDM/Classe/Grupo do Compras.gov.br e carrega os resultados homologados por item
+  - `dossie-fornecedor`: consulta `/modulo-contratacoes/3_consultarResultadoItensContratacoes_PNCP_14133` por `niFornecedor` (CNPJ/CPF) no escopo `ifrn`, `campus` ou `brasil` e devolve o consolidado de itens homologados, orgaos atendidos e beneficios ME/EPP
+
+Observacao:
+
+- publicada com `verify_jwt = false` (tambem registrada em `supabase/config.toml`), seguindo o padrao das functions publicas de consulta ao Compras.gov.br/PNCP; timeouts individuais de 22 s com retry curto em 429/5xx
+
 ### `refresh-comprasnet-liquidacoes-cache` (aposentada em 2026-12)
 
 - removida do repositório; o cron `refresh-comprasnet-liquidacoes-cache-hourly` é desagendado pela migration `20261205140000_remove_refresh_liquidacoes_cache_cron.sql`

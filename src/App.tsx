@@ -57,6 +57,7 @@ const PesquisaPrecos = lazy(() => import('./pages/PesquisaPrecos'));
 const PriceResearchEad = lazy(() => import('./pages/PriceResearchEad'));
 const PriceResearchValidation = lazy(() => import('./pages/PriceResearchValidation'));
 const LicitacoesPregoes = lazy(() => import('./pages/LicitacoesPregoes'));
+const ContratacoesDiretas = lazy(() => import('./pages/ContratacoesDiretas'));
 const Irps = lazy(() => import('./pages/Irps'));
 const Pca = lazy(() => import('./pages/Pca'));
 const AtasRegistroPrecos = lazy(() => import('./pages/AtasRegistroPrecos'));
@@ -238,6 +239,7 @@ const App = () => {
                   <Route path="/pesquisa-precos" element={<PesquisaPrecos />} />
                   <Route path="/pesquisa-precos/ead" element={<PriceResearchEad />} />
                   <Route path="/licitacoes-pregoes" element={<LicitacoesPregoes />} />
+                  <Route path="/contratacoes-diretas" element={<ContratacoesDiretas />} />
                   <Route path="/irps" element={<Irps />} />
                   <Route path="/pca" element={<Pca />} />
                   <Route path="/pca-rascunho" element={<Navigate to="/pca" replace />} />
