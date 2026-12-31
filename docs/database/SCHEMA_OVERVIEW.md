@@ -141,6 +141,8 @@ Contratos do espelho Comprasnet usam `contratos_api_campus_scope`: contratos dir
 - `atas_registro_precos_sync_runs`
 - `irp_acompanhamentos` (acompanhamento manual de IRPs por campus/órgão com última situação monitorada, migrations `20261230210812` e `20261231014546`)
 - `irp_status_eventos` (eventos de mudança de status de IRPs acompanhadas para a Central de Notificações, monitorados pelo cron `monitor-irps-acompanhadas`, migration `20261231014546`)
+- `contratacoes_14133`, `contratacoes_14133_itens`, `contratacoes_14133_resultados` e `contratacoes_14133_sync_runs` (cache espelho das contratações da Lei 14.133/2021 — Dispensas, Inexigibilidades, Concorrências, Credenciamentos e Pregões — com itens/resultados para o controle de fracionamento Art. 75 e dossiê de fornecedores no IFRN, sincronizados rotineiramente a cada 4 h pelo cron `sync-contratacoes-14133-periodico`, migration `20261231220240`)
+- `pca_unidades`, `pca_itens` e `pca_sync_runs` (cache espelho do PCA oficial do PNCP enriquecido pelo PGC/Compras.gov.br para todos os campi do IFRN, sincronizado diariamente pelo cron `sync-pca-compras-diario`, migration `20261231220240`)
 - view `atas_registro_precos_resumo`
 - view `atas_registro_precos_itens_saldo` (saldo oficial por item e unidade) e funcao `atas_registro_precos_indicadores`
 - `price_researches`

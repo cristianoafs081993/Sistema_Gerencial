@@ -1,3 +1,5 @@
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4';
+
 import { IFRN_CNPJ } from '../../../src/lib/licitacoesPncp.ts';
 import {
   agruparPcaPorContratacao,
@@ -34,11 +36,37 @@ type ComprasPage = {
 };
 
 type PgcRequest = {
-  action?: 'detalhe' | 'rede-ifrn';
+  action?: 'detalhe' | 'rede-ifrn' | 'sync';
+  source?: string;
   orgao?: string;
   ano?: number | string;
+  anos?: number[];
   codigoUasg?: string;
 };
+
+function getServiceSupabase(): SupabaseClient {
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) {
+    throw new Error('SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY ausente no ambiente da Edge Function.');
+  }
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
+async function upsertInChunks(
+  supabase: SupabaseClient,
+  table: string,
+  rows: Record<string, unknown>[],
+  chunkSize = 400,
+) {
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const chunk = rows.slice(i, i + chunkSize);
+    const { error } = await supabase.from(table).upsert(chunk, { onConflict: 'key' });
+    if (error) {
+      throw new Error(`Erro ao gravar em ${table}: ${error.message}`);
+    }
+  }
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -326,6 +354,115 @@ async function fetchCombinedPca(params: { orgao: string; ano: number; codigoUasg
   };
 }
 
+async function syncPcaYear(orgao: string, ano: number, source: string) {
+  const supabase = getServiceSupabase();
+  const startedIso = new Date().toISOString();
+  const { data: runRow } = await supabase
+    .from('pca_sync_runs')
+    .insert({
+      status: 'running',
+      orgao_cnpj: orgao,
+      ano,
+      source,
+    })
+    .select('id')
+    .single();
+  const runId = (runRow as { id?: string } | null)?.id ?? null;
+
+  try {
+    const combined = await fetchCombinedPca({ orgao, ano });
+    const nowIso = new Date().toISOString();
+
+    if (combined.unidadesPncp.length > 0) {
+      await upsertInChunks(
+        supabase,
+        'pca_unidades',
+        combined.unidadesPncp.map((u) => ({
+          key: `${u.orgao}-${u.anoPca}-${u.codigoUasg}`,
+          orgao_cnpj: u.orgao,
+          ano_pca: u.anoPca,
+          codigo_uasg: u.codigoUasg,
+          sequencial_pca: u.sequencialPca,
+          numero_controle_pncp: u.numeroControlePncp,
+          url_pncp: u.urlPncp,
+          quantidade_itens: u.quantidadeItens,
+          valor_total: u.valorTotal,
+          payload: u,
+          updated_at: nowIso,
+        })),
+      );
+    }
+
+    if (combined.itens.length > 0) {
+      await upsertInChunks(
+        supabase,
+        'pca_itens',
+        combined.itens.map((item) => ({
+          key: item.key,
+          orgao_cnpj: item.orgao,
+          ano_pca: item.anoPcaProjetoCompra,
+          codigo_uasg: item.codigoUasg,
+          fonte: item.fonte,
+          numero_item_pncp: item.numeroItemPncp,
+          payload: item,
+          updated_at: nowIso,
+        })),
+      );
+
+      // Remove registros antigos daquele orgao/ano apenas quando o PNCP respondeu normalmente
+      if (combined.origens.pncpItensCount > 0) {
+        await supabase
+          .from('pca_itens')
+          .delete()
+          .eq('orgao_cnpj', orgao)
+          .eq('ano_pca', ano)
+          .lt('updated_at', startedIso);
+      }
+    }
+
+    const warnings = combined.warnings ?? [];
+    const finalStatus = warnings.length === 0 ? 'success' : combined.itens.length > 0 ? 'partial_success' : 'error';
+
+    if (runId) {
+      await supabase
+        .from('pca_sync_runs')
+        .update({
+          finished_at: new Date().toISOString(),
+          status: finalStatus,
+          total_unidades: combined.unidadesPncp.length,
+          total_itens: combined.itens.length,
+          origens: combined.origens,
+          agregacao: combined.agregacao,
+          warnings,
+        })
+        .eq('id', runId);
+    }
+
+    return {
+      runId,
+      ano,
+      status: finalStatus,
+      totalUnidades: combined.unidadesPncp.length,
+      totalItens: combined.itens.length,
+      origens: combined.origens,
+      warnings,
+    };
+  } catch (error) {
+    const message = errorToMessage(error);
+    if (runId) {
+      await supabase
+        .from('pca_sync_runs')
+        .update({
+          finished_at: new Date().toISOString(),
+          status: 'error',
+          error_message: message,
+        })
+        .eq('id', runId);
+    }
+    throw error;
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', {
@@ -340,6 +477,22 @@ Deno.serve(async (request) => {
   try {
     const body = (await request.json().catch(() => ({}))) as PgcRequest;
     const orgao = String(body.orgao ?? IFRN_CNPJ).replace(/\D/g, '') || IFRN_CNPJ;
+
+    if (body.action === 'sync') {
+      const currentYear = new Date().getUTCFullYear();
+      const anos = Array.isArray(body.anos) && body.anos.length > 0
+        ? body.anos.map(Number).filter((a) => Number.isInteger(a) && a >= 2020 && a <= 2100)
+        : body.ano !== undefined
+          ? [Number(body.ano)]
+          : [currentYear, currentYear + 1];
+      const source = body.source ?? 'manual';
+      const results = [];
+      for (const targetYear of anos) {
+        results.push(await syncPcaYear(orgao, targetYear, source));
+      }
+      return jsonResponse({ orgao, results });
+    }
+
     const ano = Number(body.ano ?? new Date().getUTCFullYear());
     if (!Number.isInteger(ano) || ano < 2020 || ano > 2100) {
       return jsonResponse({ error: 'Informe um ano valido para consulta do PCA.' }, 400);

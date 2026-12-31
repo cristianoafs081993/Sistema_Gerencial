@@ -794,11 +794,12 @@ Chamador:
 
 Uso:
 
-- proxy em tempo real (sem gravacao em banco) que combina o PCA oficial do **PNCP** (`https://pncp.gov.br/api/pncp/v1/orgaos/{orgao}/pca/{ano}/consolidado/unidades` + `.../{sequencialPca}/itens`, garantindo 100% dos itens publicados por unidade, categoria completa, `valorOrcamentoExercicio`, `unidadeRequisitante`, `grupoContratacaoCodigo`, `dataDesejada` e link oficial) com o Modulo 04 (`/modulo-pgc/1_consultarPgcDetalhe` e `/modulo-pgc/3_consultarPgcAgregacao`) do Compras.gov.br (`https://dadosabertos.compras.gov.br`, enriquecendo com cronograma de processo, DFD, prioridade, sustentabilidade e projeto de compra)
+- sincronizador e proxy que combina o PCA oficial do **PNCP** (`https://pncp.gov.br/api/pncp/v1/orgaos/{orgao}/pca/{ano}/consolidado/unidades` + `.../{sequencialPca}/itens`, garantindo 100% dos itens publicados por unidade, categoria completa, `valorOrcamentoExercicio`, `unidadeRequisitante`, `grupoContratacaoCodigo`, `dataDesejada` e link oficial) com o Modulo 04 (`/modulo-pgc/1_consultarPgcDetalhe` e `/modulo-pgc/3_consultarPgcAgregacao`) do Compras.gov.br (`https://dadosabertos.compras.gov.br`, enriquecendo com cronograma de processo, DFD, prioridade, sustentabilidade e projeto de compra)
 - merge deterministico (`mergePncpWithPgcItens`) por `(codigoUasg, numeroItemPncp)` com fallback por `(UASG, artefato, codigoItemCatalogo, valor)` e resiliencia: se uma das duas APIs falhar, devolve os dados da outra e registra aviso em `warnings`
 - acoes (`body.action`):
-  - `detalhe`: consulta o PCA do exercicio (`ano`) por CNPJ do orgao (`orgao`, padrao IFRN `10877412000168`) e opcionalmente por UASG (`codigoUasg`), devolvendo `unidadePncp`, `origens`, `itens`, `contratacoes` e `warnings`
-  - `rede-ifrn`: varre todas as unidades do PCA no PNCP e o PGC do IFRN, consolida resumo por campus (`resumoPorCampus` com link oficial ao PNCP) e identifica oportunidades de compra conjunta (`oportunidadesConjuntas`, PDMs/classes/servicos planejados por 2 ou mais campi no mesmo ano)
+  - `sync`: executada diariamente pelo cron `sync-pca-compras-diario` (`30 7 * * *` UTC, migration `20261231220240`) ou sob demanda pelo superadmin; grava `pca_unidades`, `pca_itens` e historico em `pca_sync_runs` (a tela `/pca` le direto dessas tabelas no Supabase sem bater nas APIs externas ao abrir)
+  - `detalhe`: consulta direta por CNPJ/ano/UASG (mantida para diagnostico)
+  - `rede-ifrn`: varredura direta da rede IFRN (mantida para diagnostico)
 
 Observacao:
 
@@ -816,12 +817,13 @@ Chamador:
 
 Uso:
 
-- proxy em tempo real (sem gravacao em banco) que combina a **API oficial de Consulta do PNCP** (`https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao`, sem `tamanhoPagina`) com o Modulo 07 (`/modulo-contratacoes/*`) da API de Dados Abertos do Compras.gov.br (`https://dadosabertos.compras.gov.br`), alem de itens/resultados oficiais do PNCP (`https://pncp.gov.br/api/pncp/v1/orgaos/...`)
+- sincronizador e proxy que combina a **API oficial de Consulta do PNCP** (`https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao`, sem `tamanhoPagina`) com o Modulo 07 (`/modulo-contratacoes/*`) da API de Dados Abertos do Compras.gov.br (`https://dadosabertos.compras.gov.br`), alem de itens/resultados oficiais do PNCP (`https://pncp.gov.br/api/pncp/v1/orgaos/...`)
+- persistencia rotineira (`migration 20261231220240`): a tela `/contratacoes-diretas` le direto de `contratacoes_14133`, `contratacoes_14133_itens`, `contratacoes_14133_resultados` e `contratacoes_14133_sync_runs` (eliminando chamadas ao PNCP ao abrir a pagina e evitando `HTTP 429`); apenas compras ainda sem itens no cache ou o escopo `brasil` do dossie de fornecedor acionam a Edge Function sob demanda
 - acoes (`body.action`):
-  - `listar`: consulta o PNCP oficial (`cnpj` + `codigoUnidadeAdministrativa` opcional + `codigoModalidadeContratacao`) em janela unica de ate 365 dias por ano, de forma sequencial com espacamento (450 ms), retry/backoff em `HTTP 429/5xx` e cache em memoria de 5 min (com fallback em `/modulo-contratacoes/1_consultarContratacoes_PNCP_14133` quando o PNCP retornar vazio), cobrindo todas as modalidades da Lei 14.133/2021 (padrao `[8, 9]` — Dispensa e Inexigibilidade; suporta Concorrencia `4`, Pregao `6`, Credenciamento `12` etc.) e classificando automaticamente o enquadramento do Art. 75 (`inciso-i`, `inciso-ii`, `outro-amparo`)
-  - `fracionamento`: consulta em paralelo Dispensas (`1_consultarContratacoes_PNCP_14133`), Itens (`2_consultarItensContratacoes_PNCP_14133`, com fallback PNCP para dispensas sem itens na janela) e Resultados (`3_consultarResultadoItensContratacoes_PNCP_14133`) para uma UASG no exercicio e calcula o consolidado por ramo de atividade (PDM para materiais, Classe/Grupo para servicos) contra os tetos anuais atualizados do Art. 75 (ex.: Decreto nº 12.807/2025 para 2026)
-  - `itens-compra`: combina os itens oficiais da compra no PNCP com o enriquecimento de PDM/Classe/Grupo do Compras.gov.br e carrega os resultados homologados por item
-  - `dossie-fornecedor`: consulta `/modulo-contratacoes/3_consultarResultadoItensContratacoes_PNCP_14133` por `niFornecedor` (CNPJ/CPF) no escopo `ifrn`, `campus` ou `brasil` e devolve o consolidado de itens homologados, orgaos atendidos e beneficios ME/EPP
+  - `sync`: executada de forma escalonada a cada 4 horas pelos crons `sync-contratacoes-14133-dispensas` (`5 */4 * * *`, modalidade `8` + itens/resultados), `sync-contratacoes-14133-inexigibilidades` (`25 */4 * * *`, modalidade `9`) e `sync-contratacoes-14133-outras` (`45 */4 * * *`, modalidades `4, 12, 6`, migration `20261231221600`) para evitar burst/HTTP 429 no PNCP, ou sob demanda pelo superadmin; grava via `upsert` incremental nas tabelas espelho + `contratacoes_14133_sync_runs`
+  - `itens-compra`: fallback sob demanda para compras ainda sem itens no banco; combina itens do PNCP com PDM/Classe do Compras.gov.br e persiste o resultado em `contratacoes_14133_itens`/`contratacoes_14133_resultados`
+  - `dossie-fornecedor`: usado no escopo `brasil` (fora do IFRN); no escopo `campus` e `ifrn` a leitura e feita direto em `contratacoes_14133_resultados`
+  - `listar` / `fracionamento`: mantidos para diagnostico manual (o frontend le diretamente das tabelas no Supabase)
 
 Observacao:
 

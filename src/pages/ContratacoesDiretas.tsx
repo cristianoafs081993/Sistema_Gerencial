@@ -79,14 +79,27 @@ function campusNome(codigo: string | null | undefined) {
   return IFRN_CAMPUSES.find((c) => c.codigo === codigo)?.nome ?? codigo ?? '-';
 }
 
+function formatSyncDateTime(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function modalidadesParaFiltro(filtro: ModalidadeFiltro): number[] {
   if (filtro === 'diretas') return [MODALIDADE_DISPENSA, MODALIDADE_INEXIGIBILIDADE];
   return [Number(filtro)];
 }
 
 export default function ContratacoesDiretas() {
-  const { userCampus } = useAuth();
+  const { userCampus, isSuperAdmin } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [syncingManual, setSyncingManual] = useState(false);
   const defaultCampus = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
   const currentYear = new Date().getUTCFullYear();
   const yearOptions = useMemo(() => [currentYear, currentYear - 1, currentYear - 2, currentYear - 3].filter((y) => y >= 2021), [currentYear]);
@@ -180,7 +193,7 @@ export default function ContratacoesDiretas() {
   });
 
   // Derivados Aba 1
-  const contratacoesLista = diretasQuery.data?.contratacoes ?? [];
+  const contratacoesLista = useMemo(() => diretasQuery.data?.contratacoes ?? [], [diretasQuery.data?.contratacoes]);
   const filteredContratacoes = useMemo(() => {
     const needle = normalizeSearchText(searchDiretas);
     return contratacoesLista.filter((c) => {
@@ -247,11 +260,33 @@ export default function ContratacoesDiretas() {
   }, [alertaFiltro, incisoFiltro, resumoFrac?.grupos, searchFrac]);
 
   const activeFetching =
-    tab === 'diretas'
+    syncingManual ||
+    (tab === 'diretas'
       ? diretasQuery.isFetching
       : tab === 'fracionamento'
         ? fracionamentoQuery.isFetching
-        : dossieQuery.isFetching;
+        : dossieQuery.isFetching);
+
+  const lastSyncLabel = formatSyncDateTime(
+    tab === 'diretas'
+      ? diretasQuery.data?.lastSyncAt
+      : tab === 'fracionamento'
+        ? fracionamentoQuery.data?.lastSyncAt
+        : dossieQuery.data?.lastSyncAt,
+  );
+
+  const handleManualSync = async () => {
+    setSyncingManual(true);
+    try {
+      await contratacoes14133Service.syncYear(ano);
+      await Promise.all([
+        diretasQuery.refetch(),
+        tab === 'fracionamento' ? fracionamentoQuery.refetch() : Promise.resolve(),
+      ]);
+    } finally {
+      setSyncingManual(false);
+    }
+  };
 
   const handleSubmitFornecedor = (e: FormEvent) => {
     e.preventDefault();
@@ -420,28 +455,33 @@ export default function ContratacoesDiretas() {
           />
         }
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            disabled={activeFetching}
-            aria-label="Atualizar dados"
-            onClick={() => {
-              if (tab === 'diretas') void diretasQuery.refetch();
-              else if (tab === 'fracionamento') void fracionamentoQuery.refetch();
-              else if (fornecedorConsultado) void dossieQuery.refetch();
-            }}
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', activeFetching && 'animate-spin')} />
-            <span className="hidden sm:inline">Atualizar</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            {lastSyncLabel ? (
+              <span className="hidden text-[11px] font-medium text-muted-foreground tabular-nums md:inline">
+                Atualizado em {lastSyncLabel}
+              </span>
+            ) : null}
+            {isSuperAdmin ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                disabled={activeFetching}
+                aria-label="Sincronizar ano com o PNCP"
+                onClick={() => void handleManualSync()}
+              >
+                <RefreshCw className={cn('h-3.5 w-3.5', activeFetching && 'animate-spin')} />
+                <span className="hidden sm:inline">Sincronizar</span>
+              </Button>
+            ) : null}
+          </div>
         }
       />
 
       {tab === 'diretas' ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <StatCard
               title={`Contratações (${ano})`}
               value={String(filteredContratacoes.length)}

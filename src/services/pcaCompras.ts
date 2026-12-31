@@ -1,6 +1,9 @@
 import { supabase } from '@/lib/supabase';
 import { irpsComprasService } from '@/services/irpsCompras';
 import {
+  agruparPcaPorContratacao,
+  buildCampiResumoRede,
+  buildOportunidadesConjuntas,
   cruzarPcaComBaseSiages,
   type PcaAgregacao,
   type PcaCampusResumoRede,
@@ -11,6 +14,8 @@ import {
   type PcaOrigensResumo,
   type PcaUnidadePncp,
 } from '@/lib/pcaCompras';
+
+const IFRN_CNPJ = '10877412000168';
 
 export type PcaDetalheResponse = {
   ano: number;
@@ -37,6 +42,7 @@ export type PcaRedeIfrnResponse = {
   totalContratacoes: number;
   oportunidadesConjuntas: PcaOportunidadeConjunta[];
   resumoPorCampus: PcaCampusResumoRede[];
+  lastSyncAt?: string | null;
   warnings?: string[];
 };
 
@@ -55,6 +61,7 @@ export type PcaCampusDashboardData = {
     atasVigentesCount: number;
     contratosAtivosCount: number;
   };
+  lastSyncAt?: string | null;
   warnings?: string[];
 };
 
@@ -65,6 +72,68 @@ async function invokePgcProxy<T>(body: Record<string, unknown>): Promise<T> {
     throw new Error((data as { error: string }).error);
   }
   return data as T;
+}
+
+async function fetchAllPcaRows<T>(
+  queryBuilder: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
+  pageSize = 1000,
+  maxPages = 10,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 0; page < maxPages; page++) {
+    const from = page * pageSize;
+    const to = from + pageSize - 1;
+    const { data, error } = await queryBuilder(from, to);
+    if (error) throw new Error(error.message);
+    const batch = (data ?? []) as T[];
+    all.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+  return all;
+}
+
+function summarizeOrigensFromItens(itens: PcaItem[]): PcaOrigensResumo {
+  let itensEnriquecidosCount = 0;
+  let itensSomentePncpCount = 0;
+  let itensSomentePgcCount = 0;
+  for (const item of itens) {
+    if (item.fonte === 'pncp+pgc') itensEnriquecidosCount += 1;
+    else if (item.fonte === 'pncp') itensSomentePncpCount += 1;
+    else itensSomentePgcCount += 1;
+  }
+  return {
+    pncpItensCount: itensEnriquecidosCount + itensSomentePncpCount,
+    pgcBrutoCount: itensEnriquecidosCount + itensSomentePgcCount,
+    pgcDeduplicadoCount: itensEnriquecidosCount + itensSomentePgcCount,
+    itensEnriquecidosCount,
+    itensSomentePncpCount,
+    itensSomentePgcCount,
+  };
+}
+
+async function getLastPcaSyncRun(ano: number): Promise<{
+  lastSyncAt: string | null;
+  agregacao: PcaAgregacao | null;
+  origens: PcaOrigensResumo | null;
+}> {
+  const { data } = await supabase
+    .from('pca_sync_runs')
+    .select('finished_at, started_at, agregacao, origens')
+    .eq('ano', ano)
+    .in('status', ['success', 'partial_success'])
+    .order('started_at', { ascending: false })
+    .limit(1);
+  const row = (data ?? [])[0] as {
+    finished_at?: string | null;
+    started_at?: string | null;
+    agregacao?: PcaAgregacao | null;
+    origens?: PcaOrigensResumo | null;
+  } | undefined;
+  return {
+    lastSyncAt: row?.finished_at ?? row?.started_at ?? null,
+    agregacao: row?.agregacao ?? null,
+    origens: row?.origens ?? null,
+  };
 }
 
 export function extractPregaoItemCodes(rawData: unknown): string[] {
@@ -89,8 +158,22 @@ export function extractPregaoItemCodes(rawData: unknown): string[] {
 
 export const pcaComprasService = {
   async getCampusPcaContext(campusUasg: string, ano: number): Promise<PcaCampusDashboardData> {
-    const [pgcData, irpsData, pregoesRes, atasRes, contratosRes] = await Promise.all([
-      invokePgcProxy<PcaDetalheResponse>({ action: 'detalhe', codigoUasg: campusUasg, ano }),
+    const [unidadeRes, itensRows, syncMeta, irpsData, pregoesRes, atasRes, contratosRes] = await Promise.all([
+      supabase
+        .from('pca_unidades')
+        .select('payload')
+        .eq('ano_pca', ano)
+        .eq('codigo_uasg', campusUasg)
+        .limit(1),
+      fetchAllPcaRows<{ payload: PcaItem }>((from, to) =>
+        supabase
+          .from('pca_itens')
+          .select('payload')
+          .eq('ano_pca', ano)
+          .eq('codigo_uasg', campusUasg)
+          .range(from, to),
+      ),
+      getLastPcaSyncRun(ano),
       irpsComprasService
         .list({ uasgGerenciadora: campusUasg, anoIrp: ano, tamanhoPagina: 100 })
         .catch(() => ({ resultado: [], totalRegistros: 0, totalPaginas: 0, paginasRestantes: 0 })),
@@ -113,6 +196,11 @@ export const pcaComprasService = {
         .or(`unidade_codigo.eq.${campusUasg},unidade_origem_codigo.eq.${campusUasg}`)
         .limit(300),
     ]);
+
+    const unidadePncp = ((unidadeRes.data ?? [])[0] as { payload?: PcaUnidadePncp } | undefined)?.payload ?? null;
+    const itens = itensRows.map((r) => r.payload).filter(Boolean);
+    const contratacoes = agruparPcaPorContratacao(itens);
+    const origens = summarizeOrigensFromItens(itens);
 
     const ataRows = (atasRes.data ?? []) as Array<{
       ata_key: string;
@@ -190,21 +278,26 @@ export const pcaComprasService = {
     }));
 
     const contratacoesCruzadas = cruzarPcaComBaseSiages({
-      contratacoes: pgcData.contratacoes ?? [],
+      contratacoes,
       irps: irpsData.resultado ?? [],
       pregoes,
       atas,
       contratos,
     });
 
+    const warnings: string[] = [];
+    if (!syncMeta.lastSyncAt && itens.length === 0) {
+      warnings.push(`O PCA ${ano} ainda não foi sincronizado para o banco do SIAGES.`);
+    }
+
     return {
       ano,
       campusUasg,
-      unidadePncp: pgcData.unidadePncp ?? null,
-      agregacaoOrgao: pgcData.agregacao,
-      origens: pgcData.origens ?? null,
-      totalBrutoApi: pgcData.totalBruto,
-      totalItensDeduplicados: pgcData.totalDeduplicado,
+      unidadePncp,
+      agregacaoOrgao: syncMeta.agregacao,
+      origens,
+      totalBrutoApi: itens.length,
+      totalItensDeduplicados: itens.length,
       contratacoes: contratacoesCruzadas,
       resumoBaseCampus: {
         irpsNoAnoCount: (irpsData.resultado ?? []).length,
@@ -212,11 +305,51 @@ export const pcaComprasService = {
         atasVigentesCount: atas.length,
         contratosAtivosCount: contratos.length,
       },
-      warnings: pgcData.warnings,
+      lastSyncAt: syncMeta.lastSyncAt,
+      warnings: warnings.length > 0 ? warnings : undefined,
     };
   },
 
   async getRedeIfrnPca(ano: number): Promise<PcaRedeIfrnResponse> {
-    return invokePgcProxy<PcaRedeIfrnResponse>({ action: 'rede-ifrn', ano });
+    const [unidadesRes, itensRows, syncMeta] = await Promise.all([
+      supabase.from('pca_unidades').select('codigo_uasg').eq('ano_pca', ano),
+      fetchAllPcaRows<{ payload: PcaItem }>((from, to) =>
+        supabase.from('pca_itens').select('payload').eq('ano_pca', ano).range(from, to),
+      ),
+      getLastPcaSyncRun(ano),
+    ]);
+
+    const itens = itensRows.map((r) => r.payload).filter(Boolean);
+    const contratacoes = agruparPcaPorContratacao(itens);
+    const oportunidadesConjuntas = buildOportunidadesConjuntas(itens);
+    const resumoPorCampus = buildCampiResumoRede(contratacoes);
+    const origens = summarizeOrigensFromItens(itens);
+    const warnings: string[] = [];
+    if (!syncMeta.lastSyncAt && itens.length === 0) {
+      warnings.push(`O PCA ${ano} da rede IFRN ainda não foi sincronizado para o banco do SIAGES.`);
+    }
+
+    return {
+      ano,
+      orgao: IFRN_CNPJ,
+      agregacao: syncMeta.agregacao,
+      unidadesPncpCount: (unidadesRes.data ?? []).length || resumoPorCampus.length,
+      origens,
+      totalBruto: itens.length,
+      totalDeduplicado: itens.length,
+      totalContratacoes: contratacoes.length,
+      oportunidadesConjuntas,
+      resumoPorCampus,
+      lastSyncAt: syncMeta.lastSyncAt,
+      warnings: warnings.length > 0 ? warnings : undefined,
+    };
+  },
+
+  async syncYear(ano: number) {
+    return invokePgcProxy<{ orgao: string; results: Array<{ ano: number; status: string; totalItens: number }> }>({
+      action: 'sync',
+      ano,
+      source: 'manual',
+    });
   },
 };

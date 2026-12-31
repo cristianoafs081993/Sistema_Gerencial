@@ -70,6 +70,18 @@ function campusNome(codigo: string | null | undefined) {
   return IFRN_CAMPUSES.find((c) => c.codigo === codigo)?.nome ?? codigo ?? '-';
 }
 
+function formatSyncDateTime(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function EstagioBadge({
   estagio,
   itensAtendidosCount,
@@ -441,8 +453,9 @@ function CicloDetalheSheet({
 }
 
 export default function Pca() {
-  const { userCampus } = useAuth();
+  const { userCampus, isSuperAdmin } = useAuth();
   const defaultCampus = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
+  const [syncingManual, setSyncingManual] = useState(false);
   const [viewTab, setViewTab] = useState<PcaViewTab>('campus');
   const [campusOverride, setCampusOverride] = useState<string | null>(null);
   const campusUasg = campusOverride ?? defaultCampus;
@@ -575,10 +588,26 @@ export default function Pca() {
       .slice(0, 60);
   }, [redeQuery.data?.oportunidadesConjuntas, search]);
 
-  const activeFetching = viewTab === 'rede-ifrn' ? redeQuery.isFetching : campusQuery.isFetching;
+  const activeFetching = syncingManual || (viewTab === 'rede-ifrn' ? redeQuery.isFetching : campusQuery.isFetching);
   const activeWarnings = viewTab === 'rede-ifrn' ? redeQuery.data?.warnings : campusQuery.data?.warnings;
   const unidadePncp = campusQuery.data?.unidadePncp ?? null;
   const origensCampus = campusQuery.data?.origens ?? null;
+  const lastSyncLabel = formatSyncDateTime(
+    viewTab === 'rede-ifrn' ? redeQuery.data?.lastSyncAt : campusQuery.data?.lastSyncAt,
+  );
+
+  const handleManualSync = async () => {
+    setSyncingManual(true);
+    try {
+      await pcaComprasService.syncYear(ano);
+      await Promise.all([
+        campusQuery.refetch(),
+        viewTab === 'rede-ifrn' ? redeQuery.refetch() : Promise.resolve(),
+      ]);
+    } finally {
+      setSyncingManual(false);
+    }
+  };
 
   return (
     <div className="space-y-5 pb-10">
@@ -606,21 +635,27 @@ export default function Pca() {
           />
         }
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            aria-label="Atualizar dados do PCA"
-            disabled={activeFetching}
-            onClick={() => {
-              if (viewTab === 'rede-ifrn') void redeQuery.refetch();
-              else void campusQuery.refetch();
-            }}
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', activeFetching && 'animate-spin')} />
-            <span className="hidden sm:inline">Atualizar</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            {lastSyncLabel ? (
+              <span className="hidden text-[11px] font-medium text-muted-foreground tabular-nums md:inline">
+                Atualizado em {lastSyncLabel}
+              </span>
+            ) : null}
+            {isSuperAdmin ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                aria-label="Sincronizar PCA com o PNCP"
+                disabled={activeFetching}
+                onClick={() => void handleManualSync()}
+              >
+                <RefreshCw className={cn('h-3.5 w-3.5', activeFetching && 'animate-spin')} />
+                <span className="hidden sm:inline">Sincronizar</span>
+              </Button>
+            ) : null}
+          </div>
         }
       />
 
@@ -668,7 +703,7 @@ export default function Pca() {
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 shrink-0 text-primary" />
           <span>
-            <strong>Base integrada ao vivo:</strong> combina o PCA oficial do <strong>PNCP</strong> com o <strong>PGC (Compras.gov.br)</strong>. O rastreio exibe apenas <strong>vínculos determinísticos</strong> (chave oficial da contratação na IRP, CATMAT/CATSER exato em Pregões/Atas e licitação/ano exata em Contratos — sem estimativas por texto).
+            <strong>Base sincronizada no SIAGES:</strong> combina o PCA oficial do <strong>PNCP</strong> com o <strong>PGC (Compras.gov.br)</strong> em rotina diária automática. O rastreio exibe apenas <strong>vínculos determinísticos</strong> (chave oficial da contratação na IRP, CATMAT/CATSER exato em Pregões/Atas e licitação/ano exata em Contratos — sem estimativas por texto).
           </span>
         </div>
         {campusQuery.data && viewTab !== 'rede-ifrn' ? (

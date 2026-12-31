@@ -1,3 +1,5 @@
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4';
+
 import {
   MODALIDADE_DISPENSA,
   MODALIDADE_INEXIGIBILIDADE,
@@ -20,8 +22,89 @@ const PNCP_CONSULTA_URL = 'https://pncp.gov.br/api/consulta/v1/contratacoes/publ
 const PNCP_API_BASE = 'https://pncp.gov.br/api/pncp/v1/orgaos';
 const IFRN_CNPJ = '10877412000168';
 const FETCH_TIMEOUT_MS = 25_000;
-const PNCP_SPACING_MS = 450;
+const PNCP_SPACING_MS = 900;
 const CACHE_TTL_MS = 5 * 60_000;
+const DEFAULT_SYNC_MODALIDADES = [8, 9, 4, 12, 6];
+
+function getServiceSupabase(): SupabaseClient {
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) {
+    throw new Error('SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY ausente no ambiente da Edge Function.');
+  }
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
+async function upsertInChunks(
+  supabase: SupabaseClient,
+  table: string,
+  rows: Record<string, unknown>[],
+  chunkSize = 400,
+) {
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const chunk = rows.slice(i, i + chunkSize);
+    const { error } = await supabase.from(table).upsert(chunk, { onConflict: 'key' });
+    if (error) {
+      throw new Error(`Erro ao gravar em ${table}: ${error.message}`);
+    }
+  }
+}
+
+function inferAnoFromRecord(numeroControlePncp: string | null, isoDate: string | null, fallbackAno: number): number {
+  const match = numeroControlePncp?.match(/\/(\d{4})$/);
+  if (match) return Number(match[1]);
+  const dateYear = isoDate ? Number(isoDate.slice(0, 4)) : NaN;
+  if (Number.isInteger(dateYear) && dateYear >= 2021 && dateYear <= 2100) return dateYear;
+  return fallbackAno;
+}
+
+function toContratacaoDbRow(c: Contratacao14133, fallbackAno: number, nowIso: string): Record<string, unknown> {
+  return {
+    key: c.key,
+    orgao_cnpj: c.orgaoCnpj ?? IFRN_CNPJ,
+    ano_compra: c.anoCompra ?? inferAnoFromRecord(c.numeroControlePncp, c.dataPublicacaoPncp, fallbackAno),
+    uasg_codigo: c.uasgCodigo,
+    modalidade_id: c.modalidadeId,
+    numero_controle_pncp: c.numeroControlePncp,
+    id_compra: c.idCompra,
+    enquadramento_art75: c.enquadramentoArt75,
+    data_publicacao_pncp: c.dataPublicacaoPncp,
+    valor_total_estimado: c.valorTotalEstimado,
+    valor_total_homologado: c.valorTotalHomologado,
+    payload: c,
+    updated_at: nowIso,
+  };
+}
+
+function toItemDbRow(item: ItemContratacao14133, fallbackAno: number, nowIso: string): Record<string, unknown> {
+  return {
+    key: item.key,
+    orgao_cnpj: item.orgaoCnpj ?? IFRN_CNPJ,
+    ano_compra: inferAnoFromRecord(item.numeroControlePncp, item.dataInclusaoPncp, fallbackAno),
+    uasg_codigo: item.uasgCodigo,
+    id_compra: item.idCompra,
+    numero_controle_pncp: item.numeroControlePncp,
+    numero_item: item.numeroItem,
+    codigo_pdm: item.codigoPdm,
+    codigo_classe: item.codigoClasse,
+    payload: item,
+    updated_at: nowIso,
+  };
+}
+
+function toResultadoDbRow(res: ResultadoContratacao14133, fallbackAno: number, nowIso: string): Record<string, unknown> {
+  return {
+    key: res.key,
+    orgao_cnpj: res.orgaoCnpj ?? IFRN_CNPJ,
+    ano_compra: inferAnoFromRecord(res.numeroControlePncp, res.dataResultado, fallbackAno),
+    uasg_codigo: res.uasgCodigo,
+    id_compra: res.idCompra,
+    numero_controle_pncp: res.numeroControlePncp,
+    ni_fornecedor: res.niFornecedor ? normalizeDocumentNumber(res.niFornecedor) : null,
+    payload: res,
+    updated_at: nowIso,
+  };
+}
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -30,7 +113,9 @@ const corsHeaders = {
 };
 
 type ProxyRequest = {
-  action?: 'listar' | 'fracionamento' | 'itens-compra' | 'dossie-fornecedor';
+  action?: 'listar' | 'fracionamento' | 'itens-compra' | 'dossie-fornecedor' | 'sync';
+  source?: string;
+  sincronizarItens?: boolean;
   ano?: number;
   dataInicial?: string;
   dataFinal?: string;
@@ -128,7 +213,10 @@ async function fetchJsonWithRetry<T>(
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(url, {
-        headers: { Accept: 'application/json' },
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          Accept: 'application/json, text/plain, */*',
+        },
         signal: controller.signal,
       });
       if (response.status === 204 || response.status === 404) {
@@ -240,6 +328,7 @@ async function fetchPncpPublicacaoSingleModalidade(params: {
         codigoModalidadeContratacao: String(params.modalidadeId),
         cnpj: params.cnpj,
         pagina: String(pagina),
+        tamanhoPagina: '50',
       });
       if (params.uasg && params.uasg.length === 6) {
         search.set('codigoUnidadeAdministrativa', params.uasg);
@@ -247,7 +336,7 @@ async function fetchPncpPublicacaoSingleModalidade(params: {
       return `${PNCP_CONSULTA_URL}?${search.toString()}`;
     };
 
-    const firstRes = await fetchJsonWithRetry<PncpConsultaResponse>(buildUrl(1), 28_000, 3);
+    const firstRes = await fetchJsonWithRetry<PncpConsultaResponse>(buildUrl(1), 18_000, 1);
     const firstPage = firstRes.data;
     const pageRows = Array.isArray(firstPage?.data) ? firstPage.data : [];
     for (const row of pageRows) allMapped.push(mapContratacao14133(row));
@@ -258,7 +347,7 @@ async function fetchPncpPublicacaoSingleModalidade(params: {
 
     for (let pagina = 2; pagina <= pagesToFetch; pagina++) {
       await sleep(PNCP_SPACING_MS);
-      const nextRes = await fetchJsonWithRetry<PncpConsultaResponse>(buildUrl(pagina), 28_000, 2);
+      const nextRes = await fetchJsonWithRetry<PncpConsultaResponse>(buildUrl(pagina), 18_000, 1);
       if (Array.isArray(nextRes.data?.data)) {
         for (const row of nextRes.data.data) allMapped.push(mapContratacao14133(row));
       }
@@ -705,6 +794,31 @@ async function handleItensCompra(body: ProxyRequest) {
 
   mergedItens.sort((a, b) => (a.numeroItem ?? 0) - (b.numeroItem ?? 0));
 
+  // Persiste no cache do Supabase para que futuras aberturas do drawer leiam direto do banco
+  if (mergedItens.length > 0 || resultados.length > 0) {
+    try {
+      const supabase = getServiceSupabase();
+      const nowIso = new Date().toISOString();
+      const fallbackAno = Number.isInteger(anoCompra) ? anoCompra : new Date().getUTCFullYear();
+      if (mergedItens.length > 0) {
+        await upsertInChunks(
+          supabase,
+          'contratacoes_14133_itens',
+          mergedItens.map((it) => toItemDbRow(it, fallbackAno, nowIso)),
+        );
+      }
+      if (resultados.length > 0) {
+        await upsertInChunks(
+          supabase,
+          'contratacoes_14133_resultados',
+          resultados.map((r) => toResultadoDbRow(r, fallbackAno, nowIso)),
+        );
+      }
+    } catch {
+      // Nao bloqueia o retorno ao usuario se o cache falhar
+    }
+  }
+
   return jsonResponse({
     itens: mergedItens,
     resultados,
@@ -767,6 +881,195 @@ async function handleDossieFornecedor(body: ProxyRequest) {
   });
 }
 
+async function handleSync(body: ProxyRequest) {
+  const ano = Number(body.ano ?? new Date().getUTCFullYear());
+  if (!Number.isInteger(ano) || ano < 2021 || ano > 2100) {
+    return jsonResponse({ error: 'Informe um ano valido (a partir de 2021).' }, 400);
+  }
+  const cnpj = normalizeDocumentNumber(body.orgaoEntidadeCnpj) || IFRN_CNPJ;
+  const modalidades = Array.isArray(body.modalidades) && body.modalidades.length > 0
+    ? body.modalidades.map(Number).filter((n) => Number.isInteger(n) && n > 0)
+    : DEFAULT_SYNC_MODALIDADES;
+  const sincronizarItens = body.sincronizarItens !== false;
+  const source = body.source ?? 'manual';
+
+  const supabase = getServiceSupabase();
+  const { data: runRow } = await supabase
+    .from('contratacoes_14133_sync_runs')
+    .insert({
+      status: 'running',
+      orgao_cnpj: cnpj,
+      ano,
+      modalidades,
+      source,
+    })
+    .select('id')
+    .single();
+  const runId = (runRow as { id?: string } | null)?.id ?? null;
+
+  try {
+    const { dataInicial, dataFinal } = resolveYearRange(ano, body.dataInicial, body.dataFinal);
+    const warnings: string[] = [];
+
+    // 1) Busca e persiste incrementalmente cada modalidade no PNCP oficial (com User-Agent + tamanhoPagina=50
+    //    e orcamento de tempo de 95s). Nao usa Compras.gov codigoModalidade=6 porque no SIASG 6 e Dispensa, nao Pregao.
+    const startedMs = Date.now();
+    const TIME_BUDGET_MS = 95_000;
+    const windows = splitIsoDateWindows(dataInicial, dataFinal, 180);
+    let totalContratacoesSaved = 0;
+
+    for (let i = 0; i < modalidades.length; i++) {
+      if (Date.now() - startedMs > TIME_BUDGET_MS) {
+        warnings.push(`Orcamento de tempo atingido antes da modalidade ${modalidades[i]}.`);
+        break;
+      }
+
+      const modalidade = modalidades[i];
+      const nowIso = new Date().toISOString();
+
+      if (i > 0) await sleep(PNCP_SPACING_MS);
+      try {
+        const pncpRes = await fetchPncpPublicacaoSingleModalidade({
+          cnpj,
+          modalidadeId: modalidade,
+          dataInicial,
+          dataFinal,
+          maxPages: 12,
+        });
+        const mergedBatch = mergeContratacoes14133(pncpRes.rows, []);
+        if (mergedBatch.length > 0) {
+          await upsertInChunks(
+            supabase,
+            'contratacoes_14133',
+            mergedBatch.map((c) => toContratacaoDbRow(c, ano, nowIso)),
+          );
+          totalContratacoesSaved += mergedBatch.length;
+        }
+        if (pncpRes.truncated) {
+          warnings.push(`PNCP modalidade ${modalidade}: exibindo as primeiras 12 páginas (600 registros).`);
+        }
+      } catch (error) {
+        warnings.push(`PNCP modalidade ${modalidade}: ${errorToMessage(error)}`);
+      }
+    }
+
+    // 2) Busca itens e resultados do orgao no Compras.gov.br (para Fracionamento Art. 75 e Dossie IFRN)
+    const itensMap = new Map<string, ItemContratacao14133>();
+    const resultadosMap = new Map<string, ResultadoContratacao14133>();
+    const nowIso = new Date().toISOString();
+    if (sincronizarItens && Date.now() - startedMs < TIME_BUDGET_MS) {
+      for (const win of windows) {
+        if (Date.now() - startedMs > TIME_BUDGET_MS) break;
+        try {
+          const itensRes = await fetchComprasPaginated(
+            '/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133',
+            {
+              orgaoEntidadeCnpj: cnpj,
+              dataInclusaoPncpInicial: win.dataInicial,
+              dataInclusaoPncpFinal: win.dataFinal,
+            },
+            8,
+          );
+          for (const raw of itensRes.rows) {
+            const mapped = mapItemContratacao14133(raw);
+            itensMap.set(mapped.key, mapped);
+          }
+          if (itensRes.truncated) {
+            warnings.push(`Itens (${win.dataInicial}..${win.dataFinal}): atingiu limite de 8 páginas.`);
+          }
+        } catch (error) {
+          warnings.push(`Itens (${win.dataInicial}..${win.dataFinal}): ${errorToMessage(error)}`);
+        }
+
+        await sleep(300);
+
+        try {
+          const resRes = await fetchComprasPaginated(
+            '/modulo-contratacoes/3_consultarResultadoItensContratacoes_PNCP_14133',
+            {
+              orgaoEntidadeCnpj: cnpj,
+              dataResultadoPncpInicial: win.dataInicial,
+              dataResultadoPncpFinal: win.dataFinal,
+            },
+            8,
+          );
+          for (const raw of resRes.rows) {
+            const mapped = mapResultadoContratacao14133(raw);
+            resultadosMap.set(mapped.key, mapped);
+          }
+          if (resRes.truncated) {
+            warnings.push(`Resultados (${win.dataInicial}..${win.dataFinal}): atingiu limite de 8 páginas.`);
+          }
+        } catch (error) {
+          warnings.push(`Resultados (${win.dataInicial}..${win.dataFinal}): ${errorToMessage(error)}`);
+        }
+      }
+
+      const itensArr = Array.from(itensMap.values());
+      const resultadosArr = Array.from(resultadosMap.values());
+      if (itensArr.length > 0) {
+        await upsertInChunks(
+          supabase,
+          'contratacoes_14133_itens',
+          itensArr.map((it) => toItemDbRow(it, ano, nowIso)),
+        );
+      }
+      if (resultadosArr.length > 0) {
+        await upsertInChunks(
+          supabase,
+          'contratacoes_14133_resultados',
+          resultadosArr.map((r) => toResultadoDbRow(r, ano, nowIso)),
+        );
+      }
+    }
+
+    const finalStatus =
+      warnings.length === 0
+        ? 'success'
+        : totalContratacoesSaved > 0 || itensMap.size > 0 || resultadosMap.size > 0
+          ? 'partial_success'
+          : 'error';
+
+    if (runId) {
+      await supabase
+        .from('contratacoes_14133_sync_runs')
+        .update({
+          finished_at: new Date().toISOString(),
+          status: finalStatus,
+          total_contratacoes: totalContratacoesSaved,
+          total_itens: itensMap.size,
+          total_resultados: resultadosMap.size,
+          warnings,
+        })
+        .eq('id', runId);
+    }
+
+    return jsonResponse({
+      runId,
+      status: finalStatus,
+      ano,
+      modalidades,
+      totalContratacoes: totalContratacoesSaved,
+      totalItens: itensMap.size,
+      totalResultados: resultadosMap.size,
+      warnings,
+    });
+  } catch (error) {
+    const message = errorToMessage(error);
+    if (runId) {
+      await supabase
+        .from('contratacoes_14133_sync_runs')
+        .update({
+          finished_at: new Date().toISOString(),
+          status: 'error',
+          error_message: message,
+        })
+        .eq('id', runId);
+    }
+    return jsonResponse({ error: message, runId }, 500);
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -786,6 +1089,8 @@ Deno.serve(async (request) => {
         return await handleItensCompra(body);
       case 'dossie-fornecedor':
         return await handleDossieFornecedor(body);
+      case 'sync':
+        return await handleSync(body);
       default:
         return jsonResponse({ error: `Acao desconhecida: ${String(body.action)}` }, 400);
     }
