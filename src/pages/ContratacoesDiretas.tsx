@@ -409,86 +409,33 @@ export default function ContratacoesDiretas() {
             value={tab}
             onChange={handleTabChange}
             options={[
-              { value: 'diretas', label: 'Dispensas & Modalidades' },
+              { value: 'diretas', label: 'Dispensas' },
               {
                 value: 'fracionamento',
                 label: 'Fracionamento Art. 75',
                 count: resumoFrac ? resumoFrac.gruposCriticos + resumoFrac.gruposAtencao : undefined,
               },
-              { value: 'fornecedor', label: 'Dossiê do Fornecedor' },
+              { value: 'fornecedor', label: 'Fornecedor' },
             ]}
           />
         }
         actions={
-          <div className="flex items-center gap-2">
-            {tab === 'diretas' ? (
-              <Select
-                value={escopoLista === 'ifrn' ? TODO_IFRN : campusUasg}
-                onValueChange={(value) => {
-                  if (value === TODO_IFRN) {
-                    setEscopoLista('ifrn');
-                  } else {
-                    setEscopoLista('campus');
-                    setCampusOverride(value);
-                  }
-                }}
-              >
-                <SelectTrigger className="h-9 w-[210px] text-xs" aria-label="Escopo IFRN">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={TODO_IFRN}>Todo o IFRN (19 campi)</SelectItem>
-                  {IFRN_CAMPUSES.map((c) => (
-                    <SelectItem key={c.codigo} value={c.codigo}>
-                      {c.nome} ({c.codigo})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : tab === 'fracionamento' ? (
-              <Select value={campusUasg} onValueChange={setCampusOverride}>
-                <SelectTrigger className="h-9 w-[210px] text-xs" aria-label="UASG para fracionamento">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {IFRN_CAMPUSES.map((c) => (
-                    <SelectItem key={c.codigo} value={c.codigo}>
-                      {c.nome} ({c.codigo})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-
-            <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
-              <SelectTrigger className="h-9 w-[96px] text-xs" aria-label="Ano de exercício">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {yearOptions.map((y) => (
-                  <SelectItem key={y} value={String(y)}>
-                    {y}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              disabled={activeFetching}
-              onClick={() => {
-                if (tab === 'diretas') void diretasQuery.refetch();
-                else if (tab === 'fracionamento') void fracionamentoQuery.refetch();
-                else if (fornecedorConsultado) void dossieQuery.refetch();
-              }}
-            >
-              <RefreshCw className={cn('h-3.5 w-3.5', activeFetching && 'animate-spin')} />
-              Atualizar
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            disabled={activeFetching}
+            aria-label="Atualizar dados"
+            onClick={() => {
+              if (tab === 'diretas') void diretasQuery.refetch();
+              else if (tab === 'fracionamento') void fracionamentoQuery.refetch();
+              else if (fornecedorConsultado) void dossieQuery.refetch();
+            }}
+          >
+            <RefreshCw className={cn('h-3.5 w-3.5', activeFetching && 'animate-spin')} />
+            <span className="hidden sm:inline">Atualizar</span>
+          </Button>
         }
       />
 
@@ -534,8 +481,8 @@ export default function ContratacoesDiretas() {
           </div>
 
           <FilterPanel title={null}>
-            <div className="grid gap-3 md:grid-cols-12">
-              <div className="relative md:col-span-6">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-12">
+              <div className="relative col-span-2 md:col-span-5">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
                 <Input
                   value={searchDiretas}
@@ -554,13 +501,38 @@ export default function ContratacoesDiretas() {
                   </button>
                 ) : null}
               </div>
-              <div className="md:col-span-3">
+              <div className="col-span-2 sm:col-span-1 md:col-span-3">
+                <Select
+                  value={escopoLista === 'ifrn' ? TODO_IFRN : campusUasg}
+                  onValueChange={(value) => {
+                    if (value === TODO_IFRN) {
+                      setEscopoLista('ifrn');
+                    } else {
+                      setEscopoLista('campus');
+                      setCampusOverride(value);
+                    }
+                  }}
+                >
+                  <SelectTrigger aria-label="Escopo IFRN">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={TODO_IFRN}>Todo o IFRN (19 campi)</SelectItem>
+                    {IFRN_CAMPUSES.map((c) => (
+                      <SelectItem key={c.codigo} value={c.codigo}>
+                        {c.nome} ({c.codigo})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="col-span-1 md:col-span-2">
                 <Select value={modalidadeFiltro} onValueChange={(v) => setModalidadeFiltro(v as ModalidadeFiltro)}>
                   <SelectTrigger aria-label="Modalidade da Lei 14.133">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="diretas">Diretas (Dispensa + Inexigibilidade)</SelectItem>
+                    <SelectItem value="diretas">Diretas (Dispensa + Inexig.)</SelectItem>
                     <SelectItem value="8">Somente Dispensa (8)</SelectItem>
                     <SelectItem value="9">Somente Inexigibilidade (9)</SelectItem>
                     <SelectItem value="4">Concorrência Eletrônica (4)</SelectItem>
@@ -569,7 +541,21 @@ export default function ContratacoesDiretas() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="flex items-center gap-2 md:col-span-3">
+              <div className="col-span-1 md:col-span-2">
+                <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
+                  <SelectTrigger aria-label="Ano de exercício">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {yearOptions.map((y) => (
+                      <SelectItem key={y} value={String(y)}>
+                        Exercício {y}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="col-span-2 flex items-center gap-2 md:col-span-12">
                 <Checkbox
                   id="somente-art75"
                   checked={somenteArt75}
@@ -748,14 +734,14 @@ export default function ContratacoesDiretas() {
           </div>
 
           <FilterPanel title={null}>
-            <div className="grid gap-3 md:grid-cols-12">
-              <div className="relative md:col-span-6">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-12">
+              <div className="relative col-span-2 md:col-span-4">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
                 <Input
                   value={searchFrac}
                   onChange={(e) => setSearchFrac(e.target.value)}
                   className="pl-9 pr-8"
-                  placeholder="Filtrar por PDM, classe de serviço, código, objeto da dispensa ou fornecedor..."
+                  placeholder="Filtrar por PDM, classe, objeto ou fornecedor..."
                 />
                 {searchFrac ? (
                   <button
@@ -768,19 +754,47 @@ export default function ContratacoesDiretas() {
                   </button>
                 ) : null}
               </div>
-              <div className="md:col-span-3">
+              <div className="col-span-1 md:col-span-3">
+                <Select value={campusUasg} onValueChange={setCampusOverride}>
+                  <SelectTrigger aria-label="UASG para fracionamento">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {IFRN_CAMPUSES.map((c) => (
+                      <SelectItem key={c.codigo} value={c.codigo}>
+                        {c.nome} ({c.codigo})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="col-span-1 md:col-span-1">
+                <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
+                  <SelectTrigger aria-label="Ano de exercício">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {yearOptions.map((y) => (
+                      <SelectItem key={y} value={String(y)}>
+                        {y}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="col-span-1 md:col-span-2">
                 <Select value={incisoFiltro} onValueChange={(v) => setIncisoFiltro(v as typeof incisoFiltro)}>
                   <SelectTrigger aria-label="Filtrar por inciso do Art. 75">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="todos">Incisos I e II</SelectItem>
-                    <SelectItem value="inciso-ii">Somente Inciso II (Compras/Serviços)</SelectItem>
-                    <SelectItem value="inciso-i">Somente Inciso I (Obras/Engenharia)</SelectItem>
+                    <SelectItem value="inciso-ii">Inciso II (Compras/Serv.)</SelectItem>
+                    <SelectItem value="inciso-i">Inciso I (Obras/Eng.)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div className="md:col-span-3">
+              <div className="col-span-1 md:col-span-2">
                 <Select value={alertaFiltro} onValueChange={(v) => setAlertaFiltro(v as typeof alertaFiltro)}>
                   <SelectTrigger aria-label="Filtrar por nível de risco">
                     <SelectValue />
@@ -844,8 +858,8 @@ export default function ContratacoesDiretas() {
         /* Aba 3: Dossiê do Fornecedor */
         <div className="space-y-5">
           <FilterPanel title={null}>
-            <form onSubmit={handleSubmitFornecedor} className="grid gap-3 md:grid-cols-12">
-              <div className="relative md:col-span-5">
+            <form onSubmit={handleSubmitFornecedor} className="grid grid-cols-2 gap-3 md:grid-cols-12">
+              <div className="relative col-span-2 md:col-span-5">
                 <UserSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
                 <Input
                   value={fornecedorInput}
@@ -858,7 +872,7 @@ export default function ContratacoesDiretas() {
                   aria-label="CNPJ ou CPF do fornecedor"
                 />
               </div>
-              <div className="md:col-span-3">
+              <div className="col-span-1 md:col-span-3">
                 <Select value={escopoFornecedor} onValueChange={(v) => setEscopoFornecedor(v as typeof escopoFornecedor)}>
                   <SelectTrigger aria-label="Escopo da busca do fornecedor">
                     <SelectValue />
@@ -870,13 +884,24 @@ export default function ContratacoesDiretas() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="md:col-span-2">
+              <div className="col-span-1 md:col-span-2">
+                <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
+                  <SelectTrigger aria-label="Ano de exercício">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {yearOptions.map((y) => (
+                      <SelectItem key={y} value={String(y)}>
+                        Exercício {y}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="col-span-2 md:col-span-2">
                 <Button type="submit" className="w-full gap-1.5" disabled={dossieQuery.isFetching}>
                   <Search className="h-3.5 w-3.5" /> Consultar
                 </Button>
-              </div>
-              <div className="flex items-center text-[11px] text-muted-foreground md:col-span-2">
-                Cruza Lei 14.133 + Contratos e Atas do SIAGES
               </div>
             </form>
             {fornecedorErro ? <p className="mt-2 text-xs text-destructive">{fornecedorErro}</p> : null}

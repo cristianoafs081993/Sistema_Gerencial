@@ -8,6 +8,7 @@ import {
   mapContratacao14133,
   mapItemContratacao14133,
   mapResultadoContratacao14133,
+  mergeContratacoes14133,
   splitIsoDateWindows,
 } from '@/lib/contratacoes14133';
 
@@ -208,5 +209,41 @@ describe('contratacoes14133 helpers e motor de fracionamento', () => {
     expect(dossie.itensVencidosCount).toBe(1);
     expect(dossie.itensComBeneficioMeepp).toBe(1);
     expect(dossie.porOrgao).toHaveLength(1);
+  });
+
+  it('mapeia payloads aninhados do PNCP oficial e mescla com dados do Compras.gov.br sem duplicar', () => {
+    const fromPncp = mapContratacao14133({
+      numeroControlePNCP: '10877412000168-1-000044/2026',
+      anoCompra: 2026,
+      sequencialCompra: 44,
+      numeroCompra: '44',
+      modalidadeId: 8,
+      modalidadeNome: 'Dispensa',
+      objetoCompra: 'Aquisição de reagentes de laboratório',
+      valorTotalEstimado: 12000,
+      valorTotalHomologado: 11200,
+      orgaoEntidade: { cnpj: '10877412000168', razaoSocial: 'IFRN' },
+      unidadeOrgao: { codigoUnidade: '158366', nomeUnidade: 'Campus Currais Novos', ufSigla: 'RN', municipioNome: 'Currais Novos' },
+      amparoLegal: { codigo: 19, nome: 'Lei 14.133/2021, Art. 75, II', descricao: 'Outros serviços e compras' },
+      dataPublicacaoPncp: '2026-03-10T09:00:00',
+    });
+
+    const fromCompras = mapContratacao14133({
+      idCompra: '15836606000442026',
+      numeroControlePNCP: '10877412000168-1-000044/2026',
+      codigoModalidade: 8,
+      anoCompraPncp: 2026,
+      sequencialCompraPncp: 44,
+      unidadeOrgaoCodigoUnidade: '158366',
+      orgaoEntidadeCnpj: '10877412000168',
+    });
+
+    const merged = mergeContratacoes14133([fromPncp], [fromCompras]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].uasgCodigo).toBe('158366');
+    expect(merged[0].orgaoCnpj).toBe('10877412000168');
+    expect(merged[0].enquadramentoArt75).toBe('inciso-ii');
+    expect(merged[0].idCompra).toBe('15836606000442026');
+    expect(merged[0].valorTotalHomologado).toBe(11200);
   });
 });

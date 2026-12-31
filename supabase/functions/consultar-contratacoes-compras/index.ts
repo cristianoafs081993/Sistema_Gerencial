@@ -6,6 +6,7 @@ import {
   mapContratacao14133,
   mapItemContratacao14133,
   mapResultadoContratacao14133,
+  mergeContratacoes14133,
   normalizeDocumentNumber,
   splitIsoDateWindows,
   type Contratacao14133,
@@ -15,9 +16,12 @@ import {
 } from '../../../src/lib/contratacoes14133.ts';
 
 const COMPRAS_API_BASE = 'https://dadosabertos.compras.gov.br';
+const PNCP_CONSULTA_URL = 'https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao';
 const PNCP_API_BASE = 'https://pncp.gov.br/api/pncp/v1/orgaos';
 const IFRN_CNPJ = '10877412000168';
-const FETCH_TIMEOUT_MS = 22_000;
+const FETCH_TIMEOUT_MS = 25_000;
+const PNCP_SPACING_MS = 450;
+const CACHE_TTL_MS = 5 * 60_000;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -37,14 +41,12 @@ type ProxyRequest = {
   escopo?: 'campus' | 'ifrn' | 'brasil';
   objetoCompra?: string;
   amparoLegalCodigoPncp?: number;
-  // itens-compra
   orgaoCnpj?: string;
   anoCompra?: number;
   sequencialCompra?: number;
   idCompra?: string;
   numeroControlePncp?: string;
   dataPublicacaoPncp?: string;
-  // dossie-fornecedor
   niFornecedor?: string;
 };
 
@@ -54,6 +56,20 @@ type ComprasPagedResponse = {
   totalPaginas?: number;
   paginasRestantes?: number;
 };
+
+type PncpConsultaResponse = {
+  data?: ContratacaoRaw[];
+  totalRegistros?: number;
+  totalPaginas?: number;
+  paginasRestantes?: number;
+};
+
+// Cache curto em memoria na instancia da Edge Function para evitar 429 ao trocar de campus/aba
+const pncpListCache = new Map<string, { expiresAt: number; rows: Contratacao14133[]; truncated: boolean }>();
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -65,18 +81,32 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+function sanitizeErrorText(text: string): string {
+  const plain = text
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain.slice(0, 180);
+}
+
 function errorToMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
+  if (error instanceof Error) return sanitizeErrorText(error.message);
+  if (typeof error === 'string') return sanitizeErrorText(error);
   try {
-    return JSON.stringify(error);
+    return sanitizeErrorText(JSON.stringify(error));
   } catch {
-    return String(error);
+    return sanitizeErrorText(String(error));
   }
 }
 
 function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+function toPncpCompactDate(isoDate: string): string {
+  return isoDate.slice(0, 10).replace(/-/g, '');
 }
 
 function resolveYearRange(ano: number, customStart?: string, customEnd?: string): { dataInicial: string; dataFinal: string } {
@@ -87,9 +117,13 @@ function resolveYearRange(ano: number, customStart?: string, customEnd?: string)
   return start <= end ? { dataInicial: start, dataFinal: end } : { dataInicial: `${ano}-01-01`, dataFinal: `${ano}-12-31` };
 }
 
-async function fetchJsonWithRetry<T>(url: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<T> {
+async function fetchJsonWithRetry<T>(
+  url: string,
+  timeoutMs = FETCH_TIMEOUT_MS,
+  maxRetries = 3,
+): Promise<{ status: number; data: T | null }> {
   let lastError: unknown = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -97,23 +131,32 @@ async function fetchJsonWithRetry<T>(url: string, timeoutMs = FETCH_TIMEOUT_MS):
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       });
-      if (response.status === 204) {
-        return [] as unknown as T;
+      if (response.status === 204 || response.status === 404) {
+        return { status: response.status, data: null };
       }
-      if ((response.status === 429 || response.status >= 500) && attempt === 0) {
-        const retryAfter = Number(response.headers.get('retry-after') ?? '1');
-        await new Promise((r) => setTimeout(r, Math.min(3000, Math.max(500, retryAfter * 1000))));
+      if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+        const retryHeader = Number(response.headers.get('retry-after') ?? '0');
+        const backoffMs = retryHeader > 0
+          ? Math.min(6000, retryHeader * 1000)
+          : Math.min(5000, 1100 * (attempt + 1) + Math.floor(Math.random() * 350));
+        await sleep(backoffMs);
         continue;
       }
       if (!response.ok) {
-        const text = await response.text().catch(() => '');
-        throw new Error(`HTTP ${response.status} em ${new URL(url).pathname}${text ? `: ${text.slice(0, 180)}` : ''}`);
+        const rawText = await response.text().catch(() => '');
+        if (response.status === 429) {
+          throw new Error('Limite temporario de requisicoes do portal (HTTP 429). Aguarde alguns segundos e clique em Atualizar.');
+        }
+        const detail = sanitizeErrorText(rawText);
+        throw new Error(`HTTP ${response.status} em ${new URL(url).pathname}${detail ? `: ${detail}` : ''}`);
       }
-      return (await response.json()) as T;
+      const text = await response.text();
+      if (!text.trim()) return { status: response.status, data: null };
+      return { status: response.status, data: JSON.parse(text) as T };
     } catch (error) {
       lastError = error;
-      if (attempt === 0) {
-        await new Promise((r) => setTimeout(r, 400));
+      if (attempt < maxRetries) {
+        await sleep(900 * (attempt + 1));
       }
     } finally {
       clearTimeout(timer);
@@ -134,20 +177,22 @@ function buildComprasUrl(path: string, params: Record<string, string | number | 
 async function fetchComprasPaginated(
   path: string,
   params: Record<string, string | number | boolean | undefined | null>,
-  maxPages = 4,
-): Promise<{ rows: ContratacaoRaw[]; totalRegistros: number; truncated: boolean }> {
+  maxPages = 3,
+): Promise<{ rows: ContratacaoRaw[]; totalRegistros: number; truncated: boolean; status: number }> {
   const firstUrl = buildComprasUrl(path, { ...params, pagina: 1, tamanhoPagina: 500 });
-  const firstPage = await fetchJsonWithRetry<ComprasPagedResponse>(firstUrl);
+  const firstRes = await fetchJsonWithRetry<ComprasPagedResponse>(firstUrl, 20_000, 1);
+  const firstPage = firstRes.data;
   const rows: ContratacaoRaw[] = Array.isArray(firstPage?.resultado) ? [...firstPage.resultado] : [];
   const totalPaginas = Math.max(1, Number(firstPage?.totalPaginas ?? 1));
   const totalRegistros = Number(firstPage?.totalRegistros ?? rows.length);
   const pagesToFetch = Math.min(totalPaginas, maxPages);
 
   for (let pagina = 2; pagina <= pagesToFetch; pagina++) {
+    await sleep(250);
     const nextUrl = buildComprasUrl(path, { ...params, pagina, tamanhoPagina: 500 });
-    const page = await fetchJsonWithRetry<ComprasPagedResponse>(nextUrl);
-    if (Array.isArray(page?.resultado)) {
-      rows.push(...page.resultado);
+    const nextRes = await fetchJsonWithRetry<ComprasPagedResponse>(nextUrl, 20_000, 1);
+    if (Array.isArray(nextRes.data?.resultado)) {
+      rows.push(...nextRes.data.resultado);
     }
   }
 
@@ -155,7 +200,78 @@ async function fetchComprasPaginated(
     rows,
     totalRegistros,
     truncated: totalPaginas > maxPages,
+    status: firstRes.status,
   };
+}
+
+/**
+ * Consulta a API oficial de Consulta do PNCP (/v1/contratacoes/publicacao).
+ * Usa janela de ate 365 dias (1 chamada por ano normal), sequencial com espacamento
+ * e cache em memoria de 5 minutos para nao disparar HTTP 429.
+ */
+async function fetchPncpPublicacaoSingleModalidade(params: {
+  cnpj: string;
+  uasg?: string;
+  modalidadeId: number;
+  dataInicial: string;
+  dataFinal: string;
+  maxPages?: number;
+}): Promise<{ rows: Contratacao14133[]; truncated: boolean }> {
+  const cacheKey = `${params.cnpj}|${params.uasg ?? 'all'}|${params.modalidadeId}|${params.dataInicial}|${params.dataFinal}`;
+  const cached = pncpListCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { rows: cached.rows, truncated: cached.truncated };
+  }
+
+  const maxPages = params.maxPages ?? 10;
+  // PNCP aceita ate 365 dias em uma unica janela (apenas 1 janela para 2025/2026/2027)
+  const windows = splitIsoDateWindows(params.dataInicial, params.dataFinal, 365);
+  const allMapped: Contratacao14133[] = [];
+  let truncated = false;
+
+  for (let wIdx = 0; wIdx < windows.length; wIdx++) {
+    const win = windows[wIdx];
+    if (wIdx > 0) await sleep(PNCP_SPACING_MS);
+
+    const buildUrl = (pagina: number) => {
+      const search = new URLSearchParams({
+        dataInicial: toPncpCompactDate(win.dataInicial),
+        dataFinal: toPncpCompactDate(win.dataFinal),
+        codigoModalidadeContratacao: String(params.modalidadeId),
+        cnpj: params.cnpj,
+        pagina: String(pagina),
+      });
+      if (params.uasg && params.uasg.length === 6) {
+        search.set('codigoUnidadeAdministrativa', params.uasg);
+      }
+      return `${PNCP_CONSULTA_URL}?${search.toString()}`;
+    };
+
+    const firstRes = await fetchJsonWithRetry<PncpConsultaResponse>(buildUrl(1), 28_000, 3);
+    const firstPage = firstRes.data;
+    const pageRows = Array.isArray(firstPage?.data) ? firstPage.data : [];
+    for (const row of pageRows) allMapped.push(mapContratacao14133(row));
+
+    const totalPaginas = Math.max(1, Number(firstPage?.totalPaginas ?? 1));
+    if (totalPaginas > maxPages) truncated = true;
+    const pagesToFetch = Math.min(totalPaginas, maxPages);
+
+    for (let pagina = 2; pagina <= pagesToFetch; pagina++) {
+      await sleep(PNCP_SPACING_MS);
+      const nextRes = await fetchJsonWithRetry<PncpConsultaResponse>(buildUrl(pagina), 28_000, 2);
+      if (Array.isArray(nextRes.data?.data)) {
+        for (const row of nextRes.data.data) allMapped.push(mapContratacao14133(row));
+      }
+    }
+  }
+
+  pncpListCache.set(cacheKey, {
+    expiresAt: Date.now() + CACHE_TTL_MS,
+    rows: allMapped,
+    truncated,
+  });
+
+  return { rows: allMapped, truncated };
 }
 
 async function runPool<T, R>(items: T[], concurrency: number, worker: (item: T) => Promise<R>): Promise<R[]> {
@@ -171,6 +287,96 @@ async function runPool<T, R>(items: T[], concurrency: number, worker: (item: T) 
   return results;
 }
 
+async function fetchContratacoesPncpPrimary(params: {
+  ano: number;
+  dataInicial: string;
+  dataFinal: string;
+  modalidades: number[];
+  cnpj: string;
+  uasg?: string;
+  objetoCompra?: string;
+  amparoLegalCodigoPncp?: number;
+}): Promise<{ contratacoes: Contratacao14133[]; warnings: string[] }> {
+  const warnings: string[] = [];
+  const pncpMapped: Contratacao14133[] = [];
+  const comprasMapped: Contratacao14133[] = [];
+
+  // 1) Consulta sequencial no PNCP oficial (janela de 365 dias, espacamento anti-429)
+  if (params.cnpj) {
+    for (let i = 0; i < params.modalidades.length; i++) {
+      const modalidade = params.modalidades[i];
+      if (i > 0) await sleep(PNCP_SPACING_MS);
+      try {
+        const res = await fetchPncpPublicacaoSingleModalidade({
+          cnpj: params.cnpj,
+          uasg: params.uasg,
+          modalidadeId: modalidade,
+          dataInicial: params.dataInicial,
+          dataFinal: params.dataFinal,
+          maxPages: 10,
+        });
+        pncpMapped.push(...res.rows);
+        if (res.truncated) {
+          warnings.push(`Modalidade ${modalidade}: exibindo as primeiras 10 páginas do PNCP.`);
+        }
+      } catch (error) {
+        warnings.push(`PNCP (modalidade ${modalidade}): ${errorToMessage(error)}`);
+      }
+    }
+  }
+
+  // 2) Fallback no Compras.gov.br apenas se PNCP nao trouxe nada ou falhou
+  if (pncpMapped.length === 0) {
+    const windows = splitIsoDateWindows(params.dataInicial, params.dataFinal, 180);
+    for (const modalidade of params.modalidades) {
+      for (const win of windows) {
+        try {
+          const res = await fetchComprasPaginated(
+            '/modulo-contratacoes/1_consultarContratacoes_PNCP_14133',
+            {
+              codigoModalidade: modalidade,
+              dataPublicacaoPncpInicial: win.dataInicial,
+              dataPublicacaoPncpFinal: win.dataFinal,
+              orgaoEntidadeCnpj: params.cnpj || undefined,
+              unidadeOrgaoCodigoUnidade: params.uasg || undefined,
+              objetoCompra: params.objetoCompra?.trim() || undefined,
+              amparoLegalCodigoPncp: params.amparoLegalCodigoPncp || undefined,
+            },
+            2,
+          );
+          for (const row of res.rows) {
+            comprasMapped.push(mapContratacao14133(row));
+          }
+        } catch {
+          // mantem aviso principal do PNCP
+        }
+      }
+    }
+  }
+
+  const merged = mergeContratacoes14133(pncpMapped, comprasMapped);
+
+  console.log(
+    JSON.stringify({
+      fn: 'consultar-contratacoes-compras',
+      v: 3,
+      op: 'listar',
+      ano: params.ano,
+      uasg: params.uasg ?? 'all',
+      modalidades: params.modalidades,
+      pncpCount: pncpMapped.length,
+      comprasCount: comprasMapped.length,
+      mergedCount: merged.length,
+      warningsCount: warnings.length,
+    }),
+  );
+
+  return {
+    contratacoes: merged,
+    warnings,
+  };
+}
+
 async function handleListar(body: ProxyRequest) {
   const ano = Number(body.ano ?? new Date().getUTCFullYear());
   if (!Number.isInteger(ano) || ano < 2021 || ano > 2100) {
@@ -178,7 +384,6 @@ async function handleListar(body: ProxyRequest) {
   }
 
   const { dataInicial, dataFinal } = resolveYearRange(ano, body.dataInicial, body.dataFinal);
-  const windows = splitIsoDateWindows(dataInicial, dataFinal, 180);
   const modalidades = Array.isArray(body.modalidades) && body.modalidades.length > 0
     ? body.modalidades.map(Number).filter((n) => Number.isInteger(n) && n > 0)
     : body.codigoModalidade
@@ -188,50 +393,16 @@ async function handleListar(body: ProxyRequest) {
   const uasg = String(body.unidadeOrgaoCodigoUnidade ?? '').replace(/\D/g, '');
   const cnpj = normalizeDocumentNumber(body.orgaoEntidadeCnpj) || (body.escopo === 'brasil' ? '' : IFRN_CNPJ);
 
-  const tasks: Array<{ modalidade: number; win: { dataInicial: string; dataFinal: string } }> = [];
-  for (const modalidade of modalidades) {
-    for (const win of windows) {
-      tasks.push({ modalidade, win });
-    }
-  }
-
-  const warnings: string[] = [];
-  const rawRows: ContratacaoRaw[] = [];
-
-  await runPool(tasks, 4, async ({ modalidade, win }) => {
-    try {
-      const res = await fetchComprasPaginated(
-        '/modulo-contratacoes/1_consultarContratacoes_PNCP_14133',
-        {
-          codigoModalidade: modalidade,
-          dataPublicacaoPncpInicial: win.dataInicial,
-          dataPublicacaoPncpFinal: win.dataFinal,
-          unidadeOrgaoCodigoUnidade: uasg.length === 6 ? uasg : undefined,
-          orgaoEntidadeCnpj: uasg.length === 6 ? undefined : cnpj || undefined,
-          objetoCompra: body.objetoCompra?.trim() || undefined,
-          amparoLegalCodigoPncp: body.amparoLegalCodigoPncp || undefined,
-        },
-        3,
-      );
-      rawRows.push(...res.rows);
-      if (res.truncated) {
-        warnings.push(`Modalidade ${modalidade} (${win.dataInicial} a ${win.dataFinal}) excedeu o limite de paginacao rapida; refine os filtros se necessario.`);
-      }
-    } catch (error) {
-      warnings.push(`Falha ao consultar modalidade ${modalidade} (${win.dataInicial} a ${win.dataFinal}): ${errorToMessage(error)}`);
-    }
+  const { contratacoes, warnings } = await fetchContratacoesPncpPrimary({
+    ano,
+    dataInicial,
+    dataFinal,
+    modalidades,
+    cnpj,
+    uasg: uasg.length === 6 ? uasg : undefined,
+    objetoCompra: body.objetoCompra,
+    amparoLegalCodigoPncp: body.amparoLegalCodigoPncp,
   });
-
-  const byKey = new Map<string, Contratacao14133>();
-  for (const raw of rawRows) {
-    const mapped = mapContratacao14133(raw);
-    if (mapped.contratacaoExcluida) continue;
-    byKey.set(mapped.key, mapped);
-  }
-
-  const contratacoes = Array.from(byKey.values()).sort((a, b) =>
-    (b.dataPublicacaoPncp ?? '').localeCompare(a.dataPublicacaoPncp ?? ''),
-  );
 
   return jsonResponse({
     ano,
@@ -246,9 +417,10 @@ async function handleListar(body: ProxyRequest) {
 
 async function fetchPncpItensFallback(cnpj: string, anoCompra: number, sequencialCompra: number): Promise<ItemContratacao14133[]> {
   try {
-    const url = `${PNCP_API_BASE}/${cnpj}/compras/${anoCompra}/${sequencialCompra}/itens?pagina=1&tamanhoPagina=500`;
-    const data = await fetchJsonWithRetry<ContratacaoRaw[] | { data?: ContratacaoRaw[] }>(url, 15_000);
-    const list = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
+    const url = `${PNCP_API_BASE}/${cnpj}/compras/${anoCompra}/${sequencialCompra}/itens?pagina=1&tamanhoPagina=100`;
+    const res = await fetchJsonWithRetry<ContratacaoRaw[] | { data?: ContratacaoRaw[] }>(url, 15_000, 2);
+    if (!res.data) return [];
+    const list = Array.isArray(res.data) ? res.data : Array.isArray(res.data.data) ? res.data.data : [];
     const pncpId = `${cnpj}-1-${String(sequencialCompra).padStart(6, '0')}/${anoCompra}`;
     return list.map((raw) =>
       mapItemContratacao14133({
@@ -262,9 +434,36 @@ async function fetchPncpItensFallback(cnpj: string, anoCompra: number, sequencia
   }
 }
 
+async function fetchPncpItemResultados(
+  cnpj: string,
+  anoCompra: number,
+  sequencialCompra: number,
+  item: ItemContratacao14133,
+): Promise<ResultadoContratacao14133[]> {
+  if (item.numeroItem === null) return [];
+  try {
+    const url = `${PNCP_API_BASE}/${cnpj}/compras/${anoCompra}/${sequencialCompra}/itens/${item.numeroItem}/resultados`;
+    const res = await fetchJsonWithRetry<ContratacaoRaw[]>(url, 12_000, 1);
+    if (!Array.isArray(res.data)) return [];
+    return res.data.map((raw) =>
+      mapResultadoContratacao14133({
+        ...raw,
+        numeroItem: raw.numeroItem ?? item.numeroItem,
+        idCompra: raw.idCompra ?? item.idCompra,
+        numeroControlePNCP: raw.numeroControlePNCP ?? item.numeroControlePncp,
+        descricaoItem: raw.descricaoItem ?? item.descricaoResumida,
+        codItemCatalogo: raw.codItemCatalogo ?? item.codItemCatalogo,
+      }),
+    );
+  } catch {
+    return [];
+  }
+}
+
 async function handleFracionamento(body: ProxyRequest) {
   const ano = Number(body.ano ?? new Date().getUTCFullYear());
   const uasg = String(body.unidadeOrgaoCodigoUnidade ?? '').replace(/\D/g, '');
+  const cnpj = normalizeDocumentNumber(body.orgaoEntidadeCnpj) || IFRN_CNPJ;
   if (!Number.isInteger(ano) || ano < 2021 || ano > 2100) {
     return jsonResponse({ error: 'Informe um ano valido para o controle de fracionamento.' }, 400);
   }
@@ -274,44 +473,32 @@ async function handleFracionamento(body: ProxyRequest) {
 
   const { dataInicial, dataFinal } = resolveYearRange(ano);
   const windows = splitIsoDateWindows(dataInicial, dataFinal, 180);
-  const warnings: string[] = [];
 
-  const [dispensasPorJanela, itensPorJanela, resultadosPorJanela] = await Promise.all([
-    Promise.all(
-      windows.map(async (win) => {
-        try {
-          const res = await fetchComprasPaginated(
-            '/modulo-contratacoes/1_consultarContratacoes_PNCP_14133',
-            {
-              codigoModalidade: MODALIDADE_DISPENSA,
-              unidadeOrgaoCodigoUnidade: uasg,
-              dataPublicacaoPncpInicial: win.dataInicial,
-              dataPublicacaoPncpFinal: win.dataFinal,
-            },
-            4,
-          );
-          return res.rows;
-        } catch (error) {
-          warnings.push(`Dispensas (${win.dataInicial}..${win.dataFinal}): ${errorToMessage(error)}`);
-          return [] as ContratacaoRaw[];
-        }
-      }),
-    ),
+  // 1) Busca Dispensas (8) da UASG no PNCP oficial (1 unica chamada) + itens/resultados do Compras.gov.br em paralelo
+  const [dispensasRes, itensPorJanela, resultadosPorJanela] = await Promise.all([
+    fetchContratacoesPncpPrimary({
+      ano,
+      dataInicial,
+      dataFinal,
+      modalidades: [MODALIDADE_DISPENSA],
+      cnpj,
+      uasg,
+    }),
     Promise.all(
       windows.map(async (win) => {
         try {
           const res = await fetchComprasPaginated(
             '/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133',
             {
+              orgaoEntidadeCnpj: cnpj,
               unidadeOrgaoCodigoUnidade: uasg,
               dataInclusaoPncpInicial: win.dataInicial,
               dataInclusaoPncpFinal: win.dataFinal,
             },
-            5,
+            4,
           );
           return res.rows;
-        } catch (error) {
-          warnings.push(`Itens (${win.dataInicial}..${win.dataFinal}): ${errorToMessage(error)}`);
+        } catch {
           return [] as ContratacaoRaw[];
         }
       }),
@@ -322,29 +509,23 @@ async function handleFracionamento(body: ProxyRequest) {
           const res = await fetchComprasPaginated(
             '/modulo-contratacoes/3_consultarResultadoItensContratacoes_PNCP_14133',
             {
+              orgaoEntidadeCnpj: cnpj,
               unidadeOrgaoCodigoUnidade: uasg,
               dataResultadoPncpInicial: win.dataInicial,
               dataResultadoPncpFinal: win.dataFinal,
             },
-            5,
+            4,
           );
           return res.rows;
-        } catch (error) {
-          warnings.push(`Resultados (${win.dataInicial}..${win.dataFinal}): ${errorToMessage(error)}`);
+        } catch {
           return [] as ContratacaoRaw[];
         }
       }),
     ),
   ]);
 
-  const contratacoesMap = new Map<string, Contratacao14133>();
-  for (const row of dispensasPorJanela.flat()) {
-    const mapped = mapContratacao14133(row);
-    if (!mapped.contratacaoExcluida) contratacoesMap.set(mapped.key, mapped);
-  }
-  const contratacoesDispensas = Array.from(contratacoesMap.values()).sort((a, b) =>
-    (b.dataPublicacaoPncp ?? '').localeCompare(a.dataPublicacaoPncp ?? ''),
-  );
+  const warnings = [...dispensasRes.warnings];
+  const contratacoesDispensas = dispensasRes.contratacoes;
 
   const itensMap = new Map<string, ItemContratacao14133>();
   for (const row of itensPorJanela.flat()) {
@@ -358,7 +539,7 @@ async function handleFracionamento(body: ProxyRequest) {
     resultadosMap.set(mapped.key, mapped);
   }
 
-  // Fallback pontual no PNCP para dispensas Art. 75 I/II cujos itens nao vieram na janela de inclusao
+  // Fallback PNCP oficial (com concorrencia baixa = 2 para nao disparar 429) para dispensas Art. 75 I/II sem itens
   const comprasComItens = new Set<string>();
   for (const item of itensMap.values()) {
     if (item.idCompra) comprasComItens.add(item.idCompra);
@@ -374,19 +555,28 @@ async function handleFracionamento(body: ProxyRequest) {
         c.anoCompra &&
         c.sequencialCompra,
     )
-    .slice(0, 8);
+    .slice(0, 20);
 
   if (faltantes.length > 0) {
-    const extras = await runPool(faltantes, 3, async (c) => {
+    const extras = await runPool(faltantes, 2, async (c) => {
+      await sleep(250);
       const items = await fetchPncpItensFallback(c.orgaoCnpj!, c.anoCompra!, c.sequencialCompra!);
-      return items.map((item) => ({
+      const normalized = items.map((item) => ({
         ...item,
         idCompra: item.idCompra ?? c.idCompra,
         numeroControlePncp: item.numeroControlePncp ?? c.numeroControlePncp,
       }));
+      const comRes = normalized.filter((i) => i.temResultado).slice(0, 8);
+      const resBatches: ResultadoContratacao14133[] = [];
+      for (const it of comRes) {
+        await sleep(150);
+        resBatches.push(...(await fetchPncpItemResultados(c.orgaoCnpj!, c.anoCompra!, c.sequencialCompra!, it)));
+      }
+      return { items: normalized, results: resBatches };
     });
-    for (const item of extras.flat()) {
-      itensMap.set(item.key, item);
+    for (const batch of extras) {
+      for (const item of batch.items) itensMap.set(item.key, item);
+      for (const r of batch.results) resultadosMap.set(r.key, r);
     }
   }
 
@@ -399,6 +589,20 @@ async function handleFracionamento(body: ProxyRequest) {
     itens,
     resultados,
   });
+
+  console.log(
+    JSON.stringify({
+      fn: 'consultar-contratacoes-compras',
+      v: 3,
+      op: 'fracionamento',
+      ano,
+      uasg,
+      dispensas: contratacoesDispensas.length,
+      itens: itens.length,
+      resultados: resultados.length,
+      grupos: resumo.grupos.length,
+    }),
+  );
 
   return jsonResponse({
     ano,
@@ -420,13 +624,11 @@ async function handleItensCompra(body: ProxyRequest) {
   const uasg = String(body.uasgCodigo ?? '').replace(/\D/g, '');
   const warnings: string[] = [];
 
-  // 1) Busca oficial de itens no PNCP (exata para a compra)
   let pncpItens: ItemContratacao14133[] = [];
   if (Number.isInteger(anoCompra) && Number.isInteger(sequencialCompra) && sequencialCompra > 0) {
     pncpItens = await fetchPncpItensFallback(cnpj, anoCompra, sequencialCompra);
   }
 
-  // 2) Enriquecimento via Compras.gov.br (traz codigoPdm/nomePdm/codigoClasse/nomeClasse)
   let comprasItens: ItemContratacao14133[] = [];
   if (uasg.length === 6 && body.dataPublicacaoPncp) {
     const refDate = new Date(body.dataPublicacaoPncp);
@@ -439,6 +641,7 @@ async function handleItensCompra(body: ProxyRequest) {
         const res = await fetchComprasPaginated(
           '/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133',
           {
+            orgaoEntidadeCnpj: cnpj,
             unidadeOrgaoCodigoUnidade: uasg,
             dataInclusaoPncpInicial: start.toISOString().slice(0, 10),
             dataInclusaoPncpFinal: end.toISOString().slice(0, 10),
@@ -458,7 +661,6 @@ async function handleItensCompra(body: ProxyRequest) {
     }
   }
 
-  // Mescla PNCP + Compras.gov por numeroItem
   const comprasByNum = new Map<number, ItemContratacao14133>();
   for (const ci of comprasItens) {
     if (ci.numeroItem !== null) comprasByNum.set(ci.numeroItem, ci);
@@ -487,32 +689,16 @@ async function handleItensCompra(body: ProxyRequest) {
     mergedItens = comprasItens;
   }
 
-  // 3) Busca resultados por item no PNCP (ate 35 itens com resultado)
   const resultados: ResultadoContratacao14133[] = [];
   if (Number.isInteger(anoCompra) && Number.isInteger(sequencialCompra) && sequencialCompra > 0) {
     const itensComResultado = mergedItens
       .filter((i) => i.numeroItem !== null && (i.temResultado || (i.valorTotalResultado ?? 0) > 0))
-      .slice(0, 35);
-    const alvos = itensComResultado.length > 0 ? itensComResultado : mergedItens.filter((i) => i.numeroItem !== null).slice(0, 15);
+      .slice(0, 30);
+    const alvos = itensComResultado.length > 0 ? itensComResultado : mergedItens.filter((i) => i.numeroItem !== null).slice(0, 12);
 
-    const resBatches = await runPool(alvos, 5, async (item) => {
-      try {
-        const url = `${PNCP_API_BASE}/${cnpj}/compras/${anoCompra}/${sequencialCompra}/itens/${item.numeroItem}/resultados`;
-        const data = await fetchJsonWithRetry<ContratacaoRaw[]>(url, 12_000);
-        if (!Array.isArray(data)) return [] as ResultadoContratacao14133[];
-        return data.map((raw) =>
-          mapResultadoContratacao14133({
-            ...raw,
-            numeroItem: raw.numeroItem ?? item.numeroItem,
-            idCompra: raw.idCompra ?? idCompra,
-            numeroControlePNCP: raw.numeroControlePNCP ?? numeroControlePncp,
-            descricaoItem: raw.descricaoItem ?? item.descricaoResumida,
-            codItemCatalogo: raw.codItemCatalogo ?? item.codItemCatalogo,
-          }),
-        );
-      } catch {
-        return [] as ResultadoContratacao14133[];
-      }
+    const resBatches = await runPool(alvos, 2, async (item) => {
+      await sleep(180);
+      return fetchPncpItemResultados(cnpj, anoCompra, sequencialCompra, item);
     });
     resultados.push(...resBatches.flat());
   }
@@ -543,30 +729,28 @@ async function handleDossieFornecedor(body: ProxyRequest) {
   const windows = splitIsoDateWindows(dataInicial, dataFinal, 180);
   const warnings: string[] = [];
 
-  const rowsByWindow = await Promise.all(
-    windows.map(async (win) => {
-      try {
-        const res = await fetchComprasPaginated(
-          '/modulo-contratacoes/3_consultarResultadoItensContratacoes_PNCP_14133',
-          {
-            niFornecedor: ni,
-            dataResultadoPncpInicial: win.dataInicial,
-            dataResultadoPncpFinal: win.dataFinal,
-            unidadeOrgaoCodigoUnidade: escopo === 'campus' && uasg.length === 6 ? uasg : undefined,
-            orgaoEntidadeCnpj: escopo === 'ifrn' ? cnpjOrgao : undefined,
-          },
-          4,
-        );
-        if (res.truncated) {
-          warnings.push(`Periodo ${win.dataInicial} a ${win.dataFinal} atingiu o limite de paginas do dossie rapido.`);
-        }
-        return res.rows;
-      } catch (error) {
-        warnings.push(`Resultados (${win.dataInicial}..${win.dataFinal}): ${errorToMessage(error)}`);
-        return [] as ContratacaoRaw[];
+  const rowsByWindow: ContratacaoRaw[][] = [];
+  for (const win of windows) {
+    try {
+      const res = await fetchComprasPaginated(
+        '/modulo-contratacoes/3_consultarResultadoItensContratacoes_PNCP_14133',
+        {
+          niFornecedor: ni,
+          dataResultadoPncpInicial: win.dataInicial,
+          dataResultadoPncpFinal: win.dataFinal,
+          unidadeOrgaoCodigoUnidade: escopo === 'campus' && uasg.length === 6 ? uasg : undefined,
+          orgaoEntidadeCnpj: escopo === 'brasil' ? undefined : cnpjOrgao,
+        },
+        4,
+      );
+      if (res.truncated) {
+        warnings.push(`Periodo ${win.dataInicial} a ${win.dataFinal} atingiu o limite de paginas do dossie rapido.`);
       }
-    }),
-  );
+      rowsByWindow.push(res.rows);
+    } catch (error) {
+      warnings.push(`Resultados (${win.dataInicial}..${win.dataFinal}): ${errorToMessage(error)}`);
+    }
+  }
 
   const uniqueResultados = new Map<string, ResultadoContratacao14133>();
   for (const raw of rowsByWindow.flat()) {

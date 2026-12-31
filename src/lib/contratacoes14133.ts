@@ -354,7 +354,15 @@ export function classificarEnquadramentoArt75(input: {
   return 'outro-amparo';
 }
 
+function asRecord(value: unknown): ContratacaoRaw {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as ContratacaoRaw) : {};
+}
+
 export function mapContratacao14133(raw: ContratacaoRaw): Contratacao14133 {
+  const unidade = asRecord(raw.unidadeOrgao);
+  const orgao = asRecord(raw.orgaoEntidade);
+  const amparo = asRecord(raw.amparoLegal);
+
   const idCompra = firstNonEmptyString(raw, ['idCompra', 'id_compra']);
   const numeroControlePncp = firstNonEmptyString(raw, ['numeroControlePNCP', 'numeroControlePncp', 'idContratacaoPncp']);
   const modalidadeId = firstNumber(raw, ['codigoModalidade', 'modalidadeId', 'codigoModalidadeCompra']);
@@ -362,13 +370,21 @@ export function mapContratacao14133(raw: ContratacaoRaw): Contratacao14133 {
     modalidadeId,
     firstNonEmptyString(raw, ['modalidadeNome', 'nomeModalidade']),
   );
-  const amparoLegalCodigo = firstNumber(raw, ['amparoLegalCodigoPncp', 'amparoLegalCodigo', 'codigoAmparoLegal']);
-  const amparoLegalNome = firstNonEmptyString(raw, ['amparoLegalNomePncp', 'amparoLegalNome', 'nomeAmparoLegal']);
-  const amparoLegalDescricao = firstNonEmptyString(raw, ['amparoLegalDescricaoPncp', 'amparoLegalDescricao', 'descricaoAmparoLegal']);
+  const amparoLegalCodigo =
+    firstNumber(raw, ['amparoLegalCodigoPncp', 'amparoLegalCodigo', 'codigoAmparoLegal']) ??
+    firstNumber(amparo, ['codigo']);
+  const amparoLegalNome =
+    firstNonEmptyString(raw, ['amparoLegalNomePncp', 'amparoLegalNome', 'nomeAmparoLegal']) ??
+    firstNonEmptyString(amparo, ['nome']);
+  const amparoLegalDescricao =
+    firstNonEmptyString(raw, ['amparoLegalDescricaoPncp', 'amparoLegalDescricao', 'descricaoAmparoLegal']) ??
+    firstNonEmptyString(amparo, ['descricao']);
   const anoCompra = firstNumber(raw, ['anoCompraPncp', 'anoCompra', 'anoContratacao']);
   const sequencialCompra = firstNumber(raw, ['sequencialCompraPncp', 'sequencialCompra', 'sequencialContratacao']);
   const numeroCompra = firstNonEmptyString(raw, ['numeroCompra', 'numeroCompraPncp']);
-  const uasgCodigo = firstNonEmptyString(raw, ['unidadeOrgaoCodigoUnidade', 'codigoUnidade', 'codigoUasg', 'uasg']);
+  const uasgCodigo =
+    firstNonEmptyString(raw, ['unidadeOrgaoCodigoUnidade', 'codigoUnidade', 'codigoUasg', 'uasg']) ??
+    firstNonEmptyString(unidade, ['codigoUnidade']);
 
   const key = numeroControlePncp ?? idCompra ?? `${uasgCodigo ?? 'uasg'}-${modalidadeId ?? 0}-${numeroCompra ?? sequencialCompra ?? '0'}/${anoCompra ?? 0}`;
 
@@ -394,22 +410,73 @@ export function mapContratacao14133(raw: ContratacaoRaw): Contratacao14133 {
       amparoLegalNome,
       amparoLegalDescricao,
     }),
-    orgaoCnpj: normalizeDocumentNumber(firstNonEmptyString(raw, ['orgaoEntidadeCnpj', 'cnpjOrgao'])) || null,
-    orgaoRazaoSocial: firstNonEmptyString(raw, ['orgaoEntidadeRazaoSocial', 'razaoSocialOrgao', 'nomeOrgao']),
+    orgaoCnpj:
+      normalizeDocumentNumber(
+        firstNonEmptyString(raw, ['orgaoEntidadeCnpj', 'cnpjOrgao']) ?? firstNonEmptyString(orgao, ['cnpj']),
+      ) || null,
+    orgaoRazaoSocial:
+      firstNonEmptyString(raw, ['orgaoEntidadeRazaoSocial', 'razaoSocialOrgao', 'nomeOrgao']) ??
+      firstNonEmptyString(orgao, ['razaoSocial']),
     uasgCodigo,
-    uasgNome: firstNonEmptyString(raw, ['unidadeOrgaoNomeUnidade', 'nomeUnidade', 'nomeUasg']),
-    ufSigla: firstNonEmptyString(raw, ['unidadeOrgaoUfSigla', 'ufSigla', 'uf']),
-    municipioNome: firstNonEmptyString(raw, ['unidadeOrgaoMunicipioNome', 'municipioNome', 'municipio']),
+    uasgNome:
+      firstNonEmptyString(raw, ['unidadeOrgaoNomeUnidade', 'nomeUnidade', 'nomeUasg']) ??
+      firstNonEmptyString(unidade, ['nomeUnidade']),
+    ufSigla:
+      firstNonEmptyString(raw, ['unidadeOrgaoUfSigla', 'ufSigla', 'uf']) ??
+      firstNonEmptyString(unidade, ['ufSigla']),
+    municipioNome:
+      firstNonEmptyString(raw, ['unidadeOrgaoMunicipioNome', 'municipioNome', 'municipio']) ??
+      firstNonEmptyString(unidade, ['municipioNome']),
     valorTotalEstimado: firstNumber(raw, ['valorTotalEstimado', 'valorEstimadoTotal']),
     valorTotalHomologado: firstNumber(raw, ['valorTotalHomologado', 'valorHomologadoTotal']),
     srp: firstBoolean(raw, ['srp', 'sistemaRegistroPrecos']),
     contratacaoExcluida: firstBoolean(raw, ['contratacaoExcluida', 'excluida']),
-    dataPublicacaoPncp: firstNonEmptyString(raw, ['dataPublicacaoPncp', 'dataInclusaoPncp']),
+    dataPublicacaoPncp: firstNonEmptyString(raw, ['dataPublicacaoPncp', 'dataInclusaoPncp', 'dataInclusao']),
     dataAberturaProposta: firstNonEmptyString(raw, ['dataAberturaPropostaPncp', 'dataAberturaProposta']),
     dataEncerramentoProposta: firstNonEmptyString(raw, ['dataEncerramentoPropostaPncp', 'dataEncerramentoProposta']),
-    dataAtualizacaoPncp: firstNonEmptyString(raw, ['dataAtualizacaoPncp', 'dataAtualizacaoGlobalPncp']),
+    dataAtualizacaoPncp: firstNonEmptyString(raw, ['dataAtualizacaoPncp', 'dataAtualizacaoGlobalPncp', 'dataAtualizacao']),
     linkSistemaOrigem: firstNonEmptyString(raw, ['linkSistemaOrigem', 'linkProcessoEletronico']),
   };
+}
+
+export function mergeContratacoes14133(
+  primary: Contratacao14133[],
+  secondary: Contratacao14133[],
+): Contratacao14133[] {
+  const map = new Map<string, Contratacao14133>();
+  for (const item of primary) {
+    if (item.contratacaoExcluida) continue;
+    map.set(item.key, item);
+  }
+  for (const extra of secondary) {
+    if (extra.contratacaoExcluida) continue;
+    const existing = map.get(extra.key);
+    if (!existing) {
+      map.set(extra.key, extra);
+      continue;
+    }
+    map.set(extra.key, {
+      ...existing,
+      idCompra: existing.idCompra ?? extra.idCompra,
+      numeroControlePncp: existing.numeroControlePncp ?? extra.numeroControlePncp,
+      numeroCompra: existing.numeroCompra ?? extra.numeroCompra,
+      processo: existing.processo ?? extra.processo,
+      objetoCompra: existing.objetoCompra ?? extra.objetoCompra,
+      modoDisputaNome: existing.modoDisputaNome ?? extra.modoDisputaNome,
+      situacaoCompraNome: existing.situacaoCompraNome ?? extra.situacaoCompraNome,
+      amparoLegalCodigo: existing.amparoLegalCodigo ?? extra.amparoLegalCodigo,
+      amparoLegalNome: existing.amparoLegalNome ?? extra.amparoLegalNome,
+      amparoLegalDescricao: existing.amparoLegalDescricao ?? extra.amparoLegalDescricao,
+      enquadramentoArt75:
+        existing.enquadramentoArt75 !== 'outro-amparo' ? existing.enquadramentoArt75 : extra.enquadramentoArt75,
+      valorTotalEstimado: existing.valorTotalEstimado ?? extra.valorTotalEstimado,
+      valorTotalHomologado: existing.valorTotalHomologado ?? extra.valorTotalHomologado,
+      linkSistemaOrigem: existing.linkSistemaOrigem ?? extra.linkSistemaOrigem,
+    });
+  }
+  return Array.from(map.values()).sort((a, b) =>
+    (b.dataPublicacaoPncp ?? '').localeCompare(a.dataPublicacaoPncp ?? ''),
+  );
 }
 
 export function mapItemContratacao14133(raw: ContratacaoRaw): ItemContratacao14133 {
