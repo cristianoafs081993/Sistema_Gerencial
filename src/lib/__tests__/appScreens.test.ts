@@ -10,6 +10,8 @@ describe('app screen registry', () => {
     expect(getScreenForPath('/modelos-documentos')?.id).toBe('modelos-documentos');
     expect(getScreenForPath('/artefatos-licitacao')?.id).toBe('artefatos-licitacao');
     expect(getScreenForPath('/licitacoes-pregoes')?.id).toBe('licitacoes-pregoes');
+    expect(getScreenForPath('/pca')?.id).toBe('pca');
+    expect(getScreenForPath('/pca-rascunho')?.id).toBe('pca');
     expect(getScreenForPath('/irps')?.id).toBe('irps');
     expect(getScreenForPath('/atas-registro-precos')?.id).toBe('atas-registro-precos');
     expect(getScreenForPath('/cadastro-fornecedores')?.id).toBe('cadastro-fornecedores');
@@ -46,6 +48,7 @@ describe('app screen registry', () => {
     expect(directorScreenIds).toContain('credito-disponivel');
     expect(directorScreenIds).toContain('artefatos-licitacao');
     expect(directorScreenIds).toContain('licitacoes-pregoes');
+    expect(directorScreenIds).toContain('pca');
     expect(directorScreenIds).toContain('irps');
     expect(directorScreenIds).toContain('atas-registro-precos');
     expect(directorScreenIds).toContain('energia-visao-geral');

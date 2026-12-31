@@ -440,7 +440,7 @@ function CicloDetalheSheet({
   );
 }
 
-export default function PcaRascunho() {
+export default function Pca() {
   const { userCampus } = useAuth();
   const defaultCampus = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
   const [viewTab, setViewTab] = useState<PcaViewTab>('campus');
@@ -453,14 +453,14 @@ export default function PcaRascunho() {
   const [selectedContratacao, setSelectedContratacao] = useState<PcaContratacaoCruzada | null>(null);
 
   const campusQuery = useQuery({
-    queryKey: ['pca-rascunho-campus', campusUasg, ano],
+    queryKey: ['pca-campus', campusUasg, ano],
     queryFn: () => pcaComprasService.getCampusPcaContext(campusUasg, ano),
     staleTime: 5 * 60_000,
     retry: 1,
   });
 
   const redeQuery = useQuery({
-    queryKey: ['pca-rascunho-rede', ano],
+    queryKey: ['pca-rede', ano],
     queryFn: () => pcaComprasService.getRedeIfrnPca(ano),
     enabled: viewTab === 'rede-ifrn',
     staleTime: 10 * 60_000,

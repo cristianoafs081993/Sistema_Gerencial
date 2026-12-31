@@ -18,6 +18,7 @@ import {
   GitBranch,
   GraduationCap,
   LayoutDashboard,
+  Layers,
   Lightbulb,
   ClipboardCheck,
   MessageSquare,
@@ -106,6 +107,7 @@ export const appScreens: AppScreen[] = [
   { id: 'contratos', groupId: 'contratos', name: 'Contratos', path: '/contratos', icon: FileStack, sortOrder: 10 },
   { id: 'imr-documentacao', groupId: 'contratos', name: 'Documentação IMR', path: '/imr-documentacao', icon: FileCheck2, sortOrder: 15 },
   { id: 'cadastro-terceirizados', groupId: 'contratos', name: 'Cadastro de Terceirizados', path: '/cadastro-terceirizados', icon: UserCog, sortOrder: 25 },
+  { id: 'pca', groupId: 'licitacoes', name: 'PCA', path: '/pca', icon: Layers, sortOrder: 2 },
   { id: 'pesquisa-precos', groupId: 'licitacoes', name: 'Pesquisa de Preços', path: '/pesquisa-precos', icon: SearchCheck, sortOrder: 5 },
   { id: 'pesquisa-precos-ead', groupId: 'licitacoes', name: 'Capacitação EAD', path: '/pesquisa-precos/ead', icon: GraduationCap, sortOrder: 6, hiddenFromNavigation: true },
   { id: 'licitacoes-pregoes', groupId: 'licitacoes', name: 'Pregões por UASG', path: '/licitacoes-pregoes', icon: ScrollText, sortOrder: 10 },
@@ -261,6 +263,10 @@ export function getScreenForPath(pathname: string) {
 
   if (pathname.startsWith('/planejamento') || pathname.startsWith('/atividades')) {
     return appScreens.find((screen) => screen.id === 'planejamento') || null;
+  }
+
+  if (pathname === '/pca-rascunho' || pathname.startsWith('/pca-rascunho/')) {
+    return appScreens.find((screen) => screen.id === 'pca') || null;
   }
 
   return (
