@@ -600,65 +600,68 @@ export default function Pca() {
             onChange={(next) => { setViewTab(next); setSearch(''); }}
             options={[
               { value: 'campus', label: 'Ciclo do Campus' },
-              { value: 'cronograma', label: 'Cronograma mensal' },
-              { value: 'rede-ifrn', label: 'Compras Conjuntas (IFRN)' },
+              { value: 'cronograma', label: 'Cronograma' },
+              { value: 'rede-ifrn', label: 'Compras Conjuntas' },
             ]}
           />
         }
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {viewTab !== 'rede-ifrn' ? (
-              <Select
-                value={campusUasg}
-                onValueChange={(next) => {
-                  setCampusOverride(next);
-                  setCategoriaFiltro('todos');
-                }}
-              >
-                <SelectTrigger className="h-9 w-[210px] text-xs" aria-label="Campus do PCA">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {IFRN_CAMPUSES.map((c) => (
-                    <SelectItem key={c.codigo} value={c.codigo}>{c.nome} ({c.codigo})</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-            <Select value={String(ano)} onValueChange={(v) => { setAno(Number(v)); setCategoriaFiltro('todos'); }}>
-              <SelectTrigger className="h-9 w-[100px] text-xs" aria-label="Ano do PCA">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="2027">PCA 2027</SelectItem>
-                <SelectItem value="2026">PCA 2026</SelectItem>
-                <SelectItem value="2025">PCA 2025</SelectItem>
-              </SelectContent>
-            </Select>
-            {viewTab !== 'rede-ifrn' && unidadePncp?.urlPncp ? (
-              <Button asChild size="sm" variant="outline" className="gap-1.5">
-                <a href={unidadePncp.urlPncp} target="_blank" rel="noreferrer">
-                  PCA no PNCP <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              disabled={activeFetching}
-              onClick={() => {
-                if (viewTab === 'rede-ifrn') void redeQuery.refetch();
-                else void campusQuery.refetch();
-              }}
-            >
-              <RefreshCw className={cn('h-3.5 w-3.5', activeFetching && 'animate-spin')} />
-              Atualizar
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            aria-label="Atualizar dados do PCA"
+            disabled={activeFetching}
+            onClick={() => {
+              if (viewTab === 'rede-ifrn') void redeQuery.refetch();
+              else void campusQuery.refetch();
+            }}
+          >
+            <RefreshCw className={cn('h-3.5 w-3.5', activeFetching && 'animate-spin')} />
+            <span className="hidden sm:inline">Atualizar</span>
+          </Button>
         }
       />
+
+      {/* Controles de escopo (Campus, Ano e link oficial PNCP) — responsivos sem esmagar as abas no celular */}
+      <div className="flex flex-wrap items-center gap-2">
+        {viewTab !== 'rede-ifrn' ? (
+          <Select
+            value={campusUasg}
+            onValueChange={(next) => {
+              setCampusOverride(next);
+              setCategoriaFiltro('todos');
+            }}
+          >
+            <SelectTrigger className="h-9 flex-1 text-xs sm:w-[230px] sm:flex-none" aria-label="Campus do PCA">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {IFRN_CAMPUSES.map((c) => (
+                <SelectItem key={c.codigo} value={c.codigo}>{c.nome} ({c.codigo})</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+        <Select value={String(ano)} onValueChange={(v) => { setAno(Number(v)); setCategoriaFiltro('todos'); }}>
+          <SelectTrigger className="h-9 w-[110px] shrink-0 text-xs" aria-label="Ano do PCA">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="2027">PCA 2027</SelectItem>
+            <SelectItem value="2026">PCA 2026</SelectItem>
+            <SelectItem value="2025">PCA 2025</SelectItem>
+          </SelectContent>
+        </Select>
+        {viewTab !== 'rede-ifrn' && unidadePncp?.urlPncp ? (
+          <Button asChild size="sm" variant="outline" className="h-9 gap-1.5 text-xs">
+            <a href={unidadePncp.urlPncp} target="_blank" rel="noreferrer">
+              PCA no PNCP <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </Button>
+        ) : null}
+      </div>
 
       {/* Faixa explicativa das fontes integradas */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-500/20 bg-brand-50/50 px-4 py-2.5 text-xs text-text-secondary">
@@ -699,7 +702,7 @@ export default function Pca() {
       {viewTab !== 'rede-ifrn' ? (
         <>
           {/* KPIs do Campus */}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <StatCard
               title={`Planejado no PCA ${ano}`}
               value={formatMoeda(totalPcaValor)}
@@ -742,7 +745,7 @@ export default function Pca() {
               icon={Wallet}
               stitchColor="amber"
               progress={valorCobertoPct}
-              progressLabel={`${valorCobertoPct}% do total planejado com IRP, Pregão, Ata ou Contrato confirmado`}
+              progressLabel="do total planejado com vínculo confirmado"
             />
           </div>
 
