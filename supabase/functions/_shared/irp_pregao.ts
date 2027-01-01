@@ -29,14 +29,18 @@ const numero = (value: unknown) => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** A compra herda o número da IRP: UASG + modalidade (2) + número (5) + ano. */
-export function idCompraDaIrp(uasg: string, ano: number, sequencial: number, tipoContratacao: string | null): string {
+/** Código da modalidade no Compras.gov (o mesmo usado dentro do `idCompra`). */
+export function codigoModalidade(tipoContratacao: string | null): string {
   const tipo = (tipoContratacao ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const modalidade = tipo.startsWith('concorrencia') ? '03'
+  return tipo.startsWith('concorrencia') ? '03'
     : tipo.startsWith('dispensa') ? '06'
       : tipo.startsWith('inexigibilidade') ? '07'
         : '05';
-  return `${uasg}${modalidade}${String(sequencial).padStart(5, '0')}${ano}`;
+}
+
+/** Na maioria das vezes a compra herda o número da IRP: UASG + modalidade (2) + número (5) + ano. */
+export function idCompraDaIrp(uasg: string, ano: number, sequencial: number, tipoContratacao: string | null): string {
+  return `${uasg}${codigoModalidade(tipoContratacao)}${String(sequencial).padStart(5, '0')}${ano}`;
 }
 
 /**
@@ -56,14 +60,45 @@ function itensAtuais(linhas: Raw[]): Raw[] {
   return [...porItem.entries()].sort(([a], [b]) => a - b).map(([, linha]) => linha);
 }
 
-/** Colunas de `irp_pregoes` a partir das respostas da API; sem compra, `publicado` é falso. */
-export function montarPregao(compras: unknown[], linhasItens: unknown[]) {
+const digitos = (value: unknown) => String(value ?? '').replace(/\D/g, '').replace(/^0+/, '');
+
+/** Compara só os dígitos: "7086/2026" e "07086/2026" são o mesmo processo. */
+export function mesmoProcesso(a: unknown, b: unknown): boolean {
+  const da = digitos(a);
+  return da.length >= 6 && da === digitos(b);
+}
+
+const cancelada = (compra: Raw) => /revogad|anulad/i.test(texto(compra.situacaoCompraNomePncp) ?? '');
+const maisRecente = (campo: string) => (a: Raw, b: Raw) => (texto(b[campo]) ?? '').localeCompare(texto(a[campo]) ?? '');
+
+export type LigacaoPregao = { compra: Raw; ligacao: 'numero-e-processo' | 'numero' | 'processo' };
+
+/** Compra com o número da IRP; o processo igual confirma a ligação. */
+export function ligarPorNumero(compras: unknown[], processoIrp: string | null): LigacaoPregao | null {
   const compra = (compras as Raw[])
     .filter((row) => row && row.contratacaoExcluida !== true)
-    .sort((a, b) => (texto(b.dataAtualizacaoPncp) ?? '').localeCompare(texto(a.dataAtualizacaoPncp) ?? ''))[0];
-  const linhas = compra ? itensAtuais(linhasItens as Raw[]) : [];
+    .sort(maisRecente('dataAtualizacaoPncp'))[0];
+  if (!compra) return null;
+  return { compra, ligacao: mesmoProcesso(processoIrp, compra.processo) ? 'numero-e-processo' : 'numero' };
+}
+
+/** Falta a compra com o número da IRP, ou ela foi cancelada e pode ter sido refeita com outro. */
+export function precisaProcurarPorProcesso(ligada: LigacaoPregao | null): boolean {
+  return !ligada || cancelada(ligada.compra);
+}
+
+/** Entre as compras da UASG, a do mesmo processo: primeiro as não canceladas, depois a mais recente. */
+export function ligarPorProcesso(comprasDaUasg: unknown[], processoIrp: string | null): LigacaoPregao | null {
+  const compra = (comprasDaUasg as Raw[])
+    .filter((row) => row && row.contratacaoExcluida !== true && mesmoProcesso(processoIrp, row.processo))
+    .sort((a, b) => Number(cancelada(a)) - Number(cancelada(b)) || maisRecente('dataPublicacaoPncp')(a, b))[0];
+  return compra ? { compra, ligacao: 'processo' } : null;
+}
+
+/** Colunas de `irp_pregoes` a partir da compra encontrada e dos itens dela. */
+export function montarPregao({ compra, ligacao }: LigacaoPregao, linhasItens: unknown[]) {
+  const linhas = itensAtuais(linhasItens as Raw[]);
   const contar = (codigo: string) => linhas.filter((row) => String(row.situacaoCompraItem) === codigo).length;
-  const situacaoCompra = texto(compra?.situacaoCompraNomePncp);
   const itens: ItemPregao[] = linhas.map((row) => ({
     numero: (numero(row.numeroItemCompra) ?? numero(row.numeroItemPncp))!,
     descricao: texto(row.descricaoResumida),
@@ -75,24 +110,26 @@ export function montarPregao(compras: unknown[], linhasItens: unknown[]) {
   }));
 
   return {
-    publicado: Boolean(compra),
-    modalidade: texto(compra?.modalidadeNome),
-    numero_controle_pncp: texto(compra?.numeroControlePNCP),
-    processo: texto(compra?.processo),
-    objeto: texto(compra?.objetoCompra),
-    situacao_compra: situacaoCompra,
-    valor_estimado: numero(compra?.valorTotalEstimado),
-    valor_homologado: numero(compra?.valorTotalHomologado),
-    data_publicacao: texto(compra?.dataPublicacaoPncp),
-    data_abertura_propostas: texto(compra?.dataAberturaPropostaPncp),
-    data_encerramento_propostas: texto(compra?.dataEncerramentoPropostaPncp),
+    publicado: true,
+    id_compra: texto(compra.idCompra),
+    ligacao,
+    modalidade: texto(compra.modalidadeNome),
+    numero_controle_pncp: texto(compra.numeroControlePNCP),
+    processo: texto(compra.processo),
+    objeto: texto(compra.objetoCompra),
+    situacao_compra: texto(compra.situacaoCompraNomePncp),
+    valor_estimado: numero(compra.valorTotalEstimado),
+    valor_homologado: numero(compra.valorTotalHomologado),
+    data_publicacao: texto(compra.dataPublicacaoPncp),
+    data_abertura_propostas: texto(compra.dataAberturaPropostaPncp),
+    data_encerramento_propostas: texto(compra.dataEncerramentoPropostaPncp),
     total_itens: linhas.length,
     itens_homologados: contar(ITEM_HOMOLOGADO),
     itens_desertos: contar(ITEM_DESERTO),
     itens_fracassados: contar(ITEM_FRACASSADO),
     itens_cancelados: contar(ITEM_CANCELADO),
     itens,
-    encerrado: /revogad|anulad/i.test(situacaoCompra ?? '')
+    encerrado: cancelada(compra)
       || (linhas.length > 0 && contar(ITEM_EM_ANDAMENTO) === 0),
   };
 }

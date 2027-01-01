@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { getPregaoNome, getPregaoPncpUrl, getPregaoSituacao, type IrpPregao } from '@/lib/irpPregao';
-import { idCompraDaIrp, montarPregao } from '../../../supabase/functions/_shared/irp_pregao';
+import { getNumeroDaCompra, getPregaoNome, getPregaoPncpUrl, getPregaoSituacao, type IrpPregao } from '@/lib/irpPregao';
+import { idCompraDaIrp, ligarPorNumero, ligarPorProcesso, montarPregao, precisaProcurarPorProcesso } from '../../../supabase/functions/_shared/irp_pregao';
 
 const compra = (extra = {}) => ({
+  idCompra: '07000805001312026',
   modalidadeNome: 'Pregão - Eletrônico', numeroControlePNCP: '05792645000128-1-000067/2026', processo: '6422/2026',
   objetoCompra: 'Copa e cozinha', situacaoCompraNomePncp: 'Divulgada no PNCP', valorTotalEstimado: 164847.03,
   valorTotalHomologado: 93781.2, dataPublicacaoPncp: '2026-09-14T04:00:15', dataAtualizacaoPncp: '2026-09-14T04:00:15',
@@ -14,8 +15,9 @@ const item = (numeroItemCompra: number, situacaoCompraItem: string, situacaoComp
   numeroItemCompra, situacaoCompraItem, situacaoCompraItemNome, dataAtualizacaoPncp, descricaoResumida: 'Copo', quantidade: 160,
   valorUnitarioEstimado: 5.54, orcamentoSigiloso: false, ...extra,
 });
+const ligada = (extra = {}) => ligarPorNumero([compra(extra)], '6422/2026')!;
 const pregao = (extra: Partial<IrpPregao> = {}): IrpPregao => ({
-  irpKey: 'k', numero: '131/2026', publicado: true, modalidade: 'Pregão - Eletrônico', numeroControlePncp: null, processo: null,
+  irpKey: 'k', numero: '131/2026', ligacao: 'numero-e-processo', processoIrp: null, publicado: true, modalidade: 'Pregão - Eletrônico', numeroControlePncp: null, processo: null,
   objeto: null, situacaoCompra: 'Divulgada no PNCP', valorEstimado: null, valorHomologado: null, dataPublicacao: null,
   dataAberturaPropostas: '2026-09-14T08:00:00', dataEncerramentoPropostas: '2026-09-29T09:00:00', totalItens: 3,
   itensHomologados: 0, itensDesertos: 0, itensFracassados: 0, itensCancelados: 0, verificadoEm: null, ...extra,
@@ -29,23 +31,40 @@ describe('pregão gerado pela IRP', () => {
     expect(idCompraDaIrp('070008', 2026, 1, 'Inexigibilidade de licitação')).toBe('07000807000012026');
   });
 
+  it('confirma pelo processo e procura por ele quando o número não serve', () => {
+    expect(ligarPorNumero([compra()], '06422/2026')?.ligacao).toBe('numero-e-processo');
+    expect(ligarPorNumero([compra()], '999/2025')?.ligacao).toBe('numero');
+    expect(ligarPorNumero([], '6422/2026')).toBeNull();
+    expect(precisaProcurarPorProcesso(null)).toBe(true);
+    expect(precisaProcurarPorProcesso(ligada())).toBe(false);
+    expect(precisaProcurarPorProcesso(ligada({ situacaoCompraNomePncp: 'Revogada' }))).toBe(true);
+
+    const daUasg = [
+      compra({ idCompra: 'outro', processo: '7777/2026', dataPublicacaoPncp: '2026-12-01' }),
+      compra({ idCompra: 'revogada', situacaoCompraNomePncp: 'Revogada', dataPublicacaoPncp: '2026-11-01' }),
+      compra({ idCompra: 'refeita', processo: '06422/2026', dataPublicacaoPncp: '2026-10-01' }),
+    ];
+    expect(ligarPorProcesso(daUasg, '6422/2026')).toMatchObject({ ligacao: 'processo', compra: { idCompra: 'refeita' } });
+    expect(ligarPorProcesso(daUasg, '12')).toBeNull();
+    expect(ligarPorProcesso([compra({ processo: '12' })], '12')).toBeNull();
+  });
+
   it('conta cada item uma vez, com a situação mais recente', () => {
     const linhas = [
       item(2, '5', 'Fracassado', '2026-12-01T10:00:00'),
       item(1, '2', 'Homologado', '2026-12-03T15:31:53', { nomeFornecedor: 'DESK CLEAR', valorUnitarioResultado: 4.45 }),
       item(1, '1', 'Em andamento', '2026-09-14T04:01:31'),
     ];
-    const row = montarPregao([compra()], linhas);
+    const row = montarPregao(ligada(), linhas);
     expect(row).toMatchObject({ publicado: true, total_itens: 2, itens_homologados: 1, itens_fracassados: 1, encerrado: true });
     expect(row.itens[0]).toMatchObject({ numero: 1, situacao: 'Homologado', fornecedor: 'DESK CLEAR', valorUnitarioHomologado: 4.45 });
-    expect(montarPregao([compra()], [item(1, '1', 'Em andamento', 'x')]).encerrado).toBe(false);
-    expect(montarPregao([compra({ situacaoCompraNomePncp: 'Revogada' })], []).encerrado).toBe(true);
-    expect(montarPregao([], [])).toMatchObject({ publicado: false, encerrado: false, total_itens: 0 });
+    expect(montarPregao(ligada(), [item(1, '1', 'Em andamento', 'x')]).encerrado).toBe(false);
+    expect(montarPregao(ligada({ situacaoCompraNomePncp: 'Revogada' }), []).encerrado).toBe(true);
   });
 
   it('traduz a situação do pregão', () => {
     const em = (iso: string) => Date.parse(iso);
-    expect(getPregaoSituacao(pregao({ publicado: false })).label).toBe('Não publicado');
+    expect(getPregaoSituacao(pregao({ publicado: false })).label).toBe('Ainda não localizado');
     expect(getPregaoSituacao(pregao({ situacaoCompra: 'Revogada' })).label).toBe('Revogado');
     expect(getPregaoSituacao(pregao({ situacaoCompra: 'Suspensa' })).label).toBe('Suspenso');
     // 08:59 e 09:01 no horário de Brasília
@@ -58,7 +77,9 @@ describe('pregão gerado pela IRP', () => {
     expect(getPregaoSituacao(pregao({ itensDesertos: 1, itensFracassados: 2 })).label).toBe('Sem vencedor');
   });
 
-  it('monta o nome e o link do PNCP', () => {
+  it('monta o número, o nome e o link do PNCP', () => {
+    expect(getNumeroDaCompra('07000805001312026')).toBe('131/2026');
+    expect(getNumeroDaCompra(null)).toBeNull();
     expect(getPregaoNome({ modalidade: 'Pregão - Eletrônico' })).toBe('Pregão');
     expect(getPregaoNome({ modalidade: null }, 'Dispensa de licitação')).toBe('Dispensa');
     expect(getPregaoPncpUrl('05792645000128-1-000067/2026')).toBe('https://pncp.gov.br/app/editais/05792645000128/2026/67');

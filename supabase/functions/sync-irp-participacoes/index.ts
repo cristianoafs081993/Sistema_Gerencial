@@ -1,7 +1,9 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.94.1';
 import { montarParticipacoes } from '../_shared/irp_participacoes.ts';
-import { idCompraDaIrp, montarPregao } from '../_shared/irp_pregao.ts';
+import {
+  codigoModalidade, idCompraDaIrp, ligarPorNumero, ligarPorProcesso, montarPregao, precisaProcurarPorProcesso,
+} from '../_shared/irp_pregao.ts';
 
 // Procura os campi do IFRN entre os participantes das IRPs de todos os órgãos.
 // A API só responde IRP por IRP, então cada execução atualiza o catálogo do dia
@@ -153,30 +155,71 @@ async function verificarIrp(irp: Irp): Promise<number> {
   return participacoes.length;
 }
 
+/** Compras da UASG na modalidade da IRP, publicadas de 20 dias antes da finalização até um ano depois. */
+async function comprasDaUasg(irp: PregaoPendente, finalizadaEm: string | null): Promise<Record<string, unknown>[]> {
+  const dia = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const inicio = (finalizadaEm ? Date.parse(finalizadaEm.slice(0, 10)) : Date.UTC(irp.ano_irp, 0, 1)) - 20 * 86_400_000;
+  const compras: Record<string, unknown>[] = [];
+  for (let pagina = 1, total = 1; pagina <= total; pagina += 1) {
+    const resposta = await consultar('modulo-contratacoes/1_consultarContratacoes_PNCP_14133', {
+      unidadeOrgaoCodigoUnidade: irp.uasg_gerenciadora,
+      codigoModalidade: Number(codigoModalidade(irp.tipo_contratacao)),
+      dataPublicacaoPncpInicial: dia(inicio),
+      dataPublicacaoPncpFinal: dia(Math.min(Date.now(), inicio + 364 * 86_400_000)),
+      pagina, tamanhoPagina: PAGINA,
+    });
+    compras.push(...(resposta.resultado ?? []));
+    total = Number(resposta.totalPaginas ?? 0);
+  }
+  return compras;
+}
+
 async function verificarPregao(irp: PregaoPendente): Promise<void> {
   const chave = { uasg_gerenciadora: irp.uasg_gerenciadora, ano_irp: irp.ano_irp, sequencial_irp: irp.sequencial_irp };
-  const idCompra = idCompraDaIrp(irp.uasg_gerenciadora, irp.ano_irp, irp.sequencial_irp, irp.tipo_contratacao);
   try {
-    const params = { tipo: 'idCompra', codigo: idCompra };
-    const compras = (await consultar('modulo-contratacoes/1.1_consultarContratacoes_PNCP_14133_Id', params)).resultado ?? [];
+    const { data: gravado, error: erroLeitura } = await admin.from('irp_pregoes')
+      .select('processo_irp, finalizada_em').match(chave).maybeSingle();
+    if (erroLeitura) throw erroLeitura;
+
+    // O número do processo só vem no detalhe da IRP; depois de finalizada ele não muda.
+    let processoIrp: string | null = gravado?.processo_irp ?? null;
+    let finalizadaEm: string | null = gravado?.finalizada_em ?? null;
+    if (!finalizadaEm) {
+      const detalhe = (await consultar('modulo-irp/2_consultarIrp', {
+        uasgGerenciadora: irp.uasg_gerenciadora, anoIrp: irp.ano_irp, sequencialIrp: irp.sequencial_irp, pagina: 1, tamanhoPagina: 10,
+      })).resultado?.[0];
+      if (!detalhe) throw new Error('Detalhe da IRP não veio na resposta');
+      processoIrp = detalhe.numeroProcesso ? String(detalhe.numeroProcesso).trim() : null;
+      finalizadaEm = detalhe.dataHoraFinalizacao ? String(detalhe.dataHoraFinalizacao) : null;
+    }
+
+    const mesmoNumero = await consultar('modulo-contratacoes/1.1_consultarContratacoes_PNCP_14133_Id', {
+      tipo: 'idCompra', codigo: idCompraDaIrp(irp.uasg_gerenciadora, irp.ano_irp, irp.sequencial_irp, irp.tipo_contratacao),
+    });
+    let ligada = ligarPorNumero(mesmoNumero.resultado ?? [], processoIrp);
+    if (precisaProcurarPorProcesso(ligada) && processoIrp) {
+      ligada = ligarPorProcesso(await comprasDaUasg(irp, finalizadaEm), processoIrp) ?? ligada;
+    }
+
     const itens: Record<string, unknown>[] = [];
-    for (let pagina = 1, total = compras.length > 0 ? 1 : 0; pagina <= total; pagina += 1) {
+    for (let pagina = 1, total = ligada ? 1 : 0; pagina <= total; pagina += 1) {
       const resposta = await consultar('modulo-contratacoes/2.1_consultarItensContratacoes_PNCP_14133_Id',
-        { ...params, pagina, tamanhoPagina: PAGINA });
+        { tipo: 'idCompra', codigo: String(ligada?.compra.idCompra), pagina, tamanhoPagina: PAGINA });
       itens.push(...(resposta.resultado ?? []));
       total = Number(resposta.totalPaginas ?? 0);
     }
     const agora = new Date().toISOString();
     const { error } = await admin.from('irp_pregoes').upsert({
       // Sem compra na resposta, não apaga uma publicação já gravada (a API às vezes volta vazia).
-      ...chave, id_compra: idCompra, ...(compras.length > 0 ? montarPregao(compras, itens) : {}), verificado_em: agora, proxima_tentativa_em: agora, erro: null,
+      ...chave, processo_irp: processoIrp, finalizada_em: finalizadaEm, ...(ligada ? montarPregao(ligada, itens) : {}),
+      verificado_em: agora, proxima_tentativa_em: agora, erro: null,
     });
     if (error) throw error;
   } catch (error) {
     if (error instanceof PrazoEsgotado) throw error;
     // Mantém a última leitura boa e tenta de novo em 1 hora.
     await admin.from('irp_pregoes').upsert({
-      ...chave, id_compra: idCompra, erro: mensagem(error).slice(0, 300),
+      ...chave, erro: mensagem(error).slice(0, 300),
       proxima_tentativa_em: new Date(Date.now() + 3_600_000).toISOString(),
     });
     throw error;

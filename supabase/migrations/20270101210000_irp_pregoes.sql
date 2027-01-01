@@ -1,12 +1,16 @@
 -- Pregão (ou outra contratação) gerado por cada IRP finalizada com participação do IFRN.
--- A IRP e a compra usam o mesmo número na mesma UASG, então id_compra é calculado, não procurado.
+-- A compra costuma ter o mesmo número da IRP na mesma UASG. Quando não tem (ou foi revogada),
+-- a rotina procura na UASG pelo número do processo. `ligacao` diz como a compra foi encontrada.
 -- Gravado pela Edge Function sync-irp-participacoes na rotina da madrugada.
 
 CREATE TABLE public.irp_pregoes (
   uasg_gerenciadora text NOT NULL,
   ano_irp integer NOT NULL,
   sequencial_irp integer NOT NULL,
-  id_compra text NOT NULL,
+  id_compra text,
+  ligacao text CHECK (ligacao IN ('numero-e-processo', 'numero', 'processo')),
+  processo_irp text,
+  finalizada_em timestamp,
   publicado boolean NOT NULL DEFAULT false,
   modalidade text,
   numero_controle_pncp text,
@@ -50,7 +54,7 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   JOIN public.irp_participacoes_ifrn p USING (uasg_gerenciadora, ano_irp, sequencial_irp)
   LEFT JOIN public.irp_pregoes g USING (uasg_gerenciadora, ano_irp, sequencial_irp)
   WHERE v.situacao ILIKE 'finalizada%'
-    AND (g.id_compra IS NULL OR (
+    AND (g.uasg_gerenciadora IS NULL OR (
       g.proxima_tentativa_em <= now()
       AND (g.verificado_em IS NULL
         OR (g.verificado_em AT TIME ZONE 'America/Fortaleza')::date

@@ -1,6 +1,6 @@
 import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
 import { supabase } from '@/lib/supabase';
-import type { IrpPregao, IrpPregaoItem } from '@/lib/irpPregao';
+import { getNumeroDaCompra, type IrpPregao, type IrpPregaoItem } from '@/lib/irpPregao';
 import {
   buildIrpKey,
   type IrpAcompanhamento,
@@ -89,12 +89,15 @@ export type IrpParticipacoesParams = {
   acompanhadas?: IrpAcompanhamento[];
 };
 
-const PREGAO_COLUNAS = 'uasg_gerenciadora, ano_irp, sequencial_irp, publicado, modalidade, numero_controle_pncp, processo, objeto, situacao_compra, valor_estimado, valor_homologado, data_publicacao, data_abertura_propostas, data_encerramento_propostas, total_itens, itens_homologados, itens_desertos, itens_fracassados, itens_cancelados, verificado_em';
+const PREGAO_COLUNAS = 'uasg_gerenciadora, ano_irp, sequencial_irp, id_compra, ligacao, processo_irp, publicado, modalidade, numero_controle_pncp, processo, objeto, situacao_compra, valor_estimado, valor_homologado, data_publicacao, data_abertura_propostas, data_encerramento_propostas, total_itens, itens_homologados, itens_desertos, itens_fracassados, itens_cancelados, verificado_em';
 
 type IrpPregaoRow = {
   uasg_gerenciadora: string;
   ano_irp: number;
   sequencial_irp: number;
+  id_compra: string | null;
+  ligacao: IrpPregao['ligacao'];
+  processo_irp: string | null;
   publicado: boolean;
   modalidade: string | null;
   numero_controle_pncp: string | null;
@@ -117,7 +120,9 @@ type IrpPregaoRow = {
 function mapPregaoRow(row: IrpPregaoRow): IrpPregao {
   return {
     irpKey: buildIrpKey(row.uasg_gerenciadora, row.ano_irp, row.sequencial_irp),
-    numero: `${row.sequencial_irp}/${row.ano_irp}`,
+    numero: getNumeroDaCompra(row.id_compra),
+    ligacao: row.ligacao,
+    processoIrp: row.processo_irp,
     publicado: row.publicado,
     modalidade: row.modalidade,
     numeroControlePncp: row.numero_controle_pncp,

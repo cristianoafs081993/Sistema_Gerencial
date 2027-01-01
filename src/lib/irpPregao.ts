@@ -11,7 +11,11 @@ export type IrpPregaoItem = {
 /** Pregão gerado por uma IRP finalizada, lido na rotina diária (`irp_pregoes`). */
 export type IrpPregao = {
   irpKey: string;
-  numero: string;
+  /** Número da contratação; nulo enquanto ela não é encontrada. */
+  numero: string | null;
+  /** Como a contratação foi encontrada. Só `numero` (processo diferente) pede conferência. */
+  ligacao: 'numero-e-processo' | 'numero' | 'processo' | null;
+  processoIrp: string | null;
   publicado: boolean;
   modalidade: string | null;
   numeroControlePncp: string | null;
@@ -37,7 +41,7 @@ export type IrpPregaoTone = 'positivo' | 'andamento' | 'negativo' | 'neutro';
 const instante = (value: string | null) => (value ? Date.parse(`${value.slice(0, 19)}-03:00`) : Number.NaN);
 
 export function getPregaoSituacao(pregao: IrpPregao, agora = Date.now()): { label: string; tone: IrpPregaoTone } {
-  if (!pregao.publicado) return { label: 'Não publicado', tone: 'neutro' };
+  if (!pregao.publicado) return { label: 'Ainda não localizado', tone: 'neutro' };
 
   const compra = pregao.situacaoCompra ?? '';
   if (/revogad/i.test(compra)) return { label: 'Revogado', tone: 'negativo' };
@@ -59,6 +63,12 @@ export function getPregaoSituacao(pregao: IrpPregao, agora = Date.now()): { labe
   if (agora < instante(pregao.dataAberturaPropostas)) return { label: 'Publicado', tone: 'andamento' };
   if (agora < instante(pregao.dataEncerramentoPropostas)) return { label: 'Recebendo propostas', tone: 'andamento' };
   return { label: 'Em andamento', tone: 'andamento' };
+}
+
+/** O `idCompra` traz UASG (6), modalidade (2), número (5) e ano (4). */
+export function getNumeroDaCompra(idCompra: string | null): string | null {
+  const match = idCompra?.match(/^\d{8}(\d{5})(\d{4})$/);
+  return match ? `${Number(match[1])}/${match[2]}` : null;
 }
 
 /** "Pregão - Eletrônico" vira "Pregão"; sem compra publicada, usa o tipo informado na IRP. */

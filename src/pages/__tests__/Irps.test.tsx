@@ -374,7 +374,7 @@ describe('Irps page', () => {
 
   it('mostra a situacao do pregao da IRP finalizada e abre o drawer na aba Pregao', async () => {
     const pregao = {
-      irpKey: '070008-2026-131', numero: '131/2026', publicado: true, modalidade: 'Pregão - Eletrônico',
+      irpKey: '070008-2026-131', numero: '131/2026', ligacao: 'numero-e-processo' as const, processoIrp: '6422/2026', publicado: true, modalidade: 'Pregão - Eletrônico',
       numeroControlePncp: '05792645000128-1-000067/2026', processo: '6422/2026', objeto: 'Copa e cozinha', situacaoCompra: 'Divulgada no PNCP',
       valorEstimado: 164847.03, valorHomologado: 93781.2, dataPublicacao: '2026-09-14T04:00:15', dataAberturaPropostas: null,
       dataEncerramentoPropostas: null, totalItens: 34, itensHomologados: 26, itensDesertos: 0, itensFracassados: 8, itensCancelados: 0, verificadoEm: null,

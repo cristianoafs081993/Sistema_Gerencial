@@ -59,7 +59,7 @@ export function IrpPregaoTab({ identity, tipoContratacao }: { identity: IrpIdent
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h3 className="text-base font-semibold text-text-primary">{nome} {pregao.numero}</h3>
+        <h3 className="text-base font-semibold text-text-primary">{pregao.numero ? `${nome} ${pregao.numero}` : nome}</h3>
         <IrpPregaoBadge pregao={pregao} tipoContratacao={tipoContratacao} />
         {pncpUrl ? (
           <a href={pncpUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
@@ -70,10 +70,17 @@ export function IrpPregaoTab({ identity, tipoContratacao }: { identity: IrpIdent
 
       {!pregao.publicado ? (
         <p className="text-sm text-muted-foreground">
-          A IRP foi finalizada, mas o órgão ainda não publicou a contratação com este número.
+          A IRP foi finalizada, mas ainda não há contratação publicada com o mesmo número
+          {pregao.processoIrp ? ` nem com o processo ${pregao.processoIrp}` : ''}. A busca é repetida todo dia.
         </p>
       ) : (
         <>
+          {pregao.ligacao === 'numero' ? (
+            <p className="text-sm text-warning">
+              Confira: a contratação tem o mesmo número da IRP, mas outro processo
+              {pregao.processoIrp ? ` (na IRP, ${pregao.processoIrp})` : ''}.
+            </p>
+          ) : null}
           {pregao.objeto ? <p className="text-sm leading-6 text-text-primary">{pregao.objeto}</p> : null}
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
             <Campo label="Publicação" value={formatDataHoraCurta(pregao.dataPublicacao)} />
