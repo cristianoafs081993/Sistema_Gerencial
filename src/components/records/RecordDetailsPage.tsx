@@ -1,9 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 /** A content page inside the existing shell; the parent keeps its filtered list mounted. */
-export function RecordDetailsPage({ children, backLabel, onBack, breadcrumb, backInHeader = false }: {
+export function RecordDetailsPage({ children, backLabel, onBack, breadcrumb, backInHeader = false, flatOnMobile = false }: {
   children: ReactNode;
   backLabel: string;
   onBack: () => void;
@@ -11,6 +12,8 @@ export function RecordDetailsPage({ children, backLabel, onBack, breadcrumb, bac
   breadcrumb?: { parent: string; current: string };
   /** O próprio conteúdo traz o botão de voltar (ex.: seta ao lado do título); a página não desenha trilha nem botão. */
   backInHeader?: boolean;
+  /** No celular, tira a moldura externa para o conteúdo não virar cartão dentro de cartão. */
+  flatOnMobile?: boolean;
 }) {
   const backRef = useRef<HTMLButtonElement>(null);
   const returnTarget = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -50,7 +53,10 @@ export function RecordDetailsPage({ children, backLabel, onBack, breadcrumb, bac
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />{backLabel}
       </Button>
     )}
-    <div className="overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-sm">
+    <div className={cn(
+      'overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-sm',
+      flatOnMobile && 'max-sm:overflow-visible max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:shadow-none',
+    )}>
       {children}
     </div>
   </section>;
