@@ -715,24 +715,6 @@ export type IrpParticipacaoResumo = {
   ultimoRegistro: string | null;
 };
 
-/**
- * Aceita codigos como "160455-73/2026", "160455 73/2026" ou "160455-00073/2026"
- * e devolve a chave estruturada da IRP para acompanhamento manual.
- */
-export function parseIrpCodigoManual(
-  input: string,
-): { uasgGerenciadora: string; sequencialIrp: number; anoIrp: number } | null {
-  const trimmed = String(input ?? '').trim();
-  const match = trimmed.match(/^(\d{6})[\s\-/:]+(\d{1,6})\/(\d{4})$/);
-  if (!match) return null;
-  const uasgGerenciadora = match[1];
-  const sequencialIrp = Number(match[2]);
-  const anoIrp = Number(match[3]);
-  if (!Number.isInteger(sequencialIrp) || sequencialIrp <= 0) return null;
-  if (!Number.isInteger(anoIrp) || anoIrp < 2000 || anoIrp > 2100) return null;
-  return { uasgGerenciadora, sequencialIrp, anoIrp };
-}
-
 export function buildParticipacaoResumo(
   irp: IrpResumo,
   manifestacoes: IrpManifestacao[],

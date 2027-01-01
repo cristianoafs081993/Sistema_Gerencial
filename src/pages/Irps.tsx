@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -7,7 +7,6 @@ import {
   Bookmark,
   BookmarkCheck,
   Loader2,
-  Plus,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -40,7 +39,6 @@ import {
   matchesIrpSearch,
   mesclarParticipacoes,
   normalizeIrpUasg,
-  parseIrpCodigoManual,
   parseIrpKey,
   type IrpParticipacaoResumo,
   type IrpResumo,
@@ -161,10 +159,6 @@ export default function Irps() {
   const [ano, setAno] = useState<string>(String(currentYear));
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-
-  // Acompanhar IRP externa manualmente
-  const [codigoExterno, setCodigoExterno] = useState('');
-  const [codigoErro, setCodigoErro] = useState<string | null>(null);
 
   // Filtros avancados
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -409,23 +403,6 @@ export default function Irps() {
     }
   };
 
-  const handleSeguirPorCodigo = async (event: FormEvent) => {
-    event.preventDefault();
-    const parsed = parseIrpCodigoManual(codigoExterno);
-    if (!parsed) {
-      setCodigoErro('Use o formato UASG-nº/ano, por exemplo 160455-73/2026.');
-      return;
-    }
-    setCodigoErro(null);
-    await seguirMutation.mutateAsync({
-      uasgGerenciadora: parsed.uasgGerenciadora,
-      anoIrp: parsed.anoIrp,
-      sequencialIrp: parsed.sequencialIrp,
-      numeroIrp: `${parsed.sequencialIrp}/${parsed.anoIrp}`,
-    });
-    setCodigoExterno('');
-  };
-
   // Listagem geral (IFRN / Abertas / Consulta geral)
   const rawRows = irpsQuery.data?.resultado ?? [];
   const filteredRows = useMemo(
@@ -443,8 +420,8 @@ export default function Irps() {
 
   // Listagem de participacoes da UASG
   const rawParticipacoes = useMemo(
-    () => mesclarParticipacoes(gravadasQuery.data?.resultado ?? [], participacoesQuery.data?.resultado ?? [], acompanhadasKeys),
-    [acompanhadasKeys, gravadasQuery.data?.resultado, participacoesQuery.data?.resultado],
+    () => mesclarParticipacoes(gravadasQuery.data ?? [], participacoesQuery.data?.resultado ?? [], acompanhadasKeys),
+    [acompanhadasKeys, gravadasQuery.data, participacoesQuery.data?.resultado],
   );
   // As gravadas aparecem na hora; a consulta ao Compras.gov completa a lista quando responder.
   const participacoesCarregando = rawParticipacoes.length === 0
@@ -679,46 +656,7 @@ export default function Irps() {
           </div>
         ) : null}
 
-        {isParticipacoes ? (
-          <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="text-xs text-muted-foreground">
-              Busca diária nas IRPs de todo o Brasil.
-              {gravadasQuery.data ? (
-                <span className="ml-1 font-medium text-text-secondary">
-                  ({gravadasQuery.data.totalVerificadas.toLocaleString('pt-BR')} IRP(s) verificada(s)
-                  {gravadasQuery.data.verificadaEm
-                    ? `, última em ${new Date(gravadasQuery.data.verificadaEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`
-                    : ''})
-                </span>
-              ) : null}
-            </div>
-            <form onSubmit={handleSeguirPorCodigo} className="flex flex-col gap-1 sm:flex-row sm:items-center">
-              <div className="flex items-center gap-2">
-                <Input
-                  value={codigoExterno}
-                  onChange={(event) => {
-                    setCodigoExterno(event.target.value);
-                    if (codigoErro) setCodigoErro(null);
-                  }}
-                  placeholder="Acompanhar IRP externa (ex.: 160455-73/2026)"
-                  aria-label="Código da IRP externa para acompanhar"
-                  className="h-9 w-full text-xs sm:w-72"
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="outline"
-                  className="h-9 shrink-0 gap-1.5"
-                  disabled={seguirMutation.isPending || !codigoExterno.trim()}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Acompanhar
-                </Button>
-              </div>
-              {codigoErro ? <span className="text-[11px] text-destructive">{codigoErro}</span> : null}
-            </form>
-          </div>
-        ) : showAdvanced ? (
+        {!isParticipacoes && showAdvanced ? (
           <div className="mt-3 grid gap-3 border-t border-border/70 pt-3 md:grid-cols-2 xl:grid-cols-6">
             <FilterField label="Modalidade">
               <Input
@@ -872,7 +810,7 @@ export default function Irps() {
               ) : visibleParticipacoes.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
-                    Nenhuma manifestação encontrada para a UASG {campusParticipante} neste filtro. Uma manifestação recente em outro órgão aparece após a próxima busca diária; para vê-la antes, informe o código da IRP acima (ex.: 160455-73/2026).
+                    Nenhuma manifestação encontrada para a UASG {campusParticipante} neste filtro. Uma manifestação recente em outro órgão aparece após a próxima busca diária.
                   </TableCell>
                 </TableRow>
               ) : visibleParticipacoes.map((item) => {

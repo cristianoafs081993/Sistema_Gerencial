@@ -22,7 +22,6 @@ import {
   normalizeIrpUasg,
   normalizeIrpUf,
   normalizeUasgCodePadded,
-  parseIrpCodigoManual,
   parseIrpKey,
   resumirManifestacoes,
   sortIrpsByAberturaDesc,
@@ -238,21 +237,7 @@ describe('irpsCompras helpers', () => {
     });
   });
 
-  it('interpreta codigo manual de IRP e consolida participacao da UASG', () => {
-    expect(parseIrpCodigoManual('160455-73/2026')).toEqual({
-      uasgGerenciadora: '160455',
-      sequencialIrp: 73,
-      anoIrp: 2026,
-    });
-    expect(parseIrpCodigoManual('160455 00073/2026')).toEqual({
-      uasgGerenciadora: '160455',
-      sequencialIrp: 73,
-      anoIrp: 2026,
-    });
-    expect(parseIrpCodigoManual('16045-73/2026')).toBeNull();
-    expect(parseIrpCodigoManual('160455-0/2026')).toBeNull();
-    expect(parseIrpCodigoManual('invalido')).toBeNull();
-
+  it('consolida participacao da UASG', () => {
     const irp = mapIrpResumo({
       uasgGerenciadora: '158366',
       anoIrp: 2026,

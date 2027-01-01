@@ -287,7 +287,7 @@ describe('Irps page', () => {
     mockedService.listLocaisEntregaManifestacao.mockResolvedValue({ resultado: [localManifestacaoMock], totalRegistros: 1, totalPaginas: 1, paginasRestantes: 0 });
     mockedService.listAcompanhamentos.mockResolvedValue([acompanhamentoMock]);
     mockedService.listParticipacoes.mockResolvedValue({ resultado: [participacaoMock], totalVerificadas: 14 });
-    mockedService.listParticipacoesGravadas.mockResolvedValue({ resultado: [], totalVerificadas: 5201, verificadaEm: '2027-01-01T08:00:00Z' });
+    mockedService.listParticipacoesGravadas.mockResolvedValue([]);
     mockedService.seguirIrp.mockResolvedValue(acompanhamentoMock);
     mockedService.deixarDeSeguirIrp.mockResolvedValue(undefined);
   });
@@ -355,26 +355,21 @@ describe('Irps page', () => {
 
   it('mostra participacoes de outros orgaos gravadas pela varredura mesmo se o Compras.gov nao responder', async () => {
     mockedService.listParticipacoes.mockRejectedValue(new Error('timeout'));
-    mockedService.listParticipacoesGravadas.mockResolvedValue({
-      resultado: [{
-        ...participacaoMock,
-        origem: 'externa',
-        irp: { ...participacaoMock.irp, key: '160455-2026-73', uasgGerenciadora: '160455', nomeUasgGerenciadora: 'BATALHAO', sequencialIrp: 73, numeroIrp: '73/2026', titulo: 'Gêneros alimentícios' },
-      }],
-      totalVerificadas: 5201,
-      verificadaEm: '2027-01-01T08:00:00Z',
-    });
+    mockedService.listParticipacoesGravadas.mockResolvedValue([{
+      ...participacaoMock,
+      origem: 'externa',
+      irp: { ...participacaoMock.irp, key: '160455-2026-73', uasgGerenciadora: '160455', nomeUasgGerenciadora: 'BATALHAO', sequencialIrp: 73, numeroIrp: '73/2026', titulo: 'Gêneros alimentícios' },
+    }]);
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Minhas participações' }));
 
     expect(await screen.findByText('Gêneros alimentícios')).toBeInTheDocument();
     expect(screen.getByText('Externa')).toBeInTheDocument();
-    expect(screen.getByText(/5\.201 IRP\(s\) verificada\(s\)/)).toBeInTheDocument();
     expect(await screen.findByText(/a lista mostra a última verificação diária/, undefined, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText('Gêneros alimentícios')).toBeInTheDocument();
   });
 
-  it('exibe Minhas participacoes da UASG, permite acompanhar IRP externa e abre o drawer ja na aba Manifestacoes', async () => {
+  it('exibe Minhas participacoes da UASG e abre o drawer ja na aba Manifestacoes', async () => {
     renderPage();
 
     fireEvent.click(screen.getByRole('button', { name: 'Minhas participações' }));
@@ -387,17 +382,8 @@ describe('Irps page', () => {
     expect(screen.getByText('2 aceita(s)')).toBeInTheDocument();
     expect(screen.getByText('1 em análise')).toBeInTheDocument();
 
-    // Acompanhar IRP externa por codigo manual
-    const codigoInput = screen.getByLabelText('Código da IRP externa para acompanhar');
-    fireEvent.change(codigoInput, { target: { value: '160455-73/2026' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Acompanhar$/i }));
-
-    await waitFor(() => expect(mockedService.seguirIrp).toHaveBeenCalledWith(expect.objectContaining({
-      campusUasg: '158366',
-      uasgGerenciadora: '160455',
-      anoIrp: 2026,
-      sequencialIrp: 73,
-    })));
+    expect(screen.queryByLabelText('Código da IRP externa para acompanhar')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Busca diária/)).not.toBeInTheDocument();
 
     // Clicar numa participacao abre o drawer direto na aba Manifestacoes pre-filtrada na UASG do campus
     fireEvent.click(screen.getByText('12/2026'));
