@@ -3,6 +3,7 @@ import {
   calcularVigencia,
   compararContratos,
   contratoVisivelPorPadrao,
+  isContratoTipoEmpenho,
   faturaPendente,
   valorTotalDoHistorico,
 } from '../lib/contratosRules';
@@ -94,6 +95,7 @@ async function carregarContratosVisiveis(campusUasg: string, hoje: Date): Promis
   ).flat();
 
   return contratos.filter((c) =>
+    !isContratoTipoEmpenho(c.numero) &&
     contratoVisivelPorPadrao(c.vigencia_fim_derivada ?? c.vigencia_fim, c.situacao_derivada ?? c.situacao, hoje),
   );
 }

@@ -27,7 +27,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getAuthUserMatricula, permissionMatchesAuthUser } from '@/lib/terceirizadoIdentity';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getRapBaseVigente, getRapLiquidadoNoAno, getRapReferenceYear, getRapSaldoAtual } from '@/utils/rapMetrics';
-import { buildEmpenhoLookupKeys, normalizeContratoNumero, shouldIgnoreContratoNumero } from '@/utils/contratosSync';
+import { buildEmpenhoLookupKeys, isContratoTipoEmpenho, normalizeContratoNumero, shouldIgnoreContratoNumero } from '@/utils/contratosSync';
 import { getValorTotalFromHistorico } from '@/utils/contratosApiHistorico';
 import { isContratoApiCampusEmpenho } from '@/utils/contratosApiStatus';
 import { contratosApiService, type ContratoApiDetails, type ContratoApiEmpenhoRow, type ContratoApiHistoricoRow, type ContratoApiRow, type ContratoApiSyncRun, type ContratoApiFaturaRow } from '@/services/contratosApi';
@@ -357,6 +357,7 @@ export default function Contratos() {
       return contratos
         .filter((contrato) =>
           !shouldIgnoreContratoNumero(contrato.numero) &&
+          !isContratoTipoEmpenho(contrato.numero) &&
           (allowedLocalContractIds === null || allowedLocalContractIds.has(contrato.id)),
         )
         .map((contrato) => ({
@@ -374,7 +375,7 @@ export default function Contratos() {
     }
 
     return apiContratos
-      .filter((contrato) => !shouldIgnoreContratoNumero(contrato.numero))
+      .filter((contrato) => !shouldIgnoreContratoNumero(contrato.numero) && !isContratoTipoEmpenho(contrato.numero))
       .map((apiContrato) => {
         const localContrato = localContratoByNumero.get(normalizeContratoNumero(apiContrato.numero));
         return {

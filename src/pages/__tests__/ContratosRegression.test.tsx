@@ -636,6 +636,19 @@ describe('Contratos regressions', () => {
     expect(screen.queryByText(/sem empenho em/i)).not.toBeInTheDocument();
   });
 
+  it('não lista nem conta empenho cadastrado como contrato', async () => {
+    const [contrato] = await mockedContratosApiService.getContratosApi();
+    const vigente = { ...contrato, vigencia_fim_derivada: '2027-05-31', situacao_derivada: true };
+    mockedContratosApiService.getContratosApi.mockResolvedValueOnce([
+      { ...vigente, id: 'contrato-real', numero: '00349/2024' },
+      { ...vigente, id: 'contrato-empenho', numero: '2026NE000093' },
+    ]);
+    renderContratos();
+    expect(await screen.findByText('00349/2024')).toBeInTheDocument();
+    expect(screen.queryByText('2026NE000093')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Vigentes\s*1$/ })).toBeInTheDocument();
+  });
+
   it('não mostra a coluna de pago no ano, só o saldo a liquidar', async () => {
     renderContratos();
     expect(await screen.findByRole('columnheader', { name: /saldo a liquidar/i })).toBeInTheDocument();

@@ -6,6 +6,9 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Empenhos fora da tela de Contratos (01/01/2027, site e app mobile):
+- `src/utils/__tests__/contratosSync.test.ts`, `src/pages/__tests__/ContratosRegression.test.tsx` e `src/test/mobile-contratos.test.ts`: instrumento do tipo "Empenho" (número de NE) não aparece na lista nem nas contagens.
+
 Contratos sem o selo de falta de empenho (01/01/2027):
 - `src/pages/__tests__/ContratosRegression.test.tsx`: contrato vigente sem NE do exercício não mostra "Sem empenho em <ano>" na lista; a tabela não tem a coluna "Pago em <ano>".
 - `src/components/__tests__/HeaderSyncStatus.test.tsx`: o aviso de atualização do cabeçalho (Contratos, Atas e Pregões) some abaixo de `md` e corta o texto longo com o completo no `title`.
