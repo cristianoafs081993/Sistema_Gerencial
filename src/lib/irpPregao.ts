@@ -1,3 +1,5 @@
+import { getIrpSituacaoTone, type IrpResumo } from '@/lib/irpsCompras';
+
 export type IrpPregaoItem = {
   numero: number;
   descricao: string | null;
@@ -63,6 +65,27 @@ export function getPregaoSituacao(pregao: IrpPregao, agora = Date.now()): { labe
   if (agora < instante(pregao.dataAberturaPropostas)) return { label: 'Publicado', tone: 'andamento' };
   if (agora < instante(pregao.dataEncerramentoPropostas)) return { label: 'Recebendo propostas', tone: 'andamento' };
   return { label: 'Em andamento', tone: 'andamento' };
+}
+
+const DIAS_APOS_RESULTADO = 180;
+
+/**
+ * Regra do período "Em acompanhamento", que não depende da virada do ano. Fica a IRP seguida, a não
+ * finalizada, a finalizada com pregão sem resultado e a que teve resultado há pouco (180 dias desde o fim
+ * das propostas, única data disponível). Sem pregão localizado, vale até o fim do ano seguinte ao da IRP.
+ */
+export function mereceAcompanhamento(
+  irp: Pick<IrpResumo, 'anoIrp' | 'situacao'>,
+  pregao: IrpPregao | undefined,
+  seguida: boolean,
+  agora = Date.now(),
+): boolean {
+  if (seguida || getIrpSituacaoTone(irp.situacao) !== 'finished') return true;
+  if (!pregao?.publicado) return irp.anoIrp >= new Date(agora).getUTCFullYear() - 1;
+  const { tone } = getPregaoSituacao(pregao, agora);
+  if (tone !== 'positivo' && tone !== 'negativo') return true;
+  const referencia = instante(pregao.dataEncerramentoPropostas ?? pregao.dataPublicacao);
+  return agora - referencia <= DIAS_APOS_RESULTADO * 86_400_000;
 }
 
 /** O `idCompra` traz UASG (6), modalidade (2), número (5) e ano (4). */

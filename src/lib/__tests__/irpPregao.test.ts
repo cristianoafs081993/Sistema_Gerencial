@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getNumeroDaCompra, getPregaoNome, getPregaoPncpUrl, getPregaoSituacao, type IrpPregao } from '@/lib/irpPregao';
+import { getNumeroDaCompra, getPregaoNome, getPregaoPncpUrl, getPregaoSituacao, mereceAcompanhamento, type IrpPregao } from '@/lib/irpPregao';
 import { idCompraDaIrp, ligarPorNumero, ligarPorProcesso, montarPregao, precisaProcurarPorProcesso } from '../../../supabase/functions/_shared/irp_pregao';
 
 const compra = (extra = {}) => ({
@@ -21,6 +21,29 @@ const pregao = (extra: Partial<IrpPregao> = {}): IrpPregao => ({
   objeto: null, situacaoCompra: 'Divulgada no PNCP', valorEstimado: null, valorHomologado: null, dataPublicacao: null,
   dataAberturaPropostas: '2026-09-14T08:00:00', dataEncerramentoPropostas: '2026-09-29T09:00:00', totalItens: 3,
   itensHomologados: 0, itensDesertos: 0, itensFracassados: 0, itensCancelados: 0, verificadoEm: null, ...extra,
+});
+
+describe('período "Em acompanhamento"', () => {
+  const hoje = Date.parse('2027-01-01T12:00:00-03:00');
+  const finalizada = { anoIrp: 2026, situacao: 'Finalizada' };
+  const merece = (irp: { anoIrp: number; situacao: string }, p?: IrpPregao, seguida = false) => mereceAcompanhamento(irp, p, seguida, hoje);
+
+  it('a virada do ano não tira IRP aberta nem pregão sem resultado', () => {
+    expect(merece({ anoIrp: 2025, situacao: 'Aberta' })).toBe(true);
+    expect(merece(finalizada)).toBe(true);
+    expect(merece(finalizada, pregao({ publicado: false }))).toBe(true);
+    expect(merece(finalizada, pregao({ itensHomologados: 1 }))).toBe(true);
+    expect(merece({ anoIrp: 2025, situacao: 'Finalizada' })).toBe(false);
+  });
+
+  it('o resultado continua à vista por um tempo e depois sai, menos nas IRPs seguidas', () => {
+    const recente = pregao({ itensHomologados: 3, dataEncerramentoPropostas: '2026-11-20T09:00:00' });
+    const antigo = pregao({ itensHomologados: 3, dataEncerramentoPropostas: '2026-03-20T09:00:00' });
+    expect(merece(finalizada, recente)).toBe(true);
+    expect(merece(finalizada, antigo)).toBe(false);
+    expect(merece(finalizada, antigo, true)).toBe(true);
+    expect(merece(finalizada, pregao({ situacaoCompra: 'Revogada', dataEncerramentoPropostas: null, dataPublicacao: '2026-03-20T09:00:00' }))).toBe(false);
+  });
 });
 
 describe('pregão gerado pela IRP', () => {
