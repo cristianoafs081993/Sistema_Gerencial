@@ -791,8 +791,7 @@ Uso:
   - `locais-item`: consulta `/modulo-irp/4_consultarLocaisEntregaItemIrp` (com filtros `numeroItem`, `uasgEntrega`, `uf` e `municipio`)
   - `manifestacoes`: consulta `/modulo-irp/5_consultarManifestacoesInteresseIrp` (com filtros `idManifestacao`, `numeroItem`, `uasgParticipante` e `situacao`)
   - `locais-manifestacao`: consulta `/modulo-irp/6_consultarLocaisEntregaManifestacaoIrp` (`idManifestacao`, `uasgEntrega`, `uf`, `municipio`)
-  - `participacoes`: recebe `uasgParticipante` (6 dígitos), filtros opcionais (`anoIrp`, `situacao`) e lista `acompanhadas` (vinda de `irp_acompanhamentos`); varre as IRPs dos 19 campi do IFRN (`1_consultarIrps`), mescla as IRPs acompanhadas (enriquecendo cada uma via `1_consultarIrps`) e consulta `5_consultarManifestacoesInteresseIrp` filtrando por `uasgParticipante` em concorrência controlada, devolvendo o consolidado de manifestações (`aceitas`, `emAnalise`, `recusadas`, `itensManifestados`, `quantidadeTotal`) por IRP
-  - `verificar-acompanhadas`: acionada pelo cron `monitor-irps-acompanhadas` a cada 30 min (ou sob demanda com `campusUasg` opcional); lê `irp_acompanhamentos` via `SUPABASE_SERVICE_ROLE_KEY`, consulta a situação atual de cada IRP única em `/modulo-irp/1_consultarIrps`, atualiza `ultima_situacao`/`ultima_data_conclusao`/`ultima_verificacao_em` e grava eventos em `irp_status_eventos` quando a situação muda em relação à última conhecida (primeira leitura sem `ultima_situacao` apenas preenche a linha de base sem disparar notificação falsa)
+  - `participacoes`: recebe `uasgParticipante` (6 dígitos), filtros opcionais (`anoIrp`, `situacao`); varre as IRPs dos 19 campi do IFRN (`1_consultarIrps`) e consulta `5_consultarManifestacoesInteresseIrp` filtrando por `uasgParticipante` em concorrência controlada, devolvendo o consolidado de manifestações (`aceitas`, `emAnalise`, `recusadas`, `itensManifestados`, `quantidadeTotal`) por IRP
 
 Observacao:
 

@@ -70,17 +70,16 @@ export function getPregaoSituacao(pregao: IrpPregao, agora = Date.now()): { labe
 const DIAS_APOS_RESULTADO = 180;
 
 /**
- * Regra do período "Em acompanhamento", que não depende da virada do ano. Fica a IRP seguida, a não
+ * Regra do período "Em acompanhamento", que não depende da virada do ano. Fica a IRP não
  * finalizada, a finalizada com pregão sem resultado e a que teve resultado há pouco (180 dias desde o fim
  * das propostas, única data disponível). Sem pregão localizado, vale até o fim do ano seguinte ao da IRP.
  */
 export function mereceAcompanhamento(
   irp: Pick<IrpResumo, 'anoIrp' | 'situacao'>,
   pregao: IrpPregao | undefined,
-  seguida: boolean,
   agora = Date.now(),
 ): boolean {
-  if (seguida || getIrpSituacaoTone(irp.situacao) !== 'finished') return true;
+  if (getIrpSituacaoTone(irp.situacao) !== 'finished') return true;
   if (!pregao?.publicado) return irp.anoIrp >= new Date(agora).getUTCFullYear() - 1;
   const { tone } = getPregaoSituacao(pregao, agora);
   if (tone !== 'positivo' && tone !== 'negativo') return true;

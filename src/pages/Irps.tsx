@@ -1,17 +1,14 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
-  Bookmark,
-  BookmarkCheck,
   Loader2,
   Search,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { toast } from 'sonner';
 
 import { HeaderSubtitle } from '@/components/HeaderParts';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
@@ -106,14 +103,6 @@ function SituacaoBadge({
 }
 
 function ParticipacaoManifestacoesResumo({ item }: { item: IrpParticipacaoResumo }) {
-  if (item.totalManifestacoes === 0) {
-    return (
-      <div className="text-xs text-muted-foreground">
-        Acompanhando · sem manifestação registrada
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-1 text-xs">
       <div className="font-medium text-text-primary tabular-nums">
@@ -142,8 +131,7 @@ function ParticipacaoManifestacoesResumo({ item }: { item: IrpParticipacaoResumo
 }
 
 export default function Irps() {
-  const { userCampus, userOrg } = useAuth();
-  const queryClient = useQueryClient();
+  const { userCampus } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentYear = new Date().getUTCFullYear();
   const yearOptions = useMemo(() => [currentYear, currentYear - 1, currentYear - 2], [currentYear]);
@@ -255,22 +243,6 @@ export default function Irps() {
     : (situacao === TODAS_SITUACOES ? undefined : (situacao as IrpSituacao));
   const anoEfetivo = ano === TODOS_ANOS || emAcompanhamento ? undefined : Number(ano);
 
-  const acompanhamentosQuery = useQuery({
-    queryKey: ['irp-acompanhamentos', campusParticipante],
-    queryFn: () => irpsComprasService.listAcompanhamentos(campusParticipante),
-    staleTime: 2 * 60_000,
-  });
-
-  const acompanhamentos = acompanhamentosQuery.data ?? [];
-  const acompanhadasKeys = useMemo(
-    () => new Set(acompanhamentos.map((item) => item.key)),
-    [acompanhamentos],
-  );
-  const acompanhadasSignature = useMemo(
-    () => acompanhamentos.map((item) => item.key).sort().join(','),
-    [acompanhamentos],
-  );
-
   const queryParams = useMemo(() => ({
     escopoIfrn: isTodoIfrn,
     somenteNoPrazo,
@@ -318,15 +290,13 @@ export default function Irps() {
       campusParticipante,
       anoEfetivo ?? 'todos',
       situacaoEfetiva ?? 'todas',
-      acompanhadasSignature,
     ],
     queryFn: () => irpsComprasService.listParticipacoes({
       uasgParticipante: campusParticipante,
       anoIrp: anoEfetivo,
       situacao: situacaoEfetiva,
-      acompanhadas: acompanhamentos,
     }),
-    enabled: isParticipacoes && !acompanhamentosQuery.isLoading,
+    enabled: isParticipacoes,
     staleTime: 2 * 60_000,
     retry: 1,
   });
@@ -344,77 +314,13 @@ export default function Irps() {
     retry: 1,
   });
 
-  const seguirMutation = useMutation({
-    mutationFn: (input: {
-      uasgGerenciadora: string;
-      anoIrp: number;
-      sequencialIrp: number;
-      numeroIrp?: string | null;
-      nomeUasgGerenciadora?: string | null;
-      titulo?: string | null;
-      situacao?: string | null;
-      dataConclusaoEstimada?: string | null;
-    }) => irpsComprasService.seguirIrp({
-      campusUasg: campusParticipante,
-      orgId: userOrg?.id ?? null,
-      ...input,
-    }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['irp-acompanhamentos', campusParticipante] });
-      void queryClient.invalidateQueries({ queryKey: ['irps-compras-participacoes', campusParticipante] });
-      toast.success('IRP adicionada ao acompanhamento.');
-    },
-    onError: (error) => {
-      toast.error(error instanceof Error ? error.message : 'Não foi possível acompanhar esta IRP.');
-    },
-  });
-
-  const deixarMutation = useMutation({
-    mutationFn: (input: { uasgGerenciadora: string; anoIrp: number; sequencialIrp: number }) =>
-      irpsComprasService.deixarDeSeguirIrp({
-        campusUasg: campusParticipante,
-        ...input,
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['irp-acompanhamentos', campusParticipante] });
-      void queryClient.invalidateQueries({ queryKey: ['irps-compras-participacoes', campusParticipante] });
-      toast.success('IRP removida do acompanhamento.');
-    },
-    onError: (error) => {
-      toast.error(error instanceof Error ? error.message : 'Não foi possível remover o acompanhamento.');
-    },
-  });
-
-  const isMutatingAcompanhamento = seguirMutation.isPending || deixarMutation.isPending;
-
-  const handleToggleAcompanhar = (irp: IrpResumo) => {
-    if (acompanhadasKeys.has(irp.key)) {
-      deixarMutation.mutate({
-        uasgGerenciadora: irp.uasgGerenciadora,
-        anoIrp: irp.anoIrp,
-        sequencialIrp: irp.sequencialIrp,
-      });
-    } else {
-      seguirMutation.mutate({
-        uasgGerenciadora: irp.uasgGerenciadora,
-        anoIrp: irp.anoIrp,
-        sequencialIrp: irp.sequencialIrp,
-        numeroIrp: irp.numeroIrp,
-        nomeUasgGerenciadora: irp.nomeUasgGerenciadora,
-        titulo: irp.titulo,
-        situacao: irp.situacao,
-        dataConclusaoEstimada: irp.dataConclusaoEstimada,
-      });
-    }
-  };
-
   // Listagem geral (IFRN / Abertas / Consulta geral)
   const rawRows = irpsQuery.data?.resultado ?? [];
 
   // Listagem de participacoes da UASG
   const rawParticipacoes = useMemo(
-    () => mesclarParticipacoes(gravadasQuery.data ?? [], participacoesQuery.data?.resultado ?? [], acompanhadasKeys),
-    [acompanhadasKeys, gravadasQuery.data, participacoesQuery.data?.resultado],
+    () => mesclarParticipacoes(gravadasQuery.data ?? [], participacoesQuery.data?.resultado ?? []),
+    [gravadasQuery.data, participacoesQuery.data?.resultado],
   );
   // Pregao gerado por cada IRP finalizada da lista (gravado pela rotina diaria).
   const uasgsFinalizadas = useMemo(
@@ -441,11 +347,11 @@ export default function Irps() {
 
   const filteredRows = useMemo(
     () => rawRows.filter((row) => {
-      if (emAcompanhamento && !mereceAcompanhamento(row, pregoes.get(row.key), acompanhadasKeys.has(row.key))) return false;
+      if (emAcompanhamento && !mereceAcompanhamento(row, pregoes.get(row.key))) return false;
       if (somenteNoPrazo && isIrpPrazoEncerrado(row)) return false;
       return search ? matchesIrpSearch(row, search) : true;
     }),
-    [acompanhadasKeys, emAcompanhamento, pregoes, rawRows, search, somenteNoPrazo],
+    [emAcompanhamento, pregoes, rawRows, search, somenteNoPrazo],
   );
   const visibleRows = useMemo(() => {
     if (!isClientPaginated) return filteredRows;
@@ -459,12 +365,12 @@ export default function Irps() {
   });
   // As gravadas aparecem na hora; a consulta ao Compras.gov completa a lista quando responder.
   const participacoesCarregando = (rawParticipacoes.length === 0
-    && (participacoesQuery.isLoading || acompanhamentosQuery.isLoading || gravadasQuery.isLoading))
+    && (participacoesQuery.isLoading || gravadasQuery.isLoading))
     || aguardandoPregoes;
   const participacoesErro = rawParticipacoes.length === 0 ? participacoesQuery.error : null;
   const filteredParticipacoes = useMemo(
-    () => rawParticipacoes.filter(({ irp, acompanhada }) => (
-      (!emAcompanhamento || mereceAcompanhamento(irp, pregoes.get(irp.key), acompanhada))
+    () => rawParticipacoes.filter(({ irp }) => (
+      (!emAcompanhamento || mereceAcompanhamento(irp, pregoes.get(irp.key)))
       && (!search || matchesIrpSearch(irp, search))
     )),
     [emAcompanhamento, pregoes, rawParticipacoes, search],
@@ -743,7 +649,6 @@ export default function Irps() {
               isLoading={participacoesCarregando}
               isEmpty={
                 !participacoesCarregando
-                && !acompanhamentosQuery.isLoading
                 && !participacoesErro
                 && visibleParticipacoes.length === 0
               }
@@ -768,13 +673,12 @@ export default function Irps() {
                         <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
                         {pregao ? <IrpPregaoBadge pregao={pregao} tipoContratacao={irp.tipoContratacao} /> : null}
                         {item.origem !== 'ifrn' ? <Badge variant="outline" className="text-[10px]">Externa</Badge> : null}
-                        {item.acompanhada ? <Badge variant="secondary" className="text-[10px]">Acompanhada</Badge> : null}
                         {prazo ? <Badge variant="outline" className="text-[10px]">{prazo}</Badge> : null}
                       </>
                     }
                     title={campusNome(irp.uasgGerenciadora) ?? irp.nomeUasgGerenciadora ?? `UASG ${irp.uasgGerenciadora}`}
                     subtitle={irp.contratacao ? `Contratação ${irp.contratacao}` : undefined}
-                    value={item.totalManifestacoes > 0 ? `${item.itensManifestados || item.totalManifestacoes} item(ns)` : 'Seguindo'}
+                    value={`${item.itensManifestados || item.totalManifestacoes} item(ns)`}
                     valueLabel="Participação"
                     description={irp.titulo ?? '-'}
                     fields={[
@@ -807,26 +711,25 @@ export default function Irps() {
                 <TableHead>Objeto / Modalidade</TableHead>
                 <TableHead>Situação / Prazo</TableHead>
                 <TableHead>Manifestações da UASG</TableHead>
-                <TableHead className="w-12 text-right">Seguir</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {participacoesCarregando ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">
                     <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
                     Verificando manifestações da UASG {campusParticipante} no Compras.gov.br...
                   </TableCell>
                 </TableRow>
               ) : participacoesErro ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-10 text-center text-sm text-destructive">
+                  <TableCell colSpan={4} className="py-10 text-center text-sm text-destructive">
                     Não foi possível consultar as participações: {participacoesErro instanceof Error ? participacoesErro.message : 'erro desconhecido'}
                   </TableCell>
                 </TableRow>
               ) : visibleParticipacoes.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">
                     Nenhuma manifestação encontrada para a UASG {campusParticipante} neste filtro. Uma manifestação recente em outro órgão aparece após a próxima busca diária.
                   </TableCell>
                 </TableRow>
@@ -887,27 +790,6 @@ export default function Irps() {
                     <TableCell className="align-top">
                       <ParticipacaoManifestacoesResumo item={item} />
                     </TableCell>
-                    <TableCell className="align-top text-right">
-                      <Button
-                        type="button"
-                        variant={item.acompanhada ? 'secondary' : 'ghost'}
-                        size="icon"
-                        className="h-8 w-8"
-                        disabled={isMutatingAcompanhamento}
-                        aria-label={item.acompanhada ? `Deixar de acompanhar IRP ${irp.numeroIrp}` : `Acompanhar IRP ${irp.numeroIrp}`}
-                        title={item.acompanhada ? 'Deixar de acompanhar' : 'Acompanhar IRP'}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          handleToggleAcompanhar(irp);
-                        }}
-                      >
-                        {item.acompanhada ? (
-                          <BookmarkCheck className="h-4 w-4 text-primary" />
-                        ) : (
-                          <Bookmark className="h-4 w-4 text-muted-foreground" />
-                        )}
-                      </Button>
-                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -929,7 +811,6 @@ export default function Irps() {
               {visibleRows.map((irp) => {
                 const dias = diasParaConclusaoIrp(irp.dataConclusaoEstimada);
                 const prazo = formatPrazoManifestacao(dias, irp.situacao);
-                const isAcompanhada = acompanhadasKeys.has(irp.key);
                 return (
                   <MobileDataCard
                     key={irp.key}
@@ -938,7 +819,6 @@ export default function Irps() {
                     badges={
                       <>
                         <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
-                        {isAcompanhada ? <Badge variant="secondary" className="text-[10px]">Acompanhando</Badge> : null}
                         {prazo ? <Badge variant="outline" className="text-[10px]">{prazo}</Badge> : null}
                       </>
                     }
@@ -976,26 +856,25 @@ export default function Irps() {
                 <TableHead>Situação</TableHead>
                 <TableHead>Prazo manifestação</TableHead>
                 <TableHead className="text-right">Valor estimado</TableHead>
-                <TableHead className="w-12 text-right">Seguir</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {listaCarregando ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
                     <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
                     Consultando IRPs no Compras.gov.br...
                   </TableCell>
                 </TableRow>
               ) : irpsQuery.error ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-10 text-center text-sm text-destructive">
+                  <TableCell colSpan={5} className="py-10 text-center text-sm text-destructive">
                     Não foi possível consultar as IRPs: {irpsQuery.error instanceof Error ? irpsQuery.error.message : 'erro desconhecido'}
                   </TableCell>
                 </TableRow>
               ) : visibleRows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
                     Nenhuma IRP encontrada neste filtro.
                   </TableCell>
                 </TableRow>
@@ -1003,7 +882,6 @@ export default function Irps() {
                 const dias = diasParaConclusaoIrp(irp.dataConclusaoEstimada);
                 const prazo = formatPrazoManifestacao(dias, irp.situacao);
                 const nomeCampus = campusNome(irp.uasgGerenciadora);
-                const isAcompanhada = acompanhadasKeys.has(irp.key);
                 return (
                   <TableRow
                     key={irp.key}
@@ -1055,27 +933,6 @@ export default function Irps() {
                         <span className="font-sans font-normal text-muted-foreground">Sigiloso</span>
                       )}
                     </TableCell>
-                    <TableCell className="align-top text-right">
-                      <Button
-                        type="button"
-                        variant={isAcompanhada ? 'secondary' : 'ghost'}
-                        size="icon"
-                        className="h-8 w-8"
-                        disabled={isMutatingAcompanhamento}
-                        aria-label={isAcompanhada ? `Deixar de acompanhar IRP ${irp.numeroIrp}` : `Acompanhar IRP ${irp.numeroIrp}`}
-                        title={isAcompanhada ? 'Deixar de acompanhar' : 'Acompanhar IRP em Minhas participações'}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          handleToggleAcompanhar(irp);
-                        }}
-                      >
-                        {isAcompanhada ? (
-                          <BookmarkCheck className="h-4 w-4 text-primary" />
-                        ) : (
-                          <Bookmark className="h-4 w-4 text-muted-foreground" />
-                        )}
-                      </Button>
-                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -1090,9 +947,6 @@ export default function Irps() {
         initialTab={sheetOptions.initialTab}
         initialUasgParticipante={sheetOptions.initialUasgParticipante}
         temPregao={selectedIrp ? pregoes.has(selectedIrp.key) : false}
-        isAcompanhada={selectedIrp ? acompanhadasKeys.has(selectedIrp.key) : false}
-        isTogglingAcompanhamento={isMutatingAcompanhamento}
-        onToggleAcompanhar={handleToggleAcompanhar}
         onOpenChange={(open) => {
           if (!open) {
             setSelectedIrp(null);

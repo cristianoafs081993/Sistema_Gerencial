@@ -1,8 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Bookmark,
-  BookmarkCheck,
   Building2,
   Calendar,
   ChevronDown,
@@ -929,9 +927,6 @@ export function IrpDetalheSheet({
   initialTab = 'resumo',
   initialUasgParticipante = null,
   temPregao = false,
-  isAcompanhada = false,
-  isTogglingAcompanhamento = false,
-  onToggleAcompanhar,
   onOpenChange,
 }: {
   irp: IrpResumo | null;
@@ -940,9 +935,6 @@ export function IrpDetalheSheet({
   initialUasgParticipante?: string | null;
   /** A rotina diaria ja procurou o pregao gerado por esta IRP. */
   temPregao?: boolean;
-  isAcompanhada?: boolean;
-  isTogglingAcompanhamento?: boolean;
-  onToggleAcompanhar?: (irp: IrpResumo) => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const [activeTab, setActiveTab] = useState<IrpDetalheTab>(initialTab);
@@ -994,23 +986,6 @@ export function IrpDetalheSheet({
                 </Badge>
               ) : null}
             </div>
-            {irp && onToggleAcompanhar ? (
-              <Button
-                type="button"
-                variant={isAcompanhada ? 'secondary' : 'outline'}
-                size="sm"
-                className="h-8 gap-1.5 text-xs"
-                disabled={isTogglingAcompanhamento}
-                onClick={() => onToggleAcompanhar(irp)}
-              >
-                {isAcompanhada ? (
-                  <BookmarkCheck className="h-3.5 w-3.5 text-primary" />
-                ) : (
-                  <Bookmark className="h-3.5 w-3.5" />
-                )}
-                {isAcompanhada ? 'Acompanhando' : 'Acompanhar'}
-              </Button>
-            ) : null}
           </div>
           <SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
             <span className="inline-flex items-center gap-1">

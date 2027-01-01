@@ -1910,7 +1910,9 @@ Consumido por:
 
 ### `irp_acompanhamentos`
 
-Migration `20261230210812_create_irp_acompanhamentos.sql`. Armazena a lista de IRPs acompanhadas manualmente por campus (especialmente IRPs gerenciadas por órgãos externos fora do IFRN), para que a visão **Minhas participações** em `/irps` consulte automaticamente situação e manifestações da UASG participante.
+Sem uso desde a migration `20270101203500_irp_avisos_por_participacao.sql`: a lista vem de `irp_participacoes_ifrn`; os registros antigos ficam como histórico.
+
+Migration `20261230210812_create_irp_acompanhamentos.sql`. Armazenava a lista de IRPs acompanhadas manualmente por campus (especialmente IRPs gerenciadas por órgãos externos fora do IFRN), para que a visão **Minhas participações** em `/irps` consulte automaticamente situação e manifestações da UASG participante.
 
 - Chave única: `(org_id, campus_uasg, uasg_gerenciadora, ano_irp, sequencial_irp)`
 - Colunas principais: `id`, `org_id` (FK `orgs`, default `default_org_id()`), `campus_uasg` (FK `licitacoes_pncp_uasgs.codigo_uasg`), `uasg_gerenciadora` (6 dígitos), `ano_irp`, `sequencial_irp`, `numero_irp`, `nome_uasg_gerenciadora`, `titulo`, `observacao`, `ultima_situacao`, `ultima_data_conclusao`, `ultima_verificacao_em` (adicionadas na migration `20261231014546_irp_status_notificacoes.sql`), `created_by` (default `auth.uid()`), `created_at`, `updated_at` (trigger `trg_update_irp_acompanhamentos_updated_at`).
@@ -1946,13 +1948,13 @@ Contratação gerada por cada IRP finalizada com participação do IFRN.
 
 ### `irp_status_eventos`
 
-Migration `20261231014546_irp_status_notificacoes.sql`. Registra cada mudança de `situacao` detectada nas IRPs seguidas em `irp_acompanhamentos` (ex.: `Aberta → Em Divulgação NDC` ou `Aberta → Finalizada`) para exibição na `NotificationCenter` do campus correspondente.
+Migration `20261231014546_irp_status_notificacoes.sql`. Registra cada mudança de `situacao` detectada nas IRPs com participação do campus (ex.: `Aberta → Em Divulgação NDC` ou `Aberta → Finalizada`) para exibição na `NotificationCenter` do campus correspondente.
 
 - Colunas principais: `id`, `org_id` (FK `orgs`, default `default_org_id()`), `campus_uasg` (FK `licitacoes_pncp_uasgs.codigo_uasg`), `acompanhamento_id` (FK `irp_acompanhamentos.id` `ON DELETE CASCADE`), `uasg_gerenciadora`, `ano_irp`, `sequencial_irp`, `numero_irp`, `nome_uasg_gerenciadora`, `titulo`, `situacao_anterior`, `situacao_nova`, `detected_at`.
 - RLS habilitada para `authenticated` (SELECT/INSERT) isolada por `org_id = public.current_user_org_id()`.
-- Alimentada automaticamente a cada 30 minutos pelo cron `monitor-irps-acompanhadas` → Edge Function `consultar-irps-compras` (`action: "verificar-acompanhadas"`).
+- Alimentada por `irp_varredura_concluir` na rotina diária `sync-irp-participacoes` (migration `20270101203500_irp_avisos_por_participacao.sql`). A primeira leitura da IRP não gera evento.
 
 Consumido por:
 - [irpsCompras.ts](../../src/services/irpsCompras.ts)
 - [Irps.tsx](../../src/pages/Irps.tsx), [IrpDetalheSheet.tsx](../../src/components/licitacoes/IrpDetalheSheet.tsx) e [NotificationCenter.tsx](../../src/components/notifications/NotificationCenter.tsx)
-- Edge Function `consultar-irps-compras` (`action: "participacoes"` e `"verificar-acompanhadas"`)
+- Edge Function `consultar-irps-compras` (`action: "participacoes"`)

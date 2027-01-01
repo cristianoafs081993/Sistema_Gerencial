@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildParticipacaoResumo,
-  detectarMudancaStatusIrp,
   diasParaConclusaoIrp,
   formatCep,
   formatDataHoraCurta,
@@ -182,22 +181,6 @@ describe('irpsCompras helpers', () => {
       sequencialIrp: 27,
     });
     expect(parseIrpKey('invalido')).toBeNull();
-
-    expect(detectarMudancaStatusIrp('Aberta', 'Finalizada')).toEqual({
-      mudou: true,
-      anterior: 'Aberta',
-      nova: 'Finalizada',
-    });
-    expect(detectarMudancaStatusIrp('Aberta', 'aberta')).toEqual({
-      mudou: false,
-      anterior: 'Aberta',
-      nova: 'aberta',
-    });
-    expect(detectarMudancaStatusIrp(null, 'Aberta')).toEqual({
-      mudou: false,
-      anterior: null,
-      nova: 'Aberta',
-    });
   });
 
   it('filtra por busca sem acentos, ordena por abertura e resume manifestacoes', () => {
@@ -275,12 +258,10 @@ describe('irpsCompras helpers', () => {
         })!,
       ],
       2,
-      { origem: 'ifrn', acompanhada: false },
     );
 
     expect(participacao).toMatchObject({
       origem: 'ifrn',
-      acompanhada: false,
       totalManifestacoes: 2,
       itensManifestados: 2,
       aceitas: 1,
