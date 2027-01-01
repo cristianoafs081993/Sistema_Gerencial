@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
+import { HeaderSyncStatus } from '@/components/HeaderSyncStatus';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
 import { TablePagination } from '@/components/design-system/TablePagination';
@@ -262,21 +263,19 @@ function SyncStatusBar({
 }) {
   const decorrido = formatTempoDecorrido(ultimoSucesso);
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs text-muted-foreground" data-testid="atas-sync-status">
-        {isLoading
-          ? 'Verificando atualização...'
-          : decorrido
-            ? `Dados atualizados ${decorrido}`
-            : 'Ainda sem sincronização registrada'}
-        {ultimaFalhou ? (
-          <span className="ml-2 inline-flex items-center gap-1 text-warning">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            última tentativa falhou
-          </span>
-        ) : null}
-      </span>
-    </div>
+    <HeaderSyncStatus data-testid="atas-sync-status">
+      {isLoading
+        ? 'Verificando atualização...'
+        : decorrido
+          ? `Dados atualizados ${decorrido}`
+          : 'Ainda sem sincronização registrada'}
+      {ultimaFalhou ? (
+        <span className="ml-2 inline-flex items-center gap-1 text-warning">
+          <AlertTriangle className="h-3.5 w-3.5" />
+          última tentativa falhou
+        </span>
+      ) : null}
+    </HeaderSyncStatus>
   );
 }
 

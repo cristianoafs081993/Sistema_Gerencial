@@ -54,11 +54,11 @@ não introduz uma nova URL de detalhe nem persistência após recarregar a pági
 No mesmo espírito das telas de Pregões e Atas: menos cards e notas, mais
 informação que ajuda a decidir.
 
-- Lista: cada contrato mostra vigência com dias restantes, **Pago em <ano>**,
-  **Saldo a liquidar** e as NEs do campus como atalhos (mais recentes primeiro;
+- Lista: cada contrato mostra vigência com dias restantes,
+  **Saldo a liquidar** (no celular, numa linha só no rodapé do cartão; o pago no ano fica só no detalhe) e as NEs do campus como atalhos (mais recentes primeiro;
   as do ano em destaque). Tocar numa NE local abre o empenho em modo somente
-  leitura ("Voltar aos contratos"). Selo **Sem empenho em <ano>** para contrato
-  vigente sem NE do exercício. Ordenação por início, fim da vigência, saldo ou
+  leitura ("Voltar aos contratos"). Contrato vigente sem NE do exercício
+  não recebe selo na lista. Ordenação por início, fim da vigência, saldo ou
   número (cabeçalhos no desktop, `MobileSortControl` no celular). A descrição
   explicativa abaixo do título foi retirada.
 - Pago no ano: no exercício é o pago da NE (`valorPagoOficial` local ou
@@ -66,7 +66,7 @@ informação que ajuda a decidir.
   `rppago` da API).
 - Detalhe, aba Resumo: pontos de atenção (vigência em até 120 dias, saldo do ano que não cobre a despesa mensal até o fim do
   ano ou da vigência, garantia vencida ou vencendo antes do contrato; a falta de empenho no ano
-  não gera alerta no detalhe, só o badge **Sem empenho em AAAA** na listagem), barra de
+  não gera aviso no detalhe nem na listagem), barra de
   execução (Pago, Liquidado a pagar, Saldo a liquidar), origem com link para o
   pregão (`/licitacoes-pregoes?pncp=<número de controle>`; só modalidade
   pregão), garantia e gestores/fiscais ativos. Os quatro cards, a barra de %

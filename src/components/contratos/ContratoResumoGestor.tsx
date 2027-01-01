@@ -258,7 +258,7 @@ export function ContratoAlertas({
   if (execution) {
     const doAno = execution.rows.filter((row) => row.tipo !== 'RAP');
     const temEmpenhoNoAno = doAno.some((row) => row.numero.startsWith(String(ANO_ATUAL)));
-    // Sem empenho no ano não gera alerta no detalhe (a listagem já mostra o badge).
+    // Sem empenho no ano não gera alerta no detalhe (decisão do usuário; a listagem também não avisa).
     if (temEmpenhoNoAno) {
       const mensal = despesaMensal(recursos, faturas);
       const saldoAno = doAno.reduce((sum, row) => sum + row.saldo, 0);

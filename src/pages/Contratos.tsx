@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatCurrency, formatarDocumento, cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { HeaderActions } from '@/components/HeaderParts';
+import { HeaderSyncStatus } from '@/components/HeaderSyncStatus';
 import { PageHeader } from '@/components/design-system/PageHeader';
 import { PageLoadingSkeleton } from '@/components/design-system/PageLoadingSkeleton';
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
@@ -857,13 +858,6 @@ export default function Contratos() {
     const totalALiquidar =
       empenhosVinculados.reduce((sum, e) => sum + getSaldoEmpenhoLocal(e), 0) +
       empenhosApiSomente.reduce((sum, e) => sum + getSaldoEmpenhoApiPreferLocal(e), 0);
-    const totalPagoAno =
-      empenhosVinculados.reduce((sum, e) => sum + getPagoEmpenhoLocal(e), 0) +
-      empenhosApiSomente.reduce((sum, e) => sum + getPagoEmpenhoApiPreferLocal(e), 0);
-    const diasParaFim = contractDaysRemaining(c.data_termino);
-    const vigente = diasParaFim !== null && diasParaFim >= 0 && (!apiContrato || apiContrato.situacao_derivada !== false);
-    const semEmpenhoNoAno =
-      vigente && !empenhoBadgeItems.some((item) => getEmpenhoSortParts(item.numero).year === ANO_ATUAL);
     const favoriteEntity = c.localId
       ? { type: 'contrato' as const, id: c.localId }
       : apiContrato
@@ -887,8 +881,6 @@ export default function Contratos() {
       valorTotalContrato,
       totalEmpenhado,
       totalALiquidar,
-      totalPagoAno,
-      semEmpenhoNoAno,
       favoriteEntity,
       contratoFavorite,
       contractFaturas,
@@ -957,11 +949,7 @@ export default function Contratos() {
     <PageHeader compact />
     <div className="space-y-6 pb-10">
       <HeaderActions>
-        {lastSyncLabel ? (
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <span className="text-xs text-text-secondary">{lastSyncLabel}</span>
-          </div>
-        ) : null}
+        {lastSyncLabel ? <HeaderSyncStatus title={lastSyncLabel}>{lastSyncLabel}</HeaderSyncStatus> : null}
       </HeaderActions>
 
       <div hidden={isDetailsOpen || !!inspectedEmpenho} className="space-y-6">
@@ -1026,8 +1014,6 @@ export default function Contratos() {
                     empenhoBadgeItems,
                     valorTotalContrato,
                     totalALiquidar,
-                    totalPagoAno,
-                    semEmpenhoNoAno,
                     favoriteEntity,
                     contratoFavorite,
                     openFaturas,
@@ -1046,11 +1032,6 @@ export default function Contratos() {
                           {hasOpenInvoice ? (
                             <Badge variant="outline" className="h-5 whitespace-nowrap border-status-warning/40 bg-status-warning/10 px-1.5 text-[10px] text-status-warning">
                               {openFaturas.length} {openFaturas.length === 1 ? 'fatura pendente' : 'faturas pendentes'}
-                            </Badge>
-                          ) : null}
-                          {semEmpenhoNoAno ? (
-                            <Badge variant="outline" className="h-5 whitespace-nowrap border-status-error/40 bg-status-error/10 px-1.5 text-[10px] text-status-error">
-                              Sem empenho em {ANO_ATUAL}
                             </Badge>
                           ) : null}
                         </>
@@ -1076,23 +1057,20 @@ export default function Contratos() {
                       value={formatCurrency(valorTotalContrato)}
                       valueClassName="text-action-primary"
                       description={apiContrato?.objeto || 'Objeto não informado'}
-                      fields={[
-                        { label: `Pago em ${ANO_ATUAL}`, value: formatCurrency(totalPagoAno) },
-                        {
-                          label: 'Saldo a liquidar',
-                          value: (
-                            <span className={cn('font-semibold', totalALiquidar > 0 ? 'text-status-warning' : 'text-muted-foreground')}>
+                      footer={
+                        <div className="space-y-2">
+                          <div className="flex items-baseline justify-between gap-3 text-xs">
+                            <span className="text-muted-foreground">Saldo a liquidar</span>
+                            <span className={cn('whitespace-nowrap font-data text-sm font-semibold', totalALiquidar > 0 ? 'text-status-warning' : 'text-muted-foreground')}>
                               {formatCurrency(totalALiquidar)}
                             </span>
-                          ),
-                        },
-                      ]}
-                      footer={
-                        empenhoBadgeItems.length > 0 ? (
-                          <div onClick={(event) => event.stopPropagation()}>
-                            {renderEmpenhoChips(empenhoBadgeItems, c.numero)}
                           </div>
-                        ) : undefined
+                          {empenhoBadgeItems.length > 0 ? (
+                            <div onClick={(event) => event.stopPropagation()}>
+                              {renderEmpenhoChips(empenhoBadgeItems, c.numero)}
+                            </div>
+                          ) : null}
+                        </div>
                       }
                     />
                   );
@@ -1120,7 +1098,6 @@ export default function Contratos() {
               </TableHead>
               <TableHead className="h-11 px-4 text-right">Valor global</TableHead>
               <TableHead className="h-11 px-4">Empenhos do campus</TableHead>
-              <TableHead className="h-11 px-4 text-right">Pago em {ANO_ATUAL}</TableHead>
               <TableHead className="h-11 cursor-pointer px-4 text-right transition-colors hover:bg-surface-subtle" aria-sort={ariaSort('saldo')} onClick={() => handleSort('saldo')}>
                 <div className="flex items-center justify-end">
                   Saldo a liquidar
@@ -1135,7 +1112,7 @@ export default function Contratos() {
           <TableBody>
             {rowsWithModel.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="h-32 text-center text-muted-foreground italic">
+                <TableCell colSpan={7} className="h-32 text-center text-muted-foreground italic">
                   {visibleContratos.length === 0 && contratos.length === 0 && apiContratos.length === 0 ? (
                     <CampusDataUnavailable campusUasg={campusUasg} moduleName="Contratos" />
                   ) : (
@@ -1152,8 +1129,6 @@ export default function Contratos() {
                   valorTotalContrato,
                   totalEmpenhado,
                   totalALiquidar,
-                  totalPagoAno,
-                  semEmpenhoNoAno,
                   favoriteEntity,
                   contratoFavorite,
                   openFaturas,
@@ -1215,11 +1190,6 @@ export default function Contratos() {
                             </TooltipContent>
                           </Tooltip>
                         ) : null}
-                        {semEmpenhoNoAno ? (
-                          <Badge variant="outline" className="whitespace-nowrap border-status-error/40 bg-status-error/10 text-xs text-status-error">
-                            Sem empenho em {ANO_ATUAL}
-                          </Badge>
-                        ) : null}
                       </div>
                       <p className="mt-2 max-w-sm line-clamp-2 text-xs text-muted-foreground" title={apiContrato?.objeto || ''}>{apiContrato?.objeto || 'Objeto não informado'}</p>
                     </TableCell>
@@ -1249,9 +1219,6 @@ export default function Contratos() {
                       ) : (
                         <span className="text-xs text-muted-foreground">Nenhum empenho</span>
                       )}
-                    </TableCell>
-                    <TableCell className="py-3 px-4 text-right">
-                      <span className="whitespace-nowrap font-data text-sm font-semibold">{formatCurrency(totalPagoAno)}</span>
                     </TableCell>
                     <TableCell className="py-3 px-4 text-right">
                       <span className={cn('whitespace-nowrap font-semibold text-sm', totalALiquidar > 0 ? 'text-status-warning' : 'text-muted-foreground')}>{formatCurrency(totalALiquidar)}</span>

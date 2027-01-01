@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 
 import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
+import { HeaderSyncStatus } from '@/components/HeaderSyncStatus';
 import { BOTAO_MINUTA_CLASSE, MinutaContratoButton } from '@/components/licitacoes/MinutaContratoButton';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { FilterPanel } from '@/components/design-system/FilterPanel';
@@ -108,7 +109,7 @@ function EconomiaCell({ row }: { row: LicitacaoPncpRow }) {
 function SyncStatusBar({ ultimoSucesso, ultimaFalhou, isLoading }: { ultimoSucesso: string | null; ultimaFalhou: boolean; isLoading: boolean }) {
   const decorrido = formatTempoDecorrido(ultimoSucesso);
   return (
-    <span className="text-xs text-muted-foreground" data-testid="pregoes-sync-status">
+    <HeaderSyncStatus data-testid="pregoes-sync-status">
       {isLoading ? 'Verificando atualização...' : decorrido ? `Dados atualizados ${decorrido}` : 'Ainda sem sincronização registrada'}
       {ultimaFalhou ? (
         <span className="ml-2 inline-flex items-center gap-1 text-warning">
@@ -116,7 +117,7 @@ function SyncStatusBar({ ultimoSucesso, ultimaFalhou, isLoading }: { ultimoSuces
           última tentativa falhou
         </span>
       ) : null}
-    </span>
+    </HeaderSyncStatus>
   );
 }
 

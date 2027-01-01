@@ -9,6 +9,12 @@ import { contratosApiService } from '@/services/contratosApi';
 import { useUserFavorites } from '@/services/userFavorites';
 import type { Empenho } from '@/types';
 
+// Os dados abaixo são do exercício de 2026 e a tela fixa o ano atual ao ser importada:
+// congela só a data, antes dos imports, para os testes não vencerem na virada do ano.
+vi.hoisted(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T12:00:00') });
+});
+
 vi.mock('@/contexts/DataContext', () => ({
   useData: vi.fn(),
 }));
@@ -618,6 +624,22 @@ describe('Contratos regressions', () => {
     expect((await screen.findAllByText(/fatura(s)? pendente/)).length).toBeGreaterThan(0);
     expect(container.querySelector('.border-l-warning')).toBeNull();
     expect(container.querySelector('.border-l-4')).toBeNull();
+  });
+
+  it('não avisa na lista quando o contrato vigente está sem empenho no ano', async () => {
+    const [contrato] = await mockedContratosApiService.getContratosApi();
+    mockedContratosApiService.getContratosApi.mockResolvedValueOnce([
+      { ...contrato, id: 'contrato-sem-ne', vigencia_fim_derivada: '2027-05-31', situacao_derivada: true },
+    ]);
+    renderContratos();
+    expect((await screen.findAllByText(/^Vence em \d+ dia/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/sem empenho em/i)).not.toBeInTheDocument();
+  });
+
+  it('não mostra a coluna de pago no ano, só o saldo a liquidar', async () => {
+    renderContratos();
+    expect(await screen.findByRole('columnheader', { name: /saldo a liquidar/i })).toBeInTheDocument();
+    expect(screen.queryByText(/^pago em/i)).not.toBeInTheDocument();
   });
 
   it('permite favoritar contrato sincronizado sem registro local', async () => {

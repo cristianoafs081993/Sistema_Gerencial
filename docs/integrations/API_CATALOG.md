@@ -276,7 +276,7 @@ todas as unidades, sem escrita direta do navegador. Consultar
 
 Uso:
 
-- painel `/energia` e rotas filhas de COSERN, Mercatto, geração solar, contratos, financeiro e ESG
+- painel `/energia` e rotas filhas de COSERN, Mercatto, geração solar, contratos, financeiro e ESG; os filtros de período e fonte ficam no topo da página (não no cabeçalho global) e agem só sobre os dados já carregados, sem nova consulta
 - persistência da planilha XLSX `Levantamento de Consumo - COSERN.xlsx`
 
 Service:
