@@ -16,7 +16,6 @@ import {
   Package,
   RefreshCw,
   Search,
-  Sparkles,
   Users,
   Wallet,
   X,
@@ -591,7 +590,6 @@ export default function Pca() {
   const activeFetching = syncingManual || (viewTab === 'rede-ifrn' ? redeQuery.isFetching : campusQuery.isFetching);
   const activeWarnings = viewTab === 'rede-ifrn' ? redeQuery.data?.warnings : campusQuery.data?.warnings;
   const unidadePncp = campusQuery.data?.unidadePncp ?? null;
-  const origensCampus = campusQuery.data?.origens ?? null;
   const lastSyncLabel = formatSyncDateTime(
     viewTab === 'rede-ifrn' ? redeQuery.data?.lastSyncAt : campusQuery.data?.lastSyncAt,
   );
@@ -695,28 +693,6 @@ export default function Pca() {
               PCA no PNCP <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </Button>
-        ) : null}
-      </div>
-
-      {/* Faixa explicativa das fontes integradas */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-500/20 bg-brand-50/50 px-4 py-2.5 text-xs text-text-secondary">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 shrink-0 text-primary" />
-          <span>
-            <strong>Base sincronizada no SIAGES:</strong> combina o PCA oficial do <strong>PNCP</strong> com o <strong>PGC (Compras.gov.br)</strong> em rotina diária automática. O rastreio exibe apenas <strong>vínculos determinísticos</strong> (chave oficial da contratação na IRP, CATMAT/CATSER exato em Pregões/Atas e licitação/ano exata em Contratos — sem estimativas por texto).
-          </span>
-        </div>
-        {campusQuery.data && viewTab !== 'rede-ifrn' ? (
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {origensCampus
-              ? `PNCP: ${origensCampus.pncpItensCount} · PGC enriquecidos: ${origensCampus.itensEnriquecidosCount}${origensCampus.itensSomentePgcCount > 0 ? ` (+${origensCampus.itensSomentePgcCount} só PGC)` : ''}`
-              : `${campusQuery.data.totalItensDeduplicados} itens`}
-            {unidadePncp?.dataAtualizacao ? ` · PNCP atual. ${formatDataCurta(unidadePncp.dataAtualizacao)}` : ''}
-          </span>
-        ) : redeQuery.data && viewTab === 'rede-ifrn' && redeQuery.data.origens ? (
-          <span className="font-mono text-[11px] text-muted-foreground">
-            PNCP: {redeQuery.data.origens.pncpItensCount} itens ({redeQuery.data.unidadesPncpCount ?? redeQuery.data.resumoPorCampus.length} campi) · PGC enriquecidos: {redeQuery.data.origens.itensEnriquecidosCount}
-          </span>
         ) : null}
       </div>
 
