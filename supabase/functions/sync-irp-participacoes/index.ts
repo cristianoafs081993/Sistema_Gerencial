@@ -14,6 +14,20 @@ const LOTE = 40;
 const REQUEST_TIMEOUT_MS = 20_000;
 // O plano encerra a função em 150 s: nada novo começa depois deste prazo.
 const ORCAMENTO_MS = 85_000;
+// A API corta em torno de 90 chamadas por minuto (HTTP 429 com Retry-After).
+const INTERVALO_MS = 700;
+
+let prazo = 0;
+let proximaChamada = 0;
+/** O tempo da execução acabou: a IRP volta à fila sem contar como falha. */
+class PrazoEsgotado extends Error {}
+
+async function aguardarVez() {
+  const vez = Math.max(Date.now(), proximaChamada);
+  if (vez >= prazo) throw new PrazoEsgotado('Prazo da execução esgotado');
+  proximaChamada = vez + INTERVALO_MS;
+  await new Promise((resolve) => setTimeout(resolve, vez - Date.now()));
+}
 
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey, {
@@ -32,12 +46,21 @@ const mensagem = (error: unknown) =>
 async function consultar(path: string, params: Record<string, string | number>, tentativas = 1): Promise<Pagina> {
   const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
   for (let tentativa = 1; ; tentativa += 1) {
+    await aguardarVez();
     try {
       const res = await fetch(`${API}/${path}?${query}`, {
         headers: { accept: 'application/json' },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (res.status === 204) return { resultado: [], totalPaginas: 0 };
+      if (res.status === 429) {
+        // Limite atingido: todas as chamadas esperam, e esta é repetida.
+        const espera = Number(res.headers.get('retry-after')) || 30;
+        proximaChamada = Math.max(proximaChamada, Date.now() + espera * 1000);
+        await res.body?.cancel();
+        tentativa -= 1;
+        continue;
+      }
       if (!res.ok) throw new Error(`Compras.gov.br respondeu HTTP ${res.status} em ${path}`);
       return (await res.json()) as Pagina;
     } catch (error) {
@@ -136,7 +159,7 @@ Deno.serve(async (req) => {
     if (error || !data) return response({ error: 'Unauthorized' }, 401);
   }
 
-  const prazo = Date.now() + ORCAMENTO_MS;
+  prazo = Date.now() + ORCAMENTO_MS;
   const resultado = { catalogadas: 0, verificadas: 0, participacoes: 0, falhas: 0 };
   try {
     resultado.catalogadas = await catalogarSePreciso(await hojeBrasilia());
@@ -150,9 +173,11 @@ Deno.serve(async (req) => {
       await emParalelo(lote, async (irp) => {
         if (Date.now() >= prazo) return;
         try {
-          resultado.participacoes += await verificarIrp(irp);
+          const participacoes = await verificarIrp(irp);
+          resultado.participacoes += participacoes;
           resultado.verificadas += 1;
         } catch (error) {
+          if (error instanceof PrazoEsgotado) return;
           resultado.falhas += 1;
           await admin.rpc('irp_varredura_falhar', {
             p_uasg: irp.uasg_gerenciadora, p_ano: irp.ano_irp, p_seq: irp.sequencial_irp, p_erro: mensagem(error),
