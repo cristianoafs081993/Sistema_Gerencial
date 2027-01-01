@@ -34,7 +34,7 @@ describe('varredura de participações em IRPs', () => {
     expect(linhas.map((l) => l.uasg_participante)).toEqual(['158366', '158155']);
 
     const esperado = buildParticipacaoResumo(
-      mapIrpResumo(irpRaw)!, campus.map((m) => mapIrpManifestacao(m)!), campus.length, { origem: 'acompanhada', acompanhada: true },
+      mapIrpResumo(irpRaw)!, campus.map((m) => mapIrpManifestacao(m)!), campus.length,
     );
     expect(linhas[0]).toMatchObject({
       numero_irp: '73/2026', titulo: 'Gêneros', situacao: 'Aberta', data_conclusao_estimada: '2027-01-19',
@@ -47,16 +47,15 @@ describe('varredura de participações em IRPs', () => {
   it('mescla gravadas e consultadas na hora sem repetir nem perder manifestações', () => {
     const linha = (seq: number, total: number, aceitas: number): IrpParticipacaoResumo => ({
       irp: { ...mapIrpResumo(irpRaw)!, key: `160455-2026-${seq}`, sequencialIrp: seq },
-      origem: 'externa', acompanhada: false, totalManifestacoes: total, itensManifestados: total, aceitas,
+      origem: 'externa', totalManifestacoes: total, itensManifestados: total, aceitas,
       emAnalise: 0, recusadas: 0, quantidadeTotal: 0, ultimaAvaliacao: null, ultimoRegistro: null,
     });
     const lista = mesclarParticipacoes(
       [linha(1, 2, 0), linha(2, 3, 1)],
-      [linha(1, 2, 2), linha(2, 0, 0), linha(3, 0, 0)],
-      new Set(['160455-2026-2']),
+      [linha(1, 2, 2), linha(3, 4, 0)],
     );
-    expect(lista.map((r) => [r.irp.sequencialIrp, r.totalManifestacoes, r.aceitas, r.acompanhada])).toEqual([
-      [3, 0, 0, false], [2, 3, 1, true], [1, 2, 2, false],
+    expect(lista.map((r) => [r.irp.sequencialIrp, r.totalManifestacoes, r.aceitas])).toEqual([
+      [3, 4, 0], [2, 3, 1], [1, 2, 2],
     ]);
   });
 });

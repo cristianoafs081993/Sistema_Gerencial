@@ -1,4 +1,5 @@
 import { getIrpSituacaoTone, type IrpResumo } from '@/lib/irpsCompras';
+import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
 
 export type IrpPregaoItem = {
   numero: number;
@@ -70,17 +71,16 @@ export function getPregaoSituacao(pregao: IrpPregao, agora = Date.now()): { labe
 const DIAS_APOS_RESULTADO = 180;
 
 /**
- * Regra do período "Em acompanhamento", que não depende da virada do ano. Fica a IRP seguida, a não
+ * Regra do período "Em acompanhamento", que não depende da virada do ano. Fica a IRP não
  * finalizada, a finalizada com pregão sem resultado e a que teve resultado há pouco (180 dias desde o fim
  * das propostas, única data disponível). Sem pregão localizado, vale até o fim do ano seguinte ao da IRP.
  */
 export function mereceAcompanhamento(
   irp: Pick<IrpResumo, 'anoIrp' | 'situacao'>,
   pregao: IrpPregao | undefined,
-  seguida: boolean,
   agora = Date.now(),
 ): boolean {
-  if (seguida || getIrpSituacaoTone(irp.situacao) !== 'finished') return true;
+  if (getIrpSituacaoTone(irp.situacao) !== 'finished') return true;
   if (!pregao?.publicado) return irp.anoIrp >= new Date(agora).getUTCFullYear() - 1;
   const { tone } = getPregaoSituacao(pregao, agora);
   if (tone !== 'positivo' && tone !== 'negativo') return true;
@@ -97,6 +97,16 @@ export function getNumeroDaCompra(idCompra: string | null): string | null {
 /** "Pregão - Eletrônico" vira "Pregão"; sem compra publicada, usa o tipo informado na IRP. */
 export function getPregaoNome(pregao: Pick<IrpPregao, 'modalidade'>, tipoContratacao?: string | null): string {
   return (pregao.modalidade ?? tipoContratacao ?? 'Pregão').split(/\s+-\s+|\s+de\s+/)[0].trim() || 'Pregão';
+}
+
+/**
+ * Tela "Pregões por UASG", que só tem os pregões do IFRN. Os demais casos (outro órgão, outra modalidade
+ * ou ligação a conferir) ficam na aba "Pregão" da IRP.
+ */
+export function getPregaoLink(pregao: IrpPregao | undefined): string | null {
+  if (!pregao?.publicado || !pregao.numeroControlePncp || pregao.ligacao === 'numero') return null;
+  if (!/^preg/i.test(pregao.modalidade ?? '') || !DEFAULT_PNCP_UASGS.includes(pregao.irpKey.slice(0, 6))) return null;
+  return `/licitacoes-pregoes?pncp=${encodeURIComponent(pregao.numeroControlePncp)}`;
 }
 
 export function getPregaoPncpUrl(numeroControlePncp: string | null): string | null {

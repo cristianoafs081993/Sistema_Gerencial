@@ -567,20 +567,6 @@ export function parseIrpKey(
   return { uasgGerenciadora, anoIrp, sequencialIrp };
 }
 
-export function detectarMudancaStatusIrp(
-  situacaoAnterior: string | null | undefined,
-  situacaoAtual: string | null | undefined,
-): { mudou: boolean; anterior: string | null; nova: string | null } {
-  const anterior = str(situacaoAnterior);
-  const nova = str(situacaoAtual);
-  if (!anterior || !nova) return { mudou: false, anterior, nova };
-  return {
-    mudou: normalizeTexto(anterior) !== normalizeTexto(nova),
-    anterior,
-    nova,
-  };
-}
-
 export function formatPrazoManifestacao(
   dias: number | null | undefined,
   situacao: string | null | undefined,
@@ -668,28 +654,10 @@ export type IrpManifestacoesResumo = {
   uasgsUnicas: number;
 };
 
-export type IrpAcompanhamento = {
-  id: string;
-  key: string;
-  campusUasg: string;
-  uasgGerenciadora: string;
-  anoIrp: number;
-  sequencialIrp: number;
-  numeroIrp: string;
-  nomeUasgGerenciadora: string | null;
-  titulo: string | null;
-  observacao: string | null;
-  ultimaSituacao: string | null;
-  ultimaDataConclusao: string | null;
-  ultimaVerificacaoEm: string | null;
-  createdAt: string;
-};
-
 export type IrpStatusEvento = {
   id: string;
   key: string;
   campusUasg: string;
-  acompanhamentoId: string | null;
   uasgGerenciadora: string;
   anoIrp: number;
   sequencialIrp: number;
@@ -703,8 +671,7 @@ export type IrpStatusEvento = {
 
 export type IrpParticipacaoResumo = {
   irp: IrpResumo;
-  origem: 'ifrn' | 'acompanhada' | 'externa';
-  acompanhada: boolean;
+  origem: 'ifrn' | 'externa';
   totalManifestacoes: number;
   itensManifestados: number;
   aceitas: number;
@@ -719,7 +686,6 @@ export function buildParticipacaoResumo(
   irp: IrpResumo,
   manifestacoes: IrpManifestacao[],
   totalRegistros: number,
-  options: { origem: 'ifrn' | 'acompanhada'; acompanhada: boolean },
 ): IrpParticipacaoResumo {
   const itens = new Set<number>();
   let aceitas = 0;
@@ -746,8 +712,7 @@ export function buildParticipacaoResumo(
 
   return {
     irp,
-    origem: options.origem,
-    acompanhada: options.acompanhada,
+    origem: 'ifrn',
     totalManifestacoes: Math.max(totalRegistros, manifestacoes.length),
     itensManifestados: itens.size,
     aceitas,
@@ -771,19 +736,15 @@ export function sortParticipacoes(participacoes: IrpParticipacaoResumo[]): IrpPa
 
 /**
  * Junta as participacoes gravadas pela varredura diaria com as consultadas na hora
- * (IRPs do IFRN e acompanhadas). Quando a mesma IRP esta nas duas, vale a consulta na
- * hora, a menos que ela tenha voltado sem manifestacoes (falha da API na IRP acompanhada).
+ * (IRPs do IFRN). Quando a mesma IRP esta nas duas, vale a consulta na hora.
  */
 export function mesclarParticipacoes(
   gravadas: IrpParticipacaoResumo[],
   aoVivo: IrpParticipacaoResumo[],
-  acompanhadas: ReadonlySet<string>,
 ): IrpParticipacaoResumo[] {
   const porIrp = new Map(gravadas.map((row) => [row.irp.key, row]));
-  for (const row of aoVivo) {
-    if (row.totalManifestacoes > 0 || !porIrp.has(row.irp.key)) porIrp.set(row.irp.key, row);
-  }
-  return sortParticipacoes(Array.from(porIrp.values(), (row) => ({ ...row, acompanhada: acompanhadas.has(row.irp.key) })));
+  for (const row of aoVivo) porIrp.set(row.irp.key, row);
+  return sortParticipacoes(Array.from(porIrp.values()));
 }
 
 export function resumirManifestacoes(manifestacoes: IrpManifestacao[]): IrpManifestacoesResumo {

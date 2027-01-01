@@ -503,13 +503,12 @@ describe('NotificationCenter', () => {
     expect(screen.queryByText('Requisição REQ-OUTRO')).not.toBeInTheDocument();
   });
 
-  it('exibe mudanças de status de IRPs acompanhadas do campus ativo e navega para /irps?irp= ao clicar', () => {
+  it('exibe mudanças de status das IRPs com participação do campus ativo e navega para /irps?irp= ao clicar', () => {
     const irpEventos: IrpStatusEvento[] = [
       {
         id: 'ev-1',
         key: '155013-2026-118',
         campusUasg: '158366',
-        acompanhamentoId: 'acomp-1',
         uasgGerenciadora: '155013',
         anoIrp: 2026,
         sequencialIrp: 118,
@@ -524,7 +523,6 @@ describe('NotificationCenter', () => {
         id: 'ev-outro',
         key: '925869-2027-7',
         campusUasg: '158369',
-        acompanhamentoId: 'acomp-2',
         uasgGerenciadora: '925869',
         anoIrp: 2027,
         sequencialIrp: 7,

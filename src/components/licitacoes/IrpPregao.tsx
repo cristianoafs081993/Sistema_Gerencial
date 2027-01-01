@@ -1,5 +1,7 @@
-import { ExternalLink, Loader2 } from 'lucide-react';
+import type { SyntheticEvent } from 'react';
+import { ChevronRight, ExternalLink, Loader2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { formatMoeda, formatQuantidade } from '@/lib/atasSaldoView';
@@ -15,12 +17,33 @@ const toneClass: Record<IrpPregaoTone, string> = {
   neutro: 'border-border bg-muted text-muted-foreground',
 };
 
-export function IrpPregaoBadge({ pregao, tipoContratacao }: { pregao: IrpPregao; tipoContratacao?: string | null }) {
+// O selo fica dentro de um cartão clicável: o toque no link não pode abrir também a IRP.
+const pararPropagacao = (event: SyntheticEvent) => event.stopPropagation();
+
+export function IrpPregaoBadge({ pregao, tipoContratacao, link = null }: {
+  pregao: IrpPregao;
+  tipoContratacao?: string | null;
+  /** Tela do pregão (`getPregaoLink`); sem ela, o selo é só informativo. */
+  link?: string | null;
+}) {
   const { label, tone } = getPregaoSituacao(pregao);
-  return (
-    <Badge variant="outline" className={cn('text-[11px] font-semibold', toneClass[tone])}>
+  const selo = (
+    <Badge variant="outline" className={cn('text-[11px] font-semibold', toneClass[tone], link && 'gap-0.5 pr-1 group-hover:underline')}>
       {getPregaoNome(pregao, tipoContratacao)} · {label}
+      {link ? <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
     </Badge>
+  );
+  if (!link) return selo;
+  return (
+    <Link
+      to={link}
+      title="Abrir o pregão"
+      onClick={pararPropagacao}
+      onKeyDown={pararPropagacao}
+      className="group inline-flex rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {selo}
+    </Link>
   );
 }
 
