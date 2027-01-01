@@ -208,6 +208,16 @@ describe('mobile — fetchContratos', () => {
     expect(lista.map((c) => c.status)).toEqual(['a_vencer', 'vigente', 'expirado']);
   });
 
+  it('não lista empenhos cadastrados como contrato', async () => {
+    tables.set('contratos_api_campus_scope', { data: [{ contrato_api_id: 'c1' }, { contrato_api_id: 'c2' }], error: null });
+    tables.set('contratos_api', {
+      data: [contrato({ id: 'c1', numero: '00349/2024' }), contrato({ id: 'c2', numero: '2026NE000093' })],
+      error: null,
+    });
+
+    expect((await fetchContratos('158366', HOJE)).map((c) => c.numero)).toEqual(['00349/2024']);
+  });
+
   it('propaga o erro em vez de mostrar contratos de demonstração', async () => {
     tables.set('contratos_api_campus_scope', { data: [{ contrato_api_id: 'c1' }], error: null });
     tables.set('contratos_api', { data: null, error: { message: 'falhou' } });

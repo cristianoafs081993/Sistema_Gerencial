@@ -8,6 +8,7 @@ import {
   normalizeContratoNumero,
   normalizeCnpj,
   shouldIgnoreContratoNumero,
+  isContratoTipoEmpenho,
 } from '@/utils/contratosSync';
 
 describe('contratosSync utils', () => {
@@ -71,5 +72,12 @@ describe('contratosSync utils', () => {
     expect(shouldIgnoreContratoNumero('00089/2016')).toBe(true);
     expect(shouldIgnoreContratoNumero('89/2016')).toBe(true);
     expect(shouldIgnoreContratoNumero('00374/2024')).toBe(false);
+  });
+
+  it('reconhece o instrumento do tipo empenho pelo número de NE', () => {
+    expect(isContratoTipoEmpenho('2026NE000093')).toBe(true);
+    expect(isContratoTipoEmpenho(' 2026ne000093 ')).toBe(true);
+    expect(isContratoTipoEmpenho('00349/2024')).toBe(false);
+    expect(isContratoTipoEmpenho(null)).toBe(false);
   });
 });

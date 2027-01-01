@@ -27,6 +27,13 @@ export const normalizeContratoNumero = (raw: unknown): string => {
 export const shouldIgnoreContratoNumero = (raw: unknown): boolean =>
   IGNORED_LEGACY_CONTRATOS.has(normalizeContratoNumero(raw));
 
+/**
+ * O Contratos.gov.br também cadastra empenhos como instrumento (tipo "Empenho", código 99), sempre
+ * numerados como NE (2026NE000093). Não são contratos e não entram na tela de Contratos.
+ */
+export const isContratoTipoEmpenho = (numero: unknown): boolean =>
+  /^\d{4}NE\d+$/i.test(String(numero ?? '').replace(/\s+/g, ''));
+
 export const normalizeCnpj = (raw: unknown): string | undefined => {
   const digits = String(raw ?? '').replace(/\D/g, '');
   return digits || undefined;

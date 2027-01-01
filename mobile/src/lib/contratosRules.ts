@@ -107,6 +107,11 @@ export function contratoVisivelPorPadrao(
   return fim < agora && fim >= agora - DIAS_EXPIRADO_VISIVEL * MS_DIA;
 }
 
+/** Instrumento do tipo "Empenho" no Contratos.gov.br: o número é a própria NE. Não é contrato (igual ao web). */
+export function isContratoTipoEmpenho(numero: unknown): boolean {
+  return /^\d{4}NE\d+$/i.test(String(numero ?? '').replace(/\s+/g, ''));
+}
+
 export type TermoValor = {
   api_historico_id?: number | null;
   data_assinatura?: string | null;
