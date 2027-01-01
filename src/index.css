@@ -518,7 +518,7 @@
 
   /* Keyboard shortcut badge */
   .kbd-shortcut {
-    @apply inline-flex items-center justify-center font-mono text-[10px] font-semibold text-muted-foreground bg-muted border border-border rounded px-1.5 py-0.5 shadow-xs select-none;
+    @apply items-center justify-center font-mono text-[10px] font-semibold text-muted-foreground bg-muted border border-border rounded px-1.5 py-0.5 shadow-xs select-none;
   }
 
   /* Fundo da aplicação */

@@ -797,7 +797,7 @@ export function Layout({ children }: LayoutProps) {
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setIsCommandPaletteOpen(true)} className="gap-2">
                       <Search className="h-4 w-4 text-primary" />
-                      Buscar comandos (Ctrl+K)
+                      <span>Buscar comandos<span className="hidden md:inline"> (Ctrl+K)</span></span>
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setIsSuapSettingsDialogOpen(true)} className="gap-2">
                       <FolderSync className="h-4 w-4 text-primary" />
