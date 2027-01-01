@@ -40,6 +40,8 @@ Os limites `Suspense` usam `RouteLoadingFallback` em vez de fallback vazio. Rota
 
 As paginas usam `lazyWithReload` ([chunkReload.ts](../../src/lib/chunkReload.ts)) no lugar de `React.lazy`. A cada deploy os arquivos JS antigos deixam de existir; uma aba aberta antes do deploy, ao abrir outra tela, recebia erro de importacao e so voltava com refresh. Agora a pagina recarrega sozinha uma vez (protecao de 30 s em `sessionStorage` contra laco), e o evento `vite:preloadError` faz o mesmo em `main.tsx`, sem `preventDefault()` (com ele o Vite engole o erro, o `import()` resolve `undefined` e o aviso de erro piscava antes da recarga). Enquanto a recarga esta pedida, a tela fica no carregamento. Outros erros de tela caem no `RouteErrorBoundary`, que mantem menu e cabecalho e oferece **Recarregar pagina**; o erro e limpo ao trocar de rota.
 
+Telas que a aba já carregou não falham após um deploy e seguiriam na versão antiga. Por isso o `Layout` usa [newVersionWatch.ts](../../src/lib/newVersionWatch.ts): ao voltar para a aba (ou ao trocar de módulo, no máximo uma vez por minuto) compara o arquivo principal em uso com o publicado em `/` e, se mudou, recarrega na próxima troca de módulo.
+
 A carga inicial nao deve puxar `xlsx` nem `pdfjs-dist`: o Assistente Gerencial (no `Layout`) e a ficha do contrato aberta pela busca (`CommandPalette`) sao carregados sob demanda, e os ajudantes CommonJS do Rollup ficam no `react-vendor` (`vite.config.ts`). Os arquivos em `/assets/` tem nome com hash e sao servidos com cache `immutable` (`vercel.json`).
 
 ## Camada 0: sessao e autenticacao

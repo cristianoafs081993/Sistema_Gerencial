@@ -6,6 +6,9 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Aba antiga após deploy (01/01/2027, site):
+- `src/lib/__tests__/newVersionWatch.test.ts`: aba aberta antes do deploy detecta a versão nova ao voltar ao primeiro plano e recarrega na troca de módulo; nunca dentro do mesmo módulo, sem rede ou em desenvolvimento. Caso de origem: o selo `Ctrl K`, já retirado, seguia aparecendo no celular em telas carregadas antes da publicação.
+
 Topo do contrato no celular (01/01/2027, site):
 - `src/components/contratos/__tests__/ContratoApiDetailsSheet.test.tsx`: abaixo de 640px só o selo Vigente some (Encerrado continua) e o link do PNCP vira ícone com nome acessível. Validação visual em 360, 412 e 1280px.
 
