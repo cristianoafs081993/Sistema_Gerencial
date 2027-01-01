@@ -54,8 +54,8 @@ não introduz uma nova URL de detalhe nem persistência após recarregar a pági
 No mesmo espírito das telas de Pregões e Atas: menos cards e notas, mais
 informação que ajuda a decidir.
 
-- Lista: cada contrato mostra vigência com dias restantes, **Pago em <ano>**,
-  **Saldo a liquidar** e as NEs do campus como atalhos (mais recentes primeiro;
+- Lista: cada contrato mostra vigência com dias restantes,
+  **Saldo a liquidar** (no celular, numa linha só no rodapé do cartão; o pago no ano fica só no detalhe) e as NEs do campus como atalhos (mais recentes primeiro;
   as do ano em destaque). Tocar numa NE local abre o empenho em modo somente
   leitura ("Voltar aos contratos"). Contrato vigente sem NE do exercício
   não recebe selo na lista. Ordenação por início, fim da vigência, saldo ou

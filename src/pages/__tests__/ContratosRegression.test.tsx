@@ -636,6 +636,12 @@ describe('Contratos regressions', () => {
     expect(screen.queryByText(/sem empenho em/i)).not.toBeInTheDocument();
   });
 
+  it('não mostra a coluna de pago no ano, só o saldo a liquidar', async () => {
+    renderContratos();
+    expect(await screen.findByRole('columnheader', { name: /saldo a liquidar/i })).toBeInTheDocument();
+    expect(screen.queryByText(/^pago em/i)).not.toBeInTheDocument();
+  });
+
   it('permite favoritar contrato sincronizado sem registro local', async () => {
     const toggleFavorite = vi.fn();
     mockedContratosApiService.getContratosApi.mockResolvedValueOnce([

@@ -716,7 +716,7 @@ export function Layout({ children }: LayoutProps) {
                         Pesquisar no SIAGES...
                       </span>
                     </span>
-                    <kbd className="kbd-shortcut hidden md:inline-flex">Ctrl K</kbd>
+                    <span className="hidden md:inline-flex"><kbd className="kbd-shortcut">Ctrl K</kbd></span>
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">Pesquisar no SIAGES (Ctrl K)</TooltipContent>
