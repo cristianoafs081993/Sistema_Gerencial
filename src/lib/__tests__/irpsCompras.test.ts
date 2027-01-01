@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildParticipacaoResumo,
-  detectarMudancaStatusIrp,
   diasParaConclusaoIrp,
   formatCep,
   formatDataHoraCurta,
@@ -22,7 +21,6 @@ import {
   normalizeIrpUasg,
   normalizeIrpUf,
   normalizeUasgCodePadded,
-  parseIrpCodigoManual,
   parseIrpKey,
   resumirManifestacoes,
   sortIrpsByAberturaDesc,
@@ -183,22 +181,6 @@ describe('irpsCompras helpers', () => {
       sequencialIrp: 27,
     });
     expect(parseIrpKey('invalido')).toBeNull();
-
-    expect(detectarMudancaStatusIrp('Aberta', 'Finalizada')).toEqual({
-      mudou: true,
-      anterior: 'Aberta',
-      nova: 'Finalizada',
-    });
-    expect(detectarMudancaStatusIrp('Aberta', 'aberta')).toEqual({
-      mudou: false,
-      anterior: 'Aberta',
-      nova: 'aberta',
-    });
-    expect(detectarMudancaStatusIrp(null, 'Aberta')).toEqual({
-      mudou: false,
-      anterior: null,
-      nova: 'Aberta',
-    });
   });
 
   it('filtra por busca sem acentos, ordena por abertura e resume manifestacoes', () => {
@@ -238,21 +220,7 @@ describe('irpsCompras helpers', () => {
     });
   });
 
-  it('interpreta codigo manual de IRP e consolida participacao da UASG', () => {
-    expect(parseIrpCodigoManual('160455-73/2026')).toEqual({
-      uasgGerenciadora: '160455',
-      sequencialIrp: 73,
-      anoIrp: 2026,
-    });
-    expect(parseIrpCodigoManual('160455 00073/2026')).toEqual({
-      uasgGerenciadora: '160455',
-      sequencialIrp: 73,
-      anoIrp: 2026,
-    });
-    expect(parseIrpCodigoManual('16045-73/2026')).toBeNull();
-    expect(parseIrpCodigoManual('160455-0/2026')).toBeNull();
-    expect(parseIrpCodigoManual('invalido')).toBeNull();
-
+  it('consolida participacao da UASG', () => {
     const irp = mapIrpResumo({
       uasgGerenciadora: '158366',
       anoIrp: 2026,
@@ -290,12 +258,10 @@ describe('irpsCompras helpers', () => {
         })!,
       ],
       2,
-      { origem: 'ifrn', acompanhada: false },
     );
 
     expect(participacao).toMatchObject({
       origem: 'ifrn',
-      acompanhada: false,
       totalManifestacoes: 2,
       itensManifestados: 2,
       aceitas: 1,

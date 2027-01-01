@@ -34,6 +34,7 @@ import { cn } from '@/lib/utils';
 import { baixarArquivo, gerarMinutasAtaDoPregao, podeGerarMinutasAta } from '@/services/minutasAtaRegistroPrecos';
 import {
   getLicitacaoLinks,
+  isPregaoDeOutroOrgao,
   licitacoesPncpService,
   type LicitacaoPncpRow,
   type PregaoFaseFiltro,
@@ -172,17 +173,17 @@ function ExecucaoSection({ pregao }: { pregao: LicitacaoPncpRow }) {
 
   return (
     <section className="space-y-2">
-      <h3 className="text-sm font-semibold text-text-primary">Execução (empenhado × a empenhar)</h3>
+      <h3 className="text-sm font-semibold text-text-primary">{isPregaoDeOutroOrgao(pregao) ? 'Execução no IFRN' : 'Execução (empenhado × a empenhar)'}</h3>
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</div>
       ) : error ? (
         <p className="text-sm text-destructive">Não foi possível carregar: {error instanceof Error ? error.message : 'erro desconhecido'}</p>
       ) : data ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className={cn('grid gap-3', data.aEmpenhar === null ? 'sm:grid-cols-3' : 'sm:grid-cols-4')}>
             {[
               ['Empenhado', data.empenhado],
-              ['A empenhar', data.aEmpenhar],
+              ...(data.aEmpenhar === null ? [] : [['A empenhar', data.aEmpenhar]]),
               ['Liquidado', data.liquidado],
               ['Pago', data.pago],
             ].map(([label, value]) => (
@@ -268,6 +269,7 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
   });
 
   const links = pregao ? getLicitacaoLinks(pregao) : null;
+  const outroOrgao = pregao ? isPregaoDeOutroOrgao(pregao) : false;
   const itens = data?.itens ?? [];
   const comVencedor = itens.filter((item) => item.resultados.length > 0).length;
 
@@ -291,8 +293,8 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
             {pregao.objetoCompra ? <p className="text-sm leading-6 text-text-primary">{pregao.objetoCompra}</p> : null}
             {/* Ações (verde) na primeira linha e links (branco) na segunda; no celular, duas colunas iguais. */}
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              {isLoading ? null : <MinutasAtaButton pregao={pregao} itens={itens} />}
-              {isLoading ? null : <MinutaContratoButton pregao={pregao} itens={itens} />}
+              {isLoading || outroOrgao ? null : <MinutasAtaButton pregao={pregao} itens={itens} />}
+              {isLoading || outroOrgao ? null : <MinutaContratoButton pregao={pregao} itens={itens} />}
               {links?.pncpUrl ? (
                 <Button asChild variant="outline" size="sm" className="gap-2 sm:order-last">
                   <a href={links.pncpUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" />Edital no PNCP</a>
@@ -324,9 +326,11 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
                 <p className="text-sm text-destructive">Não foi possível carregar: {error instanceof Error ? error.message : 'erro desconhecido'}</p>
               ) : (data?.atas.length ?? 0) === 0 && (data?.contratos.length ?? 0) === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  {getFasePregao(pregao) === 'homologado'
-                    ? 'Nenhuma ata ou contrato ligado a este pregão foi encontrado ainda.'
-                    : 'Atas e contratos aparecem aqui depois da homologação.'}
+                  {getFasePregao(pregao) !== 'homologado'
+                    ? 'Atas e contratos aparecem aqui depois da homologação.'
+                    : outroOrgao
+                      ? 'Nenhum contrato do IFRN ligado a este pregão foi encontrado ainda.'
+                      : 'Nenhuma ata ou contrato ligado a este pregão foi encontrado ainda.'}
                 </p>
               ) : (
                 <ul className="space-y-2">

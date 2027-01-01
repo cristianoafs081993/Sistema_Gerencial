@@ -1,8 +1,6 @@
 import { DEFAULT_PNCP_UASGS } from '../../../src/lib/licitacoesPncp.ts';
 import {
-  buildIrpKey,
   buildParticipacaoResumo,
-  detectarMudancaStatusIrp,
   getIrpSituacaoTone,
   isIrpPrazoEncerrado,
   mapIrpDetalhe,
@@ -43,15 +41,6 @@ type ComprasPage = {
   paginasRestantes?: number;
 };
 
-type AcompanhadaInput = {
-  uasgGerenciadora: string;
-  anoIrp: number;
-  sequencialIrp: number;
-  numeroIrp?: string | null;
-  nomeUasgGerenciadora?: string | null;
-  titulo?: string | null;
-};
-
 type IrpProxyRequest = {
   action?:
     | 'listar'
@@ -60,8 +49,7 @@ type IrpProxyRequest = {
     | 'locais-item'
     | 'manifestacoes'
     | 'locais-manifestacao'
-    | 'participacoes'
-    | 'verificar-acompanhadas';
+    | 'participacoes';
   escopoIfrn?: boolean;
   somenteNoPrazo?: boolean;
   campusUasg?: string;
@@ -84,7 +72,6 @@ type IrpProxyRequest = {
   municipio?: string;
   idManifestacao?: number | string;
   uasgParticipante?: string;
-  acompanhadas?: AcompanhadaInput[];
   pagina?: number;
   tamanhoPagina?: number;
 };
@@ -514,7 +501,7 @@ async function handleParticipacoes(body: IrpProxyRequest): Promise<{
 
   const warnings: string[] = [];
   const filterParams = buildIrpListFilterParams(body);
-  const candidates = new Map<string, { irp: IrpResumo; origem: 'ifrn' | 'acompanhada'; acompanhada: boolean }>();
+  const candidates = new Map<string, IrpResumo>();
 
   // 1. Varre as IRPs gerenciadas pelos 19 campi do IFRN.
   await mapWithConcurrency(DEFAULT_PNCP_UASGS, async (uasg) => {
@@ -528,7 +515,7 @@ async function handleParticipacoes(body: IrpProxyRequest): Promise<{
       for (const raw of page.resultado ?? []) {
         const mapped = mapIrpResumo(raw);
         if (mapped) {
-          candidates.set(mapped.key, { irp: mapped, origem: 'ifrn', acompanhada: false });
+          candidates.set(mapped.key, mapped);
         }
       }
     } catch (error) {
@@ -536,86 +523,16 @@ async function handleParticipacoes(body: IrpProxyRequest): Promise<{
     }
   }, 5);
 
-  // 2. Mescla as IRPs acompanhadas manualmente (ex.: orgaos externos fora do IFRN).
-  const acompanhadas = Array.isArray(body.acompanhadas) ? body.acompanhadas.slice(0, 60) : [];
-  await mapWithConcurrency(acompanhadas, async (item) => {
-    const uasg = normalizeIrpUasg(item.uasgGerenciadora);
-    const ano = Number(item.anoIrp);
-    const seq = Number(item.sequencialIrp);
-    if (!uasg || !Number.isInteger(ano) || !Number.isInteger(seq) || seq <= 0) return;
-    const key = buildIrpKey(uasg, ano, seq);
-    const existing = candidates.get(key);
-    if (existing) {
-      existing.acompanhada = true;
-      return;
-    }
-    try {
-      const page = await fetchComprasIrp('/modulo-irp/1_consultarIrps', {
-        uasgGerenciadora: uasg,
-        anoIrp: String(ano),
-        sequencialIrp: String(seq),
-        pagina: '1',
-        tamanhoPagina: '10',
-      });
-      const live = (page.resultado ?? []).map((raw) => mapIrpResumo(raw)).find(Boolean) ?? null;
-      const irp: IrpResumo = live ?? {
-        key,
-        uasgGerenciadora: uasg,
-        nomeUasgGerenciadora: item.nomeUasgGerenciadora ?? null,
-        anoIrp: ano,
-        sequencialIrp: seq,
-        numeroIrp: item.numeroIrp ?? `${seq}/${ano}`,
-        quantidadeArtefatosDigitais: 0,
-        artefatosDigitais: [],
-        contratacao: `${uasg}-${seq}/${ano}`,
-        tipoContratacao: null,
-        titulo: item.titulo ?? null,
-        valorEstimado: null,
-        dataAbertura: null,
-        dataConclusaoEstimada: null,
-        dataFimValidadeAta: null,
-        situacao: null,
-      };
-      if (!filterParams.situacao || irp.situacao === filterParams.situacao || irp.situacao === null) {
-        candidates.set(key, { irp, origem: 'acompanhada', acompanhada: true });
-      }
-    } catch (error) {
-      warnings.push(`IRP ${uasg}-${seq}/${ano}: ${errorToMessage(error)}`);
-      candidates.set(key, {
-        irp: {
-          key,
-          uasgGerenciadora: uasg,
-          nomeUasgGerenciadora: item.nomeUasgGerenciadora ?? null,
-          anoIrp: ano,
-          sequencialIrp: seq,
-          numeroIrp: item.numeroIrp ?? `${seq}/${ano}`,
-          quantidadeArtefatosDigitais: 0,
-          artefatosDigitais: [],
-          contratacao: `${uasg}-${seq}/${ano}`,
-          tipoContratacao: null,
-          titulo: item.titulo ?? null,
-          valorEstimado: null,
-          dataAbertura: null,
-          dataConclusaoEstimada: null,
-          dataFimValidadeAta: null,
-          situacao: null,
-        },
-        origem: 'acompanhada',
-        acompanhada: true,
-      });
-    }
-  }, 5);
-
-  // 3. Consulta as manifestacoes da UASG participante em cada IRP candidata.
+  // 2. Consulta as manifestacoes da UASG participante em cada IRP candidata.
   const entries = Array.from(candidates.values());
   const participacoes: IrpParticipacaoResumo[] = [];
 
-  await mapWithConcurrency(entries, async (entry) => {
+  await mapWithConcurrency(entries, async (irp) => {
     try {
       const page = await fetchComprasIrp('/modulo-irp/5_consultarManifestacoesInteresseIrp', {
-        uasgGerenciadora: entry.irp.uasgGerenciadora,
-        anoIrp: String(entry.irp.anoIrp),
-        sequencialIrp: String(entry.irp.sequencialIrp),
+        uasgGerenciadora: irp.uasgGerenciadora,
+        anoIrp: String(irp.anoIrp),
+        sequencialIrp: String(irp.sequencialIrp),
         uasgParticipante,
         pagina: '1',
         tamanhoPagina: '500',
@@ -624,20 +541,9 @@ async function handleParticipacoes(body: IrpProxyRequest): Promise<{
         .map((raw) => mapIrpManifestacao(raw))
         .filter((m): m is IrpManifestacao => m !== null);
       const totalRegistros = Number(page.totalRegistros ?? manifestacoes.length);
-      if (totalRegistros > 0 || entry.acompanhada) {
-        participacoes.push(buildParticipacaoResumo(entry.irp, manifestacoes, totalRegistros, {
-          origem: entry.origem,
-          acompanhada: entry.acompanhada,
-        }));
-      }
+      if (totalRegistros > 0) participacoes.push(buildParticipacaoResumo(irp, manifestacoes, totalRegistros));
     } catch (error) {
-      warnings.push(`Manifestacoes ${entry.irp.key}: ${errorToMessage(error)}`);
-      if (entry.acompanhada) {
-        participacoes.push(buildParticipacaoResumo(entry.irp, [], 0, {
-          origem: entry.origem,
-          acompanhada: true,
-        }));
-      }
+      warnings.push(`Manifestacoes ${irp.key}: ${errorToMessage(error)}`);
     }
   }, 5);
 
@@ -655,154 +561,6 @@ async function handleParticipacoes(body: IrpProxyRequest): Promise<{
   return {
     resultado: participacoes,
     totalVerificadas: entries.length,
-    warnings: warnings.length ? warnings : undefined,
-  };
-}
-
-type DbAcompanhamentoRow = {
-  id: string;
-  org_id: string;
-  campus_uasg: string;
-  uasg_gerenciadora: string;
-  ano_irp: number;
-  sequencial_irp: number;
-  numero_irp: string | null;
-  nome_uasg_gerenciadora: string | null;
-  titulo: string | null;
-  ultima_situacao: string | null;
-  ultima_data_conclusao: string | null;
-};
-
-async function supabaseServiceFetch(path: string, init: RequestInit = {}) {
-  const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!supabaseUrl || !serviceKey) {
-    throw new Error('Configuracao SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY ausente na Edge Function.');
-  }
-  const response = await fetch(`${supabaseUrl}${path}`, {
-    ...init,
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      'Content-Type': 'application/json',
-      ...(init.headers ?? {}),
-    },
-  });
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(`Supabase REST ${response.status} em ${path}: ${text.slice(0, 300)}`);
-  }
-  if (response.status === 204) return null;
-  return await response.json().catch(() => null);
-}
-
-async function handleVerificarAcompanhadas(body: IrpProxyRequest) {
-  const campusFilter = normalizeIrpUasg(body.campusUasg);
-  const query = new URLSearchParams({
-    select: 'id,org_id,campus_uasg,uasg_gerenciadora,ano_irp,sequencial_irp,numero_irp,nome_uasg_gerenciadora,titulo,ultima_situacao,ultima_data_conclusao',
-    order: 'ultima_verificacao_em.asc.nullsfirst',
-    limit: '100',
-  });
-  if (campusFilter) query.set('campus_uasg', `eq.${campusFilter}`);
-
-  const rows = ((await supabaseServiceFetch(`/rest/v1/irp_acompanhamentos?${query.toString()}`)) ?? []) as DbAcompanhamentoRow[];
-  if (rows.length === 0) {
-    return { checked: 0, updated: 0, eventsCreated: 0 };
-  }
-
-  // Agrupa por chave de IRP para consultar cada IRP unica uma unica vez no Compras.gov.br.
-  const uniqueKeys = new Map<string, { uasgGerenciadora: string; anoIrp: number; sequencialIrp: number }>();
-  for (const row of rows) {
-    const key = buildIrpKey(row.uasg_gerenciadora, row.ano_irp, row.sequencial_irp);
-    if (!uniqueKeys.has(key)) {
-      uniqueKeys.set(key, {
-        uasgGerenciadora: row.uasg_gerenciadora,
-        anoIrp: row.ano_irp,
-        sequencialIrp: row.sequencial_irp,
-      });
-    }
-  }
-
-  const warnings: string[] = [];
-  const liveByKey = new Map<string, IrpResumo>();
-  await mapWithConcurrency(Array.from(uniqueKeys.entries()), async ([key, identity]) => {
-    try {
-      const page = await fetchComprasIrp('/modulo-irp/1_consultarIrps', {
-        uasgGerenciadora: identity.uasgGerenciadora,
-        anoIrp: String(identity.anoIrp),
-        sequencialIrp: String(identity.sequencialIrp),
-        pagina: '1',
-        tamanhoPagina: '10',
-      });
-      const live = (page.resultado ?? []).map((raw) => mapIrpResumo(raw)).find(Boolean) ?? null;
-      if (live) liveByKey.set(key, live);
-    } catch (error) {
-      warnings.push(`IRP ${key}: ${errorToMessage(error)}`);
-    }
-  }, 4);
-
-  const nowIso = new Date().toISOString();
-  let updated = 0;
-  const newEvents: Record<string, unknown>[] = [];
-
-  for (const row of rows) {
-    const key = buildIrpKey(row.uasg_gerenciadora, row.ano_irp, row.sequencial_irp);
-    const live = liveByKey.get(key);
-    if (!live) continue;
-
-    const change = detectarMudancaStatusIrp(row.ultima_situacao, live.situacao);
-    const patch: Record<string, unknown> = {
-      ultima_verificacao_em: nowIso,
-      ultima_situacao: live.situacao ?? row.ultima_situacao,
-      ultima_data_conclusao: live.dataConclusaoEstimada ? live.dataConclusaoEstimada.slice(0, 10) : row.ultima_data_conclusao,
-      numero_irp: live.numeroIrp ?? row.numero_irp ?? `${row.sequencial_irp}/${row.ano_irp}`,
-      nome_uasg_gerenciadora: live.nomeUasgGerenciadora ?? row.nome_uasg_gerenciadora,
-      titulo: live.titulo ?? row.titulo,
-    };
-
-    try {
-      await supabaseServiceFetch(`/rest/v1/irp_acompanhamentos?id=eq.${encodeURIComponent(row.id)}`, {
-        method: 'PATCH',
-        headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify(patch),
-      });
-      updated += 1;
-
-      if (change.mudou && change.nova) {
-        newEvents.push({
-          org_id: row.org_id,
-          campus_uasg: row.campus_uasg,
-          acompanhamento_id: row.id,
-          uasg_gerenciadora: row.uasg_gerenciadora,
-          ano_irp: row.ano_irp,
-          sequencial_irp: row.sequencial_irp,
-          numero_irp: live.numeroIrp ?? row.numero_irp ?? `${row.sequencial_irp}/${row.ano_irp}`,
-          nome_uasg_gerenciadora: live.nomeUasgGerenciadora ?? row.nome_uasg_gerenciadora,
-          titulo: live.titulo ?? row.titulo,
-          situacao_anterior: change.anterior,
-          situacao_nova: change.nova,
-          detected_at: nowIso,
-        });
-      }
-    } catch (error) {
-      warnings.push(`Atualizacao ${row.id}: ${errorToMessage(error)}`);
-    }
-  }
-
-  let eventsCreated = 0;
-  if (newEvents.length > 0) {
-    await supabaseServiceFetch('/rest/v1/irp_status_eventos', {
-      method: 'POST',
-      headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify(newEvents),
-    });
-    eventsCreated = newEvents.length;
-  }
-
-  return {
-    checked: rows.length,
-    updated,
-    eventsCreated,
     warnings: warnings.length ? warnings : undefined,
   };
 }
@@ -836,8 +594,6 @@ Deno.serve(async (request) => {
         return jsonResponse(await handleLocaisManifestacao(body));
       case 'participacoes':
         return jsonResponse(await handleParticipacoes(body));
-      case 'verificar-acompanhadas':
-        return jsonResponse(await handleVerificarAcompanhadas(body));
       default:
         return jsonResponse({ error: 'Acao invalida para consulta de IRP.' }, 400);
     }

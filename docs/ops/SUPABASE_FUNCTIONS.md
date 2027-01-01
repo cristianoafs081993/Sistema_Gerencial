@@ -759,6 +759,22 @@ Observacao:
 - `mode: "adesao-item"` com `numeroAta`, `unidadeGerenciadora`, `numeroItem` e opcional `fornecedorNi` consulta a primeira pagina de `/modulo-arp/3_consultarUnidadesItem` sem gravar no banco e retorna `{ aceitaAdesao, qtdLimiteAdesao, saldoAdesoes, dataHoraAtualizacao }` (`extractAdesaoItemFromUnidades`) para verificacao sob demanda na busca de Carona
 - o botao "Sincronizar agora" da tela envia a UASG do campus selecionado com `includeParticipantes`, `apenasVigentes` e `janelaDoisAnos`
 
+### `sync-irp-participacoes`
+
+Local:
+
+- [sync-irp-participacoes/index.ts](../../supabase/functions/sync-irp-participacoes/index.ts) e [_shared/irp_participacoes.ts](../../supabase/functions/_shared/irp_participacoes.ts)
+
+Uso:
+
+- encontra os campi do IFRN entre os participantes das IRPs de todos os órgãos. A API exige a IRP em `5_consultarManifestacoesInteresseIrp`, então a função lê o catálogo do dia (`1_consultarIrps`, tudo ou nada) e depois lotes de 40 IRPs de `irp_varredura`, 4 por vez, começando pelas não finalizadas. Uma consulta por IRP serve para todos os campi.
+- não inicia consultas novas depois de 85 s (limite de 150 s do plano); falhas voltam à fila com espera crescente
+- a API corta em torno de 90 chamadas por minuto (`429` com `Retry-After`): as consultas saem a cada 700 ms e, no `429`, todas esperam o tempo pedido sem contar como falha
+- com a fila de IRPs vazia, consulta a contratação das IRPs finalizadas com participação do IFRN (`/modulo-contratacoes/1.1` pelo número da IRP; se não houver, `/1` na UASG pelo número do processo; itens em `/2.1`) e grava em `irp_pregoes`, com vencedor (nome e CNPJ), unidade, quantidade e preço de cada item, que a tela de Pregões usa para abrir o pregão de outro órgão; regras puras em [_shared/irp_pregao.ts](../../supabase/functions/_shared/irp_pregao.ts)
+- cron `irp-participacoes-sync`: a cada 3 min, de 1h às 5h57 de Brasília, por `dispatch_irp_participacoes_sync()`, que só chama a função quando há trabalho
+- `verify_jwt = false`; aceita `x-sync-secret` (Vault, `irp_participacoes_secret`) ou a `service_role`
+- acompanhamento: `select count(*) from irp_varredura_fila()` e as colunas `tentativas`/`erro` de `irp_varredura`
+
 ### `consultar-irps-compras`
 
 Local:
@@ -775,8 +791,7 @@ Uso:
   - `locais-item`: consulta `/modulo-irp/4_consultarLocaisEntregaItemIrp` (com filtros `numeroItem`, `uasgEntrega`, `uf` e `municipio`)
   - `manifestacoes`: consulta `/modulo-irp/5_consultarManifestacoesInteresseIrp` (com filtros `idManifestacao`, `numeroItem`, `uasgParticipante` e `situacao`)
   - `locais-manifestacao`: consulta `/modulo-irp/6_consultarLocaisEntregaManifestacaoIrp` (`idManifestacao`, `uasgEntrega`, `uf`, `municipio`)
-  - `participacoes`: recebe `uasgParticipante` (6 dígitos), filtros opcionais (`anoIrp`, `situacao`) e lista `acompanhadas` (vinda de `irp_acompanhamentos`); varre as IRPs dos 19 campi do IFRN (`1_consultarIrps`), mescla as IRPs acompanhadas (enriquecendo cada uma via `1_consultarIrps`) e consulta `5_consultarManifestacoesInteresseIrp` filtrando por `uasgParticipante` em concorrência controlada, devolvendo o consolidado de manifestações (`aceitas`, `emAnalise`, `recusadas`, `itensManifestados`, `quantidadeTotal`) por IRP
-  - `verificar-acompanhadas`: acionada pelo cron `monitor-irps-acompanhadas` a cada 30 min (ou sob demanda com `campusUasg` opcional); lê `irp_acompanhamentos` via `SUPABASE_SERVICE_ROLE_KEY`, consulta a situação atual de cada IRP única em `/modulo-irp/1_consultarIrps`, atualiza `ultima_situacao`/`ultima_data_conclusao`/`ultima_verificacao_em` e grava eventos em `irp_status_eventos` quando a situação muda em relação à última conhecida (primeira leitura sem `ultima_situacao` apenas preenche a linha de base sem disparar notificação falsa)
+  - `participacoes`: recebe `uasgParticipante` (6 dígitos), filtros opcionais (`anoIrp`, `situacao`); varre as IRPs dos 19 campi do IFRN (`1_consultarIrps`) e consulta `5_consultarManifestacoesInteresseIrp` filtrando por `uasgParticipante` em concorrência controlada, devolvendo o consolidado de manifestações (`aceitas`, `emAnalise`, `recusadas`, `itensManifestados`, `quantidadeTotal`) por IRP
 
 Observacao:
 

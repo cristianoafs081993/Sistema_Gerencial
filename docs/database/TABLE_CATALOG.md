@@ -1910,21 +1910,51 @@ Consumido por:
 
 ### `irp_acompanhamentos`
 
-Migration `20261230210812_create_irp_acompanhamentos.sql`. Armazena a lista de IRPs acompanhadas manualmente por campus (especialmente IRPs gerenciadas por órgãos externos fora do IFRN), para que a visão **Minhas participações** em `/irps` consulte automaticamente situação e manifestações da UASG participante.
+Sem uso desde a migration `20270101203500_irp_avisos_por_participacao.sql`: a lista vem de `irp_participacoes_ifrn`; os registros antigos ficam como histórico.
+
+Migration `20261230210812_create_irp_acompanhamentos.sql`. Armazenava a lista de IRPs acompanhadas manualmente por campus (especialmente IRPs gerenciadas por órgãos externos fora do IFRN), para que a visão **Minhas participações** em `/irps` consulte automaticamente situação e manifestações da UASG participante.
 
 - Chave única: `(org_id, campus_uasg, uasg_gerenciadora, ano_irp, sequencial_irp)`
 - Colunas principais: `id`, `org_id` (FK `orgs`, default `default_org_id()`), `campus_uasg` (FK `licitacoes_pncp_uasgs.codigo_uasg`), `uasg_gerenciadora` (6 dígitos), `ano_irp`, `sequencial_irp`, `numero_irp`, `nome_uasg_gerenciadora`, `titulo`, `observacao`, `ultima_situacao`, `ultima_data_conclusao`, `ultima_verificacao_em` (adicionadas na migration `20261231014546_irp_status_notificacoes.sql`), `created_by` (default `auth.uid()`), `created_at`, `updated_at` (trigger `trg_update_irp_acompanhamentos_updated_at`).
 - RLS habilitada para `authenticated` (SELECT/INSERT/UPDATE/DELETE) isolada por `org_id = public.current_user_org_id()`.
 
+### `irp_varredura`
+
+Migration `20270101193000_irp_participacoes_rede.sql`. Fila da varredura diária de participações: uma linha curta por IRP do país (ano atual, anterior e anos com IRP ainda não finalizada).
+
+- Chave: `(uasg_gerenciadora, ano_irp, sequencial_irp)`
+- `situacao` (catálogo do dia), `situacao_verificada` (situação quando as manifestações foram lidas), `vista_em` (último dia no catálogo), `verificada_em`, `tentativas`, `proxima_tentativa_em` (reserva de lote e espera após falha), `erro`
+- Entra na fila (`irp_varredura_fila()`): nunca verificada, situação mudou, ou não finalizada e ainda não lida hoje (fuso `America/Fortaleza`). IRP finalizada é lida uma última vez.
+- RLS: leitura para `authenticated`; escrita só por `service_role` (`irp_varredura_catalogar`, `irp_varredura_reservar`, `irp_varredura_concluir`, `irp_varredura_falhar`).
+
+### `irp_participacoes_ifrn`
+
+Mesma migration. Participações dos 19 campi do IFRN em IRPs de qualquer órgão, uma linha por campus e IRP, com o resumo da IRP e as contagens de manifestações (`total_manifestacoes`, `itens_manifestados`, `aceitas`, `em_analise`, `recusadas`, `quantidade_total`). Participações de outros órgãos não são gravadas.
+
+- Chave: `(uasg_participante, uasg_gerenciadora, ano_irp, sequencial_irp)`; FK para `irp_varredura` com `ON DELETE CASCADE`
+- RLS: leitura para `authenticated`; escrita só por `service_role`
+- Alimentada pela Edge Function `sync-irp-participacoes`; consumida por `irpsComprasService.listParticipacoesGravadas` em `/irps`.
+
+### `irp_pregoes`
+
+Contratação gerada por cada IRP finalizada com participação do IFRN ou gerenciada por um campus dele (migrations `20270101200416` e `20270101203500`).
+
+- Chave: `(uasg_gerenciadora, ano_irp, sequencial_irp)`; FK para `irp_varredura` com `ON DELETE CASCADE`
+- `ligacao` diz como a compra foi encontrada: `numero-e-processo` (mesmo número da IRP na UASG, com processo igual), `numero` (processo diferente; a tela pede conferência) ou `processo` (outro número, achada na UASG pelo processo; também usada quando a compra de mesmo número foi revogada). `publicado = false` enquanto nenhuma é encontrada.
+- Conferência de 01/01/2027 com 400 IRPs finalizadas: 266 com número e processo iguais, 3 só com o número (mesmo objeto), 16 só pelo processo e 115 sem compra localizada.
+- `itens` (jsonb) guarda a situação atual de cada item; `encerrado` indica que nenhum item está em andamento, ou que a compra foi revogada ou anulada.
+- Fila `irp_pregoes_fila()`: em aberto, uma leitura por dia; encerrado, uma por semana; falha, nova tentativa em 1 hora.
+- RLS: leitura para `authenticated`; escrita só por `service_role` (Edge Function `sync-irp-participacoes`). Consumida por `irpsComprasService.listPregoes` e `getPregao`, e por `licitacoesPncpService` e pelas funções `licitacao_pncp_desdobramentos` e `licitacao_pncp_execucao` para abrir o pregão de outro órgão (migration `20270101210000`).
+
 ### `irp_status_eventos`
 
-Migration `20261231014546_irp_status_notificacoes.sql`. Registra cada mudança de `situacao` detectada nas IRPs seguidas em `irp_acompanhamentos` (ex.: `Aberta → Em Divulgação NDC` ou `Aberta → Finalizada`) para exibição na `NotificationCenter` do campus correspondente.
+Migration `20261231014546_irp_status_notificacoes.sql`. Registra cada mudança de `situacao` detectada nas IRPs com participação do campus (ex.: `Aberta → Em Divulgação NDC` ou `Aberta → Finalizada`) para exibição na `NotificationCenter` do campus correspondente.
 
 - Colunas principais: `id`, `org_id` (FK `orgs`, default `default_org_id()`), `campus_uasg` (FK `licitacoes_pncp_uasgs.codigo_uasg`), `acompanhamento_id` (FK `irp_acompanhamentos.id` `ON DELETE CASCADE`), `uasg_gerenciadora`, `ano_irp`, `sequencial_irp`, `numero_irp`, `nome_uasg_gerenciadora`, `titulo`, `situacao_anterior`, `situacao_nova`, `detected_at`.
 - RLS habilitada para `authenticated` (SELECT/INSERT) isolada por `org_id = public.current_user_org_id()`.
-- Alimentada automaticamente a cada 30 minutos pelo cron `monitor-irps-acompanhadas` → Edge Function `consultar-irps-compras` (`action: "verificar-acompanhadas"`).
+- Alimentada por `irp_varredura_concluir` na rotina diária `sync-irp-participacoes` (migration `20270101203500_irp_avisos_por_participacao.sql`). A primeira leitura da IRP não gera evento.
 
 Consumido por:
 - [irpsCompras.ts](../../src/services/irpsCompras.ts)
 - [Irps.tsx](../../src/pages/Irps.tsx), [IrpDetalheSheet.tsx](../../src/components/licitacoes/IrpDetalheSheet.tsx) e [NotificationCenter.tsx](../../src/components/notifications/NotificationCenter.tsx)
-- Edge Function `consultar-irps-compras` (`action: "participacoes"` e `"verificar-acompanhadas"`)
+- Edge Function `consultar-irps-compras` (`action: "participacoes"`)

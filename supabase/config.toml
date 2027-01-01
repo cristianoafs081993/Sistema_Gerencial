@@ -121,6 +121,9 @@ verify_jwt = false
 [functions.mcp]
 verify_jwt = false
 
+[functions.sync-irp-participacoes]
+verify_jwt = false
+
 [functions.sync-portal-documentos-empenho]
 verify_jwt = false
 

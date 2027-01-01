@@ -50,7 +50,7 @@ A migration `20260716103000` adiciona `public.default_org_id()` como default de 
 `contratos`, `requisicoes_compra`, `financeiro_fonte_vinculacao`, `lc_credores`,
 `retencoes_efd_reinf`, `energia_import_runs`, `energia_consumo_faturas`,
 `energia_solar_geracao`, `energia_contratos`, `energia_contrato_execucoes`,
-`price_researches`, `suppliers`, `supplier_certificates`, `irp_acompanhamentos`, `irp_status_eventos`
+`price_researches`, `suppliers`, `supplier_certificates`, `irp_acompanhamentos`, `irp_status_eventos`, `irp_varredura`, `irp_participacoes_ifrn`, `irp_pregoes`
 
 `process_mappings` tambem e isolada por `org_id`; somente mapas publicados sao consumidos pela extensao, enquanto a escrita e a publicacao ficam restritas ao administrador do orgao ou superadmin.
 
@@ -139,8 +139,8 @@ Contratos do espelho Comprasnet usam `contratos_api_campus_scope`: contratos dir
 - `atas_registro_precos_unidades`
 - `atas_registro_precos_adesoes`
 - `atas_registro_precos_sync_runs`
-- `irp_acompanhamentos` (acompanhamento manual de IRPs por campus/órgão com última situação monitorada, migrations `20261230210812` e `20261231014546`)
-- `irp_status_eventos` (eventos de mudança de status de IRPs acompanhadas para a Central de Notificações, monitorados pelo cron `monitor-irps-acompanhadas`, migration `20261231014546`)
+- `irp_acompanhamentos` (sem uso desde 01/01/2027; acompanhamento manual de IRPs por campus/órgão com última situação monitorada, migrations `20261230210812` e `20261231014546`)
+- `irp_status_eventos` (mudanças de situação das IRPs com participação do campus para a Central de Notificações, gravadas pela rotina diária, migrations `20261231014546` e `20270101203500`)
 - `contratacoes_14133`, `contratacoes_14133_itens`, `contratacoes_14133_resultados` e `contratacoes_14133_sync_runs` (cache espelho das contratações da Lei 14.133/2021 — Dispensas, Inexigibilidades, Concorrências, Credenciamentos e Pregões — com itens/resultados para o controle de fracionamento Art. 75 e dossiê de fornecedores no IFRN, sincronizados rotineiramente a cada 4 h pelo cron `sync-contratacoes-14133-periodico`, migration `20261231220240`)
 - `pca_unidades`, `pca_itens` e `pca_sync_runs` (cache espelho do PCA oficial do PNCP enriquecido pelo PGC/Compras.gov.br para todos os campi do IFRN, sincronizado diariamente pelo cron `sync-pca-compras-diario`, migration `20261231220240`)
 - view `atas_registro_precos_resumo`
