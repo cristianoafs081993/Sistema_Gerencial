@@ -296,8 +296,8 @@ describe('AtasRegistroPrecos', () => {
     expect(within(dialog).getByText(/Saldo/)).toHaveTextContent('Saldo 120.000 de 168.200 (limite)');
   });
 
-  it('limita verificacao automatica aos 10 primeiros itens da carona e exibe rotulo claro quando a API nao informa adesao', async () => {
-    const itensCarona = Array.from({ length: 11 }, (_, idx) => ({
+  it('pagina resultados da carona de 10 em 10, verifica automaticamente cada pagina e nao refaz consulta ao voltar', async () => {
+    const itensCarona = Array.from({ length: 12 }, (_, idx) => ({
       chave: `120628|000${idx + 1}/2026|00001|46395687005414`,
       numeroAta: `000${idx + 1}/2026`,
       unidadeGerenciadoraCodigo: '120628',
@@ -335,13 +335,23 @@ describe('AtasRegistroPrecos', () => {
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('Não informado no Compras.gov')).toBeInTheDocument();
     expect(within(dialog).queryByText('Aguardando sincronização')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Verificar adesão' })).not.toBeInTheDocument();
+    expect(within(dialog).getByText('ITEM CARONA 10')).toBeInTheDocument();
+    expect(within(dialog).queryByText('ITEM CARONA 11')).not.toBeInTheDocument();
     await waitFor(() => expect(mockedService.consultarAdesaoCarona).toHaveBeenCalledTimes(10));
 
-    // O 11º item continua com botão sob demanda
-    const botoesManual = within(dialog).getAllByRole('button', { name: 'Verificar adesão' });
-    expect(botoesManual).toHaveLength(1);
-    fireEvent.click(botoesManual[0]);
-    await waitFor(() => expect(mockedService.consultarAdesaoCarona).toHaveBeenCalledTimes(11));
+    // Avança para a página 2: mostra itens 11 e 12 e verifica automaticamente ambos
+    const botoesProxima = within(dialog).getAllByRole('button', { name: 'Próxima página' });
+    fireEvent.click(botoesProxima[0]);
+    expect(await within(dialog).findByText('ITEM CARONA 11')).toBeInTheDocument();
+    expect(within(dialog).getByText('ITEM CARONA 12')).toBeInTheDocument();
+    await waitFor(() => expect(mockedService.consultarAdesaoCarona).toHaveBeenCalledTimes(12));
+
+    // Volta para a página 1: usa cache em memória e não dispara novas chamadas
+    const botoesAnterior = within(dialog).getAllByRole('button', { name: 'Página anterior' });
+    fireEvent.click(botoesAnterior[0]);
+    expect(await within(dialog).findByText('ITEM CARONA 1')).toBeInTheDocument();
+    expect(mockedService.consultarAdesaoCarona).toHaveBeenCalledTimes(12);
   });
 
   it('oferece atalhos para procurar em todo o IFRN e em carona quando a busca nao encontra no campus', async () => {

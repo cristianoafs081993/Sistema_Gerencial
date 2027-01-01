@@ -417,7 +417,7 @@ function AtaDetalheSheet({
   );
 }
 
-const CARONA_AUTO_VERIFY_LIMIT = 10;
+const CARONA_PAGE_SIZE = 10;
 const CARONA_AUTO_VERIFY_CONCURRENCY = 3;
 
 function CaronaSheet({
@@ -433,18 +433,20 @@ function CaronaSheet({
 }) {
   const [inputValue, setInputValue] = useState(initialTerm);
   const [termoBuscado, setTermoBuscado] = useState<string | null>(autoSearch && initialTerm.trim() ? initialTerm.trim() : null);
+  const [page, setPage] = useState(1);
   const [adesaoPorChave, setAdesaoPorChave] = useState<
     Record<string, { status: 'loading' } | { status: 'loaded'; data: AtaAdesaoItemConsulta } | { status: 'error'; message: string }>
   >({});
-  const autoCheckedKeysRef = useRef<Set<string>>(new Set());
+  const adesaoPorChaveRef = useRef(adesaoPorChave);
+  adesaoPorChaveRef.current = adesaoPorChave;
 
   useEffect(() => {
     if (!open) return;
     const limpo = initialTerm.trim();
     setInputValue(limpo);
     setTermoBuscado(autoSearch && limpo ? limpo : null);
+    setPage(1);
     setAdesaoPorChave({});
-    autoCheckedKeysRef.current = new Set();
   }, [open, initialTerm, autoSearch]);
 
   const { data, isFetching, error } = useQuery({
@@ -456,14 +458,20 @@ function CaronaSheet({
   });
 
   const itens = useMemo<AtaCaronaItem[]>(() => data?.itens ?? [], [data?.itens]);
+  const totalPages = Math.max(1, Math.ceil(itens.length / CARONA_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const itensPagina = useMemo(
+    () => itens.slice((safePage - 1) * CARONA_PAGE_SIZE, safePage * CARONA_PAGE_SIZE),
+    [itens, safePage],
+  );
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const limpo = inputValue.trim();
     if (limpo) {
       setTermoBuscado(limpo);
+      setPage(1);
       setAdesaoPorChave({});
-      autoCheckedKeysRef.current = new Set();
     }
   };
 
@@ -492,19 +500,14 @@ function CaronaSheet({
   }, []);
 
   useEffect(() => {
-    if (!open || isFetching || itens.length === 0) return;
+    if (!open || isFetching || itensPagina.length === 0) return;
 
-    const fila = itens
-      .slice(0, CARONA_AUTO_VERIFY_LIMIT)
-      .filter((item) => !autoCheckedKeysRef.current.has(item.chave));
-
+    const fila = itensPagina.filter((item) => !adesaoPorChaveRef.current[item.chave]);
     if (fila.length === 0) return;
-    for (const item of fila) {
-      autoCheckedKeysRef.current.add(item.chave);
-    }
 
     let cancelled = false;
     let cursor = 0;
+    const inFlightKeys = new Set<string>();
     const isCancelled = () => cancelled;
 
     const runWorker = async () => {
@@ -513,7 +516,9 @@ function CaronaSheet({
         cursor += 1;
         const nextItem = fila[currentIndex];
         if (!nextItem) break;
+        inFlightKeys.add(nextItem.chave);
         await verificarAdesao(nextItem, isCancelled);
+        inFlightKeys.delete(nextItem.chave);
       }
     };
 
@@ -525,8 +530,17 @@ function CaronaSheet({
 
     return () => {
       cancelled = true;
+      if (inFlightKeys.size > 0) {
+        setAdesaoPorChave((prev) => {
+          const next = { ...prev };
+          for (const key of inFlightKeys) {
+            if (next[key]?.status === 'loading') delete next[key];
+          }
+          return next;
+        });
+      }
     };
-  }, [open, isFetching, itens, verificarAdesao]);
+  }, [open, isFetching, itensPagina, verificarAdesao]);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -577,10 +591,7 @@ function CaronaSheet({
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                Códigos consultados: {data?.codigos.join(', ')} · {itens.length} item(ns).{' '}
-                {itens.length <= CARONA_AUTO_VERIFY_LIMIT
-                  ? 'A adesão e o saldo são verificados automaticamente no Compras.gov.'
-                  : `Os ${CARONA_AUTO_VERIFY_LIMIT} primeiros (menor preço) têm a adesão verificada automaticamente; nos demais, clique em "Verificar adesão".`}
+                Códigos consultados: {data?.codigos.join(', ')} · {itens.length} item(ns) ordenados pelo menor preço. A adesão e o saldo dos itens exibidos são verificados automaticamente no Compras.gov.
               </p>
               <div className="overflow-x-auto rounded-lg border border-border">
                 <Table>
@@ -596,7 +607,7 @@ function CaronaSheet({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {itens.map((item) => {
+                    {itensPagina.map((item) => {
                       const consulta = adesaoPorChave[item.chave];
                       return (
                         <TableRow key={item.chave}>
@@ -611,11 +622,7 @@ function CaronaSheet({
                           <TableCell className="text-xs">{item.fornecedorNome ?? '-'}</TableCell>
                           <TableCell className="text-right font-semibold tabular-nums">{formatMoeda(item.valorUnitario)}</TableCell>
                           <TableCell className="text-right">
-                            {consulta?.status === 'loading' ? (
-                              <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Consultando...
-                              </div>
-                            ) : consulta?.status === 'loaded' ? (
+                            {consulta?.status === 'loaded' ? (
                               <AdesaoItemCell
                                 aceitaAdesao={consulta.data.aceitaAdesao}
                                 qtdLimiteAdesao={consulta.data.qtdLimiteAdesao ?? item.maximoAdesao}
@@ -623,16 +630,14 @@ function CaronaSheet({
                                 align="right"
                                 unknownLabel="Não informado no Compras.gov"
                               />
-                            ) : (
+                            ) : consulta?.status === 'error' ? (
                               <div className="space-y-1 text-right">
                                 {item.maximoAdesao !== null ? (
                                   <div className="text-[11px] tabular-nums text-muted-foreground">
                                     Limite {formatQuantidade(item.maximoAdesao)}
                                   </div>
                                 ) : null}
-                                {consulta?.status === 'error' ? (
-                                  <div className="text-[11px] text-destructive">Falha na consulta</div>
-                                ) : null}
+                                <div className="text-[11px] text-destructive">Falha na consulta</div>
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -640,8 +645,19 @@ function CaronaSheet({
                                   className="h-7 px-2 text-xs"
                                   onClick={() => verificarAdesao(item)}
                                 >
-                                  {consulta?.status === 'error' ? 'Tentar novamente' : 'Verificar adesão'}
+                                  Tentar novamente
                                 </Button>
+                              </div>
+                            ) : (
+                              <div className="space-y-1 text-right">
+                                {item.maximoAdesao !== null ? (
+                                  <div className="text-[11px] tabular-nums text-muted-foreground">
+                                    Limite {formatQuantidade(item.maximoAdesao)}
+                                  </div>
+                                ) : null}
+                                <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Consultando...
+                                </div>
                               </div>
                             )}
                           </TableCell>
@@ -659,6 +675,13 @@ function CaronaSheet({
                   </TableBody>
                 </Table>
               </div>
+              <TablePagination
+                page={safePage}
+                totalPages={totalPages}
+                onPageChange={setPage}
+                totalItems={itens.length}
+                pageSize={CARONA_PAGE_SIZE}
+              />
             </div>
           )}
         </div>
