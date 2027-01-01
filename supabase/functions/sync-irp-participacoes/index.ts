@@ -1,13 +1,17 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.94.1';
 import { montarParticipacoes } from '../_shared/irp_participacoes.ts';
+import {
+  codigoModalidade, idCompraDaIrp, ligarPorNumero, ligarPorProcesso, montarPregao, precisaProcurarPorProcesso,
+} from '../_shared/irp_pregao.ts';
 
 // Procura os campi do IFRN entre os participantes das IRPs de todos os órgãos.
 // A API só responde IRP por IRP, então cada execução atualiza o catálogo do dia
-// (se ainda não foi feito) e lê um lote da fila irp_varredura.
+// (se ainda não foi feito) e lê um lote da fila irp_varredura. Com a fila vazia,
+// consulta o pregão das IRPs finalizadas que têm participação do IFRN (irp_pregoes).
 // Chamada pelo cron (segredo no Vault) ou manualmente com a service_role.
 
-const API = 'https://dadosabertos.compras.gov.br/modulo-irp';
+const API = 'https://dadosabertos.compras.gov.br';
 const PAGINA = 500;
 const CONCORRENCIA = 4;
 const LOTE = 40;
@@ -35,6 +39,7 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey, {
 });
 
 type Pagina = { resultado?: Record<string, unknown>[]; totalPaginas?: number };
+type PregaoPendente = { uasg_gerenciadora: string; ano_irp: number; sequencial_irp: number; tipo_contratacao: string | null };
 type Irp = { uasg_gerenciadora: string; ano_irp: number; sequencial_irp: number; situacao: string | null };
 
 const response = (body: unknown, status = 200) =>
@@ -111,13 +116,13 @@ async function catalogarSePreciso(hoje: string): Promise<number> {
 
   const restantes: Record<string, string | number>[] = [];
   await emParalelo(filtros, async (filtro) => {
-    const primeira = await consultar('1_consultarIrps', { ...filtro, pagina: 1, tamanhoPagina: PAGINA }, 3);
+    const primeira = await consultar('modulo-irp/1_consultarIrps', { ...filtro, pagina: 1, tamanhoPagina: PAGINA }, 3);
     coletar(primeira);
     for (let pagina = 2; pagina <= Number(primeira.totalPaginas ?? 1); pagina += 1) {
       restantes.push({ ...filtro, pagina, tamanhoPagina: PAGINA });
     }
   });
-  await emParalelo(restantes, async (params) => coletar(await consultar('1_consultarIrps', params, 3)));
+  await emParalelo(restantes, async (params) => coletar(await consultar('modulo-irp/1_consultarIrps', params, 3)));
 
   const { data, error: erroGravar } = await admin.rpc('irp_varredura_catalogar', { p_irps: Array.from(irps.values()) });
   if (erroGravar) throw erroGravar;
@@ -128,7 +133,7 @@ async function verificarIrp(irp: Irp): Promise<number> {
   const chave = { uasgGerenciadora: irp.uasg_gerenciadora, anoIrp: irp.ano_irp, sequencialIrp: irp.sequencial_irp };
   const manifestacoes: Record<string, unknown>[] = [];
   for (let pagina = 1, total = 1; pagina <= total; pagina += 1) {
-    const resposta = await consultar('5_consultarManifestacoesInteresseIrp', { ...chave, pagina, tamanhoPagina: PAGINA });
+    const resposta = await consultar('modulo-irp/5_consultarManifestacoesInteresseIrp', { ...chave, pagina, tamanhoPagina: PAGINA });
     manifestacoes.push(...(resposta.resultado ?? []));
     total = Number(resposta.totalPaginas ?? 0);
   }
@@ -136,7 +141,7 @@ async function verificarIrp(irp: Irp): Promise<number> {
   let participacoes = montarParticipacoes(null, manifestacoes);
   if (participacoes.length > 0) {
     // Só as IRPs com participação do IFRN precisam do título, das datas e do valor.
-    const detalhe = await consultar('1_consultarIrps', { ...chave, pagina: 1, tamanhoPagina: 10 });
+    const detalhe = await consultar('modulo-irp/1_consultarIrps', { ...chave, pagina: 1, tamanhoPagina: 10 });
     const resumo = detalhe.resultado?.[0];
     if (!resumo) throw new Error('IRP com participação do IFRN sem resumo no catálogo');
     participacoes = montarParticipacoes(resumo, manifestacoes);
@@ -150,6 +155,77 @@ async function verificarIrp(irp: Irp): Promise<number> {
   return participacoes.length;
 }
 
+/** Compras da UASG na modalidade da IRP, publicadas de 20 dias antes da finalização até um ano depois. */
+async function comprasDaUasg(irp: PregaoPendente, finalizadaEm: string | null): Promise<Record<string, unknown>[]> {
+  const dia = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const inicio = (finalizadaEm ? Date.parse(finalizadaEm.slice(0, 10)) : Date.UTC(irp.ano_irp, 0, 1)) - 20 * 86_400_000;
+  const compras: Record<string, unknown>[] = [];
+  for (let pagina = 1, total = 1; pagina <= total; pagina += 1) {
+    const resposta = await consultar('modulo-contratacoes/1_consultarContratacoes_PNCP_14133', {
+      unidadeOrgaoCodigoUnidade: irp.uasg_gerenciadora,
+      codigoModalidade: Number(codigoModalidade(irp.tipo_contratacao)),
+      dataPublicacaoPncpInicial: dia(inicio),
+      dataPublicacaoPncpFinal: dia(Math.min(Date.now(), inicio + 364 * 86_400_000)),
+      pagina, tamanhoPagina: PAGINA,
+    });
+    compras.push(...(resposta.resultado ?? []));
+    total = Number(resposta.totalPaginas ?? 0);
+  }
+  return compras;
+}
+
+async function verificarPregao(irp: PregaoPendente): Promise<void> {
+  const chave = { uasg_gerenciadora: irp.uasg_gerenciadora, ano_irp: irp.ano_irp, sequencial_irp: irp.sequencial_irp };
+  try {
+    const { data: gravado, error: erroLeitura } = await admin.from('irp_pregoes')
+      .select('processo_irp, finalizada_em').match(chave).maybeSingle();
+    if (erroLeitura) throw erroLeitura;
+
+    // O número do processo só vem no detalhe da IRP; depois de finalizada ele não muda.
+    let processoIrp: string | null = gravado?.processo_irp ?? null;
+    let finalizadaEm: string | null = gravado?.finalizada_em ?? null;
+    if (!finalizadaEm) {
+      const detalhe = (await consultar('modulo-irp/2_consultarIrp', {
+        uasgGerenciadora: irp.uasg_gerenciadora, anoIrp: irp.ano_irp, sequencialIrp: irp.sequencial_irp, pagina: 1, tamanhoPagina: 10,
+      })).resultado?.[0];
+      if (!detalhe) throw new Error('Detalhe da IRP não veio na resposta');
+      processoIrp = detalhe.numeroProcesso ? String(detalhe.numeroProcesso).trim() : null;
+      finalizadaEm = detalhe.dataHoraFinalizacao ? String(detalhe.dataHoraFinalizacao) : null;
+    }
+
+    const mesmoNumero = await consultar('modulo-contratacoes/1.1_consultarContratacoes_PNCP_14133_Id', {
+      tipo: 'idCompra', codigo: idCompraDaIrp(irp.uasg_gerenciadora, irp.ano_irp, irp.sequencial_irp, irp.tipo_contratacao),
+    });
+    let ligada = ligarPorNumero(mesmoNumero.resultado ?? [], processoIrp);
+    if (precisaProcurarPorProcesso(ligada) && processoIrp) {
+      ligada = ligarPorProcesso(await comprasDaUasg(irp, finalizadaEm), processoIrp) ?? ligada;
+    }
+
+    const itens: Record<string, unknown>[] = [];
+    for (let pagina = 1, total = ligada ? 1 : 0; pagina <= total; pagina += 1) {
+      const resposta = await consultar('modulo-contratacoes/2.1_consultarItensContratacoes_PNCP_14133_Id',
+        { tipo: 'idCompra', codigo: String(ligada?.compra.idCompra), pagina, tamanhoPagina: PAGINA });
+      itens.push(...(resposta.resultado ?? []));
+      total = Number(resposta.totalPaginas ?? 0);
+    }
+    const agora = new Date().toISOString();
+    const { error } = await admin.from('irp_pregoes').upsert({
+      // Sem compra na resposta, não apaga uma publicação já gravada (a API às vezes volta vazia).
+      ...chave, processo_irp: processoIrp, finalizada_em: finalizadaEm, ...(ligada ? montarPregao(ligada, itens) : {}),
+      verificado_em: agora, proxima_tentativa_em: agora, erro: null,
+    });
+    if (error) throw error;
+  } catch (error) {
+    if (error instanceof PrazoEsgotado) throw error;
+    // Mantém a última leitura boa e tenta de novo em 1 hora.
+    await admin.from('irp_pregoes').upsert({
+      ...chave, erro: mensagem(error).slice(0, 300),
+      proxima_tentativa_em: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    throw error;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
   if (req.headers.get('authorization') !== `Bearer ${serviceKey}`) {
@@ -159,12 +235,16 @@ Deno.serve(async (req) => {
     if (error || !data) return response({ error: 'Unauthorized' }, 401);
   }
 
-  prazo = Date.now() + ORCAMENTO_MS;
-  const resultado = { catalogadas: 0, verificadas: 0, participacoes: 0, falhas: 0 };
-  try {
-    resultado.catalogadas = await catalogarSePreciso(await hojeBrasilia());
+  // {"etapa": "pregoes"} pula a varredura e consulta só os pregões.
+  const corpo = (await req.json().catch(() => null)) as { etapa?: string } | null;
+  const soPregoes = corpo?.etapa === 'pregoes';
 
-    while (Date.now() < prazo) {
+  prazo = Date.now() + ORCAMENTO_MS;
+  const resultado = { catalogadas: 0, verificadas: 0, participacoes: 0, pregoes: 0, falhas: 0 };
+  try {
+    if (!soPregoes) resultado.catalogadas = await catalogarSePreciso(await hojeBrasilia());
+
+    while (!soPregoes && Date.now() < prazo) {
       const { data, error } = await admin.rpc('irp_varredura_reservar', { p_limite: LOTE });
       if (error) throw error;
       const lote = (data ?? []) as Irp[];
@@ -182,6 +262,20 @@ Deno.serve(async (req) => {
           await admin.rpc('irp_varredura_falhar', {
             p_uasg: irp.uasg_gerenciadora, p_ano: irp.ano_irp, p_seq: irp.sequencial_irp, p_erro: mensagem(error),
           });
+        }
+      });
+    }
+
+    if (Date.now() < prazo) {
+      const { data, error } = await admin.rpc('irp_pregoes_fila').limit(200);
+      if (error) throw error;
+      await emParalelo((data ?? []) as PregaoPendente[], async (irp) => {
+        if (Date.now() >= prazo) return;
+        try {
+          await verificarPregao(irp);
+          resultado.pregoes += 1;
+        } catch (error) {
+          if (!(error instanceof PrazoEsgotado)) resultado.falhas += 1;
         }
       });
     }

@@ -50,7 +50,7 @@ A migration `20260716103000` adiciona `public.default_org_id()` como default de 
 `contratos`, `requisicoes_compra`, `financeiro_fonte_vinculacao`, `lc_credores`,
 `retencoes_efd_reinf`, `energia_import_runs`, `energia_consumo_faturas`,
 `energia_solar_geracao`, `energia_contratos`, `energia_contrato_execucoes`,
-`price_researches`, `suppliers`, `supplier_certificates`, `irp_acompanhamentos`, `irp_status_eventos`, `irp_varredura`, `irp_participacoes_ifrn`
+`price_researches`, `suppliers`, `supplier_certificates`, `irp_acompanhamentos`, `irp_status_eventos`, `irp_varredura`, `irp_participacoes_ifrn`, `irp_pregoes`
 
 `process_mappings` tambem e isolada por `org_id`; somente mapas publicados sao consumidos pela extensao, enquanto a escrita e a publicacao ficam restritas ao administrador do orgao ou superadmin.
 

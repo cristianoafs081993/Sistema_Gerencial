@@ -21,6 +21,7 @@ import { MobileCardList, MobileDataCard } from '@/components/design-system/Respo
 import { SegmentedControl } from '@/components/design-system/SegmentedControl';
 import { TablePagination } from '@/components/design-system/TablePagination';
 import { IrpDetalheSheet, type IrpDetalheTab } from '@/components/licitacoes/IrpDetalheSheet';
+import { IrpPregaoBadge } from '@/components/licitacoes/IrpPregao';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -422,6 +423,28 @@ export default function Irps() {
     () => mesclarParticipacoes(gravadasQuery.data ?? [], participacoesQuery.data?.resultado ?? [], acompanhadasKeys),
     [acompanhadasKeys, gravadasQuery.data, participacoesQuery.data?.resultado],
   );
+  // Pregao gerado por cada IRP finalizada da lista (gravado pela rotina diaria).
+  const uasgsFinalizadas = useMemo(
+    () => [...new Set(rawParticipacoes
+      .filter(({ irp }) => getIrpSituacaoTone(irp.situacao) === 'finished')
+      .map(({ irp }) => irp.uasgGerenciadora))].sort(),
+    [rawParticipacoes],
+  );
+  const pregoesQuery = useQuery({
+    queryKey: ['irps-pregoes', uasgsFinalizadas.join(','), anoEfetivo ?? 'todos'],
+    queryFn: () => irpsComprasService.listPregoes(uasgsFinalizadas, anoEfetivo),
+    enabled: isParticipacoes && uasgsFinalizadas.length > 0,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+  const pregoes = useMemo(
+    () => new Map((pregoesQuery.data ?? []).map((pregao) => [pregao.irpKey, pregao])),
+    [pregoesQuery.data],
+  );
+  const abrirParticipacao = (irp: IrpResumo) => openIrpDetalhe(irp, {
+    initialTab: pregoes.get(irp.key)?.publicado ? 'pregao' : 'manifestacoes',
+    initialUasgParticipante: campusParticipante,
+  });
   // As gravadas aparecem na hora; a consulta ao Compras.gov completa a lista quando responder.
   const participacoesCarregando = rawParticipacoes.length === 0
     && (participacoesQuery.isLoading || acompanhamentosQuery.isLoading || gravadasQuery.isLoading);
@@ -458,6 +481,7 @@ export default function Irps() {
     ? [
         ...(participacoesQuery.data?.warnings ?? []),
         ...(gravadasQuery.error ? ['Não foi possível ler as participações em IRPs de outros órgãos.'] : []),
+        ...(pregoesQuery.error ? ['Não foi possível ler a situação dos pregões.'] : []),
         ...(participacoesQuery.error && !participacoesErro ? ['O Compras.gov não respondeu agora; a lista mostra a última verificação diária.'] : []),
       ]
     : (irpsQuery.data?.warnings ?? []);
@@ -715,16 +739,18 @@ export default function Irps() {
             >
               {visibleParticipacoes.map((item) => {
                 const { irp } = item;
+                const pregao = pregoes.get(irp.key);
                 const dias = diasParaConclusaoIrp(irp.dataConclusaoEstimada);
                 const prazo = formatPrazoManifestacao(dias, irp.situacao);
                 return (
                   <MobileDataCard
                     key={irp.key}
-                    onClick={() => openIrpDetalhe(irp, { initialTab: 'manifestacoes', initialUasgParticipante: campusParticipante })}
+                    onClick={() => abrirParticipacao(irp)}
                     eyebrow={`IRP ${irp.numeroIrp}`}
                     badges={
                       <>
                         <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
+                        {pregao ? <IrpPregaoBadge pregao={pregao} tipoContratacao={irp.tipoContratacao} /> : null}
                         {item.origem !== 'ifrn' ? <Badge variant="outline" className="text-[10px]">Externa</Badge> : null}
                         {item.acompanhada ? <Badge variant="secondary" className="text-[10px]">Acompanhada</Badge> : null}
                         {prazo ? <Badge variant="outline" className="text-[10px]">{prazo}</Badge> : null}
@@ -790,6 +816,7 @@ export default function Irps() {
                 </TableRow>
               ) : visibleParticipacoes.map((item) => {
                 const { irp } = item;
+                const pregao = pregoes.get(irp.key);
                 const dias = diasParaConclusaoIrp(irp.dataConclusaoEstimada);
                 const prazo = formatPrazoManifestacao(dias, irp.situacao);
                 const nomeCampus = campusNome(irp.uasgGerenciadora);
@@ -797,7 +824,7 @@ export default function Irps() {
                   <TableRow
                     key={irp.key}
                     className="cursor-pointer bg-card transition-colors hover:bg-muted/30"
-                    onClick={() => openIrpDetalhe(irp, { initialTab: 'manifestacoes', initialUasgParticipante: campusParticipante })}
+                    onClick={() => abrirParticipacao(irp)}
                   >
                     <TableCell className="align-top text-xs">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -836,6 +863,9 @@ export default function Irps() {
                         )}>
                           {prazo}
                         </div>
+                      ) : null}
+                      {pregao ? (
+                        <div className="mt-1.5"><IrpPregaoBadge pregao={pregao} tipoContratacao={irp.tipoContratacao} /></div>
                       ) : null}
                     </TableCell>
                     <TableCell className="align-top">
@@ -1043,6 +1073,7 @@ export default function Irps() {
         campus={isParticipacoes ? campusParticipante : (userCampus?.codigo ?? null)}
         initialTab={sheetOptions.initialTab}
         initialUasgParticipante={sheetOptions.initialUasgParticipante}
+        temPregao={selectedIrp ? pregoes.has(selectedIrp.key) : false}
         isAcompanhada={selectedIrp ? acompanhadasKeys.has(selectedIrp.key) : false}
         isTogglingAcompanhamento={isMutatingAcompanhamento}
         onToggleAcompanhar={handleToggleAcompanhar}

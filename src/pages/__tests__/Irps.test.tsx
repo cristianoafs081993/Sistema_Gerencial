@@ -36,6 +36,8 @@ vi.mock('@/services/irpsCompras', () => ({
     listLocaisEntregaManifestacao: vi.fn(),
     listParticipacoes: vi.fn(),
     listParticipacoesGravadas: vi.fn(),
+    listPregoes: vi.fn(),
+    getPregao: vi.fn(),
     listAcompanhamentos: vi.fn(),
     seguirIrp: vi.fn(),
     deixarDeSeguirIrp: vi.fn(),
@@ -288,6 +290,7 @@ describe('Irps page', () => {
     mockedService.listAcompanhamentos.mockResolvedValue([acompanhamentoMock]);
     mockedService.listParticipacoes.mockResolvedValue({ resultado: [participacaoMock], totalVerificadas: 14 });
     mockedService.listParticipacoesGravadas.mockResolvedValue([]);
+    mockedService.listPregoes.mockResolvedValue([]);
     mockedService.seguirIrp.mockResolvedValue(acompanhamentoMock);
     mockedService.deixarDeSeguirIrp.mockResolvedValue(undefined);
   });
@@ -367,6 +370,34 @@ describe('Irps page', () => {
     expect(screen.getByText('Externa')).toBeInTheDocument();
     expect(await screen.findByText(/a lista mostra a última verificação diária/, undefined, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText('Gêneros alimentícios')).toBeInTheDocument();
+  });
+
+  it('mostra a situacao do pregao da IRP finalizada e abre o drawer na aba Pregao', async () => {
+    const pregao = {
+      irpKey: '070008-2026-131', numero: '131/2026', ligacao: 'numero-e-processo' as const, processoIrp: '6422/2026', publicado: true, modalidade: 'Pregão - Eletrônico',
+      numeroControlePncp: '05792645000128-1-000067/2026', processo: '6422/2026', objeto: 'Copa e cozinha', situacaoCompra: 'Divulgada no PNCP',
+      valorEstimado: 164847.03, valorHomologado: 93781.2, dataPublicacao: '2026-09-14T04:00:15', dataAberturaPropostas: null,
+      dataEncerramentoPropostas: null, totalItens: 34, itensHomologados: 26, itensDesertos: 0, itensFracassados: 8, itensCancelados: 0, verificadoEm: null,
+    };
+    mockedService.listParticipacoes.mockResolvedValue({ resultado: [], totalVerificadas: 0 });
+    mockedService.listParticipacoesGravadas.mockResolvedValue([{
+      ...participacaoMock,
+      origem: 'externa',
+      irp: { ...participacaoMock.irp, key: '070008-2026-131', uasgGerenciadora: '070008', sequencialIrp: 131, numeroIrp: '131/2026', situacao: 'Finalizada' },
+    }]);
+    mockedService.listPregoes.mockResolvedValue([pregao]);
+    mockedService.getPregao.mockResolvedValue({
+      pregao,
+      itens: [{ numero: 5, descricao: 'Copo de vidro', situacao: 'Homologado', quantidade: 160, valorUnitarioEstimado: 5.54, valorUnitarioHomologado: 4.45, fornecedor: 'DESK CLEAR' }],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Minhas participações' }));
+
+    fireEvent.click(await screen.findByText('Pregão · Homologado: 26 de 34 itens'));
+    expect(mockedService.listPregoes).toHaveBeenCalledWith(['070008'], expect.any(Number));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('DESK CLEAR')).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: /Abrir no PNCP/ })).toHaveAttribute('href', 'https://pncp.gov.br/app/editais/05792645000128/2026/67');
   });
 
   it('exibe Minhas participacoes da UASG e abre o drawer ja na aba Manifestacoes', async () => {
