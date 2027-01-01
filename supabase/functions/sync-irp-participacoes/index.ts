@@ -235,12 +235,16 @@ Deno.serve(async (req) => {
     if (error || !data) return response({ error: 'Unauthorized' }, 401);
   }
 
+  // {"etapa": "pregoes"} pula a varredura e consulta só os pregões.
+  const corpo = (await req.json().catch(() => null)) as { etapa?: string } | null;
+  const soPregoes = corpo?.etapa === 'pregoes';
+
   prazo = Date.now() + ORCAMENTO_MS;
   const resultado = { catalogadas: 0, verificadas: 0, participacoes: 0, pregoes: 0, falhas: 0 };
   try {
-    resultado.catalogadas = await catalogarSePreciso(await hojeBrasilia());
+    if (!soPregoes) resultado.catalogadas = await catalogarSePreciso(await hojeBrasilia());
 
-    while (Date.now() < prazo) {
+    while (!soPregoes && Date.now() < prazo) {
       const { data, error } = await admin.rpc('irp_varredura_reservar', { p_limite: LOTE });
       if (error) throw error;
       const lote = (data ?? []) as Irp[];
