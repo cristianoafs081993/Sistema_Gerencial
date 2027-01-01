@@ -548,7 +548,7 @@ function CaronaSheet({
         <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
           <SheetTitle>Carona em outros órgãos</SheetTitle>
           <SheetDescription>
-            Consulte atas vigentes de outros órgãos federais no Compras.gov pelo nome do item ou código CATMAT/CATSER.
+            Consulte atas vigentes de órgãos federais no Compras.gov pelo nome do item ou código CATMAT/CATSER (Lei 14.133/2021, art. 86, § 8º).
           </SheetDescription>
         </SheetHeader>
         <div className="border-b border-border/70 bg-muted/20 px-6 py-3.5">
@@ -585,13 +585,13 @@ function CaronaSheet({
           ) : itens.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
               {data?.codigos.length
-                ? `Nenhuma ata vigente encontrada para o(s) código(s) ${data.codigos.join(', ')}.`
+                ? `Nenhuma ata federal vigente encontrada para o(s) código(s) ${data.codigos.join(', ')}.`
                 : 'Não achei o código CATMAT/CATSER desse item nas atas do IFRN. Tente buscar pelo código.'}
             </p>
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                Códigos consultados: {data?.codigos.join(', ')} · {itens.length} item(ns) ordenados pelo menor preço. A adesão e o saldo dos itens exibidos são verificados automaticamente no Compras.gov.
+                Códigos consultados: {data?.codigos.join(', ')} · {itens.length} item(ns) de órgãos federais ordenados pelo menor preço. A adesão e o saldo dos itens exibidos são verificados automaticamente no Compras.gov.
               </p>
               <div className="overflow-x-auto rounded-lg border border-border">
                 <Table>

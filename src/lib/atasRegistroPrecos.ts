@@ -309,11 +309,15 @@ export function ordenarPorSaldoMaisAntigo<T extends { item_key: string }>(itens:
     .map((entry) => entry.item);
 }
 
+export type EsferaCodigo = 'F' | 'E' | 'M' | 'D';
+
 export type AtaCaronaItem = {
   chave: string;
   numeroAta: string;
   unidadeGerenciadoraCodigo: string;
   unidadeGerenciadoraNome: string | null;
+  orgaoGerenciadorCnpj?: string | null;
+  esfera?: EsferaCodigo | null;
   numeroItem: string;
   codigoItem: string | null;
   descricaoItem: string | null;
@@ -326,6 +330,44 @@ export type AtaCaronaItem = {
   vigente: boolean;
   linkAtaPncp: string | null;
 };
+
+/** Extrai o CNPJ (14 digitos) do orgao gerenciador a partir do numero de controle PNCP da ata ou compra. */
+export function extractOrgaoCnpjFromPncp(value: string | null | undefined): string | null {
+  const match = String(value ?? '').trim().match(/^(\d{14})(?:-|$)/);
+  return match ? match[1] : null;
+}
+
+/** Normaliza o codigo oficial de esfera retornado por Compras.gov.br (`esfera`) ou PNCP (`esferaId`). */
+export function normalizeEsferaCodigo(value: unknown): EsferaCodigo | null {
+  const normalized = String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toUpperCase();
+  if (normalized === 'F' || normalized === 'FEDERAL') return 'F';
+  if (normalized === 'E' || normalized === 'ESTADUAL') return 'E';
+  if (normalized === 'M' || normalized === 'MUNICIPAL') return 'M';
+  if (normalized === 'D' || normalized === 'DISTRITAL') return 'D';
+  return null;
+}
+
+/**
+ * Lei 14.133/2021, art. 86, paragrafo 8o: veda a orgaos e entidades da Administracao Publica federal
+ * a adesao (carona) a atas gerenciadas por orgaos estaduais, distritais ou municipais.
+ * Mantem estritamente itens cuja esfera oficial foi confirmada como Federal ('F').
+ */
+export function filtrarCaronaFederal(
+  itens: AtaCaronaItem[],
+  resolveEsfera: (item: AtaCaronaItem) => EsferaCodigo | null,
+): AtaCaronaItem[] {
+  const federais: AtaCaronaItem[] = [];
+  for (const item of itens) {
+    if (resolveEsfera(item) === 'F') {
+      federais.push({ ...item, esfera: 'F' });
+    }
+  }
+  return federais;
+}
 
 function normalizeTexto(value: string) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -355,11 +397,15 @@ export function mapAtaCaronaItem(raw: AtaRegistroPrecoRaw, today = isoDateOnly(n
   const dataVigenciaFinal = firstString(row, ['dataVigenciaFinal']);
   const fornecedorNi = firstString(row, ['niFornecedor', 'cnpjFornecedor']);
   const numeroControle = firstString(row, ['numeroControlePncpAta']);
+  const numeroControleCompra = firstString(row, ['numeroControlePncpCompra']);
+  const orgaoGerenciadorCnpj = extractOrgaoCnpjFromPncp(numeroControle)
+    ?? extractOrgaoCnpjFromPncp(numeroControleCompra);
   return {
     chave: [gerenciadora, numeroAta, numeroItem, fornecedorNi ?? ''].join('|'),
     numeroAta,
     unidadeGerenciadoraCodigo: gerenciadora,
     unidadeGerenciadoraNome: firstString(row, ['nomeUnidadeGerenciadora']),
+    orgaoGerenciadorCnpj,
     numeroItem,
     codigoItem: firstString(row, ['codigoItem']),
     descricaoItem: firstString(row, ['descricaoItem', 'nomeItem']),

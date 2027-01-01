@@ -8,11 +8,14 @@ import {
   isAtaVigente,
   descricaoContemTermos,
   extractAdesaoItemFromUnidades,
+  extractOrgaoCnpjFromPncp,
+  filtrarCaronaFederal,
   mapAtaCaronaItem,
   mapAtaRegistroPreco,
   mapAtaRegistroPrecoAdesao,
   mapAtaRegistroPrecoItem,
   mapAtaRegistroPrecoUnidade,
+  normalizeEsferaCodigo,
   ordenarPorSaldoMaisAntigo,
   pickRotationUasgs,
   unidadePertenceAoFornecedor,
@@ -205,6 +208,7 @@ describe('janelas, rodizio e carona', () => {
 
     expect(item).toEqual(expect.objectContaining({
       chave: '120628|00853/2025|00001|46395687005414',
+      orgaoGerenciadorCnpj: '00394429000100',
       codigoItem: '461517',
       valorUnitario: 13.47,
       maximoAdesao: 168200,
@@ -212,6 +216,49 @@ describe('janelas, rodizio e carona', () => {
       linkAtaPncp: 'https://pncp.gov.br/app/atas/00394429000100/2025/3576/1',
     }));
     expect(mapAtaCaronaItem({ numeroAtaRegistroPreco: '1/2025', codigoUnidadeGerenciadora: '1', numeroItem: '1', itemExcluido: true })).toBeNull();
+  });
+
+  it('extrai CNPJ do controle PNCP, normaliza esfera oficial e restringe carona a orgaos federais (Lei 14.133, art. 86, § 8o)', () => {
+    expect(extractOrgaoCnpjFromPncp('29131075000193-1-000066/2025-000001')).toBe('29131075000193');
+    expect(extractOrgaoCnpjFromPncp('00394452000103-1-006569/2025')).toBe('00394452000103');
+    expect(extractOrgaoCnpjFromPncp('invalido')).toBeNull();
+
+    expect(normalizeEsferaCodigo('F')).toBe('F');
+    expect(normalizeEsferaCodigo('Federal')).toBe('F');
+    expect(normalizeEsferaCodigo('M')).toBe('M');
+    expect(normalizeEsferaCodigo('Estadual')).toBe('E');
+    expect(normalizeEsferaCodigo('D')).toBe('D');
+    expect(normalizeEsferaCodigo('')).toBeNull();
+
+    const base = {
+      numeroAta: '00001/2026',
+      numeroItem: '00001',
+      codigoItem: '461517',
+      descricaoItem: 'BOTIJAO',
+      fornecedorNome: 'FORNECEDOR',
+      fornecedorNi: '11111111000111',
+      valorUnitario: 100,
+      quantidadeHomologada: 10,
+      maximoAdesao: 20,
+      dataVigenciaFinal: '2099-12-31',
+      vigente: true,
+      linkAtaPncp: null,
+    };
+    const federal = { ...base, chave: 'fed', unidadeGerenciadoraCodigo: '160170', unidadeGerenciadoraNome: 'EXERCITO', orgaoGerenciadorCnpj: '00394452000103' };
+    const municipal = { ...base, chave: 'mun', unidadeGerenciadoraCodigo: '985853', unidadeGerenciadoraNome: 'PREFEITURA', orgaoGerenciadorCnpj: '29131075000193' };
+    const estadual = { ...base, chave: 'est', unidadeGerenciadoraCodigo: '925000', unidadeGerenciadoraNome: 'ESTADO', orgaoGerenciadorCnpj: '11222333000144' };
+    const desconhecida = { ...base, chave: 'unk', unidadeGerenciadoraCodigo: '999999', unidadeGerenciadoraNome: 'SEM ESFERA', orgaoGerenciadorCnpj: null };
+
+    const esferas: Record<string, 'F' | 'E' | 'M' | 'D' | null> = {
+      fed: 'F',
+      mun: 'M',
+      est: 'E',
+      unk: null,
+    };
+
+    const resultado = filtrarCaronaFederal([municipal, federal, estadual, desconhecida], (it) => esferas[it.chave] ?? null);
+    expect(resultado).toHaveLength(1);
+    expect(resultado[0]).toEqual(expect.objectContaining({ chave: 'fed', esfera: 'F' }));
   });
 
   it('le primeiro os itens nunca lidos e depois os de saldo mais antigo', () => {

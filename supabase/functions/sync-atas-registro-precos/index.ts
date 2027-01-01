@@ -7,9 +7,11 @@ import {
   buildVigenciaWindows,
   descricaoContemTermos,
   extractAdesaoItemFromUnidades,
+  filtrarCaronaFederal,
   firstString,
   isAtaVigente,
   mapAtaCaronaItem,
+  normalizeEsferaCodigo,
   pickRotationUasgs,
   unidadePertenceAoFornecedor,
   mapAtaRegistroPreco,
@@ -18,16 +20,23 @@ import {
   mapAtaRegistroPrecoUnidade,
   normalizeAtaUasg,
   ordenarPorSaldoMaisAntigo,
+  type AtaCaronaItem,
   type AtaRegistroPrecoPayload,
   type AtaRegistroPrecoRaw,
+  type EsferaCodigo,
 } from '../../../src/lib/atasRegistroPrecos.ts';
 import { criarRitmoConsultas, PrazoEsgotadoError } from '../../../src/lib/limiteConsultas.ts';
 
 const COMPRAS_DADOS_ABERTOS_BASE = 'https://dadosabertos.compras.gov.br';
+const PNCP_API_BASE = 'https://pncp.gov.br/api/pncp/v1';
+const BROWSER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 const DEFAULT_PAGE_SIZE = 10;
 /** Carona consulta o pais todo: com paginas de 10, um codigo generico passa de 50 chamadas e a API responde 429. */
 const CARONA_PAGE_SIZE = 500;
 const CARONA_DEADLINE_MS = 40000;
+const CARONA_MAX_ITENS = 200;
+const ESFERA_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const ESFERA_LOOKUP_TIMEOUT_MS = 8000;
 const DEFAULT_LOOKBACK_DAYS = 364;
 const PAGE_TIMEOUT_MS = 25000;
 const DETAIL_TIMEOUT_MS = 12000;
@@ -184,12 +193,12 @@ function matchesObjetoBusca(ata: AtaRegistroPrecoPayload, objetoBusca?: string) 
     || normalizeSearchText(ata.raw_data).includes(needle);
 }
 
-async function fetchWithTimeout(url: string, timeoutMs = PAGE_TIMEOUT_MS) {
+async function fetchWithTimeout(url: string, timeoutMs = PAGE_TIMEOUT_MS, extraHeaders: Record<string, string> = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', ...extraHeaders },
       signal: controller.signal,
     });
   } finally {
@@ -197,8 +206,8 @@ async function fetchWithTimeout(url: string, timeoutMs = PAGE_TIMEOUT_MS) {
   }
 }
 
-async function fetchJson<T>(url: string, timeoutMs = PAGE_TIMEOUT_MS): Promise<T | null> {
-  const response = await fetchWithTimeout(url, timeoutMs);
+async function fetchJson<T>(url: string, timeoutMs = PAGE_TIMEOUT_MS, extraHeaders: Record<string, string> = {}): Promise<T | null> {
+  const response = await fetchWithTimeout(url, timeoutMs, extraHeaders);
   if (response.status === 204) return null;
   if (!response.ok) {
     const body = await response.text().catch(() => '');
@@ -614,6 +623,142 @@ async function forEachItensPorCodigo(
   } while (pagina <= totalPaginas);
 }
 
+type EsferaCacheEntry = { esfera: EsferaCodigo; expiresAt: number };
+const esferaByCnpjCache = new Map<string, EsferaCacheEntry>();
+const esferaByUasgCache = new Map<string, EsferaCacheEntry>();
+const esferaByCodigoOrgaoCache = new Map<string, EsferaCacheEntry>();
+
+function readEsferaCache(cache: Map<string, EsferaCacheEntry>, key: string | null | undefined): EsferaCodigo | null {
+  if (!key) return null;
+  const entry = cache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    cache.delete(key);
+    return null;
+  }
+  return entry.esfera;
+}
+
+function writeEsferaCache(
+  esfera: EsferaCodigo,
+  keys: { cnpj?: string | null; uasg?: string | null; codigoOrgao?: string | null },
+) {
+  const entry: EsferaCacheEntry = { esfera, expiresAt: Date.now() + ESFERA_CACHE_TTL_MS };
+  if (keys.cnpj) esferaByCnpjCache.set(keys.cnpj, entry);
+  if (keys.uasg) esferaByUasgCache.set(keys.uasg, entry);
+  if (keys.codigoOrgao) esferaByCodigoOrgaoCache.set(keys.codigoOrgao, entry);
+}
+
+/**
+ * Resolve a esfera oficial ('F' | 'E' | 'M' | 'D') do orgao gerenciador da ata de carona.
+ * Usa estritamente fontes oficiais (Compras.gov.br /modulo-uasg e fallback PNCP /orgaos/{cnpj})
+ * para cumprir o art. 86, paragrafo 8o, da Lei 14.133/2021 (vedacao a atas estaduais/municipais/distritais).
+ */
+async function resolveEsferaOrgao(
+  cnpj: string | null | undefined,
+  uasg: string,
+  deadline: number,
+): Promise<EsferaCodigo | null> {
+  const cached = readEsferaCache(esferaByCnpjCache, cnpj) ?? readEsferaCache(esferaByUasgCache, uasg);
+  if (cached) return cached;
+
+  const remaining = () => deadline - Date.now();
+  if (remaining() <= 1500) return null;
+
+  // 1. Consulta direta por CNPJ no cadastro oficial de orgaos do Compras.gov.br
+  if (cnpj) {
+    try {
+      const search = new URLSearchParams({
+        statusOrgao: 'true',
+        cnpjCpfOrgao: cnpj,
+        pagina: '1',
+        tamanhoPagina: '10',
+      });
+      const page = await fetchJson<ComprasPage>(
+        `${COMPRAS_DADOS_ABERTOS_BASE}/modulo-uasg/2_consultarOrgao?${search.toString()}`,
+        Math.min(ESFERA_LOOKUP_TIMEOUT_MS, remaining()),
+      );
+      const first = asRecord(page?.resultado?.[0]);
+      const esfera = normalizeEsferaCodigo(first.esfera);
+      if (esfera) {
+        writeEsferaCache(esfera, { cnpj, uasg, codigoOrgao: firstString(first, ['codigoOrgao']) });
+        return esfera;
+      }
+    } catch {
+      // Segue para fallback por UASG/PNCP sem cachear falha transitoria.
+    }
+  }
+
+  if (remaining() <= 1500) return null;
+
+  // 2. Fallback por UASG -> codigoOrgao -> 2_consultarOrgao (resolve CNPJs de filiais como bases das Forcas Armadas)
+  try {
+    const uasgSearch = new URLSearchParams({
+      statusUasg: 'true',
+      codigoUasg: uasg,
+      pagina: '1',
+      tamanhoPagina: '10',
+    });
+    const uasgPage = await fetchJson<ComprasPage>(
+      `${COMPRAS_DADOS_ABERTOS_BASE}/modulo-uasg/1_consultarUasg?${uasgSearch.toString()}`,
+      Math.min(ESFERA_LOOKUP_TIMEOUT_MS, remaining()),
+    );
+    const uasgRow = asRecord(uasgPage?.resultado?.[0]);
+    const codigoOrgao = firstString(uasgRow, ['codigoOrgao']);
+    if (codigoOrgao) {
+      const cachedByOrgao = readEsferaCache(esferaByCodigoOrgaoCache, codigoOrgao);
+      if (cachedByOrgao) {
+        writeEsferaCache(cachedByOrgao, { cnpj, uasg, codigoOrgao });
+        return cachedByOrgao;
+      }
+      if (remaining() > 1500) {
+        const orgaoSearch = new URLSearchParams({
+          statusOrgao: 'true',
+          codigoOrgao,
+          pagina: '1',
+          tamanhoPagina: '10',
+        });
+        const orgaoPage = await fetchJson<ComprasPage>(
+          `${COMPRAS_DADOS_ABERTOS_BASE}/modulo-uasg/2_consultarOrgao?${orgaoSearch.toString()}`,
+          Math.min(ESFERA_LOOKUP_TIMEOUT_MS, remaining()),
+        );
+        const orgaoRow = asRecord(orgaoPage?.resultado?.[0]);
+        const esfera = normalizeEsferaCodigo(orgaoRow.esfera);
+        if (esfera) {
+          writeEsferaCache(esfera, { cnpj, uasg, codigoOrgao });
+          return esfera;
+        }
+      }
+    }
+  } catch {
+    // Segue para fallback PNCP se houver CNPJ.
+  }
+
+  // 3. Fallback final no cadastro oficial de orgaos do PNCP (esferaId: F/E/M/D)
+  if (cnpj && remaining() > 2000) {
+    try {
+      const pncpOrgao = await fetchJson<Record<string, unknown>>(
+        `${PNCP_API_BASE}/orgaos/${encodeURIComponent(cnpj)}`,
+        Math.min(ESFERA_LOOKUP_TIMEOUT_MS, remaining()),
+        { 'User-Agent': BROWSER_USER_AGENT },
+      );
+      const esfera = normalizeEsferaCodigo(pncpOrgao?.esferaId);
+      if (esfera) {
+        writeEsferaCache(esfera, { cnpj, uasg });
+        return esfera;
+      }
+    } catch {
+      // Sem confirmacao oficial de esfera: item sera descartado do retorno federal.
+    }
+  }
+
+  return null;
+}
+
+function caronaOrgaoKey(item: AtaCaronaItem): string {
+  return item.orgaoGerenciadorCnpj ? `cnpj:${item.orgaoGerenciadorCnpj}` : `uasg:${item.unidadeGerenciadoraCodigo}`;
+}
+
 async function runCarona(body: SyncRequest) {
   const codigos = Array.from(new Set((body.codigoItens ?? [])
     .map((value) => String(value ?? '').replace(/\D/g, ''))
@@ -627,7 +772,7 @@ async function runCarona(body: SyncRequest) {
   const deadline = Date.now() + CARONA_DEADLINE_MS;
   const windows = buildVigenciaWindows(new Date(), 2);
   const errors: Array<{ scope: string; message: string }> = [];
-  const byKey = new Map<string, ReturnType<typeof mapAtaCaronaItem>>();
+  const byKey = new Map<string, AtaCaronaItem>();
 
   await mapWithConcurrency(codigos.flatMap((codigo) => windows.map((window) => ({ codigo, window }))), async ({ codigo, window }) => {
     try {
@@ -643,11 +788,47 @@ async function runCarona(body: SyncRequest) {
     }
   }, 4);
 
-  const itens = Array.from(byKey.values())
-    .sort((a, b) => (a.valorUnitario ?? Number.POSITIVE_INFINITY) - (b.valorUnitario ?? Number.POSITIVE_INFINITY))
-    .slice(0, 200);
+  const candidatosOrdenados = Array.from(byKey.values())
+    .sort((a, b) => (a.valorUnitario ?? Number.POSITIVE_INFINITY) - (b.valorUnitario ?? Number.POSITIVE_INFINITY));
 
-  return { codigos, itens, errors };
+  // Deduplica orgaos na ordem dos itens mais baratos e resolve a esfera em lotes ate reunir 200 itens federais.
+  const orgaosUnicos: Array<{ key: string; cnpj: string | null; uasg: string }> = [];
+  const orgaosVistos = new Set<string>();
+  const contagemPorOrgao = new Map<string, number>();
+  for (const item of candidatosOrdenados) {
+    const key = caronaOrgaoKey(item);
+    contagemPorOrgao.set(key, (contagemPorOrgao.get(key) ?? 0) + 1);
+    if (!orgaosVistos.has(key)) {
+      orgaosVistos.add(key);
+      orgaosUnicos.push({
+        key,
+        cnpj: item.orgaoGerenciadorCnpj ?? null,
+        uasg: item.unidadeGerenciadoraCodigo,
+      });
+    }
+  }
+
+  const esferaPorOrgao = new Map<string, EsferaCodigo | null>();
+  let federaisConfirmados = 0;
+  for (const lote of chunk(orgaosUnicos, 40)) {
+    if (federaisConfirmados >= CARONA_MAX_ITENS || deadline - Date.now() <= 2000) break;
+    await mapWithConcurrency(lote, async (orgao) => {
+      const esfera = await resolveEsferaOrgao(orgao.cnpj, orgao.uasg, deadline);
+      esferaPorOrgao.set(orgao.key, esfera);
+    }, 8);
+    for (const orgao of lote) {
+      if (esferaPorOrgao.get(orgao.key) === 'F') {
+        federaisConfirmados += contagemPorOrgao.get(orgao.key) ?? 0;
+      }
+    }
+  }
+
+  const itens = filtrarCaronaFederal(
+    candidatosOrdenados,
+    (item) => esferaPorOrgao.get(caronaOrgaoKey(item)) ?? null,
+  ).slice(0, CARONA_MAX_ITENS);
+
+  return { codigos, itens, errors, esferaFiltro: 'F' };
 }
 
 async function runAdesaoItem(body: SyncRequest) {
