@@ -860,10 +860,6 @@ export default function Contratos() {
     const totalPagoAno =
       empenhosVinculados.reduce((sum, e) => sum + getPagoEmpenhoLocal(e), 0) +
       empenhosApiSomente.reduce((sum, e) => sum + getPagoEmpenhoApiPreferLocal(e), 0);
-    const diasParaFim = contractDaysRemaining(c.data_termino);
-    const vigente = diasParaFim !== null && diasParaFim >= 0 && (!apiContrato || apiContrato.situacao_derivada !== false);
-    const semEmpenhoNoAno =
-      vigente && !empenhoBadgeItems.some((item) => getEmpenhoSortParts(item.numero).year === ANO_ATUAL);
     const favoriteEntity = c.localId
       ? { type: 'contrato' as const, id: c.localId }
       : apiContrato
@@ -888,7 +884,6 @@ export default function Contratos() {
       totalEmpenhado,
       totalALiquidar,
       totalPagoAno,
-      semEmpenhoNoAno,
       favoriteEntity,
       contratoFavorite,
       contractFaturas,
@@ -1027,7 +1022,6 @@ export default function Contratos() {
                     valorTotalContrato,
                     totalALiquidar,
                     totalPagoAno,
-                    semEmpenhoNoAno,
                     favoriteEntity,
                     contratoFavorite,
                     openFaturas,
@@ -1046,11 +1040,6 @@ export default function Contratos() {
                           {hasOpenInvoice ? (
                             <Badge variant="outline" className="h-5 whitespace-nowrap border-status-warning/40 bg-status-warning/10 px-1.5 text-[10px] text-status-warning">
                               {openFaturas.length} {openFaturas.length === 1 ? 'fatura pendente' : 'faturas pendentes'}
-                            </Badge>
-                          ) : null}
-                          {semEmpenhoNoAno ? (
-                            <Badge variant="outline" className="h-5 whitespace-nowrap border-status-error/40 bg-status-error/10 px-1.5 text-[10px] text-status-error">
-                              Sem empenho em {ANO_ATUAL}
                             </Badge>
                           ) : null}
                         </>
@@ -1153,7 +1142,6 @@ export default function Contratos() {
                   totalEmpenhado,
                   totalALiquidar,
                   totalPagoAno,
-                  semEmpenhoNoAno,
                   favoriteEntity,
                   contratoFavorite,
                   openFaturas,
@@ -1214,11 +1202,6 @@ export default function Contratos() {
                               </div>
                             </TooltipContent>
                           </Tooltip>
-                        ) : null}
-                        {semEmpenhoNoAno ? (
-                          <Badge variant="outline" className="whitespace-nowrap border-status-error/40 bg-status-error/10 text-xs text-status-error">
-                            Sem empenho em {ANO_ATUAL}
-                          </Badge>
                         ) : null}
                       </div>
                       <p className="mt-2 max-w-sm line-clamp-2 text-xs text-muted-foreground" title={apiContrato?.objeto || ''}>{apiContrato?.objeto || 'Objeto não informado'}</p>

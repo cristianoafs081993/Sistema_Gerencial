@@ -6,6 +6,9 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Contratos sem o selo de falta de empenho (01/01/2027):
+- `src/pages/__tests__/ContratosRegression.test.tsx`: contrato vigente sem NE do exercício não mostra "Sem empenho em <ano>" na lista.
+
 Sincronização de preferências pessoais da extensão no Supabase (01/01/2027, extensão `1.9.185`):
 - `src/lib/__tests__/suapPreferencesSync.test.ts`: cobre `preferences-sync.js` reconciliando `siages-user-preferences` (modelos de despacho de liquidação, atalhos e blocos do resumo), `siages-despacho-custom-models` (inclusive fallback para `localStorage` acima de 7,8 KB) e `siages-deduction-patterns-v1` com `extension_user_preferences` (RLS `tenant_id = (SELECT auth.uid())`), incluindo primeiro push, pull em outro PC, merge inicial sem perda, intervalo `reconcileIfStale`, sessão ausente e isolamento estrito na troca de usuário em perfil compartilhado do Chrome (`ownerUserId`).
 - `src/lib/__tests__/suapExtensionPackage.test.ts`: atualizado para a versão `1.9.185`, protegendo o carregamento de `preferences-sync.js` e `PREFERENCES_SYNC_SOURCE` em `background.js`.
