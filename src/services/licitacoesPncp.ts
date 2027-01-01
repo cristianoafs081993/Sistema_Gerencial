@@ -7,6 +7,7 @@ import {
   buildComprasGovCompraKey,
   buildPncpCompraUrl,
 } from '@/lib/licitacoesPncp';
+import { getNumeroDaCompra, type IrpPregaoItem } from '@/lib/irpPregao';
 import { variantesNumeroPregao } from '@/lib/pregaoNumero';
 
 const SYNC_FUNCTION_UNAVAILABLE_MESSAGE = [
@@ -458,6 +459,95 @@ export function mergePregaoItens(itens: Record<string, unknown>[], resultados: R
   });
 }
 
+const NUMERO_CONTROLE_PNCP = /^\d{14}-\d+-\d+\/\d{4}$/;
+const IRP_PREGAO_SELECT = 'uasg_gerenciadora,ano_irp,sequencial_irp,id_compra,modalidade,numero_controle_pncp,processo,objeto,situacao_compra,valor_estimado,valor_homologado,data_publicacao,data_abertura_propostas,data_encerramento_propostas,verificado_em';
+
+/** Pregão de outro órgão, aberto a partir de uma IRP: não tem minutas nem atas no SIAGES. */
+export function isPregaoDeOutroOrgao(row: Pick<LicitacaoPncpRow, 'uasgCodigo'>): boolean {
+  return Boolean(row.uasgCodigo) && !DEFAULT_PNCP_UASGS.includes(row.uasgCodigo as string);
+}
+
+/** `irp_pregoes` guarda o horário de Brasília sem fuso; a tela espera esse relógio como UTC (`formatSessaoPregao`). */
+function relogioComoUtc(value: unknown): string | null {
+  const texto = stringOrNull(value);
+  return texto ? `${texto.slice(0, 19)}Z` : null;
+}
+
+/** Linha de `irp_pregoes` no formato da tela de Pregões. */
+export function mapIrpPregaoParaLicitacao(row: DbLicitacaoRow, uasgNome: string | null): LicitacaoPncpRow {
+  const situacao = String(row.situacao_compra ?? '');
+  const idCompra = stringOrNull(row.id_compra);
+  const [numeroCompra, anoCompra] = getNumeroDaCompra(idCompra)?.split('/') ?? [null, null];
+  return mapLicitacaoPncpRow({
+    id: `irp-${row.uasg_gerenciadora}-${row.ano_irp}-${row.sequencial_irp}`,
+    numero_controle_pncp: row.numero_controle_pncp,
+    numero_compra: numeroCompra,
+    ano_compra: anoCompra,
+    processo: row.processo,
+    objeto_compra: row.objeto,
+    modalidade_id: 6,
+    modalidade_nome: row.modalidade,
+    situacao_compra_id: /revogad/i.test(situacao) ? 2 : /anulad/i.test(situacao) ? 3 : /suspens/i.test(situacao) ? 4 : 1,
+    situacao_compra_nome: row.situacao_compra,
+    uasg_codigo: row.uasg_gerenciadora,
+    uasg_nome: uasgNome,
+    valor_total_estimado: row.valor_estimado,
+    valor_total_homologado: row.valor_homologado,
+    srp: true,
+    data_publicacao_pncp: relogioComoUtc(row.data_publicacao),
+    data_abertura_proposta: relogioComoUtc(row.data_abertura_propostas),
+    data_encerramento_proposta: relogioComoUtc(row.data_encerramento_propostas),
+    link_sistema_origem: idCompra
+      ? `https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/public/compras/acompanhamento-compra?compra=${idCompra}`
+      : null,
+    updated_at: row.verificado_em,
+  });
+}
+
+export function mapIrpPregaoItens(itens: IrpPregaoItem[]): PregaoItem[] {
+  const vezes = (a: number | null, b: number | null) => (a === null || b === null ? null : a * b);
+  return itens.map((item) => {
+    const quantidadeHomologada = item.quantidadeHomologada ?? item.quantidade;
+    const valorTotalHomologado = item.valorTotalHomologado ?? vezes(quantidadeHomologada, item.valorUnitarioHomologado);
+    return {
+      numeroItem: item.numero,
+      descricao: item.descricao,
+      materialOuServico: null,
+      unidadeMedida: item.unidade ?? null,
+      quantidade: item.quantidade,
+      valorUnitarioEstimado: item.valorUnitarioEstimado,
+      valorTotalEstimado: vezes(item.quantidade, item.valorUnitarioEstimado),
+      situacaoItem: item.situacao,
+      criterioJulgamento: null,
+      tipoBeneficio: null,
+      temResultado: item.fornecedor !== null,
+      resultados: item.fornecedor === null ? [] : [{
+        fornecedorNi: item.fornecedorNi ?? null,
+        fornecedorNome: item.fornecedor,
+        porteFornecedor: null,
+        quantidadeHomologada,
+        valorUnitarioHomologado: item.valorUnitarioHomologado,
+        valorTotalHomologado,
+        percentualDesconto: null,
+        dataResultado: null,
+      }],
+      valorTotalHomologado: item.fornecedor === null ? null : valorTotalHomologado,
+    };
+  });
+}
+
+async function getPregaoDeIrp(numeroControlePncp: string): Promise<LicitacaoPncpRow | null> {
+  const { data, error } = await supabase.from('irp_pregoes').select(IRP_PREGAO_SELECT)
+    .eq('numero_controle_pncp', numeroControlePncp).limit(1);
+  if (error) throw error;
+  const row = (data ?? [])[0] as unknown as DbLicitacaoRow | undefined;
+  if (!row) return null;
+  const { data: irps } = await supabase.from('irp_participacoes_ifrn').select('nome_uasg_gerenciadora')
+    .eq('uasg_gerenciadora', String(row.uasg_gerenciadora)).not('nome_uasg_gerenciadora', 'is', null).limit(1);
+  const nome = (irps ?? [])[0] as { nome_uasg_gerenciadora: string } | undefined;
+  return mapIrpPregaoParaLicitacao(row, nome?.nome_uasg_gerenciadora ?? null);
+}
+
 function mapPregaoAta(row: Record<string, unknown>): PregaoAta {
   return {
     ataKey: String(row.ataKey ?? ''),
@@ -836,6 +926,12 @@ export const licitacoesPncpService = {
       .order(orderColumn, { ascending, nullsFirst: false })
       .range(from, to);
     if (error) throw error;
+    // Link vindo da IRP (?pncp=): o pregão de outro órgão só existe em irp_pregoes
+    // e não pertence a nenhum campus, então vale com qualquer campus selecionado.
+    if (!count && search && params.fase === 'todas' && NUMERO_CONTROLE_PNCP.test(search)) {
+      const pregao = await getPregaoDeIrp(search);
+      if (pregao) return { rows: [pregao], count: 1 };
+    }
     return { rows: (data ?? []).map((row) => mapLicitacaoPncpRow(row as unknown as DbLicitacaoRow)), count: count ?? 0 };
   },
 
@@ -905,11 +1001,18 @@ export const licitacoesPncpService = {
     if (resultadosRes.error) throw resultadosRes.error;
     if (desdobramentosRes.error) throw desdobramentosRes.error;
     const desdobramentos = recordOrEmpty(desdobramentosRes.data);
+    let itens = mergePregaoItens(
+      (itensRes.data ?? []) as unknown as DbLicitacaoRow[],
+      (resultadosRes.data ?? []) as unknown as DbLicitacaoRow[],
+    );
+    if (itens.length === 0) {
+      const { data, error } = await supabase.from('irp_pregoes').select('itens').eq('numero_controle_pncp', numeroControlePncp).limit(1);
+      if (error) throw error;
+      const [row] = (data ?? []) as unknown as Array<{ itens: IrpPregaoItem[] | null }>;
+      itens = mapIrpPregaoItens(row?.itens ?? []);
+    }
     return {
-      itens: mergePregaoItens(
-        (itensRes.data ?? []) as unknown as DbLicitacaoRow[],
-        (resultadosRes.data ?? []) as unknown as DbLicitacaoRow[],
-      ),
+      itens,
       atas: (Array.isArray(desdobramentos.atas) ? desdobramentos.atas : []).map((ata) => mapPregaoAta(recordOrEmpty(ata))),
       contratos: (Array.isArray(desdobramentos.contratos) ? desdobramentos.contratos : []).map((c) => mapPregaoContrato(recordOrEmpty(c))),
     };

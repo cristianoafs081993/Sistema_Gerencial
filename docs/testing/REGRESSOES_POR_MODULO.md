@@ -6,8 +6,12 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Pregão de outro órgão na tela de Pregões (01/01/2027, site e banco):
+- `src/services/__tests__/licitacoesPncp.test.ts`: a linha e os itens de `irp_pregoes` viram o mesmo formato do pregão do IFRN (número, sessão, fase, links do PNCP e do Compras.gov).
+- `src/pages/__tests__/LicitacoesPregoes.test.tsx`: abre por `?pncp=` na mesma tela, sem minutas e sem "A empenhar".
+
 Link da IRP para o pregão (01/01/2027, site):
-- `src/lib/__tests__/irpPregao.test.ts` e `src/pages/__tests__/Irps.test.tsx`: só o pregão do IFRN com ligação confirmada leva à tela de Pregões; tocar no selo não abre a IRP; nesse caso a aba Pregão não aparece.
+- `src/lib/__tests__/irpPregao.test.ts` e `src/pages/__tests__/Irps.test.tsx`: o pregão com ligação confirmada, do IFRN ou de outro órgão, leva à tela de Pregões; tocar no selo não abre a IRP; nesse caso a aba Pregão não aparece.
 
 Período "Em acompanhamento" e fim do seguir IRPs (01/01/2027, site):
 - `src/pages/__tests__/Irps.test.tsx`: Minhas participações não tem a coluna Seguir nem botão Acompanhar.

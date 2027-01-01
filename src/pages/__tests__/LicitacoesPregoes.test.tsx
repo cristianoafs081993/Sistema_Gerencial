@@ -428,4 +428,25 @@ describe('LicitacoesPregoes', () => {
       window.history.pushState({}, '', '/');
     }
   });
+
+  it('abre o pregão de outro órgão na mesma tela, sem as minutas do IFRN', async () => {
+    mockedService.listPregoes.mockResolvedValue({
+      rows: [{ ...pregaoHomologado, numeroControlePncp: '05792645000128-1-000067/2026', numeroCompra: '131', uasgCodigo: '070008', uasgNome: 'TRE-RN' }],
+      count: 1,
+    });
+    mockedService.getExecucao.mockResolvedValue({ fonte: '', sincronizadoEm: null, empenhado: 0, liquidado: 0, pago: 0, aEmpenhar: null, empenhos: [] });
+    window.history.pushState({}, '', '/licitacoes-pregoes?pncp=05792645000128-1-000067/2026');
+    try {
+      renderPage();
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Pregão 131/2026')).toBeInTheDocument();
+      expect(within(dialog).getByText('TRE-RN · UASG 070008')).toBeInTheDocument();
+      expect(await within(dialog).findByText('Empenhado')).toBeInTheDocument();
+      expect(within(dialog).queryByText('A empenhar')).not.toBeInTheDocument();
+      expect(await within(dialog).findByText(/Resultado por item/)).toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: /Minuta/ })).not.toBeInTheDocument();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
 });

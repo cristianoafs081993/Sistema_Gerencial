@@ -1944,7 +1944,7 @@ Contratação gerada por cada IRP finalizada com participação do IFRN ou geren
 - Conferência de 01/01/2027 com 400 IRPs finalizadas: 266 com número e processo iguais, 3 só com o número (mesmo objeto), 16 só pelo processo e 115 sem compra localizada.
 - `itens` (jsonb) guarda a situação atual de cada item; `encerrado` indica que nenhum item está em andamento, ou que a compra foi revogada ou anulada.
 - Fila `irp_pregoes_fila()`: em aberto, uma leitura por dia; encerrado, uma por semana; falha, nova tentativa em 1 hora.
-- RLS: leitura para `authenticated`; escrita só por `service_role` (Edge Function `sync-irp-participacoes`). Consumida por `irpsComprasService.listPregoes` e `getPregao`.
+- RLS: leitura para `authenticated`; escrita só por `service_role` (Edge Function `sync-irp-participacoes`). Consumida por `irpsComprasService.listPregoes` e `getPregao`, e por `licitacoesPncpService` e pelas funções `licitacao_pncp_desdobramentos` e `licitacao_pncp_execucao` para abrir o pregão de outro órgão (migration `20270101210000`).
 
 ### `irp_status_eventos`
 

@@ -347,9 +347,9 @@ describe('Irps page', () => {
     expect(screen.getByText('Gêneros alimentícios')).toBeInTheDocument();
   });
 
-  it('mostra a situacao do pregao da IRP finalizada e abre o drawer na aba Pregao', async () => {
+  it('com ligacao a conferir, mostra a situacao do pregao e abre o drawer na aba Pregao', async () => {
     const pregao = {
-      irpKey: '070008-2026-131', numero: '131/2026', ligacao: 'numero-e-processo' as const, processoIrp: '6422/2026', publicado: true, modalidade: 'Pregão - Eletrônico',
+      irpKey: '070008-2026-131', numero: '131/2026', ligacao: 'numero' as const, processoIrp: '6422/2026', publicado: true, modalidade: 'Pregão - Eletrônico',
       numeroControlePncp: '05792645000128-1-000067/2026', processo: '6422/2026', objeto: 'Copa e cozinha', situacaoCompra: 'Divulgada no PNCP',
       valorEstimado: 164847.03, valorHomologado: 93781.2, dataPublicacao: new Date().toISOString(), dataAberturaPropostas: null,
       dataEncerramentoPropostas: null, totalItens: 34, itensHomologados: 26, itensDesertos: 0, itensFracassados: 8, itensCancelados: 0, verificadoEm: null,
@@ -401,7 +401,7 @@ describe('Irps page', () => {
     expect(screen.getByLabelText('Período das IRPs')).toHaveTextContent(String(new Date().getUTCFullYear()));
   });
 
-  it('no pregao do IFRN, o selo da lista e o do detalhe levam a tela de Pregoes, sem a aba Pregao', async () => {
+  it('o selo da lista e o do detalhe levam a tela de Pregoes, sem a aba Pregao', async () => {
     mockedService.listPregoes.mockResolvedValue([{
       irpKey: irpMock.key, numero: '27/2026', ligacao: 'numero-e-processo', processoIrp: null, publicado: true, modalidade: 'Pregão - Eletrônico',
       numeroControlePncp: '10877412000168-1-000359/2026', processo: null, objeto: null, situacaoCompra: 'Divulgada no PNCP', valorEstimado: null, valorHomologado: null,
