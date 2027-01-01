@@ -10,14 +10,12 @@ import {
   Clock3,
   ExternalLink,
   FileStack,
-  Layers,
   Leaf,
   Loader2,
   Package,
   RefreshCw,
   Search,
   Users,
-  Wallet,
   X,
 } from 'lucide-react';
 
@@ -460,7 +458,6 @@ export default function Pca() {
   const campusUasg = campusOverride ?? defaultCampus;
   const [ano, setAno] = useState<number>(2026);
   const [search, setSearch] = useState('');
-  const [estagioFiltro, setEstagioFiltro] = useState<'todos' | PcaEstagioCiclo>('todos');
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todos');
   const [selectedContratacao, setSelectedContratacao] = useState<PcaContratacaoCruzada | null>(null);
 
@@ -496,47 +493,9 @@ export default function Pca() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [contratacoes]);
 
-  const stageCounts = useMemo(() => {
-    const counts: Record<PcaEstagioCiclo, { qtd: number; valor: number }> = {
-      contrato: { qtd: 0, valor: 0 },
-      ata: { qtd: 0, valor: 0 },
-      'pregao-homologado': { qtd: 0, valor: 0 },
-      'pregao-andamento': { qtd: 0, valor: 0 },
-      irp: { qtd: 0, valor: 0 },
-      'atendimento-parcial': { qtd: 0, valor: 0 },
-      atrasado: { qtd: 0, valor: 0 },
-      planejado: { qtd: 0, valor: 0 },
-    };
-    for (const c of contratacoes) {
-      counts[c.estagio].qtd += 1;
-      counts[c.estagio].valor += c.valorTotalEstimado;
-    }
-    return counts;
-  }, [contratacoes]);
-
-  const totalPcaValor = useMemo(
-    () => contratacoes.reduce((acc, c) => acc + c.valorTotalEstimado, 0),
-    [contratacoes],
-  );
-  const totalOrcamentoExercicio = useMemo(
-    () => contratacoes.reduce((acc, c) => acc + c.valorOrcamentoExercicio, 0),
-    [contratacoes],
-  );
-  const coberturaCompletaCount = useMemo(
-    () => contratacoes.filter((c) => !['planejado', 'atrasado', 'atendimento-parcial'].includes(c.estagio)).length,
-    [contratacoes],
-  );
-  const valorCobertoPca = useMemo(
-    () => contratacoes.reduce((acc, c) => acc + c.valorItensAtendidos, 0),
-    [contratacoes],
-  );
-  const coberturaPct = contratacoes.length > 0 ? Math.round((coberturaCompletaCount / contratacoes.length) * 100) : 0;
-  const valorCobertoPct = totalPcaValor > 0 ? Math.min(100, Math.round((valorCobertoPca / totalPcaValor) * 100)) : 0;
-
   const filteredContratacoes = useMemo(() => {
     const needle = normalizePcaText(search);
     return contratacoes.filter((c) => {
-      if (estagioFiltro !== 'todos' && c.estagio !== estagioFiltro) return false;
       if (categoriaFiltro !== 'todos') {
         const hasCat = c.categoriasPca.includes(categoriaFiltro) || c.tipoPredominante === categoriaFiltro;
         if (!hasCat) return false;
@@ -556,7 +515,7 @@ export default function Pca() {
       ].filter(Boolean).join(' '));
       return needle.split(' ').every((part) => hay.includes(part));
     });
-  }, [contratacoes, estagioFiltro, search, categoriaFiltro]);
+  }, [contratacoes, search, categoriaFiltro]);
 
   // Agrupamento por mes do cronograma (para a aba Cronograma)
   const porMes = useMemo(() => {
@@ -712,86 +671,8 @@ export default function Pca() {
 
       {viewTab !== 'rede-ifrn' ? (
         <>
-          {/* KPIs do Campus */}
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <StatCard
-              title={`Planejado no PCA ${ano}`}
-              value={formatMoeda(totalPcaValor)}
-              isLoading={campusQuery.isLoading}
-              icon={Layers}
-              stitchColor="vibrant-blue"
-              progress={100}
-              progressLabel={
-                totalOrcamentoExercicio > 0
-                  ? `${contratacoes.length} contratações · Orç. exerc. ${formatMoeda(totalOrcamentoExercicio)}`
-                  : `${contratacoes.length} contratação(ões) · ${campusQuery.data?.totalItensDeduplicados ?? 0} itens`
-              }
-            />
-            <StatCard
-              title="Cobertura no ciclo"
-              value={`${coberturaPct}%`}
-              isLoading={campusQuery.isLoading}
-              icon={CheckCircle2}
-              stitchColor="emerald-green"
-              progress={coberturaPct}
-              progressLabel={
-                stageCounts['atendimento-parcial'].qtd > 0
-                  ? `${coberturaCompletaCount} integral(is) + ${stageCounts['atendimento-parcial'].qtd} parcial(is) de ${contratacoes.length}`
-                  : `${coberturaCompletaCount} de ${contratacoes.length} com vínculo integral/oficial`
-              }
-            />
-            <StatCard
-              title="Atrasadas s/ licitação"
-              value={String(stageCounts.atrasado.qtd)}
-              isLoading={campusQuery.isLoading}
-              icon={AlertTriangle}
-              stitchColor={stageCounts.atrasado.qtd > 0 ? 'red-500' : 'emerald-green'}
-              progress={contratacoes.length > 0 ? Math.round((stageCounts.atrasado.qtd / contratacoes.length) * 100) : 0}
-              progressLabel={formatMoeda(stageCounts.atrasado.valor)}
-            />
-            <StatCard
-              title="Valor com vínculo exato"
-              value={formatMoeda(valorCobertoPca)}
-              isLoading={campusQuery.isLoading}
-              icon={Wallet}
-              stitchColor="amber"
-              progress={valorCobertoPct}
-              progressLabel="do total planejado com vínculo confirmado"
-            />
-          </div>
-
           {viewTab === 'campus' ? (
             <>
-              {/* Funil clicável do ciclo */}
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={estagioFiltro === 'todos' ? 'default' : 'outline'}
-                  className="h-8 text-xs"
-                  onClick={() => setEstagioFiltro('todos')}
-                >
-                  Todas ({contratacoes.length})
-                </Button>
-                {(['atrasado', 'planejado', 'atendimento-parcial', 'irp', 'pregao-andamento', 'pregao-homologado', 'ata', 'contrato'] as PcaEstagioCiclo[]).map((st) => {
-                  const info = stageCounts[st];
-                  if (info.qtd === 0 && estagioFiltro !== st) return null;
-                  return (
-                    <Button
-                      key={st}
-                      type="button"
-                      size="sm"
-                      variant={estagioFiltro === st ? 'default' : 'outline'}
-                      className="h-8 gap-1.5 text-xs"
-                      onClick={() => setEstagioFiltro(estagioFiltro === st ? 'todos' : st)}
-                    >
-                      <span>{PCA_ESTAGIO_META[st].label}</span>
-                      <span className="rounded bg-background/20 px-1 font-mono text-[10px]">{info.qtd}</span>
-                    </Button>
-                  );
-                })}
-              </div>
-
               <FilterPanel title={null}>
                 <div className="grid gap-3 md:grid-cols-12">
                   <div className="relative md:col-span-8">
@@ -834,27 +715,26 @@ export default function Pca() {
                       <TableHead>Grupo / Artefato</TableHead>
                       <TableHead>Objeto / Projeto no PCA</TableHead>
                       <TableHead>Cronograma previsto</TableHead>
-                      <TableHead>Rastreio no SIAGES</TableHead>
                       <TableHead className="text-right">Estimado PCA</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {campusQuery.isLoading ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="py-12 text-center text-sm text-muted-foreground">
+                        <TableCell colSpan={4} className="py-12 text-center text-sm text-muted-foreground">
                           <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
                           Consultando PCA {ano} de {campusNome(campusUasg)} no PNCP + PGC e cruzando com o SIAGES...
                         </TableCell>
                       </TableRow>
                     ) : campusQuery.error ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="py-10 text-center text-sm text-destructive">
+                        <TableCell colSpan={4} className="py-10 text-center text-sm text-destructive">
                           Erro ao carregar PCA: {campusQuery.error instanceof Error ? campusQuery.error.message : 'erro desconhecido'}
                         </TableCell>
                       </TableRow>
                     ) : filteredContratacoes.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
+                        <TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">
                           Nenhuma contratação encontrada no PCA {ano} para este filtro.
                         </TableCell>
                       </TableRow>
@@ -926,29 +806,6 @@ export default function Pca() {
                                   : `Data desejada há ${Math.abs(c.diasParaInicio)} dia(s)`}
                             </div>
                           ) : null}
-                        </TableCell>
-                        <TableCell className="align-top">
-                          <div className="space-y-1.5">
-                            <EstagioBadge
-                              estagio={c.estagio}
-                              itensAtendidosCount={c.itensAtendidosCount}
-                              itensCount={c.itensCount}
-                            />
-                            <div className="flex flex-wrap gap-1 text-[10px]">
-                              {c.irps.length > 0 ? (
-                                <Badge variant="secondary" className="text-[10px]">IRP {c.irps[0].numeroIrp}</Badge>
-                              ) : null}
-                              {c.pregoes.length > 0 ? (
-                                <Badge variant="secondary" className="text-[10px]">PE {c.pregoes[0].numeroCompra}/{c.pregoes[0].anoCompra}</Badge>
-                              ) : null}
-                              {c.atas.length > 0 ? (
-                                <Badge variant="secondary" className="text-[10px]">Ata {c.atas[0].numeroAta}</Badge>
-                              ) : null}
-                              {c.contratos.length > 0 ? (
-                                <Badge variant="secondary" className="text-[10px]">Contrato {c.contratos[0].numero}</Badge>
-                              ) : null}
-                            </div>
-                          </div>
                         </TableCell>
                         <TableCell className="align-top text-right font-mono text-xs tabular-nums">
                           <div className="font-bold text-text-primary">{formatMoeda(c.valorTotalEstimado)}</div>
