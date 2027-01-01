@@ -4336,6 +4336,13 @@ async function initializeTemplates() {
   renderDespachoModels();
   renderDocumentGroups();
   await applyCampusDefaultForward();
+  try {
+    chrome.runtime?.sendMessage?.({ source: 'siages-preferences-sync', type: 'reconcile-if-stale' }, () => {
+      void chrome.runtime?.lastError;
+    });
+  } catch {
+    // Sincronização em segundo plano nunca bloqueia a abertura das configurações.
+  }
 }
 
 document.getElementById('btn-document-template-capture')?.addEventListener('click', () => { void captureDocumentTemplate(); });

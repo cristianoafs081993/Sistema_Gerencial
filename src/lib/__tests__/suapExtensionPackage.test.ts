@@ -8,7 +8,7 @@ describe('pacote da extensao Suape 1.9', () => {
   it('mantem versao, permissoes e scripts restritos as rotas corretas', () => {
     const manifest = JSON.parse(fs.readFileSync(extensionFixturePath('manifest.json'), 'utf8'));
 
-    expect(manifest.version).toBe('1.9.183');
+    expect(manifest.version).toBe('1.9.185');
     expect(manifest.name).toBe('SIAGES');
     expect(manifest.icons['128']).toBe('logo-transparent.png');
     expect(manifest.action.default_icon['32']).toBe('logo-transparent.png');
@@ -57,11 +57,14 @@ describe('pacote da extensao Suape 1.9', () => {
     const portalSync = manifest.content_scripts.find((entry: { js: string[] }) => entry.js.includes('siages-portal-sync.js'));
     expect(portalSync).toMatchObject({
       matches: ['https://www.siages.com.br/*'],
-      js: ['siages-portal-sync.js', 'siages-session-bridge.js'],
+      js: ['siages-portal-sync.js', 'siages-session-bridge.js', 'siages-price-research-bridge.js'],
       run_at: 'document_idle',
     });
     expect(portalSync.all_frames).toBeUndefined();
     expect(fs.existsSync(extensionFixturePath('siages-session-bridge.js'))).toBe(true);
+    expect(fs.existsSync(extensionFixturePath('siages-price-research-bridge.js'))).toBe(true);
+    expect(fs.existsSync(extensionFixturePath('price-research-parser.js'))).toBe(true);
+    expect(fs.existsSync(extensionFixturePath('price-research-capture-background.js'))).toBe(true);
     // O TinyMCE 6 do SUAP renderiza o texto num iframe `about:srcdoc`; sem estas flags o content script
     // nao entra nele e os atalhos de texto (/cn, /ifrn...) deixam de funcionar no editor de documentos.
     expect(expander).toMatchObject({ matches: ['<all_urls>'], all_frames: true, match_about_blank: true, match_origin_as_fallback: true });
@@ -286,6 +289,9 @@ describe('pacote da extensao Suape 1.9', () => {
     expect(backgroundScript).toContain("importScripts('snippets-sync.js')");
     expect(backgroundScript).toContain("const SNIPPETS_SYNC_SOURCE = 'siages-snippets-sync'");
     expect(fs.existsSync(extensionFixturePath('snippets-sync.js'))).toBe(true);
+    expect(backgroundScript).toContain("importScripts('preferences-sync.js')");
+    expect(backgroundScript).toContain("const PREFERENCES_SYNC_SOURCE = 'siages-preferences-sync'");
+    expect(fs.existsSync(extensionFixturePath('preferences-sync.js'))).toBe(true);
     expect(backgroundScript).toContain("importScripts('usage-telemetry.js')");
     expect(fs.existsSync(extensionFixturePath('usage-telemetry.js'))).toBe(true);
     expect(backgroundScript).toContain("importScripts('palette-data-cache.js')");

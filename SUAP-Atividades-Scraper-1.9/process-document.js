@@ -3343,6 +3343,9 @@
       learnedDeductionStoreCache = changes[LEARNED_DEDUCTION_PATTERNS_KEY].newValue || null;
       if (state.snapshot && document.getElementById(ROOT_ID)) renderSummary();
     }
+    if ((area === 'sync' || area === 'local') && changes?.[CUSTOM_DESPACHO_MODELS_KEY]) {
+      void loadCustomDespachoModels();
+    }
     if (area === 'local' && changes?.['siages-user-campus-uasg']) {
       state.campusUasg = String(changes['siages-user-campus-uasg'].newValue || '').trim();
       if (state.snapshot && document.getElementById(ROOT_ID)) renderSummary();

@@ -74,6 +74,12 @@ O arquivo fica no bucket privado `siafi-capturas` (somente `application/pdf`, 40
 - RLS: SELECT/INSERT/UPDATE apenas do próprio `tenant_id`; `anon` sem acesso e sem DELETE. Migration `20261219165712_extension_flows.sql`. Cópia local: chave `siages-flows` do `chrome.storage.sync`, reconciliada por `flows-sync.js`.
 - Escrita exclusiva do `background.js` via `flows-sync.js` com a sessão SIAGES da extensão.
 
+### `extension_user_preferences`
+
+- Preferências pessoais da extensão SIAGES por usuário: `tenant_id` (PK, `auth.uid()`), `preferences jsonb` (modelos de despacho de liquidação `despachoModelos`/`despachoDocumentos`, atalhos de encaminhamento/upload/documento, grupos e blocos ocultos do resumo, máx. 128 KiB), `custom_despacho_models jsonb` (modelos personalizados extras de despacho de liquidação, máx. 128 KiB), `deduction_patterns jsonb` (padrões aprendidos de deduções/retenções SIAFI, máx. 128 KiB) e `updated_at` (trigger `stamp_extension_user_preferences`).
+- RLS: SELECT/INSERT/UPDATE/DELETE estritamente isolados por `tenant_id = (SELECT auth.uid())`; `anon` sem acesso. Migration `20270101143348_extension_user_preferences.sql`.
+- Escrita exclusiva do `background.js` via `preferences-sync.js` com a sessão SIAGES da extensão, mantendo cópia local rápida em `chrome.storage` e proteção `ownerUserId` contra vazamento entre contas diferentes no mesmo perfil do Chrome.
+
 ## Conferência da liquidação SIAFI
 
 `siafi_liquidacao_analises` guarda jobs, entrada/hash imutáveis e resultado imutável após conclusão, com FK para `processos` e isolamento `tenant_id=auth.uid()`. Escrita/claim exclusivos de service role. `siafi_liquidacao_revisoes` guarda eventos append-only por item existente; usuário só lê/insere revisões de sua análise concluída. Migration `20261013140000`. Contrato: [SIAFI_CHECKLIST](../integrations/SIAFI_CHECKLIST.md).

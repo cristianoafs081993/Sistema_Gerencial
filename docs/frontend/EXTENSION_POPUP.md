@@ -117,6 +117,24 @@ O HTML independente da extensão reproduz os tokens Céu documentados em `docs/d
 
 - **Adaptação automática ao tema do SUAP (1.9.154; ajuste de contraste/editor em 1.9.175)**: o módulo compartilhado `suap-theme.js` (`SiagesSuapTheme`) detecta automaticamente o tema ativo em `suap.ifrn.edu.br` combinando a folha de estilo carregada (`main_default.css`, `main_luna.css`, `main_aurora.css`, `main_dunas.css`, `main_contraste.css` etc.), atributos/classes do DOM e as cores reais computadas da página (`getComputedStyle`), classificando entre `light`, `dark` e `high-contrast` e derivando tokens harmonizados com garantia de contraste mínimo WCAG. Desde a 1.9.175, `pageBg` prioriza a área de conteúdo (`main`/`#content`) antes de `body`, `surface` prioriza os cards `.box` antes do container lateral e `buildPaletteTokens` descarta fundos de polaridade oposta ao modo ativo — evitando que o `body` escuro da barra lateral do SUAP lave a cor de texto no tema claro ou escureça o fundo do editor no modal **Gerar documento** (cuja área de edição usa fundo branco `bg-card` / `.suap-dispatch-editor-surface` no tema claro, com validação de coerência também em `applySuapThemeToDocument`). O painel lateral do processo (incluindo o bloco **Orçamentário**, os botões de análise com IA nos documentos e o modal de RPs/NPs), a paleta `Ctrl+K`, o menu de colagem `Alt+V` e os avisos de upload/clonagem acompanham a paleta do tema do SUAP em tempo real (`watchSuapTheme`). Desde a 1.9.156 o painel do processo não tem escolha manual de tema (o modo escuro é só a reserva quando o tema do SUAP não é detectado); na paleta `Ctrl+K` no SUAP o botão de tema alterna entre automático e manual. Coberto em `src/lib/__tests__/suapThemeAdaptation.test.ts` e `src/lib/__tests__/suapPopupTemplates.test.ts`.
 
+## Captura de cotações de e-commerce para Pesquisa de Preços (1.9.184)
+
+Sem exigir novas permissões no manifesto, a extensão `1.9.184` integra-se à tela `/pesquisa-precos` do SIAGES por meio de três módulos:
+
+- `siages-price-research-bridge.js` (content script em `www.siages.com.br`, `siages.com.br` e `localhost`/`127.0.0.1`): ponte `window.postMessage` ↔ `chrome.runtime.sendMessage` (`source: 'siages-price-research'`), incluindo sincronização de capturas pendentes.
+- `price-research-capture-background.js` + `price-research-parser.js` (carregados em `background.js`): executam busca direta nas lojas selecionadas (`amazon`, `mercadolivre`, `kalunga`, `magalu`, `kabum`), captura de print de evidência via `chrome.tabs.captureVisibleTab` com leitura de JSON-LD/OpenGraph/frete (`capture-url`) e entrega para a aba aberta de `/pesquisa-precos`.
+- Atalho `Alt+P` em `on-demand-shortcuts.js`: em qualquer aba de loja online, captura título, preço, URL, frete e print visível (`capture-active-tab`) e envia diretamente para a cesta aberta no SIAGES (ou guarda em `siages-price-research-pending-captures` até a tela ser aberta).
+
+## Sincronização de preferências pessoais na conta SIAGES (1.9.185)
+
+A partir da versão `1.9.185`, o módulo `preferences-sync.js` (carregado pelo `background.js`) reconcilia com a tabela `extension_user_preferences` (isolada por usuário via RLS `tenant_id = (SELECT auth.uid())`, migration `20270101143348_extension_user_preferences.sql`) todas as configurações pessoais que antes dependiam exclusivamente do armazenamento local do Chrome:
+
+- `siages-user-preferences` (`preferences`): modelos de despacho de liquidação (`despachoModelos`, `despachoDocumentos`), atalhos de encaminhamento/upload/documento, grupos de documentos e blocos ocultos do resumo;
+- `siages-despacho-custom-models` (`custom_despacho_models`): modelos personalizados extras de despacho de liquidação;
+- `siages-deduction-patterns-v1` (`deduction_patterns`): padrões aprendidos de deduções/retenções SIAFI.
+
+A reconciliação ocorre ao entrar no SIAGES, ao iniciar a extensão, a cada edição em `chrome.storage` e no alarme periódico; em computadores compartilhados, ao detectar troca de conta no mesmo perfil do Chrome (`ownerUserId`), nunca sobe os dados residuais do usuário anterior para a conta do novo usuário. Coberto em `src/lib/__tests__/suapPreferencesSync.test.ts` e `src/lib/__tests__/suapExtensionPackage.test.ts`.
+
 ## Regressão
 
 `src/lib/__tests__/suapPopupAccount.test.ts` cobre sessão inicial, login, logout, limpeza de senha, falhas de autenticação, mudanças de sessão, ausência de `#extension-auth-badge` (validando o estado via `#nav-account-presence`) e separação entre conta e sincronização. Também cobre os três critérios de superadmin, usuário comum, administrador comum, metadados não confiáveis, ausência de usuário, carregamento sem exposição, ausência de consultas sem permissão, cliques programáticos recusados e respostas atrasadas após logout/troca de conta. As suítes existentes de popup, RDs, SIAFI, autenticação e empacotamento preservam os fluxos operacionais.

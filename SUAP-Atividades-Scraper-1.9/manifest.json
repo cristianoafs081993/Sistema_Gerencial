@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SIAGES",
-  "version": "1.9.183",
+  "version": "1.9.185",
   "description": "Paleta Ctrl+K, resumo de processos, caminho BPMN, dados financeiros, atalhos e documentos com IA no SIAGES, SUAP e Comprasnet.",
   "permissions": [
     "activeTab",
@@ -304,7 +304,19 @@
       ],
       "js": [
         "siages-portal-sync.js",
-        "siages-session-bridge.js"
+        "siages-session-bridge.js",
+        "siages-price-research-bridge.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://siages.com.br/*",
+        "http://localhost:*/*",
+        "http://127.0.0.1:*/*"
+      ],
+      "js": [
+        "siages-price-research-bridge.js"
       ],
       "run_at": "document_idle"
     },

@@ -1,7 +1,8 @@
 /**
  * Preferências do servidor para o que a extensão preenche no SUAP.
  *
- * Ficam em chrome.storage.sync (acompanham a conta Google do Chrome) e são lidas por:
+ * Ficam em chrome.storage.sync como cópia local instantânea e são sincronizadas na conta do SIAGES
+ * (tabela extension_user_preferences, isolada por tenant_id = auth.uid() via preferences-sync.js), sendo lidas por:
  * - command-palette.js: atalhos de encaminhamento ("encdg 498930"), de upload ("up 498930")
  *   e de documento ("despliq"), que clona um documento modelo do SUAP com assunto e texto;
  * - process-document.js: textos do modelo do despacho de liquidação enviados ao SIAGES

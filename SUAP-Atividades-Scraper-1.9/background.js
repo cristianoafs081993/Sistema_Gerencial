@@ -8,8 +8,11 @@ if (typeof importScripts === 'function') importScripts('imr-upload-bridge.js');
 if (typeof importScripts === 'function') importScripts('bolsa-upload-bridge.js');
 if (typeof importScripts === 'function') importScripts('snippets-sync.js');
 if (typeof importScripts === 'function') importScripts('flows-sync.js');
+if (typeof importScripts === 'function') importScripts('preferences-sync.js');
 if (typeof importScripts === 'function') importScripts('usage-telemetry.js');
 if (typeof importScripts === 'function') importScripts('palette-data-cache.js');
+if (typeof importScripts === 'function') importScripts('price-research-parser.js');
+if (typeof importScripts === 'function') importScripts('price-research-capture-background.js');
 
 const SUPABASE_URL = 'https://mnqhwyrzhgykjlyyqodd.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1ucWh3eXJ6aGd5a2pseXlxb2RkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyNzk4NjIsImV4cCI6MjA4NTg1NTg2Mn0.g9h5nF0l8yKG-yjQRI8i_mq084IzKTrH64F2FpreVIg';
@@ -402,6 +405,7 @@ async function handleSuapCallback(tabId, callback) {
       if (!session) throw new Error('O login foi cancelado.');
       void snippetsSync?.reconcile();
       void flowsSync?.reconcile();
+      void preferencesSync?.reconcile();
       void publishOpenProcessTabs().catch(() => undefined);
       const doneMessage = data.access_pending
         ? 'Login feito pelo SUAP. Seu acesso ainda aguarda liberação pelo administrador.'
@@ -457,6 +461,7 @@ async function adoptSiteSession(accessToken) {
     if (!session) return { adopted: false };
     void snippetsSync?.reconcile();
     void flowsSync?.reconcile();
+    void preferencesSync?.reconcile();
     void publishOpenProcessTabs().catch(() => undefined);
     await setSuapLoginStatus({ phase: 'done', message: 'A extensão aproveitou o login do site do SIAGES.' });
     return { adopted: true };
@@ -650,6 +655,7 @@ async function handleAuthMessage(message, sender) {
     const session = toPublicSession(await signIn(email, password));
     void snippetsSync?.reconcile();
     void flowsSync?.reconcile();
+    void preferencesSync?.reconcile();
     void publishOpenProcessTabs().catch(() => undefined);
     return { session };
   }
@@ -670,6 +676,8 @@ async function handleAuthMessage(message, sender) {
     if (PROCESS_REGISTRY_SYNC) await chrome.storage.local.remove(PROCESS_REGISTRY_SYNC.REMOTE_CACHE_KEY);
     // Outro login deve reconciliar do zero em vez de reaproveitar o estado do usuário anterior.
     if (SNIPPETS_SYNC) await chrome.storage.local.remove(SNIPPETS_SYNC.STATE_KEY);
+    if (globalThis.SiagesFlowsSync) await chrome.storage.local.remove(globalThis.SiagesFlowsSync.STATE_KEY);
+    if (PREFERENCES_SYNC) await chrome.storage.local.remove(PREFERENCES_SYNC.STATE_KEY);
     return { session: null };
   }
   throw new Error('Operação de autenticação desconhecida.');
@@ -785,6 +793,17 @@ const flowsSync = globalThis.SiagesFlowsSync?.createFlowsSync({
   syncStorage: chrome.storage.sync,
   localStorage: chrome.storage.local,
   getAccessToken: async () => (await refreshSessionIfNeeded())?.accessToken || null,
+  fetchRest: (path, accessToken, options) => fetchSupabaseRest(path, accessToken, options),
+});
+
+// Preferências pessoais (modelos de despacho de liquidação, atalhos, modelos extras e padrões SIAFI) na conta do SIAGES.
+const PREFERENCES_SYNC_SOURCE = 'siages-preferences-sync';
+const PREFERENCES_SYNC = globalThis.SiagesPreferencesSync;
+const preferencesSync = PREFERENCES_SYNC?.createPreferencesSync({
+  syncStorage: chrome.storage.sync,
+  localStorage: chrome.storage.local,
+  getAccessToken: async () => (await refreshSessionIfNeeded())?.accessToken || null,
+  getUserId: async () => extractUserIdFromSession(await refreshSessionIfNeeded()),
   fetchRest: (path, accessToken, options) => fetchSupabaseRest(path, accessToken, options),
 });
 
@@ -1862,6 +1881,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha na sincronização dos atalhos.' }));
     return true;
   }
+  if (message?.source === PREFERENCES_SYNC_SOURCE) {
+    if (!preferencesSync) {
+      sendResponse({ ok: false, error: 'Sincronização de preferências indisponível.' });
+      return undefined;
+    }
+    void (message.type === 'reconcile' ? preferencesSync.reconcile() : preferencesSync.reconcileIfStale())
+      .then((result) => sendResponse(result))
+      .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Falha na sincronização das preferências.' }));
+    return true;
+  }
   if (message?.source === PROCESS_BOX_SYNC_SOURCE) {
     void handleProcessBoxSyncMessage(message, sender)
       .then((result) => sendResponse({ ok: true, ...result }))
@@ -2527,14 +2556,18 @@ function scheduleSessionRefresh() {
   void refreshSessionIfNeeded().catch(() => undefined);
   void snippetsSync?.reconcile();
   void flowsSync?.reconcile();
+  void preferencesSync?.reconcile();
   void publishOpenProcessTabs().catch(() => undefined);
   void syncActionPopupForAllTabs().catch(() => undefined);
 }
 
-// Edição de atalhos neste perfil (painel do SUAP) sobe para o SIAGES; o que acabou de chegar de lá não retorna.
+// Edição de atalhos e preferências neste perfil sobe para o SIAGES; o que acabou de chegar de lá não retorna.
 chrome.storage.onChanged?.addListener((changes, area) => {
   if (area === 'sync' && changes?.[SNIPPETS_SYNC?.SNIPPETS_KEY]) void snippetsSync?.reconcile();
   if (area === 'sync' && changes?.[globalThis.SiagesFlowsSync?.FLOWS_KEY]) void flowsSync?.reconcile();
+  if (area === 'sync' && changes?.[PREFERENCES_SYNC?.PREFERENCES_KEY]) void preferencesSync?.reconcile();
+  if ((area === 'sync' || area === 'local') && changes?.[PREFERENCES_SYNC?.CUSTOM_MODELS_KEY]) void preferencesSync?.reconcile();
+  if ((area === 'local' || area === 'sync') && changes?.[PREFERENCES_SYNC?.DEDUCTION_PATTERNS_KEY]) void preferencesSync?.reconcile();
 });
 
 // Retorno do login SUAP iniciado pela extensão: lê o código da aba antes do site e fecha a aba.
@@ -2558,6 +2591,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     void refreshSessionIfNeeded().catch(() => undefined);
     void snippetsSync?.reconcileIfStale();
     void flowsSync?.reconcileIfStale();
+    void preferencesSync?.reconcileIfStale();
     void usageTelemetry?.flush().catch(() => undefined);
     void publishOpenProcessTabs().catch(() => undefined);
   }
