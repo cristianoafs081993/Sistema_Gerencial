@@ -6,6 +6,9 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Topo do contrato no celular (01/01/2027, site):
+- `src/components/contratos/__tests__/ContratoApiDetailsSheet.test.tsx`: abaixo de 640px só o selo Vigente some (Encerrado continua) e o link do PNCP vira ícone com nome acessível. Validação visual em 360, 412 e 1280px.
+
 Empenhos fora da tela de Contratos (01/01/2027, site e app mobile):
 - `src/utils/__tests__/contratosSync.test.ts`, `src/pages/__tests__/ContratosRegression.test.tsx` e `src/test/mobile-contratos.test.ts`: instrumento do tipo "Empenho" (número de NE) não aparece na lista nem nas contagens.
 

@@ -618,6 +618,27 @@ describe('ContratoApiDetailsSheet', () => {
     expect(screen.queryByRole('button', { name: /^Itens/ })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['2099-12-31', 'Vigente', true],
+    ['2023-12-31', 'Encerrado', false],
+  ])('no celular o topo em página esconde só o selo Vigente (fim %s)', (vigencia_fim, label, escondido) => {
+    render(
+      <MemoryRouter>
+        <ContratoApiDetailsSheet
+          open
+          presentation="page"
+          onOpenChange={vi.fn()}
+          contrato={{ ...contrato, vigencia_fim, pncp_control_number: '10877412000168-2-000158/2021', pncp_sequencial: 158, pncp_ano: 2021,
+            pncp_documentos_checked_at: new Date().toISOString(), pncp_instrumentos_checked_at: new Date().toISOString() }}
+          details={details}
+          lastSyncRun={lastSyncRun}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(label).classList.contains('max-sm:hidden')).toBe(escondido);
+    // O link do PNCP vira só ícone no celular, mas mantém o nome acessível.
+    expect(screen.getByRole('link', { name: 'Portal PNCP' })).toBeInTheDocument();
+    expect(screen.getByText('Portal PNCP')).toHaveClass('max-sm:sr-only');
+  });
 });
-
-

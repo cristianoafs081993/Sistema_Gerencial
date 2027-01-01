@@ -773,7 +773,7 @@ export function ContratoApiDetailsSheet({
     : pncpInstrumentos;
 
   const content = (<>
-        <Header className={cn('border-b border-border px-6 py-4 bg-card shrink-0', pageMode && 'flex flex-wrap items-center gap-x-3 gap-y-1')}>
+        <Header className={cn('border-b border-border px-6 py-4 bg-card shrink-0', pageMode && 'flex flex-wrap items-center gap-x-3 gap-y-1 max-sm:gap-x-2 max-sm:bg-transparent max-sm:px-0 max-sm:pb-3 max-sm:pt-0')}>
           <Title className={pageMode ? 'contents' : 'flex flex-wrap items-center gap-2'}>
             {pageMode ? (
               <Button
@@ -784,7 +784,7 @@ export function ContratoApiDetailsSheet({
                 aria-label="Voltar aos contratos"
                 title="Voltar aos contratos"
                 onClick={() => onOpenChange(false)}
-                className="h-9 w-9 shrink-0 rounded-lg bg-primary/10 text-primary hover:bg-primary/20"
+                className="h-9 w-9 shrink-0 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 max-sm:-ml-2 max-sm:bg-transparent"
               >
                 <ArrowLeft className="h-5 w-5" />
               </Button>
@@ -793,32 +793,37 @@ export function ContratoApiDetailsSheet({
                 <FileText className="h-5 w-5" />
               </span>
             )}
-            <span className="text-lg font-bold text-foreground">Contrato {contrato?.numero ?? '-'}</span>
+            <span className={cn('text-lg font-bold text-foreground', pageMode && 'max-sm:text-base')}>Contrato {contrato?.numero ?? '-'}</span>
             {tabbedMode ? (
-              <Badge variant="outline" className={cn('rounded-full text-xs font-bold', vigenciaBadge.className)}>{vigenciaBadge.label}</Badge>
+              <Badge variant="outline" className={cn('rounded-full text-xs font-bold', vigenciaBadge.className, pageMode && vigenciaBadge.label === 'Vigente' && 'max-sm:hidden')}>{vigenciaBadge.label}</Badge>
             ) : null}
-            {tabbedMode && hasUnlinkedFaturas ? <Badge variant="outline" className="rounded-md text-muted-foreground" title="Há faturas sem item vinculado na API. Elas não entram na execução por item.">Faturas sem item</Badge> : null}
-            <div className="ml-auto order-2 flex flex-wrap items-center gap-2">
+            {tabbedMode && hasUnlinkedFaturas ? <Badge variant="outline" className={cn('rounded-md text-muted-foreground', pageMode && 'max-sm:order-2')} title="Há faturas sem item vinculado na API. Elas não entram na execução por item.">Faturas sem item</Badge> : null}
+            <div className={cn('ml-auto order-2 flex flex-wrap items-center gap-2', pageMode && 'max-sm:order-none')}>
               {pncpRef ? (
                 <a
                   href={buildPncpContratoWebUrl(pncpRef)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-action-primary bg-action-primary/10 hover:bg-action-primary/20 px-2.5 py-1 rounded-md transition-colors border border-action-primary/20"
+                  className={cn(
+                    'inline-flex items-center gap-1 text-xs font-semibold text-action-primary bg-action-primary/10 hover:bg-action-primary/20 px-2.5 py-1 rounded-md transition-colors border border-action-primary/20',
+                    pageMode && 'max-sm:-mr-2 max-sm:h-9 max-sm:w-9 max-sm:justify-center max-sm:border-transparent max-sm:bg-transparent max-sm:p-0',
+                  )}
                   title={`Abrir página do contrato ${pncpRef.numeroControlePNCP || ''} no Portal Nacional de Contratações Públicas (PNCP)`}
                 >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>Portal PNCP</span>
+                  <ExternalLink className={cn('h-3.5 w-3.5', pageMode && 'max-sm:h-5 max-sm:w-5')} />
+                  <span className={cn(pageMode && 'max-sm:sr-only')}>Portal PNCP</span>
                 </a>
               ) : null}
             </div>
           </Title>
-          <Description className={cn('text-xs text-muted-foreground', pageMode ? 'order-1 min-w-0 border-l border-border pl-3' : 'mt-1')}>
-            {contrato?.fornecedor_nome || 'Fornecedor não informado'} | Vigência {(tabbedMode ? formatContractDate : formatDate)(contrato?.vigencia_inicio)} a {(tabbedMode ? formatContractDate : formatDate)(contrato?.vigencia_fim)}
+          <Description className={cn('text-xs text-muted-foreground', pageMode ? 'order-1 min-w-0 border-l border-border pl-3 max-sm:w-full max-sm:border-l-0 max-sm:pl-0' : 'mt-1')}>
+            <span className={cn(pageMode && 'max-sm:block max-sm:text-sm max-sm:font-semibold max-sm:text-foreground')}>{contrato?.fornecedor_nome || 'Fornecedor não informado'}</span>
+            <span className={cn(pageMode && 'max-sm:sr-only')}> | Vigência </span>
+            {(tabbedMode ? formatContractDate : formatDate)(contrato?.vigencia_inicio)} a {(tabbedMode ? formatContractDate : formatDate)(contrato?.vigencia_fim)}
           </Description>
         </Header>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5 scrollbar-thin">
+        <div className={cn('flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5 scrollbar-thin', pageMode && 'max-sm:overflow-visible max-sm:px-0 max-sm:py-4')}>
           {loading ? (
             <div className="py-16 text-center text-sm font-medium text-muted-foreground flex flex-col items-center gap-2">
               <span className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -1296,7 +1301,7 @@ export function ContratoApiDetailsSheet({
         )}
         </div>
     </>);
-  if (pageMode) return open ? <RecordDetailsPage backLabel="Voltar aos contratos" backInHeader onBack={() => onOpenChange(false)}>{content}</RecordDetailsPage> : null;
+  if (pageMode) return open ? <RecordDetailsPage backLabel="Voltar aos contratos" backInHeader flatOnMobile onBack={() => onOpenChange(false)}>{content}</RecordDetailsPage> : null;
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="flex h-[min(90vh,880px)] w-[calc(100vw-2rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0 bg-background sm:rounded-2xl border border-border shadow-2xl">{content}</DialogContent></Dialog>;
 
 }
