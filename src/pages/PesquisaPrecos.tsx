@@ -9,6 +9,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Database,
   Download,
   ExternalLink,
   FileDown,
@@ -88,7 +89,7 @@ import {
   type PriceResearchSearchFilters,
 } from '@/lib/priceResearch';
 import { findCatalogSuggestions } from '@/lib/priceCatalogClient';
-import { priceResearchService } from '@/services/priceResearch';
+import { priceResearchService, type PriceResearchSourceMode } from '@/services/priceResearch';
 import { marketSearchService, type MarketSearchResult } from '@/services/marketSearch';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -291,6 +292,7 @@ export default function PesquisaPrecos() {
   const [notes, setNotes] = useState('');
   const [sourceFile, setSourceFile] = useState('');
   const [items, setItems] = useState<PriceResearchItem[]>([]);
+  const [priceSourceMode, setPriceSourceMode] = useState<PriceResearchSourceMode>('local');
   const [searchFilters, setSearchFilters] = useState<PriceResearchSearchFilters>(EMPTY_SEARCH_FILTERS);
   const [showOfficialFilters, setShowOfficialFilters] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -316,8 +318,8 @@ export default function PesquisaPrecos() {
       toast.error('A descrição do item é obrigatória.');
       return false;
     }
-    if (!currentItem.catalogCode?.trim()) {
-      toast.error('O código CATMAT/CATSER é obrigatório.');
+    if (priceSourceMode === 'live' && !currentItem.catalogCode?.trim()) {
+      toast.error('O código CATMAT/CATSER é obrigatório para consulta ao vivo no Compras.gov.br.');
       return false;
     }
     return true;
@@ -590,6 +592,7 @@ export default function PesquisaPrecos() {
 
     targetItems.forEach((item) => {
       item.candidates.forEach((c) => {
+        if (c.pncpSearchUrl && /\/app\/editais\/\d{14}\/\d{4}\/\d+/.test(c.pncpSearchUrl)) return;
         if (c.sourceType === 'compras_gov_precos' && c.purchaseId) {
           const digits = c.purchaseId.replace(/\D/g, '');
           let uasg = '';
@@ -825,6 +828,12 @@ export default function PesquisaPrecos() {
     queryKey: ['price-researches'],
     queryFn: () => priceResearchService.listRecent(),
     staleTime: 15000,
+  });
+
+  const { data: localBaseStatus } = useQuery({
+    queryKey: ['price-research-local-base-status'],
+    queryFn: () => priceResearchService.getLocalBaseStatus(),
+    staleTime: 5 * 60_000,
   });
 
   const selectedItem = items.find((item) => item.localId === selectedItemId) ?? items[0];
@@ -1247,20 +1256,29 @@ export default function PesquisaPrecos() {
     }
   };
 
-  const searchPrices = async (targetItems?: PriceResearchItem[]) => {
+  const searchPrices = async (targetItems?: PriceResearchItem[], overrideSourceMode?: PriceResearchSourceMode) => {
+    const activeSourceMode = overrideSourceMode ?? priceSourceMode;
     const candidateItems = targetItems ?? items;
-    const toSearch = candidateItems.filter((item) => /^\d{4,9}$/.test(item.catalogCode));
+    const toSearch = candidateItems.filter((item) =>
+      activeSourceMode === 'local'
+        ? /^\d{4,9}$/.test(item.catalogCode) || item.description.trim().length >= 2
+        : /^\d{4,9}$/.test(item.catalogCode),
+    );
 
     if (toSearch.length === 0) {
       if (!targetItems) {
-        const invalid = items.filter((item) => !/^\d{4,9}$/.test(item.catalogCode));
-        if (invalid.length > 0) {
-          const missing = invalid.filter((item) => !item.catalogCode);
-          if (missing.length > 0) {
-            toast.info(`Confirme uma sugestão de CATMAT/CATSER para ${missing.length} item(ns).`);
-            void suggestMissingCatalogCodes(missing);
-          } else {
-            toast.error(`Informe um CATMAT/CATSER válido para ${invalid.length} item(ns).`);
+        if (activeSourceMode === 'local') {
+          toast.error('Informe a descrição ou o código CATMAT/CATSER dos itens para pesquisar na base local.');
+        } else {
+          const invalid = items.filter((item) => !/^\d{4,9}$/.test(item.catalogCode));
+          if (invalid.length > 0) {
+            const missing = invalid.filter((item) => !item.catalogCode);
+            if (missing.length > 0) {
+              toast.info(`Confirme uma sugestão de CATMAT/CATSER para ${missing.length} item(ns).`);
+              void suggestMissingCatalogCodes(missing);
+            } else {
+              toast.error(`Informe um CATMAT/CATSER válido para ${invalid.length} item(ns).`);
+            }
           }
         }
       }
@@ -1285,7 +1303,10 @@ export default function PesquisaPrecos() {
         if (!item) break;
 
         try {
-          const results = await priceResearchService.search([item], searchFilters);
+          const results = await priceResearchService.search([item], searchFilters, {
+            sourceMode: activeSourceMode,
+            useAi: false,
+          });
           const result = results[0];
 
           const searchResultItem = {
@@ -1544,16 +1565,17 @@ export default function PesquisaPrecos() {
     const toSearch = items.filter((item) => {
       if (!/^\d{4,9}$/.test(item.catalogCode)) return false;
       if (item.searchStatus !== 'idle') return false;
-      return searchedCodes.current[item.localId] !== item.catalogCode;
+      const cacheKey = `${priceSourceMode}:${item.catalogCode}`;
+      return searchedCodes.current[item.localId] !== cacheKey;
     });
 
     if (toSearch.length > 0) {
       toSearch.forEach((item) => {
-        searchedCodes.current[item.localId] = item.catalogCode;
+        searchedCodes.current[item.localId] = `${priceSourceMode}:${item.catalogCode}`;
       });
-      void searchPrices(toSearch);
+      void searchPrices(toSearch, priceSourceMode);
     }
-  }, [items, isSearching]);
+  }, [items, isSearching, priceSourceMode]);
 
   const saveResearch = async (status: 'review' | 'completed' = 'review', silent = false): Promise<string | null> => {
     if (items.length === 0) {
@@ -2613,7 +2635,46 @@ export default function PesquisaPrecos() {
                   title="Cesta de Preços por Item"
                   description="Selecione no mínimo 3 referências compatíveis para homologar o preço estimado."
                   actions={
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex items-center rounded-lg border border-border-default bg-surface-subtle/60 p-0.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setPriceSourceMode('local')}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition-colors',
+                            priceSourceMode === 'local'
+                              ? 'bg-surface-card text-primary shadow-xs'
+                              : 'text-text-muted hover:text-text-primary',
+                          )}
+                        >
+                          <Database className="h-3.5 w-3.5" />
+                          Base Local (RN)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPriceSourceMode('live')}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition-colors',
+                            priceSourceMode === 'live'
+                              ? 'bg-surface-card text-primary shadow-xs'
+                              : 'text-text-muted hover:text-text-primary',
+                          )}
+                        >
+                          <Globe className="h-3.5 w-3.5" />
+                          Compras.gov (ao vivo)
+                        </button>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                        disabled={isSearching || items.length === 0}
+                        onClick={() => void searchPrices(undefined, priceSourceMode)}
+                      >
+                        {isSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5 text-primary" />}
+                        Buscar preços
+                      </Button>
                       <Button
                         type="button"
                         variant="outline"
@@ -2638,6 +2699,24 @@ export default function PesquisaPrecos() {
                   }
                   footer={renderWizardFooter()}
                 >
+                  {localBaseStatus && (
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-radius-md border border-border-default/70 bg-surface-subtle/40 px-3 py-2 text-xs text-text-secondary">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Database className="h-3.5 w-3.5 text-primary shrink-0" />
+                        <span>
+                          <strong className="text-text-primary">Base própria (sem IA):</strong>{' '}
+                          {localBaseStatus.totalItens.toLocaleString('pt-BR')} preço(s) homologado(s)
+                          {localBaseStatus.ufs.length > 0 ? ` · ${localBaseStatus.ufs.join(', ')}` : ' · RN'}
+                          {localBaseStatus.dataMin && localBaseStatus.dataMax
+                            ? ` · ${formatDate(localBaseStatus.dataMin)} a ${formatDate(localBaseStatus.dataMax)}`
+                            : ''}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-text-muted">
+                        Fonte ativa: {priceSourceMode === 'local' ? 'Base Local (instantânea)' : 'Compras.gov.br (ao vivo)'}
+                      </span>
+                    </div>
+                  )}
                   <div className="overflow-x-auto rounded-radius-xl border border-border-default bg-surface-card">
                     <table className="w-full border-collapse text-left font-ui text-xs">
                       <thead>
@@ -3428,6 +3507,44 @@ export default function PesquisaPrecos() {
                       {/* Conteúdo da Aba PNCP */}
                       {curadoriaTab === 'basket' && (
                         <div className="space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-radius-md border border-border-default/70 bg-surface-subtle/40 px-3 py-2 text-xs">
+                            <div className="flex flex-wrap items-center gap-2 text-text-secondary">
+                              <Database className="h-3.5 w-3.5 text-primary shrink-0" />
+                              <span>
+                                Fonte: <strong className="text-text-primary">{priceSourceMode === 'local' ? 'Base Local (RN · sem IA)' : 'Compras.gov.br (ao vivo)'}</strong>
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={priceSourceMode === 'local' ? 'secondary' : 'outline'}
+                                className="h-7 gap-1.5 text-[11px]"
+                                disabled={isSearching}
+                                onClick={() => {
+                                  setPriceSourceMode('local');
+                                  if (selectedItem) void searchPrices([selectedItem], 'local');
+                                }}
+                              >
+                                <Database className="h-3 w-3" />
+                                Consultar Base Local
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={priceSourceMode === 'live' ? 'secondary' : 'outline'}
+                                className="h-7 gap-1.5 text-[11px]"
+                                disabled={isSearching}
+                                onClick={() => {
+                                  setPriceSourceMode('live');
+                                  if (selectedItem) void searchPrices([selectedItem], 'live');
+                                }}
+                              >
+                                <Globe className="h-3 w-3" />
+                                Complementar ao vivo
+                              </Button>
+                            </div>
+                          </div>
                           <div className="rounded-radius-lg border border-border-default/80 bg-surface-card/70 px-3 py-2 shadow-subtle">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-2">

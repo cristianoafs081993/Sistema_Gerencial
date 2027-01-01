@@ -874,12 +874,13 @@ Local:
 
 Uso:
 
-- recebe itens com descrição, quantidade, unidade e CATMAT/CATSER;
-- aceita filtros avancados opcionais e aplica pos-filtro deterministico para criterios nao suportados diretamente pela API oficial;
-- consulta preços homologados dos últimos 12 meses no Compras.gov.br;
+- recebe itens com descrição, quantidade, unidade e CATMAT/CATSER (opcional no modo `local`), além de `sourceMode` (`'local'` padrão | `'live'`) e `useAi` (`false` padrão);
+- no modo `local` (padrão), consulta `search_preco_referencia_local` na base própria `preco_referencia_itens` (sem depender da API externa nem de IA/embeddings), buscando por CATMAT/CATSER com fallback automático por descrição na própria base local;
+- no modo `live` (opcional sob demanda), consulta preços homologados dos últimos 12 meses em `/modulo-pesquisa-preco/*` no Compras.gov.br;
+- aceita filtros avancados opcionais e aplica pos-filtro deterministico para criterios nao suportados diretamente pela fonte;
 - normaliza unidades determinísticas e retorna até 100 candidatos por item;
-- usa Gemini opcionalmente apenas para reordenar aderência;
-- devolve links da fonte oficial e pesquisa complementar no PNCP.
+- usa Gemini apenas quando `useAi: true` for solicitado explicitamente;
+- devolve links diretos do PNCP (`link_pncp` na base local ou resolução complementar no modo `live`).
 
 Dependências:
 
@@ -1060,7 +1061,7 @@ Localiza, no texto dos documentos de um processo, os itens da lista de verifica�
 
 ## sync-precos-referencia
 
-> Versão de 07/09/2026: veja [precisão e implantação](PRECOS_PRECISAO.md). O incremento usa a última janela v2 concluída; gravação e cursor são transacionais. O handler exige autenticação mesmo com verificação JWT do gateway desativada. Os agendamentos passam a incluir retomada e embeddings. As notas de deploy abaixo são históricas e não confirmam publicação desta versão.
+> Versão de 01/01/2027 (piloto 1 mês · RN · sem IA, migration `20270101002911_preco_referencia_rn_piloto.sql`): escopo padrão `rn` cruzando `/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133` com o catálogo de UASGs ativas do RN (`/modulo-uasg/1_consultarUasg?siglaUf=RN`, enriquecendo UF, município, nome real da UASG e esfera), gravando `codigo_pdm`/`nome_pdm` e `raw_data` compacto (`compactRawData: true`), **sem gerar embeddings por padrão** (`generateEmbeddings: false`) e aplicando retenção deslizante via `prune_preco_referencia_older_than(retentionDays)` (padrão 35 dias no piloto; basta aumentar `retentionDays` e/ou `scope` ao ampliar o plano do Supabase). Veja também [precisão e implantação](PRECOS_PRECISAO.md).
 
 Local:
 
@@ -1069,28 +1070,28 @@ Local:
 Finalidade:
 
 - sincronização da base local de preços de referência oficiais (Compras.gov.br e PNCP sob Lei 14.133/2021)
-- suporta 3 modos operacionais:
-  - `backfill_mensal`: ingere compras homologadas mês a mês a partir de janeiro, paginando com segurança de timeout
-  - `daily_delta`: sincronização incremental diária das últimas 24h a 48h a partir da data máxima sincronizada
-  - `generate_embeddings`: gera vetores de 768 dimensões com Gemini (`gemini-embedding-001`, `outputDimensionality: 768`) para registros pendentes
+- suporta escopos `rn` (padrão), `federal_rn_nordeste` e `nacional` e 3 modos operacionais:
+  - `backfill_mensal`: ingere compras homologadas mês a mês, paginando com retomada segura por lease/cursor
+  - `daily_delta`: sincronização incremental diária a partir da data máxima sincronizada, com expurgo automático fora de `retentionDays`
+  - `generate_embeddings`: sob demanda (desativado por padrão; não agendado no cron)
 - grava os itens em `preco_referencia_itens` com proteção de duplicatas `(numero_controle_pncp, numero_item)`
 - atualiza métricas e rastreabilidade na tabela `preco_referencia_sync_runs`
 
 Deploy e Permissões:
 
-- configurada com `--no-verify-jwt` para chamadas de background pelo `pg_net` / `pg_cron`
+- configurada com `--no-verify-jwt` para chamadas de background pelo `pg_net` / `pg_cron` (valida segredo `x-sync-secret` ou JWT de superadmin no handler)
 - deploy remoto realizado com: `npx supabase functions deploy sync-precos-referencia --no-verify-jwt`
 
 Dependências de Ambiente:
 
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
-- `GEMINI_API_KEY` (Google AI Studio)
+- `PRICE_SYNC_SECRET` (espelhado no Vault como `price_sync_secret`)
+- opcional `GEMINI_API_KEY` (somente se `generateEmbeddings: true` for acionado manualmente)
 
 Agendamento Automático:
 
-- agendada no `pg_cron` via migration `20260905110000_schedule_daily_sync_precos_referencia.sql`
-- job `sync-precos-referencia-daily` rodava diariamente às 04:00 UTC via extensão `pg_net`; **desagendado em 03/11/2026** (junto com `sync-precos-referencia-resume` e `precos-embeddings-pending`) pela migration `20261103100000_reduce_database_size_and_log_volume.sql`, porque a base de preços foi esvaziada
+- migration `20270101002911_preco_referencia_rn_piloto.sql` agenda `sync-precos-referencia-rn-daily` (`20 4 * * *` UTC) e `sync-precos-referencia-rn-resume` (`*/10 * * * *` UTC quando houver execução `rn` parcial sem lease ativo) chamando `dispatch_price_sync('daily_delta', 'rn', 35)`; o job `precos-embeddings-pending` permanece desagendado.
 
 ## Rotina de logs e crons (03/11/2026)
 

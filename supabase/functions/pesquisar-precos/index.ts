@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4';
 import {
   GEMINI_KEY_REQUIRED_CODE,
   GEMINI_KEY_REQUIRED_MESSAGE,
@@ -33,6 +33,7 @@ type SearchItem = {
 type PriceApiRow = Record<string, unknown>;
 
 type PriceResearchBooleanFilter = '' | 'yes' | 'no';
+type SearchSourceMode = 'local' | 'live';
 
 type SearchFilters = {
   description?: string;
@@ -64,6 +65,8 @@ type SearchRequest = {
   items?: SearchItem[];
   limit?: number;
   filters?: SearchFilters;
+  sourceMode?: SearchSourceMode;
+  useAi?: boolean;
 };
 
 class HttpError extends Error {
@@ -147,6 +150,7 @@ function tokenize(value: unknown) {
       .filter((token) => token.length > 2),
   );
 }
+
 const REGION_BY_UF: Record<string, string> = {
   AC: 'Norte', AP: 'Norte', AM: 'Norte', PA: 'Norte', RO: 'Norte', RR: 'Norte', TO: 'Norte',
   AL: 'Nordeste', BA: 'Nordeste', CE: 'Nordeste', MA: 'Nordeste', PB: 'Nordeste', PE: 'Nordeste', PI: 'Nordeste', RN: 'Nordeste', SE: 'Nordeste',
@@ -252,7 +256,7 @@ function parseCandidatePurchaseInfo(candidate: Pick<RankedCandidate, 'purchaseId
   const digits = normalizeDigits(candidate.purchaseId);
   const rawNumber = stringFromRaw(candidate.rawData, ['numeroCompra', 'numero_compra', 'numeroPregao', 'numero_pregao', 'compra']);
   const rawYear = stringFromRaw(candidate.rawData, ['anoCompra', 'ano_compra', 'ano']);
-  const rawModality = stringFromRaw(candidate.rawData, ['modalidadeCompra', 'modalidade', 'nomeModalidadeCompra', 'codigoModalidadeCompra']);
+  const rawModality = stringFromRaw(candidate.rawData, ['modalidadeCompra', 'modalidade', 'modalidadeNome', 'nomeModalidadeCompra', 'codigoModalidadeCompra']);
   let uasg = normalizeUasg(stringFromRaw(candidate.rawData, ['codigoUasg', 'uasg', 'codigo_uasg']));
   let modalityCode = normalizeDigits(rawModality);
   let number = normalizeDigits(rawNumber);
@@ -362,38 +366,25 @@ function normalizeMeasure(value: unknown) {
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
   const aliases: Record<string, string> = {
-    G: 'G',
-    GR: 'G',
-    GRAMA: 'G',
-    GRAMAS: 'G',
-    KG: 'KG',
-    QUILO: 'KG',
-    QUILOGRAMA: 'KG',
-    QUILOGRAMAS: 'KG',
-    ML: 'ML',
-    MILILITRO: 'ML',
-    MILILITROS: 'ML',
-    L: 'L',
-    LT: 'L',
-    LITRO: 'L',
-    LITROS: 'L',
-    UN: 'UN',
-    UND: 'UN',
-    UNID: 'UN',
-    UNIDADE: 'UN',
-    UNIDADES: 'UN',
-    H: 'H',
-    HR: 'H',
-    HORA: 'H',
-    HORAS: 'H',
-    PCT: 'PCT',
-    PACOTE: 'PCT',
-    PACOTES: 'PCT',
-    CX: 'CX',
-    CAIXA: 'CX',
-    CAIXAS: 'CX',
-    MES: 'MES',
-    MESES: 'MES',
+    G: 'G', GR: 'G', GRAMA: 'G', GRAMAS: 'G',
+    KG: 'KG', QUILO: 'KG', QUILOGRAMA: 'KG', QUILOGRAMAS: 'KG',
+    ML: 'ML', MILILITRO: 'ML', MILILITROS: 'ML',
+    L: 'L', LT: 'L', LITRO: 'L', LITROS: 'L',
+    UN: 'UN', UND: 'UN', UNID: 'UN', UNIDADE: 'UN', UNIDADES: 'UN',
+    H: 'H', HR: 'H', HORA: 'H', HORAS: 'H',
+    PCT: 'PCT', PACOTE: 'PCT', PACOTES: 'PCT',
+    CX: 'CX', CAIXA: 'CX', CAIXAS: 'CX',
+    MES: 'MES', MESES: 'MES',
+    DIA: 'DIA', DIAS: 'DIA',
+    M: 'M', METRO: 'M', METROS: 'M',
+    M2: 'M2', M3: 'M3',
+    KIT: 'KIT', CONJUNTO: 'CJ', CJ: 'CJ',
+    FR: 'FR', FRASCO: 'FR',
+    GL: 'GL', GALAO: 'GL',
+    RL: 'RL', ROLO: 'RL',
+    RES: 'RES', RESMA: 'RES',
+    PAR: 'PAR', LOTE: 'LOTE',
+    SERVICO: 'SERVICO', SV: 'SERVICO',
   };
   return aliases[normalized] ?? normalized;
 }
@@ -415,7 +406,6 @@ function comparablePrice(item: SearchItem, row: PriceApiRow) {
   const targetCapacity = item.targetCapacity ?? 1;
   const targetMeasure = normalizeMeasure(item.targetMeasureUnit || item.unit);
 
-  // If the units are exactly the same, they are compatible and can be converted via capacity.
   if (sourceMeasure && targetMeasure && sourceMeasure === targetMeasure) {
     if (sourceCapacity <= 0 || targetCapacity <= 0) {
       return { price: originalPrice, compatible: false };
@@ -429,7 +419,6 @@ function comparablePrice(item: SearchItem, row: PriceApiRow) {
   const source = measureScale(sourceMeasure);
   const target = measureScale(targetMeasure);
 
-  // If they are convertible via physical scales
   if (source && target && source.dimension === target.dimension) {
     if (sourceCapacity <= 0 || targetCapacity <= 0) {
       return { price: originalPrice, compatible: false };
@@ -442,7 +431,6 @@ function comparablePrice(item: SearchItem, row: PriceApiRow) {
     };
   }
 
-  // Unknown or non-convertible units must be reviewed before entering the basket.
   return { price: originalPrice, compatible: false };
 }
 
@@ -491,6 +479,96 @@ function parsePurchaseId(value: unknown) {
     modality: digits.slice(6, 8),
     number: digits.slice(8, 13),
     year: digits.slice(13, 17),
+  };
+}
+
+function mapLocalRowToCandidate(item: SearchItem, row: PriceApiRow): RankedCandidate | null {
+  const originalUnitPrice = numberOrNull(row.valor_unitario);
+  if (!originalUnitPrice || originalUnitPrice <= 0) return null;
+
+  const numeroControlePncp = textOrNull(row.numero_controle_pncp) ?? '';
+  const numeroItem = numberOrNull(row.numero_item);
+  const purchaseItemId = textOrNull(row.source_id) ?? `${numeroControlePncp}:${numeroItem ?? 0}`;
+  const rawBlob = row.raw_data && typeof row.raw_data === 'object' ? (row.raw_data as PriceApiRow) : {};
+
+  const unidadeMedida = textOrNull(row.unidade_medida) ?? '';
+  const syntheticPriceRow: PriceApiRow = {
+    ...rawBlob,
+    precoUnitario: originalUnitPrice,
+    siglaUnidadeMedida: unidadeMedida,
+    siglaUnidadeFornecimento: textOrNull(rawBlob.siglaUnidadeFornecimento) ?? unidadeMedida,
+    capacidadeUnidadeFornecimento: numberOrNull(rawBlob.capacidadeUnidadeFornecimento) ?? 1,
+    codigoItemCatalogo: textOrNull(row.codigo_item_catalogo),
+    codigoPdm: textOrNull(row.codigo_pdm),
+    nomePdm: textOrNull(row.nome_pdm),
+    modalidadeNome: textOrNull(row.modalidade_nome),
+    anoCompra: numberOrNull(row.ano_compra),
+    numeroCompra: textOrNull(row.numero_compra),
+    codigoUasg: textOrNull(row.uasg_codigo),
+  };
+
+  const comparison = comparablePrice(item, syntheticPriceRow);
+  const description = textOrNull(row.descricao_item) ?? item.description;
+  const detailedDescription = textOrNull(row.descricao_detalhada);
+  const similarity = textSimilarity(
+    item.description,
+    `${description} ${detailedDescription ?? ''} ${textOrNull(row.nome_pdm) ?? ''}`,
+  );
+  const exactCatalogBonus =
+    item.catalogCode && textOrNull(row.codigo_item_catalogo) === item.catalogCode ? 20 : 0;
+
+  const resultDate = textOrNull(row.data_resultado)?.slice(0, 10) ?? null;
+  const purchaseDate = textOrNull(row.data_publicacao_pncp)?.slice(0, 10) ?? null;
+  const dateValue = resultDate ?? purchaseDate;
+  const ageDays = dateValue
+    ? Math.max(0, (Date.now() - new Date(`${dateValue}T12:00:00Z`).getTime()) / 86400000)
+    : 365;
+  const recencyScore = Math.max(0, 8 - (ageDays / 45));
+  const quantity = numberOrNull(row.quantidade);
+  const quantityRatio = quantity && item.quantity > 0
+    ? Math.min(quantity, item.quantity) / Math.max(quantity, item.quantity)
+    : 0;
+  const heuristicScore = Math.round(Math.min(
+    100,
+    exactCatalogBonus + (similarity * 45) + (comparison.compatible ? 25 : 0) + (quantityRatio * 5) + recencyScore,
+  ));
+
+  const uf = textOrNull(row.orgao_uf);
+  const linkPncp = textOrNull(row.link_pncp) ?? '';
+  const reasonParts: string[] = [];
+  if (exactCatalogBonus > 0) reasonParts.push('CATMAT/CATSER exato');
+  else if (textOrNull(row.nome_pdm)) reasonParts.push(`PDM ${textOrNull(row.nome_pdm)}`);
+  reasonParts.push(comparison.compatible ? 'unidade compatível' : 'revisar unidade de fornecimento');
+
+  return {
+    id: `local:${purchaseItemId}`,
+    sourceType: 'compras_gov_precos',
+    sourceLabel: uf ? `Base Local (PNCP · ${uf})` : 'Base Local (PNCP)',
+    sourceUrl: linkPncp,
+    pncpSearchUrl: linkPncp,
+    purchaseId: numeroControlePncp || textOrNull(row.numero_compra) || '',
+    purchaseItemId: numeroItem !== null ? String(numeroItem) : purchaseItemId,
+    purchaseDate,
+    resultDate,
+    supplierDocument: textOrNull(row.fornecedor_cnpj),
+    supplierName: textOrNull(row.fornecedor_nome),
+    agencyCode: textOrNull(row.uasg_codigo),
+    agencyName: textOrNull(row.orgao_nome),
+    state: uf,
+    municipality: textOrNull(row.orgao_municipio),
+    description,
+    detailedDescription,
+    brand: textOrNull(row.marca),
+    quantity,
+    originalUnitPrice,
+    comparableUnitPrice: Number(comparison.price.toFixed(8)),
+    originalUnitLabel: unidadeMedida || 'Unidade não informada',
+    unitCompatible: comparison.compatible,
+    aiScore: heuristicScore,
+    aiReason: reasonParts.join(' · '),
+    selected: comparison.compatible,
+    exclusionReason: comparison.compatible ? '' : 'Unidade de fornecimento não convertida automaticamente.',
+    rawData: syntheticPriceRow,
   };
 }
 
@@ -592,7 +670,6 @@ async function rankWithGemini(item: SearchItem, candidates: RankedCandidate[]) {
       ?? Deno.env.get('GOOGLE_GENERATIVE_AI_API_KEY')
       ?? Deno.env.get('GOOGLE_API_KEY'));
   } catch {
-    // Sem chave própria fora de Currais Novos: a pesquisa segue sem a classificação por IA.
     return candidates;
   }
   if (!apiKey || candidates.length === 0) return candidates;
@@ -672,24 +749,8 @@ ${JSON.stringify(candidates.slice(0, MAX_CANDIDATES_FOR_AI).map((candidate) => (
   return candidates;
 }
 
-async function searchOne(item: SearchItem, limit: number, filters: SearchFilters = {}) {
-  if (!/^\d{4,9}$/.test(item.catalogCode)) {
-    return { localId: item.localId, candidates: [], error: 'Código CATMAT/CATSER inválido.' };
-  }
-
-  const sourceUrl = buildPriceApiUrl(item, Math.max(limit, DEFAULT_LIMIT), filters);
-  const response = await fetchJson(sourceUrl);
-  const unique = new Map<string, RankedCandidate>();
-  for (const row of response.resultado ?? []) {
-    const candidate = mapCandidate(item, row, sourceUrl);
-    if (candidate && candidateMatchesFilters(candidate, filters) && !unique.has(candidate.id)) unique.set(candidate.id, candidate);
-  }
-
-  const initiallyRanked = Array.from(unique.values())
-    .sort((left, right) => right.aiScore - left.aiScore)
-    .slice(0, MAX_CANDIDATES_FOR_AI);
-  const aiRanked = await rankWithGemini(item, initiallyRanked);
-  const selected = aiRanked
+function finalizeCandidates(candidates: RankedCandidate[], limit: number) {
+  return candidates
     .sort((left, right) => {
       if (left.unitCompatible !== right.unitCompatible) return left.unitCompatible ? -1 : 1;
       if (right.aiScore !== left.aiScore) return right.aiScore - left.aiScore;
@@ -704,6 +765,88 @@ async function searchOne(item: SearchItem, limit: number, filters: SearchFilters
         ? ''
         : 'Unidade de fornecimento não convertida automaticamente.',
     }));
+}
+
+async function searchOneLocal(
+  client: SupabaseClient,
+  item: SearchItem,
+  limit: number,
+  filters: SearchFilters = {},
+) {
+  const hasCode = /^\d{4,9}$/.test(item.catalogCode);
+  const desc = item.description.trim();
+  if (!hasCode && desc.length < 2) {
+    return { localId: item.localId, candidates: [], error: 'Informe a descrição do item ou um código CATMAT/CATSER.' };
+  }
+
+  const catalogTypeDb = item.catalogType === 'service' ? 'servico' : 'material';
+  const fetchLimit = Math.max(limit, DEFAULT_LIMIT);
+
+  let rows: PriceApiRow[] = [];
+  const primary = await client.rpc('search_preco_referencia_local', {
+    query_text: desc,
+    filter_catalog_type: catalogTypeDb,
+    filter_catalog_code: hasCode ? item.catalogCode : null,
+    filter_pdm_code: null,
+    filter_uf: filters.state || null,
+    match_count: fetchLimit,
+    max_lookback_days: 365,
+  });
+  if (primary.error) throw new Error(`Falha na consulta à base local: ${primary.error.message}`);
+  rows = Array.isArray(primary.data) ? (primary.data as PriceApiRow[]) : [];
+
+  // Se o código CATMAT/CATSER exato não teve compras na janela atual da base local, amplia pela descrição no banco local
+  if (rows.length === 0 && hasCode && desc.length >= 2) {
+    const fallback = await client.rpc('search_preco_referencia_local', {
+      query_text: desc,
+      filter_catalog_type: catalogTypeDb,
+      filter_catalog_code: null,
+      filter_pdm_code: null,
+      filter_uf: filters.state || null,
+      match_count: fetchLimit,
+      max_lookback_days: 365,
+    });
+    if (!fallback.error && Array.isArray(fallback.data)) {
+      rows = fallback.data as PriceApiRow[];
+    }
+  }
+
+  const unique = new Map<string, RankedCandidate>();
+  for (const row of rows) {
+    const candidate = mapLocalRowToCandidate(item, row);
+    if (candidate && candidateMatchesFilters(candidate, filters) && !unique.has(candidate.id)) {
+      unique.set(candidate.id, candidate);
+    }
+  }
+
+  const selected = finalizeCandidates(Array.from(unique.values()), limit);
+  return {
+    localId: item.localId,
+    candidates: selected,
+    error: selected.length === 0
+      ? 'Nenhum preço homologado encontrado na base local (RN) para este item. Você pode alternar para "Compras.gov.br (ao vivo)" para complementar.'
+      : undefined,
+  };
+}
+
+async function searchOneLive(item: SearchItem, limit: number, filters: SearchFilters = {}, useAi = false) {
+  if (!/^\d{4,9}$/.test(item.catalogCode)) {
+    return { localId: item.localId, candidates: [], error: 'Código CATMAT/CATSER inválido para consulta ao vivo no Compras.gov.br.' };
+  }
+
+  const sourceUrl = buildPriceApiUrl(item, Math.max(limit, DEFAULT_LIMIT), filters);
+  const response = await fetchJson(sourceUrl);
+  const unique = new Map<string, RankedCandidate>();
+  for (const row of response.resultado ?? []) {
+    const candidate = mapCandidate(item, row, sourceUrl);
+    if (candidate && candidateMatchesFilters(candidate, filters) && !unique.has(candidate.id)) unique.set(candidate.id, candidate);
+  }
+
+  const initiallyRanked = Array.from(unique.values())
+    .sort((left, right) => right.aiScore - left.aiScore)
+    .slice(0, MAX_CANDIDATES_FOR_AI);
+  const ranked = useAi ? await rankWithGemini(item, initiallyRanked) : initiallyRanked;
+  const selected = finalizeCandidates(ranked, limit);
 
   return {
     localId: item.localId,
@@ -712,7 +855,7 @@ async function searchOne(item: SearchItem, limit: number, filters: SearchFilters
   };
 }
 
-async function resolvePncpSearchUrls(client: any, candidates: RankedCandidate[]) {
+async function resolvePncpSearchUrls(client: SupabaseClient, candidates: RankedCandidate[]) {
   const purchasesToResolve: Array<{
     candidate: RankedCandidate;
     uasg: string;
@@ -724,6 +867,8 @@ async function resolvePncpSearchUrls(client: any, candidates: RankedCandidate[])
   const uasgsSet = new Set<string>();
 
   for (const c of candidates) {
+    // Pula candidatos que já têm link direto /app/editais/{cnpj}/{ano}/{seq} (ex: Base Local)
+    if (c.pncpSearchUrl && /\/app\/editais\/\d{14}\/\d{4}\/\d+/.test(c.pncpSearchUrl)) continue;
     if (c.sourceType === 'compras_gov_precos' && c.purchaseId && c.agencyCode) {
       const digits = c.purchaseId.replace(/\D/g, '');
       const uasg = c.agencyCode;
@@ -732,9 +877,7 @@ async function resolvePncpSearchUrls(client: any, candidates: RankedCandidate[])
       const dateVal = c.resultDate || c.purchaseDate;
       if (dateVal && dateVal.length >= 4) {
         const parsedYear = dateVal.slice(0, 4);
-        if (/^\d{4}$/.test(parsedYear)) {
-          year = parsedYear;
-        }
+        if (/^\d{4}$/.test(parsedYear)) year = parsedYear;
       }
       if (digits.length === 15) {
         number = digits.slice(6, 11);
@@ -746,13 +889,7 @@ async function resolvePncpSearchUrls(client: any, candidates: RankedCandidate[])
 
       if (uasg && number && year) {
         const numInt = parseInt(number, 10);
-        purchasesToResolve.push({
-          candidate: c,
-          uasg,
-          num: number,
-          year,
-          numInt,
-        });
+        purchasesToResolve.push({ candidate: c, uasg, num: number, year, numInt });
         uasgsSet.add(uasg);
       }
     }
@@ -761,9 +898,7 @@ async function resolvePncpSearchUrls(client: any, candidates: RankedCandidate[])
   if (purchasesToResolve.length === 0) return;
 
   const uasgs = Array.from(uasgsSet);
-
   try {
-    // 1. Query local DB first
     const { data: dbRows, error } = await client
       .from('licitacoes_pncp')
       .select('numero_controle_pncp, uasg_codigo, numero_compra, ano_compra')
@@ -771,25 +906,23 @@ async function resolvePncpSearchUrls(client: any, candidates: RankedCandidate[])
 
     const pncpMap = new Map<string, string>();
     if (!error && dbRows) {
-      dbRows.forEach((r: any) => {
+      for (const r of dbRows as Array<Record<string, unknown>>) {
         if (r.numero_compra) {
           const cleanNum = String(r.numero_compra).includes('/')
             ? String(r.numero_compra).split('/')[0]
             : String(r.numero_compra);
           const keyFull = `${r.uasg_codigo}_${cleanNum}/${r.ano_compra}`;
           const keyShort = `${r.uasg_codigo}_${parseInt(cleanNum, 10)}/${r.ano_compra}`;
-          pncpMap.set(keyFull, r.numero_controle_pncp);
-          pncpMap.set(keyShort, r.numero_controle_pncp);
+          pncpMap.set(keyFull, String(r.numero_controle_pncp));
+          pncpMap.set(keyShort, String(r.numero_controle_pncp));
         }
-      });
+      }
     }
 
-    // 2. Resolve candidates from cache
     for (const p of purchasesToResolve) {
       const keyFull = `${p.uasg}_${p.num}/${p.year}`;
       const keyShort = `${p.uasg}_${p.numInt}/${p.year}`;
       const ctrlNum = pncpMap.get(keyFull) || pncpMap.get(keyShort);
-      
       if (ctrlNum) {
         const match = ctrlNum.match(/^(\d{14})-\d+-(\d+)\/(\d{4})/);
         if (match) {
@@ -823,38 +956,56 @@ Deno.serve(async (request) => {
 
   try {
     const user = await validateUser(request);
-    const keyAccess = await resolveGeminiKeyForUser(user.id);
     const body = await request.json() as SearchRequest;
     const items = Array.isArray(body.items) ? body.items.slice(0, MAX_ITEMS) : [];
     if (items.length === 0) return jsonResponse({ error: 'Envie ao menos um item para pesquisa.' }, 400);
     const limit = Math.max(3, Math.min(100, Number(body.limit ?? DEFAULT_LIMIT)));
     const filters = normalizeFilters(body.filters);
+    const sourceMode: SearchSourceMode = body.sourceMode === 'live' ? 'live' : 'local';
+    // IA desativada por padrão até o fluxo determinístico estar validado
+    const useAi = body.useAi === true;
 
-    const results = await runWithGeminiKey(keyAccess, async () => {
+    const serviceClient = createClient(requireEnv('SUPABASE_URL'), requireEnv('SUPABASE_SERVICE_ROLE_KEY'), {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const runSearch = async () => {
       const collected = [];
       for (let index = 0; index < items.length; index += 3) {
         collected.push(...await Promise.all(
-          items.slice(index, index + 3).map((item) => searchOne(item, limit, filters).catch((error) => ({
-            localId: item.localId,
-            candidates: [],
-            error: error instanceof Error ? error.message : String(error),
-          }))),
+          items.slice(index, index + 3).map((item) =>
+            (sourceMode === 'local'
+              ? searchOneLocal(serviceClient, item, limit, filters)
+              : searchOneLive(item, limit, filters, useAi)
+            ).catch((error) => ({
+              localId: item.localId,
+              candidates: [],
+              error: error instanceof Error ? error.message : String(error),
+            })),
+          ),
         ));
       }
       return collected;
-    });
+    };
 
-    const client = createClient(requireEnv('SUPABASE_URL'), requireEnv('SUPABASE_SERVICE_ROLE_KEY'), {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const allCandidates = results.flatMap((r) => r.candidates || []);
-    if (allCandidates.length > 0) {
-      await resolvePncpSearchUrls(client, allCandidates);
+    let results;
+    let aiRankingSkipped: { code: string; message: string } | undefined;
+    if (useAi && sourceMode === 'live') {
+      const keyAccess = await resolveGeminiKeyForUser(user.id);
+      results = await runWithGeminiKey(keyAccess, runSearch);
+      if (!keyAccess.allowed) {
+        aiRankingSkipped = { code: GEMINI_KEY_REQUIRED_CODE, message: GEMINI_KEY_REQUIRED_MESSAGE };
+      }
+    } else {
+      results = await runSearch();
     }
 
-    return jsonResponse(keyAccess.allowed
-      ? { results }
-      : { results, aiRankingSkipped: { code: GEMINI_KEY_REQUIRED_CODE, message: GEMINI_KEY_REQUIRED_MESSAGE } });
+    const allCandidates = results.flatMap((r) => r.candidates || []);
+    if (allCandidates.length > 0 && sourceMode === 'live') {
+      await resolvePncpSearchUrls(serviceClient, allCandidates);
+    }
+
+    return jsonResponse(aiRankingSkipped ? { results, aiRankingSkipped } : { results, sourceMode });
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500;
     return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, status);

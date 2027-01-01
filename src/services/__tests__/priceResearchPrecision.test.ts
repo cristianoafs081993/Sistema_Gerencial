@@ -139,4 +139,35 @@ describe('ingestão íntegra', () => {
     expect(()=>syncWindow({mode:'backfill_mensal',ano:2026,mes:2,endDay:31})).toThrow();
     expect(syncWindow({mode:'backfill_mensal',ano:2026,mes:1},new Date(now))).toEqual({start:'2026-01-01',end:'2026-01-31'});
   });
+  it('filtra escopo rn via catalogo de UASGs, enriquece municipio/orgao e compacta raw_data', () => {
+    const rnLookup = new Map([
+      ['158366', {
+        codigoUasg: '158366',
+        nomeUasg: 'INSTITUTO FEDERAL DO RN - CAMPUS CURRAIS NOVOS',
+        siglaUf: 'RN',
+        nomeMunicipio: 'CURRAIS NOVOS',
+        esfera: 'Federal',
+      }],
+    ]);
+    const rnRow = {
+      ...raw,
+      unidadeOrgaoCodigoUnidade: '158366',
+      codigoPdm: '12345',
+      nomePdm: 'COMPUTADOR PORTATIL',
+    };
+    const otherRow = {
+      ...raw,
+      unidadeOrgaoCodigoUnidade: '999999',
+    };
+    const mappedRn = mapReference(rnRow, 'rn', { compactRawData: true, uasgLookup: rnLookup })!;
+    expect(mappedRn).not.toBeNull();
+    expect(mappedRn.orgao_uf).toBe('RN');
+    expect(mappedRn.orgao_municipio).toBe('CURRAIS NOVOS');
+    expect(mappedRn.orgao_nome).toContain('CURRAIS NOVOS');
+    expect(mappedRn.orgao_esfera).toBe('Federal');
+    expect(mappedRn.codigo_pdm).toBe('12345');
+    expect(mappedRn.nome_pdm).toBe('COMPUTADOR PORTATIL');
+    expect(Object.keys(mappedRn.raw_data as Record<string, unknown>)).not.toContain('descricaodetalhada');
+    expect(mapReference(otherRow, 'rn', { compactRawData: true, uasgLookup: rnLookup })).toBeNull();
+  });
 });

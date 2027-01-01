@@ -22,6 +22,18 @@ export type PriceResearchSearchItem = Pick<
   | 'targetMeasureUnit'
 >;
 
+export type PriceResearchSourceMode = 'local' | 'live';
+
+export type PriceResearchLocalBaseStatus = {
+  totalItens: number;
+  dataMin: string | null;
+  dataMax: string | null;
+  ufs: string[];
+  lastSyncAt: string | null;
+  lastSyncScope: string | null;
+  lastSyncStatus: string | null;
+};
+
 export type PriceResearchSearchResult = {
   localId: string;
   candidates: PriceResearchCandidate[];
@@ -185,15 +197,45 @@ export function normalizePriceResearchFunctionError(error: unknown) {
 }
 
 export const priceResearchService = {
-  async search(items: PriceResearchSearchItem[], filters: PriceResearchSearchFilters = {}): Promise<PriceResearchSearchResult[]> {
+  async search(
+    items: PriceResearchSearchItem[],
+    filters: PriceResearchSearchFilters = {},
+    options: { sourceMode?: PriceResearchSourceMode; useAi?: boolean } = {},
+  ): Promise<PriceResearchSearchResult[]> {
+    const sourceMode: PriceResearchSourceMode = options.sourceMode ?? 'local';
     const { data, error } = await supabase.functions.invoke('pesquisar-precos', {
-      body: { items, limit: 100, filters },
+      body: { items, limit: 100, filters, sourceMode, useAi: options.useAi === true },
     });
 
     if (error) throw normalizePriceResearchFunctionError(error);
     const response = data as { results?: PriceResearchSearchResult[]; error?: string };
     if (response.error) throw new Error(response.error);
     return response.results ?? [];
+  },
+
+  async getLocalBaseStatus(): Promise<PriceResearchLocalBaseStatus> {
+    const { data, error } = await supabase.rpc('get_preco_referencia_status');
+    if (error || !data || typeof data !== 'object') {
+      return {
+        totalItens: 0,
+        dataMin: null,
+        dataMax: null,
+        ufs: [],
+        lastSyncAt: null,
+        lastSyncScope: null,
+        lastSyncStatus: null,
+      };
+    }
+    const row = data as Record<string, unknown>;
+    return {
+      totalItens: Number(row.total_itens ?? 0),
+      dataMin: typeof row.data_min === 'string' ? row.data_min : null,
+      dataMax: typeof row.data_max === 'string' ? row.data_max : null,
+      ufs: Array.isArray(row.ufs) ? row.ufs.map(String) : [],
+      lastSyncAt: typeof row.last_sync_at === 'string' ? row.last_sync_at : null,
+      lastSyncScope: typeof row.last_sync_scope === 'string' ? row.last_sync_scope : null,
+      lastSyncStatus: typeof row.last_sync_status === 'string' ? row.last_sync_status : null,
+    };
   },
 
   async listRecent(): Promise<PriceResearchRecord[]> {

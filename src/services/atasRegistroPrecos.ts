@@ -2,6 +2,8 @@ import { supabase } from '@/lib/supabase';
 import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
 import { normalizeAtaUasg, type AtaAdesaoItemConsulta, type AtaCaronaItem } from '@/lib/atasRegistroPrecos';
 import { agruparAdesaoPorAta, agruparSaldoPorAta, type AtaAdesaoResumo, type AtaSaldoResumo } from '@/lib/atasSaldoView';
+import { normalizeCatalogText } from '@/lib/priceCatalog';
+import { findCatalogSuggestions } from '@/lib/priceCatalogClient';
 
 const ATAS_SELECT = [
   'id',
@@ -712,38 +714,70 @@ export const atasRegistroPrecosService = {
 
   /**
    * Busca itens de atas vigentes de qualquer orgao (carona). Aceita codigo CATMAT/CATSER ou texto:
-   * com texto, usa os codigos mais frequentes entre os itens ja sincronizados que casam com a busca.
+   * com texto, combina o catalogo oficial CATMAT/CATSER local com os codigos das atas do IFRN (ate 5 codigos)
+   * e repassa os termos da busca para filtrar as descricoes retornadas pelo Compras.gov.br.
    */
   async buscarCarona(search: string): Promise<AtasCaronaResult> {
     const termo = search.trim();
     if (!termo) return { codigos: [], itens: [], errors: [] };
 
     let codigos: string[] = [];
+    let termos: string[] = [];
+
     if (/^\d{3,}$/.test(termo)) {
       codigos = [termo];
     } else {
-      const { data, error } = await supabase
-        .from('atas_registro_precos_itens')
-        .select('codigo_item')
-        .ilike('descricao_item', `%${escapeIlike(termo)}%`)
-        .not('codigo_item', 'is', null)
-        .limit(500);
-      if (error) throw error;
+      const [localResult, matSuggestions, srvSuggestions] = await Promise.all([
+        supabase
+          .from('atas_registro_precos_itens')
+          .select('codigo_item')
+          .ilike('descricao_item', `%${escapeIlike(termo)}%`)
+          .not('codigo_item', 'is', null)
+          .limit(500),
+        findCatalogSuggestions(termo, 'material', 8).catch(() => []),
+        findCatalogSuggestions(termo, 'service', 5).catch(() => []),
+      ]);
+      if (localResult.error) throw localResult.error;
+
       const frequencia = new Map<string, number>();
-      for (const row of data ?? []) {
+      for (const row of localResult.data ?? []) {
         const codigo = stringOrNull((row as DbRow).codigo_item);
         if (codigo) frequencia.set(codigo, (frequencia.get(codigo) ?? 0) + 1);
       }
-      codigos = Array.from(frequencia.entries())
+
+      const localCodes = Array.from(frequencia.entries())
         .sort((a, b) => b[1] - a[1])
         .slice(0, 3)
         .map(([codigo]) => codigo);
+
+      const catalogCodes = [...matSuggestions, ...srvSuggestions]
+        .sort((a, b) => (b.rawScore ?? b.score) - (a.rawScore ?? a.score))
+        .map((s) => s.code);
+
+      const seen = new Set<string>();
+      const merged: string[] = [];
+      for (const code of [...catalogCodes, ...localCodes]) {
+        if (!code || seen.has(code)) continue;
+        seen.add(code);
+        merged.push(code);
+        if (merged.length >= 5) break;
+      }
+      codigos = merged;
+      termos = normalizeCatalogText(termo)
+        .split(' ')
+        .filter((word) => word.length >= 3)
+        .slice(0, 5);
     }
 
     if (codigos.length === 0) return { codigos: [], itens: [], errors: [] };
 
     const { data, error } = await supabase.functions.invoke('sync-atas-registro-precos', {
-      body: { mode: 'carona', codigoItens: codigos, source: 'frontend-carona' },
+      body: {
+        mode: 'carona',
+        codigoItens: codigos,
+        termos: termos.length > 0 ? termos : undefined,
+        source: 'frontend-carona',
+      },
     });
     if (error) throw error;
     const result = recordOrEmpty(data);
