@@ -6,6 +6,9 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Link da IRP para o pregão (01/01/2027, site):
+- `src/lib/__tests__/irpPregao.test.ts` e `src/pages/__tests__/Irps.test.tsx`: só o pregão do IFRN com ligação confirmada leva à tela de Pregões; tocar no selo não abre a IRP; nesse caso a aba Pregão não aparece.
+
 Período "Em acompanhamento" e fim do seguir IRPs (01/01/2027, site):
 - `src/pages/__tests__/Irps.test.tsx`: Minhas participações não tem a coluna Seguir nem botão Acompanhar.
 - `src/lib/__tests__/irpPregao.test.ts`: a virada do ano não tira IRP aberta nem pregão sem resultado; o resultado antigo sai.

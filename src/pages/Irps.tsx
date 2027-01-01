@@ -42,7 +42,7 @@ import {
   type IrpSituacao,
   type IrpSituacaoTone,
 } from '@/lib/irpsCompras';
-import { mereceAcompanhamento } from '@/lib/irpPregao';
+import { getPregaoLink, mereceAcompanhamento, type IrpPregao } from '@/lib/irpPregao';
 import { cn } from '@/lib/utils';
 import { irpsComprasService } from '@/services/irpsCompras';
 
@@ -131,7 +131,7 @@ function ParticipacaoManifestacoesResumo({ item }: { item: IrpParticipacaoResumo
 }
 
 export default function Irps() {
-  const { userCampus } = useAuth();
+  const { userCampus, canAccessScreen } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentYear = new Date().getUTCFullYear();
   const yearOptions = useMemo(() => [currentYear, currentYear - 1, currentYear - 2], [currentYear]);
@@ -332,7 +332,7 @@ export default function Irps() {
   const pregoesQuery = useQuery({
     queryKey: ['irps-pregoes', uasgsFinalizadas.join(','), anoEfetivo ?? 'todos'],
     queryFn: () => irpsComprasService.listPregoes(uasgsFinalizadas, anoEfetivo),
-    enabled: (isParticipacoes || emAcompanhamento) && uasgsFinalizadas.length > 0,
+    enabled: (isParticipacoes || viewMode === 'ifrn') && uasgsFinalizadas.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
     retry: 1,
@@ -359,8 +359,10 @@ export default function Irps() {
     return filteredRows.slice(start, start + pageSize);
   }, [filteredRows, isClientPaginated, page, pageSize]);
 
+  const linkDoPregao = (pregao: IrpPregao | undefined) => (canAccessScreen('licitacoes-pregoes') ? getPregaoLink(pregao) : null);
+  const pregaoSelecionado = selectedIrp ? pregoes.get(selectedIrp.key) : undefined;
   const abrirParticipacao = (irp: IrpResumo) => openIrpDetalhe(irp, {
-    initialTab: pregoes.get(irp.key)?.publicado ? 'pregao' : 'manifestacoes',
+    initialTab: pregoes.get(irp.key)?.publicado && !linkDoPregao(pregoes.get(irp.key)) ? 'pregao' : 'manifestacoes',
     initialUasgParticipante: campusParticipante,
   });
   // As gravadas aparecem na hora; a consulta ao Compras.gov completa a lista quando responder.
@@ -671,7 +673,7 @@ export default function Irps() {
                     badges={
                       <>
                         <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
-                        {pregao ? <IrpPregaoBadge pregao={pregao} tipoContratacao={irp.tipoContratacao} /> : null}
+                        {pregao ? <IrpPregaoBadge pregao={pregao} tipoContratacao={irp.tipoContratacao} link={linkDoPregao(pregao)} /> : null}
                         {item.origem !== 'ifrn' ? <Badge variant="outline" className="text-[10px]">Externa</Badge> : null}
                         {prazo ? <Badge variant="outline" className="text-[10px]">{prazo}</Badge> : null}
                       </>
@@ -784,7 +786,7 @@ export default function Irps() {
                         </div>
                       ) : null}
                       {pregao ? (
-                        <div className="mt-1.5"><IrpPregaoBadge pregao={pregao} tipoContratacao={irp.tipoContratacao} /></div>
+                        <div className="mt-1.5"><IrpPregaoBadge pregao={pregao} tipoContratacao={irp.tipoContratacao} link={linkDoPregao(pregao)} /></div>
                       ) : null}
                     </TableCell>
                     <TableCell className="align-top">
@@ -809,6 +811,7 @@ export default function Irps() {
               }
             >
               {visibleRows.map((irp) => {
+                const pregao = pregoes.get(irp.key);
                 const dias = diasParaConclusaoIrp(irp.dataConclusaoEstimada);
                 const prazo = formatPrazoManifestacao(dias, irp.situacao);
                 return (
@@ -819,6 +822,7 @@ export default function Irps() {
                     badges={
                       <>
                         <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
+                        {pregao ? <IrpPregaoBadge pregao={pregao} tipoContratacao={irp.tipoContratacao} link={linkDoPregao(pregao)} /> : null}
                         {prazo ? <Badge variant="outline" className="text-[10px]">{prazo}</Badge> : null}
                       </>
                     }
@@ -879,6 +883,7 @@ export default function Irps() {
                   </TableCell>
                 </TableRow>
               ) : visibleRows.map((irp) => {
+                const pregao = pregoes.get(irp.key);
                 const dias = diasParaConclusaoIrp(irp.dataConclusaoEstimada);
                 const prazo = formatPrazoManifestacao(dias, irp.situacao);
                 const nomeCampus = campusNome(irp.uasgGerenciadora);
@@ -914,6 +919,9 @@ export default function Irps() {
                     </TableCell>
                     <TableCell className="align-top">
                       <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
+                      {pregao ? (
+                        <div className="mt-1.5"><IrpPregaoBadge pregao={pregao} tipoContratacao={irp.tipoContratacao} link={linkDoPregao(pregao)} /></div>
+                      ) : null}
                     </TableCell>
                     <TableCell className="align-top text-xs">
                       <div className="tabular-nums text-text-primary">
@@ -946,7 +954,8 @@ export default function Irps() {
         campus={isParticipacoes ? campusParticipante : (userCampus?.codigo ?? null)}
         initialTab={sheetOptions.initialTab}
         initialUasgParticipante={sheetOptions.initialUasgParticipante}
-        temPregao={selectedIrp ? pregoes.has(selectedIrp.key) : false}
+        pregao={pregaoSelecionado}
+        pregaoLink={linkDoPregao(pregaoSelecionado)}
         onOpenChange={(open) => {
           if (!open) {
             setSelectedIrp(null);

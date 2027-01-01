@@ -46,3 +46,24 @@ END $$;
 
 -- A conferência das IRPs seguidas, a cada 30 minutos, perde a função.
 SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'monitor-irps-acompanhadas';
+
+-- Igual à da 20270101200416, mas também procura o pregão das IRPs do próprio IFRN sem participação
+-- de outro campus, que aparecem na aba IFRN.
+CREATE OR REPLACE FUNCTION public.irp_pregoes_fila()
+RETURNS TABLE (uasg_gerenciadora text, ano_irp integer, sequencial_irp integer, tipo_contratacao text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT DISTINCT ON (v.uasg_gerenciadora, v.ano_irp, v.sequencial_irp)
+         v.uasg_gerenciadora, v.ano_irp, v.sequencial_irp, p.tipo_contratacao
+  FROM public.irp_varredura v
+  LEFT JOIN public.irp_participacoes_ifrn p USING (uasg_gerenciadora, ano_irp, sequencial_irp)
+  LEFT JOIN public.irp_pregoes g USING (uasg_gerenciadora, ano_irp, sequencial_irp)
+  WHERE v.situacao ILIKE 'finalizada%'
+    AND (p.uasg_participante IS NOT NULL
+      OR EXISTS (SELECT 1 FROM public.licitacoes_pncp_uasgs u WHERE u.codigo_uasg = v.uasg_gerenciadora))
+    AND (g.uasg_gerenciadora IS NULL OR (
+      g.proxima_tentativa_em <= now()
+      AND (g.verificado_em IS NULL
+        OR (g.verificado_em AT TIME ZONE 'America/Fortaleza')::date
+           <= public.irp_varredura_hoje() - CASE WHEN g.encerrado THEN 7 ELSE 1 END)
+    ))
+$$;

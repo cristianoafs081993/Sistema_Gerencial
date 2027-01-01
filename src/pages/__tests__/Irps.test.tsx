@@ -257,7 +257,8 @@ describe('Irps page', () => {
     mockedAuth.mockReturnValue({
       userCampus: { codigo: '158366', nome: 'Currais Novos' },
       userOrg: { id: 'org-1', slug: 'ifrn-cn', name: 'IFRN CN' },
-    } as ReturnType<typeof useAuth>);
+      canAccessScreen: () => true,
+    } as unknown as ReturnType<typeof useAuth>);
     mockedService.list.mockResolvedValue({ resultado: [irpMock], totalRegistros: 1, totalPaginas: 1, paginasRestantes: 0 });
     mockedService.getDetalhe.mockResolvedValue(detalheMock);
     mockedService.listItens.mockResolvedValue({ resultado: [itemMock], totalRegistros: 1, totalPaginas: 1, paginasRestantes: 0 });
@@ -398,6 +399,26 @@ describe('Irps page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Consulta geral' }));
     expect(screen.getByLabelText('Período das IRPs')).toHaveTextContent(String(new Date().getUTCFullYear()));
+  });
+
+  it('no pregao do IFRN, o selo da lista e o do detalhe levam a tela de Pregoes, sem a aba Pregao', async () => {
+    mockedService.listPregoes.mockResolvedValue([{
+      irpKey: irpMock.key, numero: '27/2026', ligacao: 'numero-e-processo', processoIrp: null, publicado: true, modalidade: 'Pregão - Eletrônico',
+      numeroControlePncp: '10877412000168-1-000359/2026', processo: null, objeto: null, situacaoCompra: 'Divulgada no PNCP', valorEstimado: null, valorHomologado: null,
+      dataPublicacao: new Date().toISOString(), dataAberturaPropostas: null, dataEncerramentoPropostas: null,
+      totalItens: 1, itensHomologados: 1, itensDesertos: 0, itensFracassados: 0, itensCancelados: 0, verificadoEm: null,
+    }]);
+    renderPage();
+    const href = '/licitacoes-pregoes?pncp=10877412000168-1-000359%2F2026';
+    const selo = await screen.findByRole('link', { name: 'Pregão · Homologado' });
+    expect(selo).toHaveAttribute('href', href);
+    fireEvent.click(selo);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('27/2026'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('link', { name: 'Pregão · Homologado' })).toHaveAttribute('href', href);
+    expect(within(dialog).queryByRole('tab', { name: 'Pregão' })).not.toBeInTheDocument();
   });
 
   it('exibe Minhas participacoes da UASG e abre o drawer ja na aba Manifestacoes', async () => {

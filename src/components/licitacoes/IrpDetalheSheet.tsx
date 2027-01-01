@@ -21,7 +21,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { IrpPregaoTab } from '@/components/licitacoes/IrpPregao';
+import { IrpPregaoBadge, IrpPregaoTab } from '@/components/licitacoes/IrpPregao';
+import type { IrpPregao } from '@/lib/irpPregao';
 import { TablePagination } from '@/components/design-system/TablePagination';
 import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { formatDataCurta, formatMoeda, formatQuantidade } from '@/lib/atasSaldoView';
@@ -926,15 +927,18 @@ export function IrpDetalheSheet({
   campus,
   initialTab = 'resumo',
   initialUasgParticipante = null,
-  temPregao = false,
+  pregao,
+  pregaoLink = null,
   onOpenChange,
 }: {
   irp: IrpResumo | null;
   campus: string | null;
   initialTab?: IrpDetalheTab;
   initialUasgParticipante?: string | null;
-  /** A rotina diaria ja procurou o pregao gerado por esta IRP. */
-  temPregao?: boolean;
+  /** Pregao gerado por esta IRP, se a rotina diaria ja procurou. */
+  pregao?: IrpPregao;
+  /** Tela do pregao. Quando existe, substitui a aba Pregao. */
+  pregaoLink?: string | null;
   onOpenChange: (open: boolean) => void;
 }) {
   const [activeTab, setActiveTab] = useState<IrpDetalheTab>(initialTab);
@@ -958,6 +962,7 @@ export function IrpDetalheSheet({
   const dias = diasParaConclusaoIrp(irp?.dataConclusaoEstimada);
   const prazoTexto = formatPrazoManifestacao(dias, irp?.situacao);
   const prazoEncerrado = irp ? isIrpPrazoEncerrado(irp) : false;
+  const temPregao = Boolean(pregao) && !pregaoLink;
 
   return (
     <Sheet open={Boolean(irp)} onOpenChange={onOpenChange}>
@@ -985,6 +990,7 @@ export function IrpDetalheSheet({
                   {prazoTexto}
                 </Badge>
               ) : null}
+              {pregao ? <IrpPregaoBadge pregao={pregao} tipoContratacao={irp?.tipoContratacao} link={pregaoLink} /> : null}
             </div>
           </div>
           <SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">

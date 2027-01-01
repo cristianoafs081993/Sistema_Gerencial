@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getNumeroDaCompra, getPregaoNome, getPregaoPncpUrl, getPregaoSituacao, mereceAcompanhamento, type IrpPregao } from '@/lib/irpPregao';
+import { getNumeroDaCompra, getPregaoLink, getPregaoNome, getPregaoPncpUrl, getPregaoSituacao, mereceAcompanhamento, type IrpPregao } from '@/lib/irpPregao';
 import { idCompraDaIrp, ligarPorNumero, ligarPorProcesso, montarPregao, precisaProcurarPorProcesso } from '../../../supabase/functions/_shared/irp_pregao';
 
 const compra = (extra = {}) => ({
@@ -43,6 +43,16 @@ describe('período "Em acompanhamento"', () => {
     expect(merece(finalizada, antigo)).toBe(false);
     expect(merece(finalizada, pregao({ situacaoCompra: 'Revogada', dataEncerramentoPropostas: null, dataPublicacao: '2026-03-20T09:00:00' }))).toBe(false);
   });
+});
+
+it('só o pregão do IFRN com ligação confirmada tem link para a tela de Pregões', () => {
+  const ifrn = { irpKey: '154840-2026-5', numeroControlePncp: '10877412000168-1-000313/2026' };
+  expect(getPregaoLink(pregao(ifrn))).toBe('/licitacoes-pregoes?pncp=10877412000168-1-000313%2F2026');
+  expect(getPregaoLink(pregao({ ...ifrn, irpKey: '070008-2026-131' }))).toBeNull();
+  expect(getPregaoLink(pregao({ ...ifrn, ligacao: 'numero' }))).toBeNull();
+  expect(getPregaoLink(pregao({ ...ifrn, modalidade: 'Dispensa' }))).toBeNull();
+  expect(getPregaoLink(pregao({ ...ifrn, publicado: false }))).toBeNull();
+  expect(getPregaoLink(undefined)).toBeNull();
 });
 
 describe('pregão gerado pela IRP', () => {

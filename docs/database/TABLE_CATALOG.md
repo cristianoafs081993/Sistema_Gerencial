@@ -1937,7 +1937,7 @@ Mesma migration. Participações dos 19 campi do IFRN em IRPs de qualquer órgã
 
 ### `irp_pregoes`
 
-Contratação gerada por cada IRP finalizada com participação do IFRN.
+Contratação gerada por cada IRP finalizada com participação do IFRN ou gerenciada por um campus dele (migrations `20270101200416` e `20270101203500`).
 
 - Chave: `(uasg_gerenciadora, ano_irp, sequencial_irp)`; FK para `irp_varredura` com `ON DELETE CASCADE`
 - `ligacao` diz como a compra foi encontrada: `numero-e-processo` (mesmo número da IRP na UASG, com processo igual), `numero` (processo diferente; a tela pede conferência) ou `processo` (outro número, achada na UASG pelo processo; também usada quando a compra de mesmo número foi revogada). `publicado = false` enquanto nenhuma é encontrada.
