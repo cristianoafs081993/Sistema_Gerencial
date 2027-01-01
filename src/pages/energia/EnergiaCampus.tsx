@@ -33,7 +33,7 @@ import { toast } from 'sonner';
 import { ChartPanel } from '@/components/design-system/ChartPanel';
 import { DataTablePanel } from '@/components/design-system/DataTablePanel';
 import { SectionPanel } from '@/components/design-system/SectionPanel';
-import { HeaderActions, HeaderSubtitle } from '@/components/HeaderParts';
+import { HeaderSubtitle } from '@/components/HeaderParts';
 import { StatCard } from '@/components/StatCard';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -331,26 +331,27 @@ export default function EnergiaCampus() {
   const quantidadeFaturasVisaoGeral = metrics.faturasQuantidade + mercattoContratosApi.faturas.length;
   const title = getTitle(view);
 
+  // Ficam na página, não no cabeçalho: os três campos não cabem ao lado do menu e da busca.
   const commonActions = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
       <input
         type="date"
         value={startDate}
         onChange={(event) => setStartDate(event.target.value)}
-        className="h-9 rounded-lg border border-border-default bg-white px-3 text-xs font-medium text-text-primary shadow-sm"
+        className="h-9 min-w-0 rounded-lg border border-border-default bg-white px-3 text-xs font-medium text-text-primary shadow-sm"
         aria-label="Data inicial"
       />
       <input
         type="date"
         value={endDate}
         onChange={(event) => setEndDate(event.target.value)}
-        className="h-9 rounded-lg border border-border-default bg-white px-3 text-xs font-medium text-text-primary shadow-sm"
+        className="h-9 min-w-0 rounded-lg border border-border-default bg-white px-3 text-xs font-medium text-text-primary shadow-sm"
         aria-label="Data final"
       />
       <select
         value={sourceFilter}
         onChange={(event) => setSourceFilter(event.target.value as 'all' | EnergiaFonte)}
-        className="h-9 rounded-lg border border-border-default bg-white px-3 text-xs font-medium text-text-primary shadow-sm"
+        className="col-span-2 h-9 min-w-0 rounded-lg border border-border-default bg-white px-3 text-xs font-medium text-text-primary shadow-sm"
         aria-label="Fonte de energia"
       >
         <option value="all">Todas as fontes</option>
@@ -730,7 +731,6 @@ export default function EnergiaCampus() {
       <HeaderSubtitle>
         <span>{title}</span>
       </HeaderSubtitle>
-      <HeaderActions>{commonActions}</HeaderActions>
 
       <PageHeader
         title={title}
@@ -744,6 +744,8 @@ export default function EnergiaCampus() {
           ) : null
         }
       />
+
+      {commonActions}
 
       {!data.latestRun && !isLoading ? (
         <Alert>

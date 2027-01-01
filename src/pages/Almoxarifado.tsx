@@ -94,8 +94,8 @@ export default function Almoxarifado() {
       <HeaderSubtitle>Operações / Almoxarifado</HeaderSubtitle>
       <HeaderActions>
         <div className="flex flex-wrap items-center gap-2">
-          {canManage ? <Button variant="outline" className="gap-2" onClick={() => setItemDialogOpen(true)}><Plus className="h-4 w-4" />Cadastrar item</Button> : null}
-          <Button className="gap-2" onClick={() => setMovementDialogOpen(true)} disabled={!canMove || !workspace.items.length}><ArrowRightLeft className="h-4 w-4" />Registrar movimento</Button>
+          {canManage ? <Button variant="outline" size="sm" className="h-9 gap-2" aria-label="Cadastrar item" title="Cadastrar item" onClick={() => setItemDialogOpen(true)}><Plus className="h-4 w-4" /><span className="hidden xl:inline">Cadastrar item</span></Button> : null}
+          <Button size="sm" className="h-9 gap-2" aria-label="Registrar movimento" title="Registrar movimento" onClick={() => setMovementDialogOpen(true)} disabled={!canMove || !workspace.items.length}><ArrowRightLeft className="h-4 w-4" /><span className="hidden xl:inline">Registrar movimento</span></Button>
         </div>
       </HeaderActions>
 

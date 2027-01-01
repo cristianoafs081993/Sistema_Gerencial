@@ -150,9 +150,11 @@ export function DashboardRapAnnualEvolutionPanel() {
                 className="h-9 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
                 onClick={() => inputRef.current?.click()}
                 disabled={isUploading}
+                aria-label="Importar histórico RAP"
+                title="Importar histórico RAP"
               >
                 {isUploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                Importar histórico RAP
+                <span className="hidden xl:inline">Importar histórico RAP</span>
               </Button>
             </HeaderActions>
           ) : null}

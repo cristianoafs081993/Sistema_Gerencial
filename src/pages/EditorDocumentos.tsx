@@ -3761,10 +3761,12 @@ export default function EditorDocumentos() {
                 size="sm"
                 onClick={() => void refetchSyncedProcesses()}
                 disabled={isFetchingSyncedProcesses}
+                aria-label={isFetchingSyncedProcesses ? 'Sincronizando...' : 'Sincronizar'}
+                title={isFetchingSyncedProcesses ? 'Sincronizando...' : 'Sincronizar'}
                 className="h-9 gap-2 border-border-default bg-white text-slate-700 shadow-shadow-sm hover:bg-[hsl(var(--secondary))]"
               >
                 <RefreshCw className={cn('h-4 w-4 text-emerald-600', isFetchingSyncedProcesses && 'animate-spin')} />
-                <span>{isFetchingSyncedProcesses ? 'Sincronizando...' : 'Sincronizar'}</span>
+                <span className="hidden xl:inline">{isFetchingSyncedProcesses ? 'Sincronizando...' : 'Sincronizar'}</span>
               </Button>
 
               <DropdownMenu>
@@ -3773,10 +3775,12 @@ export default function EditorDocumentos() {
                     type="button"
                     variant="outline"
                     size="sm"
+                    aria-label="Gerenciar Caixas"
+                    title="Gerenciar Caixas"
                     className="h-9 gap-2 border-border-default bg-white text-slate-700 shadow-shadow-sm hover:bg-[hsl(var(--secondary))]"
                   >
                     <Settings className="h-4 w-4 text-slate-500" />
-                    <span>Gerenciar Caixas</span>
+                    <span className="hidden xl:inline">Gerenciar Caixas</span>
                     <ChevronDown className="h-3 w-3 opacity-60" />
                   </Button>
                 </DropdownMenuTrigger>

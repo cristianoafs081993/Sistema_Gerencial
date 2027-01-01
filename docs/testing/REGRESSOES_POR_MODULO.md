@@ -9,6 +9,7 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 Contratos sem o selo de falta de empenho (01/01/2027):
 - `src/pages/__tests__/ContratosRegression.test.tsx`: contrato vigente sem NE do exercício não mostra "Sem empenho em <ano>" na lista; a tabela não tem a coluna "Pago em <ano>".
 - `src/components/__tests__/HeaderSyncStatus.test.tsx`: o aviso de atualização do cabeçalho (Contratos, Atas e Pregões) some abaixo de `md` e corta o texto longo com o completo no `title`.
+- Botões do topo em Editor de Documentos, RAP e Almoxarifado mostram só o ícone abaixo de `xl` (nome em `aria-label`); os filtros de Energia saíram do cabeçalho para a página. Validação visual em 360, 768, 1024 e 1280px: largura depende de layout real, que o jsdom não calcula.
 
 Atalho `Ctrl K` fora da versão mobile (01/01/2027, site):
 - `src/components/__tests__/Layout.test.tsx`: abaixo de `md` o cabeçalho mostra só a lupa da paleta; `.kbd-shortcut` (`src/index.css`) não pode definir `display`, senão vence o `hidden` e o selo volta a cobrir a lupa no celular.
