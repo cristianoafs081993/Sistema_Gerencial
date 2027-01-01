@@ -1,5 +1,4 @@
 import { getIrpSituacaoTone, type IrpResumo } from '@/lib/irpsCompras';
-import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
 
 export type IrpPregaoItem = {
   numero: number;
@@ -9,6 +8,11 @@ export type IrpPregaoItem = {
   valorUnitarioEstimado: number | null;
   valorUnitarioHomologado: number | null;
   fornecedor: string | null;
+  /** Ausentes nas primeiras leituras, até a rotina passar de novo pelo pregão. */
+  fornecedorNi?: string | null;
+  unidade?: string | null;
+  quantidadeHomologada?: number | null;
+  valorTotalHomologado?: number | null;
 };
 
 /** Pregão gerado por uma IRP finalizada, lido na rotina diária (`irp_pregoes`). */
@@ -100,12 +104,12 @@ export function getPregaoNome(pregao: Pick<IrpPregao, 'modalidade'>, tipoContrat
 }
 
 /**
- * Tela "Pregões por UASG", que só tem os pregões do IFRN. Os demais casos (outro órgão, outra modalidade
- * ou ligação a conferir) ficam na aba "Pregão" da IRP.
+ * Tela de Pregões, que abre tanto os do IFRN quanto os de outros órgãos. Outra modalidade, ligação a
+ * conferir e pregão ainda não localizado ficam na aba "Pregão" da IRP.
  */
 export function getPregaoLink(pregao: IrpPregao | undefined): string | null {
   if (!pregao?.publicado || !pregao.numeroControlePncp || pregao.ligacao === 'numero') return null;
-  if (!/^preg/i.test(pregao.modalidade ?? '') || !DEFAULT_PNCP_UASGS.includes(pregao.irpKey.slice(0, 6))) return null;
+  if (!/^preg/i.test(pregao.modalidade ?? '')) return null;
   return `/licitacoes-pregoes?pncp=${encodeURIComponent(pregao.numeroControlePncp)}`;
 }
 

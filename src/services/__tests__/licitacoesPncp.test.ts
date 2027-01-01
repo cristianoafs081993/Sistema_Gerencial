@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { formatSessaoPregao, getFasePregao } from '@/lib/licitacoesPncp';
 import {
   getLicitacaoLinks,
   getProposalStatus,
+  isPregaoDeOutroOrgao,
+  mapIrpPregaoItens,
+  mapIrpPregaoParaLicitacao,
   mapLicitacaoPncpRow,
   mergePregaoItens,
   normalizeLicitacoesPncpSyncError,
@@ -117,5 +121,40 @@ describe('mapPregaoExecucao', () => {
     expect(execucao.empenhos[0]).toMatchObject({ valor: 10000, naBaseLocal: true, origem: 'exato' });
     expect(mapPregaoExecucao({ empenhos: [{ empenho: 'y', origem: 'provavel' }] }).empenhos[0].origem).toBe('provavel');
     expect(mapPregaoExecucao({ empenhado: 0, valorHomologado: null }).aEmpenhar).toBeNull();
+  });
+});
+
+describe('pregão de outro órgão (irp_pregoes) na tela de Pregões', () => {
+  const linha = {
+    uasg_gerenciadora: '070008', ano_irp: 2026, sequencial_irp: 131, id_compra: '07000805001312026',
+    modalidade: 'Pregão - Eletrônico', numero_controle_pncp: '05792645000128-1-000067/2026', processo: '6422/2026',
+    objeto: 'Copa e cozinha', situacao_compra: 'Divulgada no PNCP', valor_estimado: 164847.03, valor_homologado: 93781.2,
+    data_publicacao: '2026-09-14T04:00:15', data_abertura_propostas: '2026-09-14T08:00:00',
+    data_encerramento_propostas: '2026-09-29T09:00:00', verificado_em: '2027-01-01T18:00:00Z',
+  };
+
+  it('fica no mesmo formato do pregão do IFRN', () => {
+    const row = mapIrpPregaoParaLicitacao(linha, 'TRE-RN');
+    expect(row).toMatchObject({ numeroCompra: '131', anoCompra: 2026, sequencialCompra: 67, uasgCodigo: '070008', uasgNome: 'TRE-RN', srp: true });
+    expect(getFasePregao(row)).toBe('homologado');
+    expect(formatSessaoPregao(row.dataEncerramentoProposta)).toContain('09:00');
+    expect(getLicitacaoLinks(row)).toMatchObject({
+      pncpUrl: expect.stringContaining('/05792645000128/2026/67'),
+      comprasGovUrl: expect.stringContaining('compra=07000805001312026'),
+    });
+    expect(getFasePregao(mapIrpPregaoParaLicitacao({ ...linha, situacao_compra: 'Revogada' }, null))).toBe('cancelado');
+    expect(isPregaoDeOutroOrgao(row)).toBe(true);
+    expect(isPregaoDeOutroOrgao({ uasgCodigo: '158366' })).toBe(false);
+  });
+
+  it('converte os itens, com e sem vencedor', () => {
+    const base = { numero: 5, descricao: 'Copo', quantidade: 160, valorUnitarioEstimado: 5 };
+    const [homologado, deserto] = mapIrpPregaoItens([
+      { ...base, situacao: 'Homologado', valorUnitarioHomologado: 4, fornecedor: 'DESK CLEAR' },
+      { ...base, numero: 6, situacao: 'Deserto', valorUnitarioHomologado: null, fornecedor: null },
+    ]);
+    expect(homologado).toMatchObject({ numeroItem: 5, valorTotalEstimado: 800, valorTotalHomologado: 640, temResultado: true });
+    expect(homologado.resultados).toMatchObject([{ fornecedorNome: 'DESK CLEAR', valorUnitarioHomologado: 4 }]);
+    expect(deserto).toMatchObject({ situacaoItem: 'Deserto', valorTotalHomologado: null, resultados: [] });
   });
 });

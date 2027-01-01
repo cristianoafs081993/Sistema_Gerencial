@@ -45,10 +45,11 @@ describe('período "Em acompanhamento"', () => {
   });
 });
 
-it('só o pregão do IFRN com ligação confirmada tem link para a tela de Pregões', () => {
+it('o pregão com ligação confirmada, do IFRN ou de outro órgão, tem link para a tela de Pregões', () => {
   const ifrn = { irpKey: '154840-2026-5', numeroControlePncp: '10877412000168-1-000313/2026' };
   expect(getPregaoLink(pregao(ifrn))).toBe('/licitacoes-pregoes?pncp=10877412000168-1-000313%2F2026');
-  expect(getPregaoLink(pregao({ ...ifrn, irpKey: '070008-2026-131' }))).toBeNull();
+  expect(getPregaoLink(pregao({ irpKey: '070008-2026-131', numeroControlePncp: '05792645000128-1-000067/2026' })))
+    .toBe('/licitacoes-pregoes?pncp=05792645000128-1-000067%2F2026');
   expect(getPregaoLink(pregao({ ...ifrn, ligacao: 'numero' }))).toBeNull();
   expect(getPregaoLink(pregao({ ...ifrn, modalidade: 'Dispensa' }))).toBeNull();
   expect(getPregaoLink(pregao({ ...ifrn, publicado: false }))).toBeNull();
@@ -84,12 +85,15 @@ describe('pregão gerado pela IRP', () => {
   it('conta cada item uma vez, com a situação mais recente', () => {
     const linhas = [
       item(2, '5', 'Fracassado', '2026-12-01T10:00:00'),
-      item(1, '2', 'Homologado', '2026-12-03T15:31:53', { nomeFornecedor: 'DESK CLEAR', valorUnitarioResultado: 4.45 }),
+      item(1, '2', 'Homologado', '2026-12-03T15:31:53', {
+        nomeFornecedor: 'DESK CLEAR', codFornecedor: '49695571000187', unidadeMedida: 'Unidade',
+        quantidadeResultado: 160, valorUnitarioResultado: 4.45, valorTotalResultado: 712,
+      }),
       item(1, '1', 'Em andamento', '2026-09-14T04:01:31'),
     ];
     const row = montarPregao(ligada(), linhas);
     expect(row).toMatchObject({ publicado: true, total_itens: 2, itens_homologados: 1, itens_fracassados: 1, encerrado: true });
-    expect(row.itens[0]).toMatchObject({ numero: 1, situacao: 'Homologado', fornecedor: 'DESK CLEAR', valorUnitarioHomologado: 4.45 });
+    expect(row.itens[0]).toMatchObject({ numero: 1, situacao: 'Homologado', fornecedor: 'DESK CLEAR', valorUnitarioHomologado: 4.45, fornecedorNi: '49695571000187', unidade: 'Unidade', valorTotalHomologado: 712 });
     expect(montarPregao(ligada(), [item(1, '1', 'Em andamento', 'x')]).encerrado).toBe(false);
     expect(montarPregao(ligada({ situacaoCompraNomePncp: 'Revogada' }), []).encerrado).toBe(true);
   });

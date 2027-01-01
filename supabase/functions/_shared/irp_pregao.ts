@@ -17,6 +17,10 @@ export type ItemPregao = {
   valorUnitarioEstimado: number | null;
   valorUnitarioHomologado: number | null;
   fornecedor: string | null;
+  fornecedorNi: string | null;
+  unidade: string | null;
+  quantidadeHomologada: number | null;
+  valorTotalHomologado: number | null;
 };
 
 const texto = (value: unknown) => {
@@ -107,6 +111,10 @@ export function montarPregao({ compra, ligacao }: LigacaoPregao, linhasItens: un
     valorUnitarioEstimado: row.orcamentoSigiloso === true ? null : numero(row.valorUnitarioEstimado),
     valorUnitarioHomologado: numero(row.valorUnitarioResultado),
     fornecedor: texto(row.nomeFornecedor),
+    fornecedorNi: texto(row.codFornecedor),
+    unidade: texto(row.unidadeMedida),
+    quantidadeHomologada: numero(row.quantidadeResultado),
+    valorTotalHomologado: numero(row.valorTotalResultado),
   }));
 
   return {
