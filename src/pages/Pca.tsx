@@ -797,15 +797,6 @@ export default function Pca() {
                           ) : c.dataDesejada && c.dataInicioProcessoCompra ? (
                             <div className="mt-0.5 text-[11px] text-muted-foreground">Desejada PNCP: {formatDataCurta(c.dataDesejada)}</div>
                           ) : null}
-                          {(c.estagio === 'atrasado' || c.estagio === 'atendimento-parcial') && c.diasParaInicio !== null && c.diasParaInicio < 0 ? (
-                            <div className="mt-0.5 font-semibold text-destructive">
-                              {c.estagio === 'atendimento-parcial'
-                                ? `${c.itensCount - c.itensAtendidosCount} pendente(s) · prazo há ${Math.abs(c.diasParaInicio)} dia(s)`
-                                : c.dataInicioProcessoCompra
-                                  ? `Início previsto há ${Math.abs(c.diasParaInicio)} dia(s)`
-                                  : `Data desejada há ${Math.abs(c.diasParaInicio)} dia(s)`}
-                            </div>
-                          ) : null}
                         </TableCell>
                         <TableCell className="align-top text-right font-mono text-xs tabular-nums">
                           <div className="font-bold text-text-primary">{formatMoeda(c.valorTotalEstimado)}</div>
@@ -859,11 +850,13 @@ export default function Pca() {
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-mono font-bold text-primary">{c.descricaoArtefato}</span>
-                            <EstagioBadge
-                              estagio={c.estagio}
-                              itensAtendidosCount={c.itensAtendidosCount}
-                              itensCount={c.itensCount}
-                            />
+                            {c.estagio !== 'atrasado' ? (
+                              <EstagioBadge
+                                estagio={c.estagio}
+                                itensAtendidosCount={c.itensAtendidosCount}
+                                itensCount={c.itensCount}
+                              />
+                            ) : null}
                           </div>
                           <div className="mt-1 line-clamp-2 font-medium text-text-primary">
                             {c.descricaoObjetoDfd ?? c.grupoContratacaoNome ?? c.tituloProjetoCompra ?? '-'}
