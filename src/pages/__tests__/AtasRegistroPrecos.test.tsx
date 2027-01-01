@@ -252,7 +252,7 @@ describe('AtasRegistroPrecos', () => {
     expect(within(dialog).queryByText(/a empenhar/i)).not.toBeInTheDocument();
   });
 
-  it('abre a busca de carona em painel proprio e permite verificar adesao sob demanda', async () => {
+  it('abre a busca de carona em painel proprio e verifica adesao automaticamente nos primeiros itens', async () => {
     mockedService.buscarCarona.mockResolvedValue({
       codigos: ['461517'],
       errors: [],
@@ -286,7 +286,6 @@ describe('AtasRegistroPrecos', () => {
     await waitFor(() => expect(mockedService.buscarCarona).toHaveBeenCalledWith('botijão'));
     expect(await within(dialog).findByText('GRUPAMENTO DE APOIO DE BELEM')).toBeInTheDocument();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Verificar adesão' }));
     await waitFor(() => expect(mockedService.consultarAdesaoCarona).toHaveBeenCalledWith({
       numeroAta: '00853/2025',
       unidadeGerenciadoraCodigo: '120628',
@@ -295,6 +294,54 @@ describe('AtasRegistroPrecos', () => {
     }));
     expect(await within(dialog).findByText('Aceita adesão')).toBeInTheDocument();
     expect(within(dialog).getByText(/Saldo/)).toHaveTextContent('Saldo 120.000 de 168.200 (limite)');
+  });
+
+  it('limita verificacao automatica aos 10 primeiros itens da carona e exibe rotulo claro quando a API nao informa adesao', async () => {
+    const itensCarona = Array.from({ length: 11 }, (_, idx) => ({
+      chave: `120628|000${idx + 1}/2026|00001|46395687005414`,
+      numeroAta: `000${idx + 1}/2026`,
+      unidadeGerenciadoraCodigo: '120628',
+      unidadeGerenciadoraNome: `ORGAO ${idx + 1}`,
+      numeroItem: '00001',
+      codigoItem: '461517',
+      descricaoItem: `ITEM CARONA ${idx + 1}`,
+      fornecedorNome: 'FORNECEDOR LTDA',
+      fornecedorNi: '46395687005414',
+      valorUnitario: 10 + idx,
+      quantidadeHomologada: 100,
+      maximoAdesao: idx === 0 ? null : 200,
+      dataVigenciaFinal: '2099-12-12',
+      vigente: true,
+      linkAtaPncp: null,
+    }));
+    mockedService.buscarCarona.mockResolvedValue({
+      codigos: ['461517'],
+      errors: [],
+      itens: itensCarona,
+    });
+    mockedService.consultarAdesaoCarona.mockImplementation(async (input) => {
+      if (input.numeroAta === '0001/2026') {
+        return { aceitaAdesao: null, qtdLimiteAdesao: null, saldoAdesoes: null, dataHoraAtualizacao: null };
+      }
+      return { aceitaAdesao: true, qtdLimiteAdesao: 200, saldoAdesoes: 150, dataHoraAtualizacao: null };
+    });
+
+    renderPage();
+    await screen.findByText('00002/2026');
+
+    fireEvent.change(screen.getByLabelText('Buscar item ou ata'), { target: { value: 'botijão' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Buscar "botijão" em outros órgãos \(carona\)/ }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Não informado no Compras.gov')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Aguardando sincronização')).not.toBeInTheDocument();
+    await waitFor(() => expect(mockedService.consultarAdesaoCarona).toHaveBeenCalledTimes(10));
+
+    // O 11º item continua com botão sob demanda
+    const botoesManual = within(dialog).getAllByRole('button', { name: 'Verificar adesão' });
+    expect(botoesManual).toHaveLength(1);
+    fireEvent.click(botoesManual[0]);
+    await waitFor(() => expect(mockedService.consultarAdesaoCarona).toHaveBeenCalledTimes(11));
   });
 
   it('oferece atalhos para procurar em todo o IFRN e em carona quando a busca nao encontra no campus', async () => {

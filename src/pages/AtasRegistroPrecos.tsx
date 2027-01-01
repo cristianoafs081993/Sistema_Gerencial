@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode } from 'react';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -139,11 +139,13 @@ function AdesaoItemCell({
   qtdLimiteAdesao,
   saldoAdesoes,
   align = 'left',
+  unknownLabel = 'Aguardando sincronização',
 }: {
   aceitaAdesao: boolean | null;
   qtdLimiteAdesao: number | null;
   saldoAdesoes: number | null;
   align?: 'left' | 'right';
+  unknownLabel?: string;
 }) {
   const tone = getAdesaoTone({ aceitaAdesao, qtdLimiteAdesao, saldoAdesoes });
   const alignClass = align === 'right' ? 'ml-auto text-right' : 'text-left';
@@ -162,7 +164,7 @@ function AdesaoItemCell({
   if (tone === 'unknown') {
     return (
       <div className={cn('min-w-[150px] text-xs text-muted-foreground', alignClass)}>
-        Aguardando sincronização
+        {unknownLabel}
       </div>
     );
   }
@@ -415,6 +417,9 @@ function AtaDetalheSheet({
   );
 }
 
+const CARONA_AUTO_VERIFY_LIMIT = 10;
+const CARONA_AUTO_VERIFY_CONCURRENCY = 3;
+
 function CaronaSheet({
   open,
   initialTerm,
@@ -431,6 +436,7 @@ function CaronaSheet({
   const [adesaoPorChave, setAdesaoPorChave] = useState<
     Record<string, { status: 'loading' } | { status: 'loaded'; data: AtaAdesaoItemConsulta } | { status: 'error'; message: string }>
   >({});
+  const autoCheckedKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!open) return;
@@ -438,6 +444,7 @@ function CaronaSheet({
     setInputValue(limpo);
     setTermoBuscado(autoSearch && limpo ? limpo : null);
     setAdesaoPorChave({});
+    autoCheckedKeysRef.current = new Set();
   }, [open, initialTerm, autoSearch]);
 
   const { data, isFetching, error } = useQuery({
@@ -448,7 +455,7 @@ function CaronaSheet({
     retry: false,
   });
 
-  const itens: AtaCaronaItem[] = data?.itens ?? [];
+  const itens = useMemo<AtaCaronaItem[]>(() => data?.itens ?? [], [data?.itens]);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -456,10 +463,12 @@ function CaronaSheet({
     if (limpo) {
       setTermoBuscado(limpo);
       setAdesaoPorChave({});
+      autoCheckedKeysRef.current = new Set();
     }
   };
 
-  const verificarAdesao = async (item: AtaCaronaItem) => {
+  const verificarAdesao = useCallback(async (item: AtaCaronaItem, shouldCancel?: () => boolean) => {
+    if (shouldCancel?.()) return;
     setAdesaoPorChave((prev) => ({ ...prev, [item.chave]: { status: 'loading' } }));
     try {
       const resultado = await atasRegistroPrecosService.consultarAdesaoCarona({
@@ -468,8 +477,10 @@ function CaronaSheet({
         numeroItem: item.numeroItem,
         fornecedorNi: item.fornecedorNi,
       });
+      if (shouldCancel?.()) return;
       setAdesaoPorChave((prev) => ({ ...prev, [item.chave]: { status: 'loaded', data: resultado } }));
     } catch (err) {
+      if (shouldCancel?.()) return;
       setAdesaoPorChave((prev) => ({
         ...prev,
         [item.chave]: {
@@ -478,7 +489,44 @@ function CaronaSheet({
         },
       }));
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!open || isFetching || itens.length === 0) return;
+
+    const fila = itens
+      .slice(0, CARONA_AUTO_VERIFY_LIMIT)
+      .filter((item) => !autoCheckedKeysRef.current.has(item.chave));
+
+    if (fila.length === 0) return;
+    for (const item of fila) {
+      autoCheckedKeysRef.current.add(item.chave);
+    }
+
+    let cancelled = false;
+    let cursor = 0;
+    const isCancelled = () => cancelled;
+
+    const runWorker = async () => {
+      while (!cancelled) {
+        const currentIndex = cursor;
+        cursor += 1;
+        const nextItem = fila[currentIndex];
+        if (!nextItem) break;
+        await verificarAdesao(nextItem, isCancelled);
+      }
+    };
+
+    const workers = Array.from(
+      { length: Math.min(CARONA_AUTO_VERIFY_CONCURRENCY, fila.length) },
+      () => runWorker(),
+    );
+    void Promise.all(workers);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isFetching, itens, verificarAdesao]);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -529,7 +577,10 @@ function CaronaSheet({
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                Códigos consultados: {data?.codigos.join(', ')} · {itens.length} item(ns). Use "Verificar adesão" para consultar se o item aceita adesão, o limite e o saldo disponível no Compras.gov.
+                Códigos consultados: {data?.codigos.join(', ')} · {itens.length} item(ns).{' '}
+                {itens.length <= CARONA_AUTO_VERIFY_LIMIT
+                  ? 'A adesão e o saldo são verificados automaticamente no Compras.gov.'
+                  : `Os ${CARONA_AUTO_VERIFY_LIMIT} primeiros (menor preço) têm a adesão verificada automaticamente; nos demais, clique em "Verificar adesão".`}
               </p>
               <div className="overflow-x-auto rounded-lg border border-border">
                 <Table>
@@ -570,6 +621,7 @@ function CaronaSheet({
                                 qtdLimiteAdesao={consulta.data.qtdLimiteAdesao ?? item.maximoAdesao}
                                 saldoAdesoes={consulta.data.saldoAdesoes}
                                 align="right"
+                                unknownLabel="Não informado no Compras.gov"
                               />
                             ) : (
                               <div className="space-y-1 text-right">
