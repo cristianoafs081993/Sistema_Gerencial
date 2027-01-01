@@ -1916,6 +1916,23 @@ Migration `20261230210812_create_irp_acompanhamentos.sql`. Armazena a lista de I
 - Colunas principais: `id`, `org_id` (FK `orgs`, default `default_org_id()`), `campus_uasg` (FK `licitacoes_pncp_uasgs.codigo_uasg`), `uasg_gerenciadora` (6 dígitos), `ano_irp`, `sequencial_irp`, `numero_irp`, `nome_uasg_gerenciadora`, `titulo`, `observacao`, `ultima_situacao`, `ultima_data_conclusao`, `ultima_verificacao_em` (adicionadas na migration `20261231014546_irp_status_notificacoes.sql`), `created_by` (default `auth.uid()`), `created_at`, `updated_at` (trigger `trg_update_irp_acompanhamentos_updated_at`).
 - RLS habilitada para `authenticated` (SELECT/INSERT/UPDATE/DELETE) isolada por `org_id = public.current_user_org_id()`.
 
+### `irp_varredura`
+
+Migration `20270101193000_irp_participacoes_rede.sql`. Fila da varredura diária de participações: uma linha curta por IRP do país (ano atual, anterior e anos com IRP ainda não finalizada).
+
+- Chave: `(uasg_gerenciadora, ano_irp, sequencial_irp)`
+- `situacao` (catálogo do dia), `situacao_verificada` (situação quando as manifestações foram lidas), `vista_em` (último dia no catálogo), `verificada_em`, `tentativas`, `proxima_tentativa_em` (reserva de lote e espera após falha), `erro`
+- Entra na fila (`irp_varredura_fila()`): nunca verificada, situação mudou, ou não finalizada e ainda não lida hoje (fuso `America/Fortaleza`). IRP finalizada é lida uma última vez.
+- RLS: leitura para `authenticated`; escrita só por `service_role` (`irp_varredura_catalogar`, `irp_varredura_reservar`, `irp_varredura_concluir`, `irp_varredura_falhar`).
+
+### `irp_participacoes_ifrn`
+
+Mesma migration. Participações dos 19 campi do IFRN em IRPs de qualquer órgão, uma linha por campus e IRP, com o resumo da IRP e as contagens de manifestações (`total_manifestacoes`, `itens_manifestados`, `aceitas`, `em_analise`, `recusadas`, `quantidade_total`). Participações de outros órgãos não são gravadas.
+
+- Chave: `(uasg_participante, uasg_gerenciadora, ano_irp, sequencial_irp)`; FK para `irp_varredura` com `ON DELETE CASCADE`
+- RLS: leitura para `authenticated`; escrita só por `service_role`
+- Alimentada pela Edge Function `sync-irp-participacoes`; consumida por `irpsComprasService.listParticipacoesGravadas` em `/irps`.
+
 ### `irp_status_eventos`
 
 Migration `20261231014546_irp_status_notificacoes.sql`. Registra cada mudança de `situacao` detectada nas IRPs seguidas em `irp_acompanhamentos` (ex.: `Aberta → Em Divulgação NDC` ou `Aberta → Finalizada`) para exibição na `NotificationCenter` do campus correspondente.

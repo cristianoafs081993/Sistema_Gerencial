@@ -38,6 +38,7 @@ import {
   getIrpSituacaoTone,
   isIrpPrazoEncerrado,
   matchesIrpSearch,
+  mesclarParticipacoes,
   normalizeIrpUasg,
   parseIrpCodigoManual,
   parseIrpKey,
@@ -331,6 +332,19 @@ export default function Irps() {
     retry: 1,
   });
 
+  // Varredura diaria: participacoes em IRPs de qualquer orgao do pais.
+  const gravadasQuery = useQuery({
+    queryKey: ['irps-participacoes-gravadas', campusParticipante, anoEfetivo ?? 'todos', situacaoEfetiva ?? 'todas'],
+    queryFn: () => irpsComprasService.listParticipacoesGravadas({
+      uasgParticipante: campusParticipante,
+      anoIrp: anoEfetivo,
+      situacao: situacaoEfetiva,
+    }),
+    enabled: isParticipacoes,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
   const seguirMutation = useMutation({
     mutationFn: (input: {
       uasgGerenciadora: string;
@@ -428,7 +442,14 @@ export default function Irps() {
   }, [filteredRows, isClientPaginated, page, pageSize]);
 
   // Listagem de participacoes da UASG
-  const rawParticipacoes = participacoesQuery.data?.resultado ?? [];
+  const rawParticipacoes = useMemo(
+    () => mesclarParticipacoes(gravadasQuery.data?.resultado ?? [], participacoesQuery.data?.resultado ?? [], acompanhadasKeys),
+    [acompanhadasKeys, gravadasQuery.data?.resultado, participacoesQuery.data?.resultado],
+  );
+  // As gravadas aparecem na hora; a consulta ao Compras.gov completa a lista quando responder.
+  const participacoesCarregando = rawParticipacoes.length === 0
+    && (participacoesQuery.isLoading || acompanhamentosQuery.isLoading || gravadasQuery.isLoading);
+  const participacoesErro = rawParticipacoes.length === 0 ? participacoesQuery.error : null;
   const filteredParticipacoes = useMemo(
     () => (search ? rawParticipacoes.filter((row) => matchesIrpSearch(row.irp, search)) : rawParticipacoes),
     [rawParticipacoes, search],
@@ -458,10 +479,14 @@ export default function Irps() {
   ].filter(Boolean).length;
 
   const activeFetching = isParticipacoes
-    ? (participacoesQuery.isFetching || acompanhamentosQuery.isFetching)
+    ? (participacoesQuery.isFetching || acompanhamentosQuery.isFetching || gravadasQuery.isFetching)
     : irpsQuery.isFetching;
   const warnings = isParticipacoes
-    ? (participacoesQuery.data?.warnings ?? [])
+    ? [
+        ...(participacoesQuery.data?.warnings ?? []),
+        ...(gravadasQuery.error ? ['Não foi possível ler as participações em IRPs de outros órgãos.'] : []),
+        ...(participacoesQuery.error && !participacoesErro ? ['O Compras.gov não respondeu agora; a lista mostra a última verificação diária.'] : []),
+      ]
     : (irpsQuery.data?.warnings ?? []);
 
   return (
@@ -495,6 +520,7 @@ export default function Irps() {
             onClick={() => {
               if (isParticipacoes) {
                 void acompanhamentosQuery.refetch();
+                void gravadasQuery.refetch();
                 void participacoesQuery.refetch();
               } else {
                 void irpsQuery.refetch();
@@ -656,10 +682,13 @@ export default function Irps() {
         {isParticipacoes ? (
           <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="text-xs text-muted-foreground">
-              Varredura automática nas IRPs do IFRN + IRPs externas acompanhadas pelo campus.
-              {participacoesQuery.data ? (
+              Busca diária nas IRPs de todo o Brasil.
+              {gravadasQuery.data ? (
                 <span className="ml-1 font-medium text-text-secondary">
-                  ({participacoesQuery.data.totalVerificadas} IRP(s) verificada(s))
+                  ({gravadasQuery.data.totalVerificadas.toLocaleString('pt-BR')} IRP(s) verificada(s)
+                  {gravadasQuery.data.verificadaEm
+                    ? `, última em ${new Date(gravadasQuery.data.verificadaEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`
+                    : ''})
                 </span>
               ) : null}
             </div>
@@ -747,7 +776,7 @@ export default function Irps() {
         <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-xs text-warning">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            {warnings.length === 1 && warnings[0].startsWith('A consulta nacional')
+            {warnings.length === 1 && /^(A consulta nacional|O Compras\.gov não respondeu|Não foi possível ler)/.test(warnings[0])
               ? warnings[0]
               : `Algumas consultas ao Compras.gov oscilaram (${warnings.length}). Os demais resultados foram carregados normalmente.`}
           </span>
@@ -758,17 +787,17 @@ export default function Irps() {
         <DataTablePanel
           mobile={
             <MobileCardList
-              isLoading={participacoesQuery.isLoading || acompanhamentosQuery.isLoading}
+              isLoading={participacoesCarregando}
               isEmpty={
-                !participacoesQuery.isLoading
+                !participacoesCarregando
                 && !acompanhamentosQuery.isLoading
-                && !participacoesQuery.error
+                && !participacoesErro
                 && visibleParticipacoes.length === 0
               }
               empty={
-                participacoesQuery.error
-                  ? `Erro ao consultar participações no Compras.gov: ${participacoesQuery.error instanceof Error ? participacoesQuery.error.message : 'erro desconhecido'}`
-                  : 'Nenhuma manifestação encontrada para esta UASG nas IRPs do IFRN ou acompanhadas.'
+                participacoesErro
+                  ? `Erro ao consultar participações no Compras.gov: ${participacoesErro instanceof Error ? participacoesErro.message : 'erro desconhecido'}`
+                  : 'Nenhuma manifestação encontrada para esta UASG neste filtro.'
               }
             >
               {visibleParticipacoes.map((item) => {
@@ -783,6 +812,7 @@ export default function Irps() {
                     badges={
                       <>
                         <SituacaoBadge situacao={irp.situacao} dataConclusaoEstimada={irp.dataConclusaoEstimada} />
+                        {item.origem !== 'ifrn' ? <Badge variant="outline" className="text-[10px]">Externa</Badge> : null}
                         {item.acompanhada ? <Badge variant="secondary" className="text-[10px]">Acompanhada</Badge> : null}
                         {prazo ? <Badge variant="outline" className="text-[10px]">{prazo}</Badge> : null}
                       </>
@@ -826,23 +856,23 @@ export default function Irps() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {participacoesQuery.isLoading || acompanhamentosQuery.isLoading ? (
+              {participacoesCarregando ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
                     <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
                     Verificando manifestações da UASG {campusParticipante} no Compras.gov.br...
                   </TableCell>
                 </TableRow>
-              ) : participacoesQuery.error ? (
+              ) : participacoesErro ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-10 text-center text-sm text-destructive">
-                    Não foi possível consultar as participações: {participacoesQuery.error instanceof Error ? participacoesQuery.error.message : 'erro desconhecido'}
+                    Não foi possível consultar as participações: {participacoesErro instanceof Error ? participacoesErro.message : 'erro desconhecido'}
                   </TableCell>
                 </TableRow>
               ) : visibleParticipacoes.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
-                    Nenhuma manifestação encontrada para a UASG {campusParticipante} neste filtro. Para acompanhar uma IRP de outro órgão federal, informe o código acima (ex.: 160455-73/2026) ou clique no ícone de salvar em Abertas (Brasil).
+                    Nenhuma manifestação encontrada para a UASG {campusParticipante} neste filtro. Uma manifestação recente em outro órgão aparece após a próxima busca diária; para vê-la antes, informe o código da IRP acima (ex.: 160455-73/2026).
                   </TableCell>
                 </TableRow>
               ) : visibleParticipacoes.map((item) => {
@@ -862,7 +892,7 @@ export default function Irps() {
                           IRP
                         </span>
                         <span className="font-mono text-xs font-bold text-text-primary">{irp.numeroIrp}</span>
-                        {item.origem === 'acompanhada' ? (
+                        {item.origem !== 'ifrn' ? (
                           <Badge variant="outline" className="text-[10px]">Externa</Badge>
                         ) : null}
                       </div>

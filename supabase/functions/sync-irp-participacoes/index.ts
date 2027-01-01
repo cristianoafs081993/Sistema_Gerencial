@@ -1,0 +1,167 @@
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { createClient } from 'npm:@supabase/supabase-js@2.94.1';
+import { montarParticipacoes } from '../_shared/irp_participacoes.ts';
+
+// Procura os campi do IFRN entre os participantes das IRPs de todos os órgãos.
+// A API só responde IRP por IRP, então cada execução atualiza o catálogo do dia
+// (se ainda não foi feito) e lê um lote da fila irp_varredura.
+// Chamada pelo cron (segredo no Vault) ou manualmente com a service_role.
+
+const API = 'https://dadosabertos.compras.gov.br/modulo-irp';
+const PAGINA = 500;
+const CONCORRENCIA = 4;
+const LOTE = 40;
+const REQUEST_TIMEOUT_MS = 20_000;
+// O plano encerra a função em 150 s: nada novo começa depois deste prazo.
+const ORCAMENTO_MS = 85_000;
+
+const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+type Pagina = { resultado?: Record<string, unknown>[]; totalPaginas?: number };
+type Irp = { uasg_gerenciadora: string; ano_irp: number; sequencial_irp: number; situacao: string | null };
+
+const response = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const mensagem = (error: unknown) =>
+  error instanceof Error ? error.message : String((error as { message?: string } | null)?.message ?? error);
+
+async function consultar(path: string, params: Record<string, string | number>, tentativas = 1): Promise<Pagina> {
+  const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+  for (let tentativa = 1; ; tentativa += 1) {
+    try {
+      const res = await fetch(`${API}/${path}?${query}`, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (res.status === 204) return { resultado: [], totalPaginas: 0 };
+      if (!res.ok) throw new Error(`Compras.gov.br respondeu HTTP ${res.status} em ${path}`);
+      return (await res.json()) as Pagina;
+    } catch (error) {
+      if (tentativa >= tentativas) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1000 * tentativa));
+    }
+  }
+}
+
+async function emParalelo<T>(itens: T[], fn: (item: T) => Promise<void>) {
+  const fila = [...itens];
+  await Promise.all(Array.from({ length: Math.min(CONCORRENCIA, fila.length) }, async () => {
+    for (let item = fila.shift(); item !== undefined; item = fila.shift()) await fn(item);
+  }));
+}
+
+async function hojeBrasilia(): Promise<string> {
+  const { data, error } = await admin.rpc('irp_varredura_hoje');
+  if (error) throw error;
+  return String(data);
+}
+
+// Tudo ou nada: se uma página falhar, a próxima execução refaz o catálogo.
+async function catalogarSePreciso(hoje: string): Promise<number> {
+  const { count, error } = await admin.from('irp_varredura')
+    .select('ano_irp', { count: 'exact', head: true }).eq('vista_em', hoje);
+  if (error) throw error;
+  if (count) return 0;
+
+  const anoAtual = Number(hoje.slice(0, 4));
+  const filtros: Record<string, string | number>[] = [{ anoIrp: anoAtual }, { anoIrp: anoAtual - 1 }];
+  // IRPs antigas que ainda não foram finalizadas continuam no catálogo.
+  const { data: antigas, error: erroAntigas } = await admin.from('irp_varredura')
+    .select('ano_irp').lt('ano_irp', anoAtual - 1).not('situacao', 'ilike', 'finalizada%').limit(1000);
+  if (erroAntigas) throw erroAntigas;
+  for (const ano of new Set((antigas ?? []).map((row) => Number(row.ano_irp)))) filtros.push({ anoIrp: ano });
+
+  const irps = new Map<string, { uasg: string; ano: number; seq: number; situacao: string | null }>();
+  const coletar = (pagina: Pagina) => {
+    for (const raw of pagina.resultado ?? []) {
+      const uasg = String(raw.uasgGerenciadora ?? '').trim();
+      const ano = Number(raw.anoIrp);
+      const seq = Number(raw.sequencialIrp);
+      if (!uasg || !Number.isInteger(ano) || !Number.isInteger(seq)) continue;
+      irps.set(`${uasg}-${ano}-${seq}`, { uasg, ano, seq, situacao: raw.situacao ? String(raw.situacao).trim() : null });
+    }
+  };
+
+  const restantes: Record<string, string | number>[] = [];
+  await emParalelo(filtros, async (filtro) => {
+    const primeira = await consultar('1_consultarIrps', { ...filtro, pagina: 1, tamanhoPagina: PAGINA }, 3);
+    coletar(primeira);
+    for (let pagina = 2; pagina <= Number(primeira.totalPaginas ?? 1); pagina += 1) {
+      restantes.push({ ...filtro, pagina, tamanhoPagina: PAGINA });
+    }
+  });
+  await emParalelo(restantes, async (params) => coletar(await consultar('1_consultarIrps', params, 3)));
+
+  const { data, error: erroGravar } = await admin.rpc('irp_varredura_catalogar', { p_irps: Array.from(irps.values()) });
+  if (erroGravar) throw erroGravar;
+  return Number(data ?? 0);
+}
+
+async function verificarIrp(irp: Irp): Promise<number> {
+  const chave = { uasgGerenciadora: irp.uasg_gerenciadora, anoIrp: irp.ano_irp, sequencialIrp: irp.sequencial_irp };
+  const manifestacoes: Record<string, unknown>[] = [];
+  for (let pagina = 1, total = 1; pagina <= total; pagina += 1) {
+    const resposta = await consultar('5_consultarManifestacoesInteresseIrp', { ...chave, pagina, tamanhoPagina: PAGINA });
+    manifestacoes.push(...(resposta.resultado ?? []));
+    total = Number(resposta.totalPaginas ?? 0);
+  }
+
+  let participacoes = montarParticipacoes(null, manifestacoes);
+  if (participacoes.length > 0) {
+    // Só as IRPs com participação do IFRN precisam do título, das datas e do valor.
+    const detalhe = await consultar('1_consultarIrps', { ...chave, pagina: 1, tamanhoPagina: 10 });
+    const resumo = detalhe.resultado?.[0];
+    if (!resumo) throw new Error('IRP com participação do IFRN sem resumo no catálogo');
+    participacoes = montarParticipacoes(resumo, manifestacoes);
+  }
+
+  const { error } = await admin.rpc('irp_varredura_concluir', {
+    p_uasg: irp.uasg_gerenciadora, p_ano: irp.ano_irp, p_seq: irp.sequencial_irp,
+    p_situacao: irp.situacao, p_participacoes: participacoes,
+  });
+  if (error) throw error;
+  return participacoes.length;
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
+  if (req.headers.get('authorization') !== `Bearer ${serviceKey}`) {
+    const token = req.headers.get('x-sync-secret');
+    if (!token) return response({ error: 'Unauthorized' }, 401);
+    const { data, error } = await admin.rpc('validate_irp_participacoes_secret', { p_secret: token });
+    if (error || !data) return response({ error: 'Unauthorized' }, 401);
+  }
+
+  const prazo = Date.now() + ORCAMENTO_MS;
+  const resultado = { catalogadas: 0, verificadas: 0, participacoes: 0, falhas: 0 };
+  try {
+    resultado.catalogadas = await catalogarSePreciso(await hojeBrasilia());
+
+    while (Date.now() < prazo) {
+      const { data, error } = await admin.rpc('irp_varredura_reservar', { p_limite: LOTE });
+      if (error) throw error;
+      const lote = (data ?? []) as Irp[];
+      if (lote.length === 0) break;
+      // As que sobrarem do lote voltam para a fila em 10 minutos.
+      await emParalelo(lote, async (irp) => {
+        if (Date.now() >= prazo) return;
+        try {
+          resultado.participacoes += await verificarIrp(irp);
+          resultado.verificadas += 1;
+        } catch (error) {
+          resultado.falhas += 1;
+          await admin.rpc('irp_varredura_falhar', {
+            p_uasg: irp.uasg_gerenciadora, p_ano: irp.ano_irp, p_seq: irp.sequencial_irp, p_erro: mensagem(error),
+          });
+        }
+      });
+    }
+    return response(resultado);
+  } catch (error) {
+    return response({ ...resultado, error: mensagem(error) }, 500);
+  }
+});

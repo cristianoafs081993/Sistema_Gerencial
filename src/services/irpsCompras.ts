@@ -1,3 +1,4 @@
+import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
 import { supabase } from '@/lib/supabase';
 import {
   buildIrpKey,
@@ -86,6 +87,69 @@ export type IrpParticipacoesParams = {
   situacao?: IrpSituacao;
   acompanhadas?: IrpAcompanhamento[];
 };
+
+export type IrpParticipacoesGravadas = {
+  resultado: IrpParticipacaoResumo[];
+  totalVerificadas: number;
+  verificadaEm: string | null;
+};
+
+type IrpParticipacaoRow = {
+  uasg_gerenciadora: string;
+  ano_irp: number;
+  sequencial_irp: number;
+  numero_irp: string | null;
+  nome_uasg_gerenciadora: string | null;
+  contratacao: string | null;
+  tipo_contratacao: string | null;
+  titulo: string | null;
+  valor_estimado: number | string | null;
+  data_abertura: string | null;
+  data_conclusao_estimada: string | null;
+  data_fim_validade_ata: string | null;
+  situacao: string | null;
+  total_manifestacoes: number;
+  itens_manifestados: number;
+  aceitas: number;
+  em_analise: number;
+  recusadas: number;
+  quantidade_total: number | string;
+  ultima_avaliacao: string | null;
+  ultimo_registro: string | null;
+};
+
+function mapParticipacaoRow(row: IrpParticipacaoRow): IrpParticipacaoResumo {
+  return {
+    irp: {
+      key: buildIrpKey(row.uasg_gerenciadora, row.ano_irp, row.sequencial_irp),
+      uasgGerenciadora: row.uasg_gerenciadora,
+      nomeUasgGerenciadora: row.nome_uasg_gerenciadora,
+      anoIrp: row.ano_irp,
+      sequencialIrp: row.sequencial_irp,
+      numeroIrp: row.numero_irp ?? `${row.sequencial_irp}/${row.ano_irp}`,
+      quantidadeArtefatosDigitais: 0,
+      artefatosDigitais: [],
+      contratacao: row.contratacao,
+      tipoContratacao: row.tipo_contratacao,
+      titulo: row.titulo,
+      valorEstimado: row.valor_estimado === null ? null : Number(row.valor_estimado),
+      dataAbertura: row.data_abertura,
+      dataConclusaoEstimada: row.data_conclusao_estimada,
+      dataFimValidadeAta: row.data_fim_validade_ata,
+      situacao: row.situacao,
+    },
+    origem: DEFAULT_PNCP_UASGS.includes(row.uasg_gerenciadora) ? 'ifrn' : 'externa',
+    acompanhada: false,
+    totalManifestacoes: row.total_manifestacoes,
+    itensManifestados: row.itens_manifestados,
+    aceitas: row.aceitas,
+    emAnalise: row.em_analise,
+    recusadas: row.recusadas,
+    quantidadeTotal: Number(row.quantidade_total),
+    ultimaAvaliacao: row.ultima_avaliacao,
+    ultimoRegistro: row.ultimo_registro,
+  };
+}
 
 export type IrpParticipacoesResponse = {
   resultado: IrpParticipacaoResumo[];
@@ -288,6 +352,36 @@ export const irpsComprasService = {
         titulo: item.titulo,
       })),
     });
+  },
+
+  /** Participacoes em IRPs de qualquer orgao, gravadas pela varredura diaria (`sync-irp-participacoes`). */
+  async listParticipacoesGravadas(
+    params: Pick<IrpParticipacoesParams, 'uasgParticipante' | 'anoIrp' | 'situacao'>,
+  ): Promise<IrpParticipacoesGravadas> {
+    let participacoes = supabase
+      .from('irp_participacoes_ifrn')
+      .select('uasg_gerenciadora, ano_irp, sequencial_irp, numero_irp, nome_uasg_gerenciadora, contratacao, tipo_contratacao, titulo, valor_estimado, data_abertura, data_conclusao_estimada, data_fim_validade_ata, situacao, total_manifestacoes, itens_manifestados, aceitas, em_analise, recusadas, quantidade_total, ultima_avaliacao, ultimo_registro')
+      .eq('uasg_participante', params.uasgParticipante);
+    let verificadas = supabase
+      .from('irp_varredura')
+      .select('verificada_em', { count: 'exact' })
+      .not('verificada_em', 'is', null)
+      .order('verificada_em', { ascending: false })
+      .limit(1);
+    if (params.anoIrp) {
+      participacoes = participacoes.eq('ano_irp', params.anoIrp);
+      verificadas = verificadas.eq('ano_irp', params.anoIrp);
+    }
+    if (params.situacao) participacoes = participacoes.eq('situacao', params.situacao);
+
+    const [lista, resumo] = await Promise.all([participacoes, verificadas]);
+    if (lista.error) throw lista.error;
+    if (resumo.error) throw resumo.error;
+    return {
+      resultado: ((lista.data ?? []) as IrpParticipacaoRow[]).map(mapParticipacaoRow),
+      totalVerificadas: resumo.count ?? 0,
+      verificadaEm: resumo.data?.[0]?.verificada_em ?? null,
+    };
   },
 
   async listAcompanhamentos(campusUasg: string): Promise<IrpAcompanhamento[]> {

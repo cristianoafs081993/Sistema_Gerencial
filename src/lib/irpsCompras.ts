@@ -703,7 +703,7 @@ export type IrpStatusEvento = {
 
 export type IrpParticipacaoResumo = {
   irp: IrpResumo;
-  origem: 'ifrn' | 'acompanhada';
+  origem: 'ifrn' | 'acompanhada' | 'externa';
   acompanhada: boolean;
   totalManifestacoes: number;
   itensManifestados: number;
@@ -775,6 +775,33 @@ export function buildParticipacaoResumo(
     ultimaAvaliacao,
     ultimoRegistro,
   };
+}
+
+/** Abertas ou com manifestação em análise primeiro; depois, abertura mais recente. */
+export function sortParticipacoes(participacoes: IrpParticipacaoResumo[]): IrpParticipacaoResumo[] {
+  const ativa = (row: IrpParticipacaoResumo) => (getIrpSituacaoTone(row.irp.situacao) === 'open' || row.emAnalise > 0 ? 1 : 0);
+  return [...participacoes].sort((a, b) =>
+    ativa(b) - ativa(a)
+    || (b.irp.dataAbertura ?? '').localeCompare(a.irp.dataAbertura ?? '')
+    || b.irp.anoIrp - a.irp.anoIrp
+    || b.irp.sequencialIrp - a.irp.sequencialIrp);
+}
+
+/**
+ * Junta as participacoes gravadas pela varredura diaria com as consultadas na hora
+ * (IRPs do IFRN e acompanhadas). Quando a mesma IRP esta nas duas, vale a consulta na
+ * hora, a menos que ela tenha voltado sem manifestacoes (falha da API na IRP acompanhada).
+ */
+export function mesclarParticipacoes(
+  gravadas: IrpParticipacaoResumo[],
+  aoVivo: IrpParticipacaoResumo[],
+  acompanhadas: ReadonlySet<string>,
+): IrpParticipacaoResumo[] {
+  const porIrp = new Map(gravadas.map((row) => [row.irp.key, row]));
+  for (const row of aoVivo) {
+    if (row.totalManifestacoes > 0 || !porIrp.has(row.irp.key)) porIrp.set(row.irp.key, row);
+  }
+  return sortParticipacoes(Array.from(porIrp.values(), (row) => ({ ...row, acompanhada: acompanhadas.has(row.irp.key) })));
 }
 
 export function resumirManifestacoes(manifestacoes: IrpManifestacao[]): IrpManifestacoesResumo {

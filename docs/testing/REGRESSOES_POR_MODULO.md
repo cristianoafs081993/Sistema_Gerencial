@@ -6,6 +6,10 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Participações do IFRN em IRPs de outros órgãos (01/01/2027, site e rotina):
+- `src/lib/__tests__/irpParticipacoesVarredura.test.ts`: a rotina usa as mesmas UASGs do site, ignora outros órgãos, conta como a consulta na hora, e a mescla não repete nem perde manifestações.
+- `src/pages/__tests__/Irps.test.tsx`: as participações gravadas aparecem mesmo se o Compras.gov não responder.
+
 Topo do contrato no celular (01/01/2027, site):
 - `src/components/contratos/__tests__/ContratoApiDetailsSheet.test.tsx`: abaixo de 640px só o selo Vigente some (Encerrado continua) e o link do PNCP vira ícone com nome acessível. Validação visual em 360, 412 e 1280px.
 

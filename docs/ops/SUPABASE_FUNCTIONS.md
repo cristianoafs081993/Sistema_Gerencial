@@ -759,6 +759,20 @@ Observacao:
 - `mode: "adesao-item"` com `numeroAta`, `unidadeGerenciadora`, `numeroItem` e opcional `fornecedorNi` consulta a primeira pagina de `/modulo-arp/3_consultarUnidadesItem` sem gravar no banco e retorna `{ aceitaAdesao, qtdLimiteAdesao, saldoAdesoes, dataHoraAtualizacao }` (`extractAdesaoItemFromUnidades`) para verificacao sob demanda na busca de Carona
 - o botao "Sincronizar agora" da tela envia a UASG do campus selecionado com `includeParticipantes`, `apenasVigentes` e `janelaDoisAnos`
 
+### `sync-irp-participacoes`
+
+Local:
+
+- [sync-irp-participacoes/index.ts](../../supabase/functions/sync-irp-participacoes/index.ts) e [_shared/irp_participacoes.ts](../../supabase/functions/_shared/irp_participacoes.ts)
+
+Uso:
+
+- encontra os campi do IFRN entre os participantes das IRPs de todos os órgãos. A API exige a IRP em `5_consultarManifestacoesInteresseIrp`, então a função lê o catálogo do dia (`1_consultarIrps`, tudo ou nada) e depois lotes de 40 IRPs de `irp_varredura`, 4 por vez, começando pelas não finalizadas. Uma consulta por IRP serve para todos os campi.
+- não inicia consultas novas depois de 85 s (limite de 150 s do plano); falhas voltam à fila com espera crescente
+- cron `irp-participacoes-sync`: a cada 3 min, de 1h às 5h57 de Brasília, por `dispatch_irp_participacoes_sync()`, que só chama a função quando há trabalho
+- `verify_jwt = false`; aceita `x-sync-secret` (Vault, `irp_participacoes_secret`) ou a `service_role`
+- acompanhamento: `select count(*) from irp_varredura_fila()` e as colunas `tentativas`/`erro` de `irp_varredura`
+
 ### `consultar-irps-compras`
 
 Local:

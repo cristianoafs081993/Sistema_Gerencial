@@ -35,6 +35,7 @@ vi.mock('@/services/irpsCompras', () => ({
     listManifestacoes: vi.fn(),
     listLocaisEntregaManifestacao: vi.fn(),
     listParticipacoes: vi.fn(),
+    listParticipacoesGravadas: vi.fn(),
     listAcompanhamentos: vi.fn(),
     seguirIrp: vi.fn(),
     deixarDeSeguirIrp: vi.fn(),
@@ -286,6 +287,7 @@ describe('Irps page', () => {
     mockedService.listLocaisEntregaManifestacao.mockResolvedValue({ resultado: [localManifestacaoMock], totalRegistros: 1, totalPaginas: 1, paginasRestantes: 0 });
     mockedService.listAcompanhamentos.mockResolvedValue([acompanhamentoMock]);
     mockedService.listParticipacoes.mockResolvedValue({ resultado: [participacaoMock], totalVerificadas: 14 });
+    mockedService.listParticipacoesGravadas.mockResolvedValue({ resultado: [], totalVerificadas: 5201, verificadaEm: '2027-01-01T08:00:00Z' });
     mockedService.seguirIrp.mockResolvedValue(acompanhamentoMock);
     mockedService.deixarDeSeguirIrp.mockResolvedValue(undefined);
   });
@@ -349,6 +351,27 @@ describe('Irps page', () => {
     }));
     expect(await within(dialog).findByText(/Locais de entrega da manifestação #168265/)).toBeInTheDocument();
     expect(within(dialog).getByText(/R\$\s*1\.282,55/)).toBeInTheDocument();
+  });
+
+  it('mostra participacoes de outros orgaos gravadas pela varredura mesmo se o Compras.gov nao responder', async () => {
+    mockedService.listParticipacoes.mockRejectedValue(new Error('timeout'));
+    mockedService.listParticipacoesGravadas.mockResolvedValue({
+      resultado: [{
+        ...participacaoMock,
+        origem: 'externa',
+        irp: { ...participacaoMock.irp, key: '160455-2026-73', uasgGerenciadora: '160455', nomeUasgGerenciadora: 'BATALHAO', sequencialIrp: 73, numeroIrp: '73/2026', titulo: 'Gêneros alimentícios' },
+      }],
+      totalVerificadas: 5201,
+      verificadaEm: '2027-01-01T08:00:00Z',
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Minhas participações' }));
+
+    expect(await screen.findByText('Gêneros alimentícios')).toBeInTheDocument();
+    expect(screen.getByText('Externa')).toBeInTheDocument();
+    expect(screen.getByText(/5\.201 IRP\(s\) verificada\(s\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/a lista mostra a última verificação diária/, undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText('Gêneros alimentícios')).toBeInTheDocument();
   });
 
   it('exibe Minhas participacoes da UASG, permite acompanhar IRP externa e abre o drawer ja na aba Manifestacoes', async () => {
