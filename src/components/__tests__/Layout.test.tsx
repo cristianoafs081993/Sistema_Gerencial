@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -283,6 +285,24 @@ describe('Layout', () => {
 
     expect(screen.getByText('Campus')).toBeInTheDocument();
     expect(screen.getAllByText('Dashboard')[0]).toBeInTheDocument();
+  });
+
+  it('esconde o atalho Ctrl K do header no celular e deixa só a lupa', () => {
+    renderWithProviders(
+      <MemoryRouter>
+        <Layout>
+          <div>conteudo</div>
+        </Layout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Ctrl K')).toHaveClass('hidden', 'md:inline-flex');
+
+    // `.kbd-shortcut` fica depois de `.hidden` no CSS gerado: se definir display, o atalho volta ao celular.
+    const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+    const rule = css.match(/\.kbd-shortcut\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toContain('@apply');
+    expect(rule).not.toMatch(/\b(inline-flex|inline-block|flex|block|grid)\b|display:/);
   });
 
   it('exibe a biblioteca de artefatos no grupo de documentos', () => {

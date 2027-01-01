@@ -1608,8 +1608,8 @@ export function CommandPalette({
           </div>
           <div className="flex items-center gap-2">
             <span>Sistema Gerencial</span>
-            <span>•</span>
-            <kbd className="px-1.5 py-0.5 font-mono text-[10px] bg-card border border-border/80 rounded shadow-2xs font-semibold text-primary">Ctrl + K</kbd>
+            <span className="hidden md:inline">•</span>
+            <kbd className="hidden md:inline-flex px-1.5 py-0.5 font-mono text-[10px] bg-card border border-border/80 rounded shadow-2xs font-semibold text-primary">Ctrl + K</kbd>
           </div>
         </div>
       </CommandDialog>
