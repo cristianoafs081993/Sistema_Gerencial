@@ -716,7 +716,7 @@ export function Layout({ children }: LayoutProps) {
                         Pesquisar no SIAGES...
                       </span>
                     </span>
-                    <span className="hidden md:inline-flex"><kbd className="kbd-shortcut">Ctrl K</kbd></span>
+                    <kbd className="kbd-shortcut hidden md:inline-flex">Ctrl K</kbd>
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">Pesquisar no SIAGES (Ctrl K)</TooltipContent>
@@ -797,7 +797,7 @@ export function Layout({ children }: LayoutProps) {
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setIsCommandPaletteOpen(true)} className="gap-2">
                       <Search className="h-4 w-4 text-primary" />
-                      Buscar comandos (Ctrl+K)
+                      <span>Buscar comandos<span className="hidden md:inline"> (Ctrl+K)</span></span>
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setIsSuapSettingsDialogOpen(true)} className="gap-2">
                       <FolderSync className="h-4 w-4 text-primary" />
