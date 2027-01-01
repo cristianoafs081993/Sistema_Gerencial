@@ -1,0 +1,72 @@
+export type IrpPregaoItem = {
+  numero: number;
+  descricao: string | null;
+  situacao: string | null;
+  quantidade: number | null;
+  valorUnitarioEstimado: number | null;
+  valorUnitarioHomologado: number | null;
+  fornecedor: string | null;
+};
+
+/** Pregão gerado por uma IRP finalizada, lido na rotina diária (`irp_pregoes`). */
+export type IrpPregao = {
+  irpKey: string;
+  numero: string;
+  publicado: boolean;
+  modalidade: string | null;
+  numeroControlePncp: string | null;
+  processo: string | null;
+  objeto: string | null;
+  situacaoCompra: string | null;
+  valorEstimado: number | null;
+  valorHomologado: number | null;
+  dataPublicacao: string | null;
+  dataAberturaPropostas: string | null;
+  dataEncerramentoPropostas: string | null;
+  totalItens: number;
+  itensHomologados: number;
+  itensDesertos: number;
+  itensFracassados: number;
+  itensCancelados: number;
+  verificadoEm: string | null;
+};
+
+export type IrpPregaoTone = 'positivo' | 'andamento' | 'negativo' | 'neutro';
+
+// As datas do PNCP vêm no horário de Brasília, sem fuso.
+const instante = (value: string | null) => (value ? Date.parse(`${value.slice(0, 19)}-03:00`) : Number.NaN);
+
+export function getPregaoSituacao(pregao: IrpPregao, agora = Date.now()): { label: string; tone: IrpPregaoTone } {
+  if (!pregao.publicado) return { label: 'Não publicado', tone: 'neutro' };
+
+  const compra = pregao.situacaoCompra ?? '';
+  if (/revogad/i.test(compra)) return { label: 'Revogado', tone: 'negativo' };
+  if (/anulad/i.test(compra)) return { label: 'Anulado', tone: 'negativo' };
+  if (/suspens/i.test(compra)) return { label: 'Suspenso', tone: 'andamento' };
+
+  const { totalItens: total, itensHomologados: homologados } = pregao;
+  const semVencedor = pregao.itensDesertos + pregao.itensFracassados + pregao.itensCancelados;
+  if (total > 0 && homologados + semVencedor === total) {
+    if (homologados === total) return { label: 'Homologado', tone: 'positivo' };
+    if (homologados > 0) return { label: `Homologado: ${homologados} de ${total} itens`, tone: 'positivo' };
+    if (pregao.itensDesertos === total) return { label: 'Deserto', tone: 'negativo' };
+    if (pregao.itensFracassados === total) return { label: 'Fracassado', tone: 'negativo' };
+    if (pregao.itensCancelados === total) return { label: 'Itens cancelados', tone: 'negativo' };
+    return { label: 'Sem vencedor', tone: 'negativo' };
+  }
+  if (homologados > 0) return { label: `Em andamento: ${homologados} de ${total} itens homologados`, tone: 'andamento' };
+
+  if (agora < instante(pregao.dataAberturaPropostas)) return { label: 'Publicado', tone: 'andamento' };
+  if (agora < instante(pregao.dataEncerramentoPropostas)) return { label: 'Recebendo propostas', tone: 'andamento' };
+  return { label: 'Em andamento', tone: 'andamento' };
+}
+
+/** "Pregão - Eletrônico" vira "Pregão"; sem compra publicada, usa o tipo informado na IRP. */
+export function getPregaoNome(pregao: Pick<IrpPregao, 'modalidade'>, tipoContratacao?: string | null): string {
+  return (pregao.modalidade ?? tipoContratacao ?? 'Pregão').split(/\s+-\s+|\s+de\s+/)[0].trim() || 'Pregão';
+}
+
+export function getPregaoPncpUrl(numeroControlePncp: string | null): string | null {
+  const match = numeroControlePncp?.match(/^(\d{14})-\d+-0*(\d+)\/(\d{4})$/);
+  return match ? `https://pncp.gov.br/app/editais/${match[1]}/${match[3]}/${match[2]}` : null;
+}

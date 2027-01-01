@@ -1,5 +1,6 @@
 import { DEFAULT_PNCP_UASGS } from '@/lib/licitacoesPncp';
 import { supabase } from '@/lib/supabase';
+import type { IrpPregao, IrpPregaoItem } from '@/lib/irpPregao';
 import {
   buildIrpKey,
   type IrpAcompanhamento,
@@ -87,6 +88,55 @@ export type IrpParticipacoesParams = {
   situacao?: IrpSituacao;
   acompanhadas?: IrpAcompanhamento[];
 };
+
+const PREGAO_COLUNAS = 'uasg_gerenciadora, ano_irp, sequencial_irp, publicado, modalidade, numero_controle_pncp, processo, objeto, situacao_compra, valor_estimado, valor_homologado, data_publicacao, data_abertura_propostas, data_encerramento_propostas, total_itens, itens_homologados, itens_desertos, itens_fracassados, itens_cancelados, verificado_em';
+
+type IrpPregaoRow = {
+  uasg_gerenciadora: string;
+  ano_irp: number;
+  sequencial_irp: number;
+  publicado: boolean;
+  modalidade: string | null;
+  numero_controle_pncp: string | null;
+  processo: string | null;
+  objeto: string | null;
+  situacao_compra: string | null;
+  valor_estimado: number | string | null;
+  valor_homologado: number | string | null;
+  data_publicacao: string | null;
+  data_abertura_propostas: string | null;
+  data_encerramento_propostas: string | null;
+  total_itens: number;
+  itens_homologados: number;
+  itens_desertos: number;
+  itens_fracassados: number;
+  itens_cancelados: number;
+  verificado_em: string | null;
+};
+
+function mapPregaoRow(row: IrpPregaoRow): IrpPregao {
+  return {
+    irpKey: buildIrpKey(row.uasg_gerenciadora, row.ano_irp, row.sequencial_irp),
+    numero: `${row.sequencial_irp}/${row.ano_irp}`,
+    publicado: row.publicado,
+    modalidade: row.modalidade,
+    numeroControlePncp: row.numero_controle_pncp,
+    processo: row.processo,
+    objeto: row.objeto,
+    situacaoCompra: row.situacao_compra,
+    valorEstimado: row.valor_estimado === null ? null : Number(row.valor_estimado),
+    valorHomologado: row.valor_homologado === null ? null : Number(row.valor_homologado),
+    dataPublicacao: row.data_publicacao,
+    dataAberturaPropostas: row.data_abertura_propostas,
+    dataEncerramentoPropostas: row.data_encerramento_propostas,
+    totalItens: row.total_itens,
+    itensHomologados: row.itens_homologados,
+    itensDesertos: row.itens_desertos,
+    itensFracassados: row.itens_fracassados,
+    itensCancelados: row.itens_cancelados,
+    verificadoEm: row.verificado_em,
+  };
+}
 
 type IrpParticipacaoRow = {
   uasg_gerenciadora: string;
@@ -362,6 +412,33 @@ export const irpsComprasService = {
     const { data, error } = await participacoes;
     if (error) throw error;
     return ((data ?? []) as IrpParticipacaoRow[]).map(mapParticipacaoRow);
+  },
+
+  /** Pregoes das IRPs finalizadas geridas por estas UASGs (so os ja consultados pela rotina). */
+  async listPregoes(uasgsGerenciadoras: string[], anoIrp?: number): Promise<IrpPregao[]> {
+    if (uasgsGerenciadoras.length === 0) return [];
+    let query = supabase
+      .from('irp_pregoes')
+      .select(PREGAO_COLUNAS)
+      .in('uasg_gerenciadora', uasgsGerenciadoras)
+      .not('verificado_em', 'is', null);
+    if (anoIrp) query = query.eq('ano_irp', anoIrp);
+    const { data, error } = await query;
+    if (error) throw error;
+    return ((data ?? []) as unknown as IrpPregaoRow[]).map(mapPregaoRow);
+  },
+
+  async getPregao(identity: IrpIdentity): Promise<{ pregao: IrpPregao; itens: IrpPregaoItem[] }> {
+    const { data, error } = await supabase
+      .from('irp_pregoes')
+      .select(`${PREGAO_COLUNAS}, itens`)
+      .eq('uasg_gerenciadora', identity.uasgGerenciadora)
+      .eq('ano_irp', identity.anoIrp)
+      .eq('sequencial_irp', identity.sequencialIrp)
+      .single();
+    if (error) throw error;
+    const row = data as unknown as IrpPregaoRow & { itens: IrpPregaoItem[] | null };
+    return { pregao: mapPregaoRow(row), itens: row.itens ?? [] };
   },
 
   async listAcompanhamentos(campusUasg: string): Promise<IrpAcompanhamento[]> {

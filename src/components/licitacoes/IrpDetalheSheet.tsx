@@ -9,6 +9,7 @@ import {
   ChevronUp,
   ExternalLink,
   FileText,
+  Gavel,
   Loader2,
   MapPin,
   Package,
@@ -22,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { IrpPregaoTab } from '@/components/licitacoes/IrpPregao';
 import { TablePagination } from '@/components/design-system/TablePagination';
 import { IFRN_CAMPUSES } from '@/lib/ifrnCampuses';
 import { formatDataCurta, formatMoeda, formatQuantidade } from '@/lib/atasSaldoView';
@@ -919,13 +921,14 @@ function ManifestacoesTab({
   );
 }
 
-export type IrpDetalheTab = 'resumo' | 'itens' | 'locais' | 'manifestacoes';
+export type IrpDetalheTab = 'resumo' | 'itens' | 'locais' | 'manifestacoes' | 'pregao';
 
 export function IrpDetalheSheet({
   irp,
   campus,
   initialTab = 'resumo',
   initialUasgParticipante = null,
+  temPregao = false,
   isAcompanhada = false,
   isTogglingAcompanhamento = false,
   onToggleAcompanhar,
@@ -935,6 +938,8 @@ export function IrpDetalheSheet({
   campus: string | null;
   initialTab?: IrpDetalheTab;
   initialUasgParticipante?: string | null;
+  /** A rotina diaria ja procurou o pregao gerado por esta IRP. */
+  temPregao?: boolean;
   isAcompanhada?: boolean;
   isTogglingAcompanhamento?: boolean;
   onToggleAcompanhar?: (irp: IrpResumo) => void;
@@ -1024,7 +1029,12 @@ export function IrpDetalheSheet({
             className="flex flex-1 flex-col overflow-hidden"
           >
             <div className="border-b border-border bg-muted/20 px-6 py-2.5">
-              <TabsList className="grid w-full grid-cols-4">
+              <TabsList className={cn('w-full', temPregao ? 'flex justify-start overflow-x-auto sm:grid sm:grid-cols-5' : 'grid grid-cols-4')}>
+                {temPregao ? (
+                  <TabsTrigger value="pregao" className="gap-1.5 text-xs">
+                    <Gavel className="hidden h-3.5 w-3.5 sm:inline" /> Pregão
+                  </TabsTrigger>
+                ) : null}
                 <TabsTrigger value="resumo" className="gap-1.5 text-xs">
                   <FileText className="hidden h-3.5 w-3.5 sm:inline" /> Resumo
                 </TabsTrigger>
@@ -1041,6 +1051,11 @@ export function IrpDetalheSheet({
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-5">
+              {temPregao ? (
+                <TabsContent value="pregao" className="mt-0">
+                  <IrpPregaoTab identity={identity} tipoContratacao={irp?.tipoContratacao} />
+                </TabsContent>
+              ) : null}
               <TabsContent value="resumo" className="mt-0">
                 <ResumoTab identity={identity} resumoInicial={irp} />
               </TabsContent>

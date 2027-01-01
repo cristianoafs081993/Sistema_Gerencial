@@ -1933,6 +1933,16 @@ Mesma migration. Participações dos 19 campi do IFRN em IRPs de qualquer órgã
 - RLS: leitura para `authenticated`; escrita só por `service_role`
 - Alimentada pela Edge Function `sync-irp-participacoes`; consumida por `irpsComprasService.listParticipacoesGravadas` em `/irps`.
 
+### `irp_pregoes`
+
+Contratação gerada por cada IRP finalizada com participação do IFRN.
+
+- Chave: `(uasg_gerenciadora, ano_irp, sequencial_irp)`; FK para `irp_varredura` com `ON DELETE CASCADE`
+- `id_compra` é calculado: a compra usa o mesmo número da IRP na mesma UASG (`UASG + modalidade + número com 5 dígitos + ano`). `publicado = false` quando o PNCP ainda não tem essa compra.
+- `itens` (jsonb) guarda a situação atual de cada item; `encerrado` indica que nenhum item está em andamento, ou que a compra foi revogada ou anulada.
+- Fila `irp_pregoes_fila()`: em aberto, uma leitura por dia; encerrado, uma por semana; falha, nova tentativa em 1 hora.
+- RLS: leitura para `authenticated`; escrita só por `service_role` (Edge Function `sync-irp-participacoes`). Consumida por `irpsComprasService.listPregoes` e `getPregao`.
+
 ### `irp_status_eventos`
 
 Migration `20261231014546_irp_status_notificacoes.sql`. Registra cada mudança de `situacao` detectada nas IRPs seguidas em `irp_acompanhamentos` (ex.: `Aberta → Em Divulgação NDC` ou `Aberta → Finalizada`) para exibição na `NotificationCenter` do campus correspondente.
