@@ -273,9 +273,9 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
   return (
     <Sheet open={Boolean(pregao)} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
-          <SheetTitle>Pregão {pregao ? numeroPregao(pregao) : ''}</SheetTitle>
-          <SheetDescription>
+        <SheetHeader className="flex-row items-baseline gap-2 space-y-0 border-b border-border px-6 py-4 pr-12 text-left">
+          <SheetTitle className="shrink-0 whitespace-nowrap">Pregão {pregao ? numeroPregao(pregao) : ''}</SheetTitle>
+          <SheetDescription className="min-w-0 truncate text-xs sm:text-sm">
             {pregao ? `${campusNome(pregao.uasgCodigo) ?? pregao.uasgNome ?? ''} · UASG ${pregao.uasgCodigo ?? '-'}` : ''}
           </SheetDescription>
         </SheetHeader>
