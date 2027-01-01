@@ -7,7 +7,6 @@ import {
   Bookmark,
   BookmarkCheck,
   Loader2,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   X,
@@ -455,9 +454,6 @@ export default function Irps() {
     dataConclusaoDe && dataConclusaoAte ? '1' : '',
   ].filter(Boolean).length;
 
-  const activeFetching = isParticipacoes
-    ? (participacoesQuery.isFetching || acompanhamentosQuery.isFetching || gravadasQuery.isFetching)
-    : irpsQuery.isFetching;
   const warnings = isParticipacoes
     ? [
         ...(participacoesQuery.data?.warnings ?? []),
@@ -486,27 +482,6 @@ export default function Irps() {
               { value: 'consulta-geral', label: 'Consulta geral' },
             ]}
           />
-        }
-        actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            disabled={activeFetching}
-            onClick={() => {
-              if (isParticipacoes) {
-                void acompanhamentosQuery.refetch();
-                void gravadasQuery.refetch();
-                void participacoesQuery.refetch();
-              } else {
-                void irpsQuery.refetch();
-              }
-            }}
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', activeFetching && 'animate-spin')} />
-            Atualizar
-          </Button>
         }
       />
 

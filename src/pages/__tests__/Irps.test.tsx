@@ -384,6 +384,7 @@ describe('Irps page', () => {
 
     expect(screen.queryByLabelText('Código da IRP externa para acompanhar')).not.toBeInTheDocument();
     expect(screen.queryByText(/Busca diária/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).not.toBeInTheDocument();
 
     // Clicar numa participacao abre o drawer direto na aba Manifestacoes pre-filtrada na UASG do campus
     fireEvent.click(screen.getByText('12/2026'));
