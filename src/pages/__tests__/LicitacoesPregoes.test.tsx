@@ -23,6 +23,7 @@ vi.mock('@/services/licitacoesPncp', async () => {
     ...actual,
     licitacoesPncpService: {
       listPregoes: vi.fn(),
+      getPregao: vi.fn(),
       listAgenda: vi.fn(),
       getIndicadores: vi.fn(),
       getSyncStatus: vi.fn(),
@@ -416,7 +417,23 @@ describe('LicitacoesPregoes', () => {
     expect(baixarArquivo).toHaveBeenCalledTimes(2);
   });
 
+  it('pelo link, o painel já abre carregando, sem esperar a pesquisa da lista', async () => {
+    let entregar: (row: typeof pregaoHomologado) => void = () => {};
+    mockedService.listPregoes.mockReturnValue(new Promise(() => {}));
+    mockedService.getPregao.mockReturnValue(new Promise((resolve) => { entregar = resolve; }));
+    window.history.pushState({}, '', '/licitacoes-pregoes?pncp=10877412000168-1-000077/2026');
+    try {
+      renderPage();
+      expect(within(screen.getByRole('dialog')).getByText('Carregando o pregão...')).toBeInTheDocument();
+      entregar(pregaoHomologado);
+      expect(await screen.findByText('Pregão 90003/2026')).toBeInTheDocument();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   it('abre direto o pregão de origem quando vem do contrato (?pncp=)', async () => {
+    mockedService.getPregao.mockResolvedValue(pregaoHomologado);
     window.history.pushState({}, '', '/licitacoes-pregoes?pncp=10877412000168-1-000077/2026');
     try {
       renderPage();
@@ -424,22 +441,22 @@ describe('LicitacoesPregoes', () => {
         expect.objectContaining({ search: '10877412000168-1-000077/2026', unidadeCodigo: null }),
       ));
       await waitFor(() => expect(mockedService.getDetalhe).toHaveBeenCalled());
+      expect(await screen.findByText('Pregão 90003/2026')).toBeInTheDocument();
     } finally {
       window.history.pushState({}, '', '/');
     }
   });
 
   it('abre o pregão de outro órgão na mesma tela, sem as minutas do IFRN', async () => {
-    mockedService.listPregoes.mockResolvedValue({
-      rows: [{ ...pregaoHomologado, numeroControlePncp: '05792645000128-1-000067/2026', numeroCompra: '131', uasgCodigo: '070008', uasgNome: 'TRE-RN' }],
-      count: 1,
-    });
+    mockedService.getPregao.mockResolvedValue(
+      { ...pregaoHomologado, numeroControlePncp: '05792645000128-1-000067/2026', numeroCompra: '131', uasgCodigo: '070008', uasgNome: 'TRE-RN' },
+    );
     mockedService.getExecucao.mockResolvedValue({ fonte: '', sincronizadoEm: null, empenhado: 0, liquidado: 0, pago: 0, aEmpenhar: null, empenhos: [] });
     window.history.pushState({}, '', '/licitacoes-pregoes?pncp=05792645000128-1-000067/2026');
     try {
       renderPage();
       const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByText('Pregão 131/2026')).toBeInTheDocument();
+      expect(await within(dialog).findByText('Pregão 131/2026')).toBeInTheDocument();
       expect(within(dialog).getByText('TRE-RN · UASG 070008')).toBeInTheDocument();
       expect(await within(dialog).findByText('Empenhado')).toBeInTheDocument();
       expect(within(dialog).queryByText('A empenhar')).not.toBeInTheDocument();

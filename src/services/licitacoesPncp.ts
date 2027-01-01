@@ -984,6 +984,15 @@ export const licitacoesPncpService = {
   },
 
   /** Empenhos ligados ao pregão (Portal da Transparência), com liquidado/pago do SIAFI quando houver. */
+  /** Um pregão pelo número de controle, do IFRN ou de outro órgão. Busca exata: bem mais rápida que a pesquisa da lista. */
+  async getPregao(numeroControlePncp: string): Promise<LicitacaoPncpRow | null> {
+    const { data, error } = await supabase.from('licitacoes_pncp').select(PREGOES_LIST_SELECT)
+      .eq('numero_controle_pncp', numeroControlePncp).limit(1);
+    if (error) throw error;
+    const [row] = (data ?? []) as unknown as DbLicitacaoRow[];
+    return row ? mapLicitacaoPncpRow(row) : getPregaoDeIrp(numeroControlePncp);
+  },
+
   async getExecucao(numeroControlePncp: string): Promise<PregaoExecucao> {
     const { data, error } = await supabase.rpc('licitacao_pncp_execucao', { p_numero_controle: numeroControlePncp });
     if (error) throw error;

@@ -260,11 +260,17 @@ function MinutasAtaButton({ pregao, itens }: { pregao: LicitacaoPncpRow; itens: 
   );
 }
 
-function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow | null; onOpenChange: (open: boolean) => void }) {
+function PregaoDetalheSheet({ pregao, abrindo = null, onOpenChange }: {
+  pregao: LicitacaoPncpRow | null;
+  /** Número de controle vindo de um link: o painel já abre, em carregamento, antes de o pregão chegar. */
+  abrindo?: string | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const controle = pregao?.numeroControlePncp ?? abrindo;
   const { data, isLoading, error } = useQuery({
-    queryKey: ['pregao-detalhe', pregao?.numeroControlePncp],
-    queryFn: () => licitacoesPncpService.getDetalhe(pregao?.numeroControlePncp ?? ''),
-    enabled: Boolean(pregao),
+    queryKey: ['pregao-detalhe', controle],
+    queryFn: () => licitacoesPncpService.getDetalhe(controle ?? ''),
+    enabled: Boolean(controle),
     staleTime: 60_000,
   });
 
@@ -274,7 +280,7 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
   const comVencedor = itens.filter((item) => item.resultados.length > 0).length;
 
   return (
-    <Sheet open={Boolean(pregao)} onOpenChange={onOpenChange}>
+    <Sheet open={Boolean(controle)} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <SheetHeader className="flex-row items-baseline gap-2 space-y-0 border-b border-border px-6 py-4 pr-12 text-left">
           <SheetTitle className="shrink-0 whitespace-nowrap">Pregão {pregao ? numeroPregao(pregao) : ''}</SheetTitle>
@@ -393,7 +399,11 @@ function PregaoDetalheSheet({ pregao, onOpenChange }: { pregao: LicitacaoPncpRow
               )}
             </section>
           </div>
-        ) : null}
+        ) : (
+          <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" /> Carregando o pregão...
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   );
@@ -440,6 +450,15 @@ export default function LicitacoesPregoes() {
     staleTime: 30_000,
   });
 
+  // O pregão do link não espera a pesquisa da lista, que é mais lenta.
+  const alvoQuery = useQuery({
+    queryKey: ['pregao', pncpAlvo],
+    queryFn: () => licitacoesPncpService.getPregao(pncpAlvo ?? ''),
+    enabled: Boolean(pncpAlvo),
+    retry: 1,
+    staleTime: 60_000,
+  });
+
   const syncStatusQuery = useQuery({
     queryKey: ['pregoes-sync-status'],
     queryFn: () => licitacoesPncpService.getSyncStatus(),
@@ -451,11 +470,10 @@ export default function LicitacoesPregoes() {
   const result = listQuery.data ?? { rows: [], count: 0 };
 
   useEffect(() => {
-    if (!pncpAlvo || !listQuery.data) return;
-    const alvo = listQuery.data.rows.find((row) => row.numeroControlePncp === pncpAlvo);
-    if (alvo) setSelected(alvo);
+    if (!pncpAlvo || alvoQuery.isPending) return;
+    if (alvoQuery.data) setSelected(alvoQuery.data);
     setPncpAlvo(null);
-  }, [listQuery.data, pncpAlvo]);
+  }, [alvoQuery.data, alvoQuery.isPending, pncpAlvo]);
   const totalPages = Math.max(1, Math.ceil(result.count / pageSize));
 
   const aplicarFase = (proxima: PregaoFaseFiltro) => {
@@ -593,7 +611,11 @@ export default function LicitacoesPregoes() {
         </Table>
       </DataTablePanel>
 
-      <PregaoDetalheSheet pregao={selected} onOpenChange={(open) => { if (!open) setSelected(null); }} />
+      <PregaoDetalheSheet
+        pregao={selected}
+        abrindo={pncpAlvo}
+        onOpenChange={(open) => { if (!open) { setSelected(null); setPncpAlvo(null); } }}
+      />
     </div>
   );
 }
