@@ -1,6 +1,7 @@
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useMyProfilePhoto } from '@/services/userProfile';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { handleNavigation, installNewVersionWatch } from '@/lib/newVersionWatch';
 import {
   Bell,
   Bot,
@@ -74,6 +75,15 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   const location = useLocation();
+
+  // Aba aberta antes de um deploy: passa para a versão nova na próxima troca de módulo.
+  const previousPathRef = useRef(location.pathname);
+  useEffect(() => installNewVersionWatch(), []);
+  useEffect(() => {
+    const previousPath = previousPathRef.current;
+    previousPathRef.current = location.pathname;
+    handleNavigation(previousPath, location.pathname);
+  }, [location.pathname]);
   const {
     isAccessLoading,
     session,

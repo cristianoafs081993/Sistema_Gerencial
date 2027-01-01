@@ -6,6 +6,9 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Aba antiga após deploy (01/01/2027, site):
+- `src/lib/__tests__/newVersionWatch.test.ts`: aba aberta antes do deploy detecta a versão nova ao voltar ao primeiro plano e recarrega na troca de módulo; nunca dentro do mesmo módulo, sem rede ou em desenvolvimento. Caso de origem: o selo `Ctrl K`, já retirado, seguia aparecendo no celular em telas carregadas antes da publicação.
+
 Pregão de outro órgão na tela de Pregões (01/01/2027, site e banco):
 - `src/services/__tests__/licitacoesPncp.test.ts`: a linha e os itens de `irp_pregoes` viram o mesmo formato do pregão do IFRN (número, sessão, fase, links do PNCP e do Compras.gov).
 - `src/pages/__tests__/LicitacoesPregoes.test.tsx`: abre por `?pncp=` na mesma tela, sem minutas e sem "A empenhar".
