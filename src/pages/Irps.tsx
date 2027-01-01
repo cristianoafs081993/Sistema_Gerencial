@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -45,6 +45,7 @@ import {
   type IrpSituacao,
   type IrpSituacaoTone,
 } from '@/lib/irpsCompras';
+import { mereceAcompanhamento } from '@/lib/irpPregao';
 import { cn } from '@/lib/utils';
 import { irpsComprasService } from '@/services/irpsCompras';
 
@@ -53,6 +54,7 @@ const TODO_IFRN = '__ifrn__';
 const TODAS_UFS = '__todas_ufs__';
 const TODAS_SITUACOES = '__todas__';
 const TODOS_ANOS = '__todos__';
+const EM_ACOMPANHAMENTO = '__em_acompanhamento__';
 
 const situacaoBadgeClass: Record<IrpSituacaoTone, string> = {
   open: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700',
@@ -156,7 +158,7 @@ export default function Irps() {
   const [incluirPrazoEncerrado, setIncluirPrazoEncerrado] = useState(false);
   const [uasgInput, setUasgInput] = useState('');
   const [situacao, setSituacao] = useState<string>(TODAS_SITUACOES);
-  const [ano, setAno] = useState<string>(String(currentYear));
+  const [ano, setAno] = useState<string>(EM_ACOMPANHAMENTO);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
 
@@ -219,10 +221,11 @@ export default function Irps() {
       setAno(TODOS_ANOS);
     } else if (next === 'ifrn' || next === 'participacoes') {
       setSituacao(TODAS_SITUACOES);
-      setAno(String(currentYear));
+      setAno(EM_ACOMPANHAMENTO);
       if (next === 'participacoes') setShowAdvanced(false);
     } else {
       setSituacao(TODAS_SITUACOES);
+      if (ano === EM_ACOMPANHAMENTO) setAno(String(currentYear));
     }
   };
 
@@ -244,11 +247,13 @@ export default function Irps() {
     : (normalizeIrpUasg(uasgInput) ?? undefined);
   const ufEfetiva = !isParticipacoes && viewMode !== 'ifrn' && uf !== TODAS_UFS ? uf : undefined;
   const somenteNoPrazo = viewMode === 'abertas-brasil' && !incluirPrazoEncerrado;
-  const isClientPaginated = isTodoIfrn || Boolean((ufEfetiva || somenteNoPrazo) && !uasgAtiva);
+  // Só nas visões do IFRN; a lista vem de todos os anos e a regra é aplicada na tela.
+  const emAcompanhamento = ano === EM_ACOMPANHAMENTO;
+  const isClientPaginated = emAcompanhamento || isTodoIfrn || Boolean((ufEfetiva || somenteNoPrazo) && !uasgAtiva);
   const situacaoEfetiva: IrpSituacao | undefined = viewMode === 'abertas-brasil'
     ? 'Aberta'
     : (situacao === TODAS_SITUACOES ? undefined : (situacao as IrpSituacao));
-  const anoEfetivo = ano === TODOS_ANOS ? undefined : Number(ano);
+  const anoEfetivo = ano === TODOS_ANOS || emAcompanhamento ? undefined : Number(ano);
 
   const acompanhamentosQuery = useQuery({
     queryKey: ['irp-acompanhamentos', campusParticipante],
@@ -405,18 +410,6 @@ export default function Irps() {
 
   // Listagem geral (IFRN / Abertas / Consulta geral)
   const rawRows = irpsQuery.data?.resultado ?? [];
-  const filteredRows = useMemo(
-    () => rawRows.filter((row) => {
-      if (somenteNoPrazo && isIrpPrazoEncerrado(row)) return false;
-      return search ? matchesIrpSearch(row, search) : true;
-    }),
-    [rawRows, search, somenteNoPrazo],
-  );
-  const visibleRows = useMemo(() => {
-    if (!isClientPaginated) return filteredRows;
-    const start = (page - 1) * pageSize;
-    return filteredRows.slice(start, start + pageSize);
-  }, [filteredRows, isClientPaginated, page, pageSize]);
 
   // Listagem de participacoes da UASG
   const rawParticipacoes = useMemo(
@@ -425,15 +418,16 @@ export default function Irps() {
   );
   // Pregao gerado por cada IRP finalizada da lista (gravado pela rotina diaria).
   const uasgsFinalizadas = useMemo(
-    () => [...new Set(rawParticipacoes
-      .filter(({ irp }) => getIrpSituacaoTone(irp.situacao) === 'finished')
-      .map(({ irp }) => irp.uasgGerenciadora))].sort(),
-    [rawParticipacoes],
+    () => [...new Set((isParticipacoes ? rawParticipacoes.map(({ irp }) => irp) : rawRows)
+      .filter((irp) => getIrpSituacaoTone(irp.situacao) === 'finished')
+      .map((irp) => irp.uasgGerenciadora))].sort(),
+    [isParticipacoes, rawParticipacoes, rawRows],
   );
   const pregoesQuery = useQuery({
     queryKey: ['irps-pregoes', uasgsFinalizadas.join(','), anoEfetivo ?? 'todos'],
     queryFn: () => irpsComprasService.listPregoes(uasgsFinalizadas, anoEfetivo),
-    enabled: isParticipacoes && uasgsFinalizadas.length > 0,
+    enabled: (isParticipacoes || emAcompanhamento) && uasgsFinalizadas.length > 0,
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
     retry: 1,
   });
@@ -441,17 +435,39 @@ export default function Irps() {
     () => new Map((pregoesQuery.data ?? []).map((pregao) => [pregao.irpKey, pregao])),
     [pregoesQuery.data],
   );
+  // Sem os pregões, uma IRP já concluída apareceria e sumiria em seguida.
+  const aguardandoPregoes = emAcompanhamento && pregoesQuery.isLoading;
+  const listaCarregando = irpsQuery.isLoading || aguardandoPregoes;
+
+  const filteredRows = useMemo(
+    () => rawRows.filter((row) => {
+      if (emAcompanhamento && !mereceAcompanhamento(row, pregoes.get(row.key), acompanhadasKeys.has(row.key))) return false;
+      if (somenteNoPrazo && isIrpPrazoEncerrado(row)) return false;
+      return search ? matchesIrpSearch(row, search) : true;
+    }),
+    [acompanhadasKeys, emAcompanhamento, pregoes, rawRows, search, somenteNoPrazo],
+  );
+  const visibleRows = useMemo(() => {
+    if (!isClientPaginated) return filteredRows;
+    const start = (page - 1) * pageSize;
+    return filteredRows.slice(start, start + pageSize);
+  }, [filteredRows, isClientPaginated, page, pageSize]);
+
   const abrirParticipacao = (irp: IrpResumo) => openIrpDetalhe(irp, {
     initialTab: pregoes.get(irp.key)?.publicado ? 'pregao' : 'manifestacoes',
     initialUasgParticipante: campusParticipante,
   });
   // As gravadas aparecem na hora; a consulta ao Compras.gov completa a lista quando responder.
-  const participacoesCarregando = rawParticipacoes.length === 0
-    && (participacoesQuery.isLoading || acompanhamentosQuery.isLoading || gravadasQuery.isLoading);
+  const participacoesCarregando = (rawParticipacoes.length === 0
+    && (participacoesQuery.isLoading || acompanhamentosQuery.isLoading || gravadasQuery.isLoading))
+    || aguardandoPregoes;
   const participacoesErro = rawParticipacoes.length === 0 ? participacoesQuery.error : null;
   const filteredParticipacoes = useMemo(
-    () => (search ? rawParticipacoes.filter((row) => matchesIrpSearch(row.irp, search)) : rawParticipacoes),
-    [rawParticipacoes, search],
+    () => rawParticipacoes.filter(({ irp, acompanhada }) => (
+      (!emAcompanhamento || mereceAcompanhamento(irp, pregoes.get(irp.key), acompanhada))
+      && (!search || matchesIrpSearch(irp, search))
+    )),
+    [emAcompanhamento, pregoes, rawParticipacoes, search],
   );
   const visibleParticipacoes = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -513,10 +529,7 @@ export default function Irps() {
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">
           <FilterField
             label="Buscar"
-            className={cn(
-              'md:col-span-2',
-              isParticipacoes || viewMode === 'ifrn' ? 'xl:col-span-5' : 'xl:col-span-4',
-            )}
+            className="md:col-span-2 xl:col-span-4"
           >
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
@@ -604,12 +617,15 @@ export default function Irps() {
             </Select>
           </FilterField>
 
-          <FilterField label="Ano" className="xl:col-span-2">
+          <FilterField label="Período" className={viewMode === 'ifrn' || isParticipacoes ? 'xl:col-span-3' : 'xl:col-span-2'}>
             <div className="flex items-center gap-2">
               <Select value={ano} onValueChange={(value) => { setAno(value); setPage(1); }}>
-                <SelectTrigger aria-label="Ano da IRP"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Período das IRPs"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={TODOS_ANOS}>Todos</SelectItem>
+                  {viewMode === 'ifrn' || isParticipacoes ? (
+                    <SelectItem value={EM_ACOMPANHAMENTO}>Em acompanhamento</SelectItem>
+                  ) : null}
+                  <SelectItem value={TODOS_ANOS}>Todos os anos</SelectItem>
                   {yearOptions.map((item) => (
                     <SelectItem key={item} value={String(item)}>{item}</SelectItem>
                   ))}
@@ -902,8 +918,8 @@ export default function Irps() {
         <DataTablePanel
           mobile={
             <MobileCardList
-              isLoading={irpsQuery.isLoading}
-              isEmpty={!irpsQuery.isLoading && !irpsQuery.error && visibleRows.length === 0}
+              isLoading={listaCarregando}
+              isEmpty={!listaCarregando && !irpsQuery.error && visibleRows.length === 0}
               empty={
                 irpsQuery.error
                   ? `Erro ao consultar o Compras.gov: ${irpsQuery.error instanceof Error ? irpsQuery.error.message : 'erro desconhecido'}`
@@ -964,7 +980,7 @@ export default function Irps() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {irpsQuery.isLoading ? (
+              {listaCarregando ? (
                 <TableRow>
                   <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
                     <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />

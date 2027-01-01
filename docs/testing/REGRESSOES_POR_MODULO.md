@@ -6,6 +6,10 @@ Use busca pelo nome do modulo, da tela, da versao da extensao ou do arquivo de t
 
 ## Registros recentes e coberturas sem secao propria
 
+Período "Em acompanhamento" das IRPs (01/01/2027, site):
+- `src/lib/__tests__/irpPregao.test.ts`: a virada do ano não tira IRP aberta nem pregão sem resultado; o resultado antigo sai, menos nas IRPs seguidas.
+- `src/pages/__tests__/Irps.test.tsx`: a tela abre nesse período, consulta todos os anos e volta ao ano atual em Consulta geral.
+
 Participações do IFRN em IRPs de outros órgãos (01/01/2027, site e rotina):
 - `src/lib/__tests__/irpParticipacoesVarredura.test.ts`: a rotina usa as mesmas UASGs do site, ignora outros órgãos, conta como a consulta na hora, e a mescla não repete nem perde manifestações.
 - `src/pages/__tests__/Irps.test.tsx`: as participações gravadas aparecem mesmo se o Compras.gov não responder.

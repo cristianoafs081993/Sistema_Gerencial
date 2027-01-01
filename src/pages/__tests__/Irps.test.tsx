@@ -376,7 +376,7 @@ describe('Irps page', () => {
     const pregao = {
       irpKey: '070008-2026-131', numero: '131/2026', ligacao: 'numero-e-processo' as const, processoIrp: '6422/2026', publicado: true, modalidade: 'Pregão - Eletrônico',
       numeroControlePncp: '05792645000128-1-000067/2026', processo: '6422/2026', objeto: 'Copa e cozinha', situacaoCompra: 'Divulgada no PNCP',
-      valorEstimado: 164847.03, valorHomologado: 93781.2, dataPublicacao: '2026-09-14T04:00:15', dataAberturaPropostas: null,
+      valorEstimado: 164847.03, valorHomologado: 93781.2, dataPublicacao: new Date().toISOString(), dataAberturaPropostas: null,
       dataEncerramentoPropostas: null, totalItens: 34, itensHomologados: 26, itensDesertos: 0, itensFracassados: 8, itensCancelados: 0, verificadoEm: null,
     };
     mockedService.listParticipacoes.mockResolvedValue({ resultado: [], totalVerificadas: 0 });
@@ -394,10 +394,36 @@ describe('Irps page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Minhas participações' }));
 
     fireEvent.click(await screen.findByText('Pregão · Homologado: 26 de 34 itens'));
-    expect(mockedService.listPregoes).toHaveBeenCalledWith(['070008'], expect.any(Number));
+    expect(mockedService.listPregoes).toHaveBeenCalledWith(['070008'], undefined);
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('DESK CLEAR')).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: /Abrir no PNCP/ })).toHaveAttribute('href', 'https://pncp.gov.br/app/editais/05792645000128/2026/67');
+  });
+
+  it('abre em "Em acompanhamento": mostra IRPs de qualquer ano e esconde a que ja terminou ha meses', async () => {
+    const finalizada = (sequencialIrp: number, titulo: string) => ({
+      ...participacaoMock,
+      irp: { ...participacaoMock.irp, key: `070008-2026-${sequencialIrp}`, uasgGerenciadora: '070008', sequencialIrp, numeroIrp: `${sequencialIrp}/2026`, situacao: 'Finalizada', titulo },
+    });
+    mockedService.listParticipacoes.mockResolvedValue({ resultado: [], totalVerificadas: 0 });
+    mockedService.listParticipacoesGravadas.mockResolvedValue([finalizada(1, 'Pregão terminado'), finalizada(2, 'Pregão pendente')]);
+    mockedService.listPregoes.mockResolvedValue([{
+      irpKey: '070008-2026-1', numero: '1/2026', ligacao: 'numero-e-processo', processoIrp: null, publicado: true, modalidade: 'Pregão - Eletrônico',
+      numeroControlePncp: null, processo: null, objeto: null, situacaoCompra: 'Divulgada no PNCP', valorEstimado: null, valorHomologado: null,
+      dataPublicacao: '2020-01-01T00:00:00', dataAberturaPropostas: null, dataEncerramentoPropostas: '2020-01-10T00:00:00',
+      totalItens: 1, itensHomologados: 1, itensDesertos: 0, itensFracassados: 0, itensCancelados: 0, verificadoEm: null,
+    }]);
+    renderPage();
+    expect(await screen.findByText('27/2026')).toBeInTheDocument();
+    expect(mockedService.list).toHaveBeenCalledWith(expect.objectContaining({ anoIrp: undefined }));
+    fireEvent.click(screen.getByRole('button', { name: 'Minhas participações' }));
+
+    expect(await screen.findByText('Pregão pendente')).toBeInTheDocument();
+    expect(screen.queryByText('Pregão terminado')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Período das IRPs')).toHaveTextContent('Em acompanhamento');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Consulta geral' }));
+    expect(screen.getByLabelText('Período das IRPs')).toHaveTextContent(String(new Date().getUTCFullYear()));
   });
 
   it('exibe Minhas participacoes da UASG e abre o drawer ja na aba Manifestacoes', async () => {
