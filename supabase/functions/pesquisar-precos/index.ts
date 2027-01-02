@@ -6,6 +6,7 @@ import {
   resolveGeminiKeyForUser,
   runWithGeminiKey,
 } from '../_shared/gemini_key.ts';
+import { comparablePrice, normalizeMeasure } from './comparablePrice.ts';
 
 const COMPRAS_API_BASE = 'https://dadosabertos.compras.gov.br';
 const DEFAULT_LIMIT = 100;
@@ -356,82 +357,6 @@ function textSimilarity(left: unknown, right: unknown) {
     if (rightTokens.has(token)) intersection += 1;
   });
   return intersection / new Set([...leftTokens, ...rightTokens]).size;
-}
-
-function normalizeMeasure(value: unknown) {
-  const normalized = String(value ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
-  const aliases: Record<string, string> = {
-    G: 'G', GR: 'G', GRAMA: 'G', GRAMAS: 'G',
-    KG: 'KG', QUILO: 'KG', QUILOGRAMA: 'KG', QUILOGRAMAS: 'KG',
-    ML: 'ML', MILILITRO: 'ML', MILILITROS: 'ML',
-    L: 'L', LT: 'L', LITRO: 'L', LITROS: 'L',
-    UN: 'UN', UND: 'UN', UNID: 'UN', UNIDADE: 'UN', UNIDADES: 'UN',
-    H: 'H', HR: 'H', HORA: 'H', HORAS: 'H',
-    PCT: 'PCT', PACOTE: 'PCT', PACOTES: 'PCT',
-    CX: 'CX', CAIXA: 'CX', CAIXAS: 'CX',
-    MES: 'MES', MESES: 'MES',
-    DIA: 'DIA', DIAS: 'DIA',
-    M: 'M', METRO: 'M', METROS: 'M',
-    M2: 'M2', M3: 'M3',
-    KIT: 'KIT', CONJUNTO: 'CJ', CJ: 'CJ',
-    FR: 'FR', FRASCO: 'FR',
-    GL: 'GL', GALAO: 'GL',
-    RL: 'RL', ROLO: 'RL',
-    RES: 'RES', RESMA: 'RES',
-    PAR: 'PAR', LOTE: 'LOTE',
-    SERVICO: 'SERVICO', SV: 'SERVICO',
-  };
-  return aliases[normalized] ?? normalized;
-}
-
-function measureScale(unit: string) {
-  if (unit === 'G') return { dimension: 'mass', scale: 0.001 };
-  if (unit === 'KG') return { dimension: 'mass', scale: 1 };
-  if (unit === 'ML') return { dimension: 'volume', scale: 0.001 };
-  if (unit === 'L') return { dimension: 'volume', scale: 1 };
-  if (unit === 'UN') return { dimension: 'count', scale: 1 };
-  if (unit === 'H') return { dimension: 'time', scale: 1 };
-  return null;
-}
-
-function comparablePrice(item: SearchItem, row: PriceApiRow) {
-  const originalPrice = numberOrNull(row.precoUnitario) ?? 0;
-  const sourceCapacity = numberOrNull(row.capacidadeUnidadeFornecimento) ?? 1;
-  const sourceMeasure = normalizeMeasure(row.siglaUnidadeMedida || row.nomeUnidadeMedida || row.siglaUnidadeFornecimento);
-  const targetCapacity = item.targetCapacity ?? 1;
-  const targetMeasure = normalizeMeasure(item.targetMeasureUnit || item.unit);
-
-  if (sourceMeasure && targetMeasure && sourceMeasure === targetMeasure) {
-    if (sourceCapacity <= 0 || targetCapacity <= 0) {
-      return { price: originalPrice, compatible: false };
-    }
-    return {
-      price: originalPrice * (targetCapacity / sourceCapacity),
-      compatible: true,
-    };
-  }
-
-  const source = measureScale(sourceMeasure);
-  const target = measureScale(targetMeasure);
-
-  if (source && target && source.dimension === target.dimension) {
-    if (sourceCapacity <= 0 || targetCapacity <= 0) {
-      return { price: originalPrice, compatible: false };
-    }
-    const sourceBaseAmount = sourceCapacity * source.scale;
-    const targetBaseAmount = targetCapacity * target.scale;
-    return {
-      price: originalPrice * (targetBaseAmount / sourceBaseAmount),
-      compatible: true,
-    };
-  }
-
-  return { price: originalPrice, compatible: false };
 }
 
 function buildPriceApiUrl(item: SearchItem, pageSize = 100, filters: SearchFilters = {}) {

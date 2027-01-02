@@ -894,6 +894,7 @@ Uso:
 - no modo `live` (opcional sob demanda), consulta preços homologados dos últimos 12 meses em `/modulo-pesquisa-preco/*` no Compras.gov.br;
 - aceita filtros avancados opcionais e aplica pos-filtro deterministico para criterios nao suportados diretamente pela fonte;
 - normaliza unidades determinísticas e retorna até 100 candidatos por item;
+- em `comparablePrice.ts`, capacidade `0` do Compras.gov.br sem unidade de medida (UN, KG, L simples) vale `1`; com unidade de medida, o preço segue como unidade a revisar;
 - usa Gemini apenas quando `useAi: true` for solicitado explicitamente;
 - devolve links diretos do PNCP (`link_pncp` na base local ou resolução complementar no modo `live`).
 
