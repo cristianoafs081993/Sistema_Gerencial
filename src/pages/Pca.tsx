@@ -426,13 +426,13 @@ function CicloDetalheSheet({
                     {mostrarSelecao ? (
                       <TableHead className="w-10">
                         <Checkbox
-                          aria-label="Selecionar todos os materiais com CATMAT"
+                          aria-label="Selecionar todos os itens que podem ser pesquisados"
                           checked={marcadosAqui === itensPesquisaveis.length ? true : marcadosAqui > 0 ? 'indeterminate' : false}
                           onCheckedChange={(checked) => selecao?.onToggle(itensPesquisaveis, checked === true)}
                         />
                       </TableHead>
                     ) : null}
-                    <TableHead>Item / CATMAT</TableHead>
+                    <TableHead>Item / código</TableHead>
                     <TableHead>Descrição / Classificação</TableHead>
                     <TableHead className="text-right">Qtd.</TableHead>
                     <TableHead className="text-right">Unitário</TableHead>
@@ -525,8 +525,8 @@ function CicloDetalheSheet({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-3">
             <span className="min-w-0 flex-1 text-xs text-text-secondary">
               {mostrarSelecao
-                ? 'Marque os materiais ou pesquise todos de uma vez.'
-                : 'Nenhum material desta contratação tem CATMAT e quantidade no PCA.'}
+                ? 'Marque os itens ou pesquise todos de uma vez.'
+                : 'Nenhum item desta contratação tem código e quantidade no PCA.'}
             </span>
             <Button
               type="button"

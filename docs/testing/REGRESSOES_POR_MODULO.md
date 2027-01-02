@@ -346,6 +346,7 @@ PCA / PGC + PNCP (`/pca`):
 - `pcaPriceResearch.test.ts` e `Pca.test.tsx` cobrem a ida do PCA para a pesquisa de preços: material com CATMAT exige quantidade, material sem CATMAT vai com a classe e sem código inventado, soma de itens de mesmo CATMAT e unidade, unidade ausente sem valor inventado e coluna oculta sem acesso a `pesquisa-precos`; `PesquisaPrecos.test.tsx` cobre a abertura preenchida com uma única busca `live`
 - `comparablePrice` (`pesquisar-precos/comparablePrice.ts`, testado em `pcaPriceResearch.test.ts`): o Compras.gov.br devolve capacidade `0` para unidade simples sem unidade de medida, e isso vale `1`; com unidade de medida (ex.: `PCT` de `KG`), a capacidade `0` continua incompatível
 - `similarPrices.test.ts` cobre a comparação de descrições do CATMAT (vírgula no valor, conversão de medidas, descarte acima de 2 vezes), o prompt em grupo e a leitura da resposta do Gemini, a montagem dos parecidos com e sem avaliação e a embalagem mais comum; `PesquisaPrecos.test.tsx` cobre parecidos desmarcados, recusados fora da lista e preços em outra unidade recolhidos
+- `similarServices.test.ts` cobre os serviços: unidade comparada (escolha da pessoa, unidade do PCA, valor do PCA, unidade rara descartada), ordem das compras, limite por compra, marcação só do mesmo serviço com preço na faixa dos demais, lista nunca vazia e sugestão de CATSER pela classe; `pcaPriceResearch.test.ts` cobre a ida de serviços do PCA e os avisos
 
 Design system — paginação (`TablePagination`):
 

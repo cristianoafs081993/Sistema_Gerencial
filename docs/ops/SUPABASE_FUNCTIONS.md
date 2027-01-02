@@ -897,8 +897,9 @@ Uso:
 - em `comparablePrice.ts`, capacidade `0` do Compras.gov.br sem unidade de medida (UN, KG, L simples) vale `1`; com unidade de medida, o preço segue como unidade a revisar;
 - no modo `live`, item com unidade de embalagem (CX, FR, RO...) ou sem unidade assume a embalagem mais comum nas compras do mesmo CATMAT (`packageOptions`/`withPackage`) e devolve as opções em `packaging`; caixa contada em unidades só é comparada com caixa de conteúdo igual;
 - no modo `live`, material com menos de 3 preços comparáveis no CATMAT exato busca o PDM (até 1.500 preços) e devolve em `similar` até 12 CATMATs parecidos, ordenados por medidas e características (`similarMaterials.ts`), sem os de medida mais de 2 vezes diferente;
-- `action: 'avaliar-similares'` não busca preços: recebe até 10 itens com seus materiais parecidos e faz uma única requisição ao Gemini, que classifica cada um como equivalente, similar ou diferente. Se um modelo falhar, tenta o próximo; sem chave ou cota, devolve `reviews` vazio e a tela usa a comparação por código;
-- `action: 'sugerir-catmat'` também não busca preços: recebe até 10 itens com até 30 códigos achados por texto e o Gemini devolve até 5 por item em `suggestions`; códigos fora da lista são descartados;
+- no modo `live`, serviço passa por `similarServices.ts`: lê as 500 compras mais recentes do CATSER, separa por unidade de medida, escolhe a unidade (a pedida; a do PCA, se não for UN; senão a de preço mediano mais perto de `referenceUnitCost`) e devolve em `similar`, com `kind: 'service'`, até 20 compras ordenadas por texto e quantidade, no máximo 3 por compra; `candidates` vem vazio e `packaging` traz as unidades encontradas;
+- `action: 'avaliar-similares'` não busca preços: recebe até 10 itens com seus materiais parecidos (ou compras do mesmo CATSER) e faz uma única requisição ao Gemini, que classifica cada um como equivalente, similar ou diferente. Se um modelo falhar, tenta o próximo; sem chave ou cota, devolve `reviews` vazio e a tela usa a comparação por código;
+- `action: 'sugerir-catmat'` também não busca preços: recebe até 10 itens com até 60 códigos (CATMAT ou CATSER) achados por texto e o Gemini devolve até 5 por item em `suggestions`; códigos fora da lista são descartados;
 - devolve links diretos do PNCP (`link_pncp` na base local ou resolução complementar no modo `live`).
 
 Dependências:
