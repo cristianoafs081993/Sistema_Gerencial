@@ -8,6 +8,7 @@ import type {
   PriceResearchReportServer,
   PriceResearchSearchFilters,
 } from '@/lib/priceResearch';
+import type { PackagingOption, SimilarSearch, SimilarVerdict } from '@/lib/similarPrices';
 
 export type PriceResearchSearchItem = Pick<
   PriceResearchItem,
@@ -37,6 +38,9 @@ export type PriceResearchLocalBaseStatus = {
 export type PriceResearchSearchResult = {
   localId: string;
   candidates: PriceResearchCandidate[];
+  /** Materiais do mesmo PDM, quando o CATMAT exato tem menos de três preços comparáveis. */
+  similar?: SimilarSearch;
+  packaging?: { capacity: number | null; measureUnit: string | null; options: PackagingOption[] };
   error?: string;
 };
 
@@ -196,21 +200,44 @@ export function normalizePriceResearchFunctionError(error: unknown) {
   return error instanceof Error ? error : new Error(message);
 }
 
+/** Igual ao limite da Edge Function (MAX_REVIEW_GROUPS). */
+const SIMILAR_REVIEW_BATCH = 10;
+
 export const priceResearchService = {
   async search(
     items: PriceResearchSearchItem[],
     filters: PriceResearchSearchFilters = {},
-    options: { sourceMode?: PriceResearchSourceMode; useAi?: boolean } = {},
+    options: { sourceMode?: PriceResearchSourceMode } = {},
   ): Promise<PriceResearchSearchResult[]> {
     const sourceMode: PriceResearchSourceMode = options.sourceMode ?? 'local';
     const { data, error } = await supabase.functions.invoke('pesquisar-precos', {
-      body: { items, limit: 100, filters, sourceMode, useAi: options.useAi === true },
+      body: { items, limit: 100, filters, sourceMode },
     });
 
     if (error) throw normalizePriceResearchFunctionError(error);
     const response = data as { results?: PriceResearchSearchResult[]; error?: string };
     if (response.error) throw new Error(response.error);
     return response.results ?? [];
+  },
+
+  /** Uma requisição ao Gemini por grupo de até 10 itens. Itens ausentes do mapa ficaram sem avaliação. */
+  async reviewSimilar(groups: Array<{ localId: string } & SimilarSearch>): Promise<Map<string, SimilarVerdict[]>> {
+    const reviews = new Map<string, SimilarVerdict[]>();
+    for (let index = 0; index < groups.length; index += SIMILAR_REVIEW_BATCH) {
+      const batch = groups.slice(index, index + SIMILAR_REVIEW_BATCH).map(({ localId, target, materials }) => ({
+        localId,
+        target,
+        materials: materials.map(({ catalogCode, description }) => ({ catalogCode, description })),
+      }));
+      const { data, error } = await supabase.functions.invoke('pesquisar-precos', {
+        body: { action: 'avaliar-similares', groups: batch },
+      });
+      if (error) break;
+      const response = data as { reviews?: Array<{ localId: string; verdicts: SimilarVerdict[] }>; aiSkipped?: unknown };
+      for (const review of response.reviews ?? []) reviews.set(review.localId, review.verdicts);
+      if (response.aiSkipped) break;
+    }
+    return reviews;
   },
 
   async getLocalBaseStatus(): Promise<PriceResearchLocalBaseStatus> {

@@ -61,6 +61,8 @@ export type PriceResearchCandidate = {
   unitCompatible: boolean;
   aiScore: number;
   aiReason: string;
+  /** exact = mesmo CATMAT; equivalent e similar são outros CATMATs do mesmo PDM, a conferir. */
+  matchType?: 'exact' | 'equivalent' | 'similar';
   selected: boolean;
   exclusionReason: string;
   rawData: Record<string, unknown>;
@@ -115,6 +117,8 @@ export type PriceResearchItem = {
   catalogMatchStatus?: 'idle' | 'searching' | 'success' | 'error';
   catalogSuggestions?: PriceCatalogSuggestion[];
   catalogMatchError?: string;
+  /** Embalagens encontradas quando a unidade do item não diz o conteúdo (CX, FR, RO...). */
+  packagingOptions?: import('@/lib/similarPrices').PackagingOption[];
   marketSearchTerm?: string;
   marketSearchResults?: import('@/services/marketSearch').MarketSearchResult[];
 };
