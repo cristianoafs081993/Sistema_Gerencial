@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -15,6 +15,7 @@ import {
   Package,
   RefreshCw,
   Search,
+  SearchCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ import { SegmentedControl } from '@/components/design-system/SegmentedControl';
 import { StatCard } from '@/components/StatCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -41,7 +43,9 @@ import {
   type PcaContratacaoCruzada,
   type PcaEstagioCiclo,
   type PcaFonteDados,
+  type PcaItem,
 } from '@/lib/pcaCompras';
+import { buildPcaPriceResearchDraft, getPcaItemPriceResearchBlock } from '@/lib/pcaPriceResearch';
 import { cn } from '@/lib/utils';
 import { pcaComprasService } from '@/services/pcaCompras';
 
@@ -118,14 +122,58 @@ function FonteBadge({ fonte }: { fonte: PcaFonteDados }) {
   );
 }
 
+function SelecaoPrecosBar({
+  count,
+  onClear,
+  onSearch,
+  className,
+}: {
+  count: number;
+  onClear: () => void;
+  onSearch: () => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn('flex flex-wrap items-center justify-between gap-2 border-border bg-card px-4 py-3', className)}>
+      <span className="text-xs font-semibold text-text-primary" aria-live="polite">
+        {count} {count === 1 ? 'item selecionado' : 'itens selecionados'}
+      </span>
+      <div className="flex items-center gap-2">
+        <Button type="button" size="sm" variant="ghost" className="h-9 text-xs" onClick={onClear}>
+          Limpar
+        </Button>
+        <Button type="button" size="sm" className="h-9 gap-1.5 text-xs" onClick={onSearch}>
+          <SearchCheck className="h-3.5 w-3.5" /> Pesquisar preços
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+type SelecaoPrecos = {
+  keys: Set<string>;
+  onToggle: (itens: PcaItem[], checked: boolean) => void;
+  onClear: () => void;
+  onSearch: () => void;
+};
+
 function CicloDetalheSheet({
   contratacao,
   onOpenChange,
+  selecao,
 }: {
   contratacao: PcaContratacaoCruzada | null;
   onOpenChange: (open: boolean) => void;
+  /** null quando o usuário não tem acesso à Pesquisa de Preços. */
+  selecao: SelecaoPrecos | null;
 }) {
   if (!contratacao) return null;
+
+  const itensPesquisaveis = selecao
+    ? contratacao.itens.filter((item) => getPcaItemPriceResearchBlock(item) === null)
+    : [];
+  const marcadosAqui = itensPesquisaveis.filter((item) => selecao?.keys.has(item.key)).length;
+  const mostrarSelecao = itensPesquisaveis.length > 0;
 
   const etapas = [
     {
@@ -374,6 +422,15 @@ function CicloDetalheSheet({
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {mostrarSelecao ? (
+                      <TableHead className="w-10">
+                        <Checkbox
+                          aria-label="Selecionar todos os materiais com CATMAT"
+                          checked={marcadosAqui === itensPesquisaveis.length ? true : marcadosAqui > 0 ? 'indeterminate' : false}
+                          onCheckedChange={(checked) => selecao?.onToggle(itensPesquisaveis, checked === true)}
+                        />
+                      </TableHead>
+                    ) : null}
                     <TableHead>Item / CATMAT</TableHead>
                     <TableHead>Descrição / Classificação</TableHead>
                     <TableHead className="text-right">Qtd.</TableHead>
@@ -384,8 +441,20 @@ function CicloDetalheSheet({
                 <TableBody>
                   {contratacao.itens.map((item) => {
                     const itemAtendido = itensAtendidosSet.has(item.key);
+                    const bloqueio = getPcaItemPriceResearchBlock(item);
                     return (
                     <TableRow key={item.key}>
+                      {mostrarSelecao ? (
+                        <TableCell className="align-top">
+                          <Checkbox
+                            aria-label={`Selecionar ${item.nomePdmMaterial ?? item.descricaoItemCatalogo ?? 'item'}`}
+                            title={bloqueio ?? undefined}
+                            disabled={bloqueio !== null}
+                            checked={selecao?.keys.has(item.key) ?? false}
+                            onCheckedChange={(checked) => selecao?.onToggle([item], checked === true)}
+                          />
+                        </TableCell>
+                      ) : null}
                       <TableCell className="align-top font-mono text-xs">
                         <div>{item.codigoItemCatalogo ?? (item.numeroItemPncp ? `#${item.numeroItemPncp}` : '-')}</div>
                         <div className="mt-1 flex flex-wrap gap-1">
@@ -444,13 +513,22 @@ function CicloDetalheSheet({
             </div>
           </section>
         </div>
+        {selecao && selecao.keys.size > 0 ? (
+          <SelecaoPrecosBar
+            count={selecao.keys.size}
+            onClear={selecao.onClear}
+            onSearch={selecao.onSearch}
+            className="border-t"
+          />
+        ) : null}
       </SheetContent>
     </Sheet>
   );
 }
 
 export default function Pca() {
-  const { userCampus, isSuperAdmin } = useAuth();
+  const { userCampus, isSuperAdmin, canAccessScreen } = useAuth();
+  const navigate = useNavigate();
   const defaultCampus = userCampus?.codigo ?? DEFAULT_IFRN_CAMPUS_UASG;
   const [syncingManual, setSyncingManual] = useState(false);
   const [viewTab, setViewTab] = useState<PcaViewTab>('campus');
@@ -460,6 +538,9 @@ export default function Pca() {
   const [search, setSearch] = useState('');
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todos');
   const [selectedContratacao, setSelectedContratacao] = useState<PcaContratacaoCruzada | null>(null);
+  // Seleção para a pesquisa de preços: vale entre contratações do mesmo campus e ano.
+  const [itensSelecionados, setItensSelecionados] = useState<Map<string, PcaItem>>(new Map());
+  useEffect(() => setItensSelecionados(new Map()), [campusUasg, ano]);
 
   const campusQuery = useQuery({
     queryKey: ['pca-campus', campusUasg, ano],
@@ -552,6 +633,31 @@ export default function Pca() {
   const lastSyncLabel = formatSyncDateTime(
     viewTab === 'rede-ifrn' ? redeQuery.data?.lastSyncAt : campusQuery.data?.lastSyncAt,
   );
+
+  const limparSelecao = () => setItensSelecionados(new Map());
+  const pesquisarPrecos = () => {
+    const draft = buildPcaPriceResearchDraft(Array.from(itensSelecionados.values()), {
+      ano,
+      campusNome: campusNome(campusUasg),
+      codigoUasg: campusUasg,
+    });
+    navigate('/pesquisa-precos', { state: { pcaPriceResearch: draft } });
+  };
+  const selecaoPrecos: SelecaoPrecos | null = canAccessScreen('pesquisa-precos')
+    ? {
+        keys: new Set(itensSelecionados.keys()),
+        onToggle: (itens, checked) => setItensSelecionados((current) => {
+          const next = new Map(current);
+          for (const item of itens) {
+            if (checked) next.set(item.key, item);
+            else next.delete(item.key);
+          }
+          return next;
+        }),
+        onClear: limparSelecao,
+        onSearch: pesquisarPrecos,
+      }
+    : null;
 
   const handleManualSync = async () => {
     setSyncingManual(true);
@@ -1070,7 +1176,17 @@ export default function Pca() {
         </div>
       )}
 
+      {selecaoPrecos && itensSelecionados.size > 0 && viewTab !== 'rede-ifrn' ? (
+        <SelecaoPrecosBar
+          count={itensSelecionados.size}
+          onClear={limparSelecao}
+          onSearch={pesquisarPrecos}
+          className="sticky bottom-3 z-10 rounded-xl border shadow-md"
+        />
+      ) : null}
+
       <CicloDetalheSheet
+        selecao={selecaoPrecos}
         contratacao={selectedContratacao}
         onOpenChange={(open) => {
           if (!open) setSelectedContratacao(null);

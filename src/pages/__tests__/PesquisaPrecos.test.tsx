@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PesquisaPrecos from '@/pages/PesquisaPrecos';
@@ -153,13 +154,15 @@ const candidate = {
   rawData: {},
 };
 
-function renderPage() {
+function renderPage(state?: unknown) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const renderResult = render(
     <QueryClientProvider client={queryClient}>
-      <PesquisaPrecos />
+      <MemoryRouter initialEntries={[{ pathname: '/pesquisa-precos', state }]}>
+        <PesquisaPrecos />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   const startBtn = screen.queryByRole('button', { name: /Iniciar Nova Pesquisa/i });
@@ -212,6 +215,28 @@ describe('PesquisaPrecos', () => {
     mockedCatalogMatcher.mockResolvedValue([]);
   });
 
+  it('abre a pesquisa preenchida com os itens vindos do PCA e busca ao vivo', async () => {
+    renderPage({
+      pcaPriceResearch: {
+        kind: 'pca-price-research',
+        objectDescription: 'Insumos para unidade industrial',
+        institutionUnit: 'Campus Currais Novos',
+        sourceFile: 'PCA 2027 (UASG 158366) - contratação 158366-2/2027',
+        items: [{ ...importedItem, localId: 'pca-1', catalogCode: '461092', description: 'SAL, TIPO: REFINADO' }],
+      },
+    });
+
+    expect((await screen.findAllByText('SAL, TIPO: REFINADO'))[0]).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockedService.search).toHaveBeenCalledWith(
+        [expect.objectContaining({ catalogCode: '461092' })],
+        expect.any(Object),
+        expect.objectContaining({ sourceMode: 'live' }),
+      );
+    });
+    expect(mockedService.search).toHaveBeenCalledTimes(1);
+  });
+
   it('importa a planilha e pesquisa até 15 referências oficiais', async () => {
     const { container } = renderPage();
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
@@ -224,7 +249,7 @@ describe('PesquisaPrecos', () => {
     await waitFor(() => {
       expect(mockedService.search).toHaveBeenCalledWith([
         expect.objectContaining({ catalogCode: '606523', catalogType: 'material' }),
-      ], expect.any(Object));
+      ], expect.any(Object), expect.objectContaining({ sourceMode: 'local' }));
     });
     fireEvent.click(await screen.findByRole('button', { name: /Ver Cotações/i }));
     expect(await screen.findByText('Fornecedor')).toBeInTheDocument();
@@ -315,7 +340,7 @@ describe('PesquisaPrecos', () => {
     await waitFor(() => {
       expect(mockedService.search).toHaveBeenLastCalledWith([
         expect.objectContaining({ catalogCode: '606523' }),
-      ], expect.objectContaining({ uasg: '158366' }));
+      ], expect.objectContaining({ uasg: '158366' }), expect.objectContaining({ sourceMode: 'local' }));
     });
   });
 

@@ -684,6 +684,10 @@ A tela [AtasRegistroPrecos.tsx](../../src/pages/AtasRegistroPrecos.tsx) lista as
 
 A tela [PesquisaPrecos.tsx](../../src/pages/PesquisaPrecos.tsx) consulta por padrão a **Base Local (`preco_referencia_itens`)** via `priceResearchService.search(..., { sourceMode: 'local', useAi: false })` → Edge Function `pesquisar-precos` → RPC determinística `search_preco_referencia_local` (sem chamadas externas nem IA/embeddings), aceitando busca por CATMAT/CATSER (com fallback automático por descrição na própria base local) ou diretamente por descrição. O painel da cesta exibe a cobertura atual via `get_preco_referencia_status()` e permite alternar sob demanda para **Compras.gov.br (ao vivo)** (`sourceMode: 'live'`) quando o usuário precisar complementar fora da janela sincronizada. A base própria é mantida diariamente por `sync-precos-referencia` (piloto de 1 mês deslizante para o RN, `retentionDays: 35`, `compactRawData: true`, `generateEmbeddings: false`, migration `20270101002911_preco_referencia_rn_piloto.sql`).
 
+### Pesquisa de preços a partir do PCA
+
+Em `/pca`, o painel da contratação permite marcar materiais com CATMAT e quantidade (serviços e itens sem código ficam bloqueados; a coluna só aparece para quem acessa `pesquisa-precos`). A seleção vale entre contratações do mesmo campus e ano. **Pesquisar preços** monta o rascunho em [pcaPriceResearch.ts](../../src/lib/pcaPriceResearch.ts) (mesmo CATMAT e mesma unidade somam quantidades; descrição = PDM + atributos; `sourceFile` guarda PCA, UASG e contratações) e navega para `/pesquisa-precos` com `state.pcaPriceResearch`. `PesquisaPrecos` consome o estado uma vez, limpa o histórico, abre no passo 2 e consulta em modo `live`. `notes` não é preenchido de propósito: qualquer texto ali conta como justificativa e esconderia alertas da IN 65/2021. Nada é gravado até o salvamento da pesquisa.
+
 ## Minutas de Ata de Registro de Preços (tela de Pregões)
 
 No painel lateral de `/licitacoes-pregoes`, pregões SRP com pelo menos um item com vencedor mostram o botão **Gerar minutas de ata**. O fluxo roda todo no navegador e não grava nada no banco:

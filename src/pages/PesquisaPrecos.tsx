@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -89,6 +90,7 @@ import {
   type PriceResearchSearchFilters,
 } from '@/lib/priceResearch';
 import { findCatalogSuggestions } from '@/lib/priceCatalogClient';
+import { readPcaPriceResearchDraft } from '@/lib/pcaPriceResearch';
 import { priceResearchService, type PriceResearchSourceMode } from '@/services/priceResearch';
 import { marketSearchService, type MarketSearchResult } from '@/services/marketSearch';
 import { useAuth } from '@/contexts/AuthContext';
@@ -272,6 +274,9 @@ function createReportServer(): PriceResearchReportServer {
 export default function PesquisaPrecos() {
   const { userOrg } = useAuth();
   const queryClient = useQueryClient();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const consumedPcaDraft = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [researchId, setResearchId] = useState<string>();
@@ -543,6 +548,30 @@ export default function PesquisaPrecos() {
     setFilterSelectionDraft(null);
     setViewMode('wizard');
   };
+
+  // Itens marcados no PCA chegam pelo estado da navegação: abre a pesquisa já preenchida, uma única vez.
+  useEffect(() => {
+    const draft = readPcaPriceResearchDraft(location.state);
+    if (!draft || consumedPcaDraft.current) return;
+    consumedPcaDraft.current = true;
+
+    startNewResearch();
+    setObjectDescription(draft.objectDescription);
+    setInstitutionUnit(draft.institutionUnit);
+    setSourceFile(draft.sourceFile);
+    // A base local cobre só o RN no último mês; o PCA sempre traz CATMAT, então dá para consultar ao vivo.
+    setPriceSourceMode('live');
+    setItems(draft.items);
+    setItemPanelMode('curation');
+    setActiveStep(2);
+    toast.success(`${draft.items.length} item(ns) do PCA na pesquisa.`);
+
+    const withoutUnit = draft.items.filter((item) => !item.unit).length;
+    if (withoutUnit > 0) {
+      toast.info(`${withoutUnit} item(ns) sem unidade no PCA. Informe a unidade e refaça a busca para comparar os preços.`);
+    }
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location.state]);
 
   const handleInstitutionLogoFile = (file?: File) => {
     if (!file) return;

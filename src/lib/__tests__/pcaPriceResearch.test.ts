@@ -1,0 +1,125 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+
+import { mapPncpPcaItem, type PcaItem } from '@/lib/pcaCompras';
+import {
+  buildPcaPriceResearchDraft,
+  getPcaItemPriceResearchBlock,
+  readPcaPriceResearchDraft,
+} from '@/lib/pcaPriceResearch';
+import { comparablePrice } from '../../../supabase/functions/pesquisar-precos/comparablePrice';
+
+function pcaItem(patch: Partial<PcaItem>): PcaItem {
+  const base = mapPncpPcaItem({
+    cnpj: '10877412000168',
+    codigoUnidade: '158366',
+    anoPca: 2027,
+    numeroItem: 1,
+    classificacaoCatalogoId: 1,
+    grupoContratacaoCodigo: '158366-2/2027',
+    grupoContratacaoNome: 'Insumos para unidade industrial',
+  });
+  return {
+    ...base!,
+    codigoItemCatalogo: '461092',
+    nomePdmMaterial: 'SAL',
+    descricaoItemCatalogo: 'TIPO: REFINADO',
+    quantidadeItem: 300,
+    valorUnitarioItem: 2,
+    siglaUnidadeFornecimento: 'KG',
+    nomeUnidadeFornecimento: 'KG',
+    ...patch,
+  };
+}
+
+const context = { ano: 2027, campusNome: 'Currais Novos', codigoUasg: '158366' };
+
+describe('pcaPriceResearch', () => {
+  it('só aceita material com CATMAT e quantidade', () => {
+    expect(getPcaItemPriceResearchBlock(pcaItem({}))).toBeNull();
+    expect(getPcaItemPriceResearchBlock(pcaItem({ tipoItem: 'S' }))).toMatch(/materiais/);
+    expect(getPcaItemPriceResearchBlock(pcaItem({ codigoItemCatalogo: null }))).toMatch(/CATMAT/);
+    expect(getPcaItemPriceResearchBlock(pcaItem({ quantidadeItem: 0 }))).toMatch(/quantidade/);
+  });
+
+  it('monta a pesquisa com nome do material, origem e campus', () => {
+    const draft = buildPcaPriceResearchDraft([pcaItem({})], context);
+    expect(draft).toMatchObject({
+      objectDescription: 'Insumos para unidade industrial',
+      institutionUnit: 'Campus Currais Novos',
+      sourceFile: 'PCA 2027 (UASG 158366) - contratação 158366-2/2027',
+    });
+    expect(draft.items[0]).toMatchObject({
+      description: 'SAL, TIPO: REFINADO',
+      catalogType: 'material',
+      catalogCode: '461092',
+      quantity: 300,
+      unit: 'KG',
+      targetCapacity: 1,
+      targetMeasureUnit: 'KG',
+      referenceUnitCost: 2,
+      searchStatus: 'idle',
+    });
+  });
+
+  it('soma itens de mesmo CATMAT e unidade e mantém separados os de unidade diferente', () => {
+    const draft = buildPcaPriceResearchDraft([
+      pcaItem({ key: 'a' }),
+      pcaItem({ key: 'b', quantidadeItem: 100, valorUnitarioItem: 6, grupoContratacaoCodigo: '158366-3/2027' }),
+      pcaItem({ key: 'c', siglaUnidadeFornecimento: 'FR', nomeUnidadeFornecimento: 'Frasco 20 ML' }),
+      pcaItem({ key: 'd', siglaUnidadeFornecimento: 'FR', nomeUnidadeFornecimento: 'Frasco 10 ML' }),
+      pcaItem({ key: 'e', tipoItem: 'S' }),
+    ], context);
+    expect(draft.items).toHaveLength(3);
+    expect(draft.items[0]).toMatchObject({ quantity: 400, referenceUnitCost: 3 });
+    expect(draft.items[1]).toMatchObject({ unit: 'FR', targetCapacity: 20, targetMeasureUnit: 'ML', itemNumber: '2' });
+    expect(draft.sourceFile).toContain('158366-2/2027, 158366-3/2027');
+  });
+
+  it('não inventa unidade quando o PCA não informa', () => {
+    const draft = buildPcaPriceResearchDraft(
+      [pcaItem({ siglaUnidadeFornecimento: null, nomeUnidadeFornecimento: null })],
+      context,
+    );
+    expect(draft.items[0]).toMatchObject({ unit: '', targetCapacity: null, targetMeasureUnit: null });
+  });
+
+  it('ignora estado de navegação que não veio do PCA', () => {
+    expect(readPcaPriceResearchDraft(null)).toBeNull();
+    expect(readPcaPriceResearchDraft({ from: '/pca' })).toBeNull();
+    const draft = buildPcaPriceResearchDraft([pcaItem({})], context);
+    expect(readPcaPriceResearchDraft({ pcaPriceResearch: draft })).toEqual(draft);
+  });
+});
+
+describe('comparablePrice (pesquisar-precos)', () => {
+  const unidade = { unit: 'UN', targetCapacity: 1, targetMeasureUnit: 'UN' };
+
+  it('trata capacidade 0 de unidade simples como 1 (formato real do Compras.gov.br)', () => {
+    expect(comparablePrice(unidade, {
+      precoUnitario: 74.02,
+      siglaUnidadeFornecimento: 'UN',
+      capacidadeUnidadeFornecimento: 0,
+      siglaUnidadeMedida: null,
+      nomeUnidadeMedida: null,
+    })).toEqual({ price: 74.02, compatible: true });
+  });
+
+  it('mantém incompatível o pacote com medida e capacidade desconhecida', () => {
+    expect(comparablePrice({ unit: 'KG', targetCapacity: 1, targetMeasureUnit: 'KG' }, {
+      precoUnitario: 10,
+      siglaUnidadeFornecimento: 'PCT',
+      capacidadeUnidadeFornecimento: 0,
+      siglaUnidadeMedida: 'KG',
+    }).compatible).toBe(false);
+  });
+
+  it('converte a capacidade informada', () => {
+    expect(comparablePrice({ unit: 'KG', targetCapacity: 1, targetMeasureUnit: 'KG' }, {
+      precoUnitario: 10,
+      siglaUnidadeFornecimento: 'PCT',
+      capacidadeUnidadeFornecimento: 500,
+      siglaUnidadeMedida: 'G',
+    })).toEqual({ price: 20, compatible: true });
+  });
+});
