@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { PriceResearchCandidate } from '@/lib/priceResearch';
 import { rankServiceEntries } from '@/lib/priceCatalog';
-import { buildSimilarCandidates, type SimilarSearch, type SimilarVerdict } from '@/lib/similarPrices';
+import { buildSimilarCandidates, isServiceUnrecognized, type SimilarSearch, type SimilarVerdict } from '@/lib/similarPrices';
 import { buildReviewPrompt, sanitizeReviewGroups } from '../../../supabase/functions/pesquisar-precos/similarMaterials';
 import { chooseServiceUnit, serviceUnitOptions, shortlistServices } from '../../../supabase/functions/pesquisar-precos/similarServices';
 
@@ -65,20 +65,23 @@ describe('preços de serviço depois da avaliação', () => {
   });
   const says = (...verdicts: SimilarVerdict['verdict'][]) => verdicts.map((verdict, index) => ({ catalogCode: String(index + 1), verdict, reason: 'motivo' }));
 
-  it('marca só o mesmo serviço com preço na faixa dos demais', () => {
+  it('marca tudo o que o Gemini aceitou, menos preço muito longe dos demais', () => {
     const result = buildSimilarCandidates(search([270, 300, 9000, 320, 50, 80]), says('equivalent', 'equivalent', 'equivalent', 'equivalent', 'similar', 'different'));
+    expect(buildSimilarCandidates(search([270, 300, 250]), says('equivalent', 'similar', 'similar')).map(({ id, selected }) => `${id} ${selected}`)).toEqual(['p1 true', 'p2 true', 'p3 true']);
     expect(result.filter(({ selected }) => selected).map(({ id }) => id)).toEqual(['p1', 'p2', 'p4']);
-    expect(result.filter(({ selected }) => !selected).map(({ id, matchType }) => `${id} ${matchType}`)).toEqual(['p3 similar', 'p5 similar']);
-    expect(result.find(({ id }) => id === 'p3')?.exclusionReason).toMatch(/contrato inteiro/);
+    expect(result.filter(({ selected }) => !selected).map(({ id, matchType }) => `${id} ${matchType}`)).toEqual(['p3 exact', 'p5 exact']);
+    expect(result.find(({ id }) => id === 'p3')?.exclusionReason).toMatch(/muito longe/);
     expect(result.every(({ selected, exclusionReason }) => selected || exclusionReason)).toBe(true);
   });
 
-  it('sem avaliação, ou sem nada reconhecido, deixa os mais próximos a conferir', () => {
+  it('sem avaliação, ou sem nada reconhecido, marca os de descrição mais próxima', () => {
     for (const verdicts of [null, says('different', 'different')]) {
       const result = buildSimilarCandidates(search([270, 300]), verdicts);
       expect(result).toHaveLength(2);
-      expect(result.some(({ selected }) => selected)).toBe(false);
+      expect(result.every(({ selected }) => selected)).toBe(true);
     }
+    expect(isServiceUnrecognized({ kind: 'service' }, says('different', 'different'))).toBe(true);
+    expect(isServiceUnrecognized({ kind: 'service' }, undefined)).toBe(false);
   });
 
   it('explica ao Gemini que os candidatos são compras do mesmo CATSER', () => {

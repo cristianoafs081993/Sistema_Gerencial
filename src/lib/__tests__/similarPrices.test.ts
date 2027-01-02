@@ -63,19 +63,20 @@ describe('avaliação em grupo pelo Gemini', () => {
 
 describe('buildSimilarCandidates', () => {
   const material = (catalogCode: string, score: number) => ({
-    catalogCode, description: '', score, differences: ['cor azul (pedido: verde)'], candidates: [{ id: catalogCode, selected: true } as never],
+    catalogCode, description: '', score, differences: ['cor azul (pedido: verde)'], candidates: [{ id: catalogCode, comparableUnitPrice: 10, selected: false } as never],
   });
   const search: SimilarSearch = { target: '', materials: [material('1', 0.9), material('2', 0.4)] };
 
   it('segue o Gemini quando há avaliação', () => {
     const result = buildSimilarCandidates(search, [{ catalogCode: '2', verdict: 'equivalent', reason: 'Igual' }]);
-    expect(result.map(({ id, matchType, selected }) => ({ id, matchType, selected }))).toEqual([{ id: '2', matchType: 'equivalent', selected: false }]);
+    expect(result.map(({ id, matchType, selected }) => ({ id, matchType, selected }))).toEqual([{ id: '2', matchType: 'equivalent', selected: true }]);
   });
 
   it('sem avaliação, mostra só os mais próximos, com motivo', () => {
     const result = buildSimilarCandidates(search, null);
     expect(result.map((candidate) => candidate.id)).toEqual(['1']);
-    expect(result[0].exclusionReason).toContain('cor azul');
+    expect(result[0]).toMatchObject({ selected: true, exclusionReason: '' });
+    expect(result[0].aiReason).toContain('cor azul');
   });
 });
 
