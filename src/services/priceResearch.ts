@@ -21,6 +21,7 @@ export type PriceResearchSearchItem = Pick<
   | 'unit'
   | 'targetCapacity'
   | 'targetMeasureUnit'
+  | 'referenceUnitCost'
 >;
 
 export type PriceResearchSourceMode = 'local' | 'live';
@@ -40,7 +41,7 @@ export type PriceResearchSearchResult = {
   candidates: PriceResearchCandidate[];
   /** Materiais do mesmo PDM, quando o CATMAT exato tem menos de três preços comparáveis. */
   similar?: SimilarSearch;
-  packaging?: { capacity: number | null; measureUnit: string | null; options: PackagingOption[] };
+  packaging?: { /** Só em serviço: a unidade comparada. */ unit?: string; capacity: number | null; measureUnit: string | null; options: PackagingOption[] };
   error?: string;
 };
 
@@ -224,8 +225,9 @@ export const priceResearchService = {
   async reviewSimilar(groups: Array<{ localId: string } & SimilarSearch>): Promise<Map<string, SimilarVerdict[]>> {
     const reviews = new Map<string, SimilarVerdict[]>();
     for (let index = 0; index < groups.length; index += SIMILAR_REVIEW_BATCH) {
-      const batch = groups.slice(index, index + SIMILAR_REVIEW_BATCH).map(({ localId, target, materials }) => ({
+      const batch = groups.slice(index, index + SIMILAR_REVIEW_BATCH).map(({ localId, kind, target, materials }) => ({
         localId,
+        kind,
         target,
         materials: materials.map(({ catalogCode, description }) => ({ catalogCode, description })),
       }));

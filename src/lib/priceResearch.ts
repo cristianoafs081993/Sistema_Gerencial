@@ -61,7 +61,10 @@ export type PriceResearchCandidate = {
   unitCompatible: boolean;
   aiScore: number;
   aiReason: string;
-  /** exact = mesmo CATMAT; equivalent e similar são outros CATMATs do mesmo PDM, a conferir. */
+  /**
+   * exact = mesmo CATMAT ou mesmo serviço; equivalent e similar ficam a conferir: outros CATMATs do
+   * mesmo PDM ou, em serviço, compras do mesmo CATSER que podem ser outra coisa.
+   */
   matchType?: 'exact' | 'equivalent' | 'similar';
   selected: boolean;
   exclusionReason: string;
@@ -117,9 +120,9 @@ export type PriceResearchItem = {
   catalogMatchStatus?: 'idle' | 'searching' | 'success' | 'error';
   catalogSuggestions?: PriceCatalogSuggestion[];
   catalogMatchError?: string;
-  /** Classe do material no PCA, quando ele não traz o CATMAT. Limita a sugestão de códigos. */
+  /** Classe do material ou serviço no PCA, quando ele não traz o código. Limita a sugestão de códigos. */
   catalogClass?: string;
-  /** Embalagens encontradas quando a unidade do item não diz o conteúdo (CX, FR, RO...). */
+  /** Embalagens encontradas quando a unidade do item não diz o conteúdo (CX, FR, RO...) ou, em serviço, as formas de cobrança. */
   packagingOptions?: import('@/lib/similarPrices').PackagingOption[];
   marketSearchTerm?: string;
   marketSearchResults?: import('@/services/marketSearch').MarketSearchResult[];

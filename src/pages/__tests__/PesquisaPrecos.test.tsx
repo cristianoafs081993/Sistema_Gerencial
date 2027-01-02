@@ -241,6 +241,46 @@ describe('PesquisaPrecos', () => {
     expect(mockedService.search).toHaveBeenCalledTimes(1);
   });
 
+  it('em serviço, marca só o mesmo serviço e refaz a busca com a descrição informada', async () => {
+    const purchase = (id: string, supplierName: string) => ({
+      catalogCode: id, description: supplierName, score: 1, differences: [],
+      candidates: [{ ...candidate, id, purchaseItemId: id, supplierName, selected: false }],
+    });
+    mockedService.search.mockResolvedValue([{
+      localId: 'pca-1',
+      candidates: [],
+      similar: { kind: 'service', target: 'ARBITRAGEM', materials: [purchase('1', 'Mesmo serviço'), purchase('2', 'Serviço incerto')] },
+      packaging: { unit: 'UN', capacity: 1, measureUnit: 'UN', options: [{ unit: 'UN', capacity: 1, measureUnit: 'UN', count: 9 }] },
+    }]);
+    mockedService.reviewSimilar.mockResolvedValue(new Map([['pca-1', [
+      { catalogCode: '1', verdict: 'equivalent', reason: 'Por jogo' },
+      { catalogCode: '2', verdict: 'similar', reason: 'Não diz a modalidade' },
+    ]]]));
+    renderPage({
+      pcaPriceResearch: {
+        kind: 'pca-price-research', objectDescription: 'Eventos', institutionUnit: 'Campus Currais Novos', sourceFile: 'PCA 2027',
+        items: [{ ...importedItem, localId: 'pca-1', catalogType: 'service', catalogCode: '15067', description: 'ARBITRAGEM', unit: '', targetCapacity: null, targetMeasureUnit: null }],
+      },
+    });
+
+    fireEvent.click(await screen.findByText('1 parecida a conferir'));
+    expect(screen.getByRole('checkbox', { name: 'Usar preço 1' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Usar preço 2' })).not.toBeChecked();
+    expect(mockedService.reviewSimilar).toHaveBeenCalledWith([expect.objectContaining({ kind: 'service' })]);
+
+    fireEvent.change(screen.getByLabelText('O que será contratado'), { target: { value: 'Arbitragem de futsal' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar de novo' }));
+    await waitFor(() => {
+      expect(mockedService.search).toHaveBeenLastCalledWith(
+        [expect.objectContaining({ description: 'Arbitragem de futsal', catalogCode: '15067', unit: 'UN' })],
+        expect.any(Object),
+        expect.objectContaining({ sourceMode: 'live' }),
+      );
+    });
+    mockedService.reviewSimilar.mockReset();
+    mockedService.reviewSimilar.mockResolvedValue(new Map());
+  }, 15000);
+
   it('importa a planilha e pesquisa até 15 referências oficiais', async () => {
     const { container } = renderPage();
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;

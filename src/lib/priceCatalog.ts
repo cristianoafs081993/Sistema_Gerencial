@@ -210,6 +210,52 @@ export function filterCatalogEntriesByClass(entries: CompactCatalogEntry[], clas
   return entries.filter(([, , context]) => normalizeCatalogText(context.split(' > ')[1]) === target);
 }
 
+/**
+ * O CATSER guarda a classe no primeiro trecho do contexto e perdeu as letras acentuadas
+ * ("SERVI¿S DE MANUTEN¿O"): cada "¿" vale de uma a três letras.
+ */
+export function filterServiceEntriesByClass(entries: CompactCatalogEntry[], className: string) {
+  const target = className.replace(/\s+/g, ' ').trim().toUpperCase();
+  const matches = new Map<string, boolean>();
+  return entries.filter(([, , context]) => {
+    const name = context.split(' > ')[0].replace(/\s+/g, ' ').trim().toUpperCase();
+    if (!matches.has(name)) {
+      const pattern = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/¿+/g, '.{1,3}');
+      matches.set(name, new RegExp(`^${pattern}$`).test(target));
+    }
+    return matches.get(name);
+  });
+}
+
+/** Palavras do dia a dia que o CATSER escreve de outro jeito. */
+const SERVICE_SYNONYMS: Record<string, string> = {
+  aluguel: 'locacao', alugar: 'locacao', conserto: 'manutencao', reparo: 'manutencao', consertar: 'manutencao',
+  onibus: 'veiculo', van: 'veiculo', carro: 'veiculo', coffee: 'buffet', tenda: 'cobertura', toldo: 'cobertura',
+};
+
+/** Mais códigos que em material: as descrições são curtas e a classe inteira cabe na avaliação. */
+const MAX_SERVICE_SUGGESTIONS = 60;
+
+/**
+ * O CATSER tem poucos códigos e nomes genéricos ("coffee break" é BUFFET), então a busca por texto
+ * sozinha falha: entram também os códigos da classe informada no PCA.
+ */
+export function rankServiceEntries(description: string, entries: CompactCatalogEntry[], className?: string) {
+  const query = normalizeCatalogText(description).split(' ')
+    .map((word) => SERVICE_SYNONYMS[canonicalToken(word)] ?? SERVICE_SYNONYMS[word] ?? word).join(' ');
+  const inClass = className ? filterServiceEntriesByClass(entries, className) : [];
+  const suggestions = new Map<string, PriceCatalogSuggestion>();
+  const add = (suggestion: PriceCatalogSuggestion) => {
+    if (!suggestions.has(suggestion.code)) suggestions.set(suggestion.code, suggestion);
+  };
+  rankCatalogEntries(query, 'service', inClass, MAX_SERVICE_SUGGESTIONS).forEach(add);
+  rankCatalogEntries(query, 'service', entries, 20).forEach(add);
+  for (const [code, text, context] of inClass) {
+    add({ code, catalogType: 'service', description: text, context, score: 0, reason: 'Mesma classe do PCA.' });
+  }
+  return [...suggestions.values()].slice(0, MAX_SERVICE_SUGGESTIONS);
+}
+
 export async function findCatalogSuggestionsDirect(
   description: string,
   catalogType: PriceCatalogType,
@@ -217,6 +263,7 @@ export async function findCatalogSuggestionsDirect(
   className?: string,
 ) {
   const catalog = await loadCatalog(catalogType);
+  if (catalogType === 'service') return rankServiceEntries(description, catalog.entries, className);
   if (className) {
     const inClass = rankCatalogEntries(description, catalogType, filterCatalogEntriesByClass(catalog.entries, className), limit);
     // A classe do PCA pode estar errada ou ser "ITENS DIVERSOS": sem nada bom nela, vale o catálogo inteiro.

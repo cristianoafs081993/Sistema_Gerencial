@@ -5,6 +5,7 @@ import { mapPncpPcaItem, type PcaItem } from '@/lib/pcaCompras';
 import {
   buildPcaPriceResearchDraft,
   getPcaItemPriceResearchBlock,
+  getServicePriceNote,
   needsProductDescription,
   readPcaPriceResearchDraft,
 } from '@/lib/pcaPriceResearch';
@@ -36,9 +37,10 @@ function pcaItem(patch: Partial<PcaItem>): PcaItem {
 const context = { ano: 2027, campusNome: 'Currais Novos', codigoUasg: '158366' };
 
 describe('pcaPriceResearch', () => {
-  it('aceita material; com CATMAT exige quantidade', () => {
+  it('aceita material e serviço; com código exige quantidade', () => {
     expect(getPcaItemPriceResearchBlock(pcaItem({}))).toBeNull();
-    expect(getPcaItemPriceResearchBlock(pcaItem({ tipoItem: 'S' }))).toMatch(/materiais/);
+    expect(getPcaItemPriceResearchBlock(pcaItem({ tipoItem: 'S', codigoItemCatalogo: '12807' }))).toBeNull();
+    expect(getPcaItemPriceResearchBlock(pcaItem({ tipoItem: null }))).toMatch(/material ou serviço/);
     expect(getPcaItemPriceResearchBlock(pcaItem({ codigoItemCatalogo: null, quantidadeItem: 0 }))).toBeNull();
     expect(getPcaItemPriceResearchBlock(pcaItem({ quantidadeItem: 0 }))).toMatch(/quantidade/);
   });
@@ -69,7 +71,6 @@ describe('pcaPriceResearch', () => {
       pcaItem({ key: 'b', quantidadeItem: 100, valorUnitarioItem: 6, grupoContratacaoCodigo: '158366-3/2027' }),
       pcaItem({ key: 'c', siglaUnidadeFornecimento: 'FR', nomeUnidadeFornecimento: 'Frasco 20 ML' }),
       pcaItem({ key: 'd', siglaUnidadeFornecimento: 'FR', nomeUnidadeFornecimento: 'Frasco 10 ML' }),
-      pcaItem({ key: 'e', tipoItem: 'S' }),
     ], context);
     expect(draft.items).toHaveLength(3);
     expect(draft.items[0]).toMatchObject({ quantity: 400, referenceUnitCost: 3 });
@@ -85,6 +86,29 @@ describe('pcaPriceResearch', () => {
     expect(needsProductDescription(draft.items[0])).toBe(true);
     expect(needsProductDescription({ ...draft.items[0], description: 'Garrafa térmica 1 L' })).toBe(false);
     expect(needsProductDescription(draft.items[1])).toBe(false);
+  });
+
+  it('leva serviços sem definir a unidade comparada e só soma os de mesmo valor', () => {
+    const stand = { tipoItem: 'S' as const, codigoItemCatalogo: '13099', nomePdmMaterial: null, descricaoItemCatalogo: 'LOCACAO DE STANDS', siglaUnidadeFornecimento: 'UN', nomeUnidadeFornecimento: 'UNIDADE', quantidadeItem: 10 };
+    const draft = buildPcaPriceResearchDraft([
+      pcaItem({ key: 'a', ...stand, valorUnitarioItem: 900 }),
+      pcaItem({ key: 'b', ...stand, valorUnitarioItem: 900 }),
+      pcaItem({ key: 'c', ...stand, valorUnitarioItem: 5000 }),
+      pcaItem({ key: 'd', tipoItem: 'S', codigoItemCatalogo: null, nomePdmMaterial: null, descricaoItemCatalogo: 'SERVIÇOS DE FORNECIMENTO DE COMIDA', nomeClasseServico: 'SERVIÇOS DE FORNECIMENTO DE COMIDA', quantidadeItem: 0 }),
+    ], context);
+    expect(draft.items.map((item) => item.quantity)).toEqual([20, 10, 0]);
+    expect(draft.items[0]).toMatchObject({ catalogType: 'service', catalogCode: '13099', referenceUnitCost: 900, targetCapacity: null, targetMeasureUnit: null });
+    expect(draft.items[2]).toMatchObject({ catalogType: 'service', catalogCode: '', catalogClass: 'SERVIÇOS DE FORNECIMENTO DE COMIDA' });
+    expect(needsProductDescription(draft.items[2])).toBe(true);
+  });
+
+  it('avisa quando preço de outros órgãos não é a referência principal', () => {
+    const note = (description: string, unit = '', catalogType: 'service' | 'material' = 'service') => getServicePriceNote({ description, unit, catalogType });
+    expect(note('OBRAS CIVIS PÚBLICAS ( CONSTRUÇÃO )')).toMatch(/engenharia/);
+    expect(note('PRESTAÇÃO DE SERVIÇOS DE MOTORISTA')).toMatch(/IN 5\/2017/);
+    expect(note('ENERGIA ELÉTRICA - FORNECIMENTO MERCADO REGULADO')).toMatch(/tarifa/);
+    expect(note('BUFFET')).toBeNull();
+    expect(note('MANUAL DE OBRAS', '', 'material')).toBeNull();
   });
 
   it('não inventa unidade quando o PCA não informa', () => {

@@ -91,7 +91,7 @@ import {
 } from '@/lib/priceResearch';
 import { findCatalogSuggestions } from '@/lib/priceCatalogClient';
 import type { PriceCatalogSuggestion } from '@/lib/priceCatalog';
-import { needsProductDescription, readPcaPriceResearchDraft } from '@/lib/pcaPriceResearch';
+import { getServicePriceNote, needsProductDescription, readPcaPriceResearchDraft } from '@/lib/pcaPriceResearch';
 import { buildSimilarCandidates, formatPackaging, type PackagingOption, type SimilarSearch } from '@/lib/similarPrices';
 import { priceResearchService, type PriceResearchSourceMode } from '@/services/priceResearch';
 import { marketSearchService, type MarketSearchResult } from '@/services/marketSearch';
@@ -214,7 +214,7 @@ function isOfficialCandidate(candidate: PriceResearchCandidate) {
   return candidate.sourceType === 'compras_gov_precos';
 }
 
-/** Preço de outro CATMAT do mesmo PDM: entra desmarcado até alguém conferir. */
+/** Preço de outro CATMAT do mesmo PDM, ou de serviço não confirmado: entra desmarcado até alguém conferir. */
 function isSimilarCandidate(candidate: PriceResearchCandidate) {
   return candidate.matchType === 'equivalent' || candidate.matchType === 'similar';
 }
@@ -575,9 +575,9 @@ export default function PesquisaPrecos() {
     toast.success(`${draft.items.length} item(ns) do PCA na pesquisa.`);
 
     const withoutCode = draft.items.filter((item) => !item.catalogCode).length;
-    if (withoutCode > 0) toast.info(`${withoutCode} item(ns) sem CATMAT no PCA. Informe o produto em cada um para ver os códigos sugeridos.`);
+    if (withoutCode > 0) toast.info(`${withoutCode} item(ns) sem código no PCA. Diga o que é cada um para ver os códigos sugeridos.`);
 
-    const withoutUnit = draft.items.filter((item) => item.catalogCode && !item.unit).length;
+    const withoutUnit = draft.items.filter((item) => item.catalogType === 'material' && item.catalogCode && !item.unit).length;
     if (withoutUnit > 0) {
       toast.info(`${withoutUnit} item(ns) sem unidade no PCA. Usei a unidade mais comum nas compras; confira em cada item.`);
     }
@@ -1249,7 +1249,7 @@ export default function PesquisaPrecos() {
     });
     try {
       await new Promise((resolve) => window.setTimeout(resolve, 0));
-      const suggestions = item.catalogClass && item.catalogType === 'material'
+      const suggestions = item.catalogClass
         ? await findCatalogSuggestions(item.description, item.catalogType, 50, item.catalogClass)
         : await findCatalogSuggestions(item.description, item.catalogType);
       updateItem(item.localId, {
@@ -1277,16 +1277,16 @@ export default function PesquisaPrecos() {
     for (const item of targetItems) {
       if (needsProductDescription(item)) {
         updateItem(item.localId, {
-          catalogMatchError: `O PCA só informa a classe "${item.catalogClass}". Escreva na descrição qual é o produto e busque de novo.`,
+          catalogMatchError: `O PCA só informa a classe "${item.catalogClass}". Escreva na descrição qual é o ${item.catalogType === 'service' ? 'serviço' : 'produto'} e busque de novo.`,
         });
         continue;
       }
       const suggestions = await findSuggestionsByText(item);
-      if (item.catalogType === 'material' && suggestions.length > 1) {
+      if (suggestions.length > 1) {
         groups.push({
           localId: item.localId,
           target: item.description,
-          materials: suggestions.slice(0, 30).map(({ code, description }) => ({ catalogCode: code, description })),
+          materials: suggestions.slice(0, item.catalogType === 'service' ? 60 : 30).map(({ code, description }) => ({ catalogCode: code, description })),
         });
       }
     }
@@ -1323,7 +1323,7 @@ export default function PesquisaPrecos() {
     });
   };
 
-  /** Uma linha do PCA sem CATMAT pode valer por vários produtos da mesma classe. */
+  /** Uma linha do PCA sem código pode valer por vários produtos ou serviços da mesma classe. */
   const addSuggestionAsItem = (item: PriceResearchItem, suggestion: PriceCatalogSuggestion) => {
     setItems((current) => [...current, {
       ...item,
@@ -1434,7 +1434,7 @@ export default function PesquisaPrecos() {
             searchStatus: result?.error ? 'error' : 'success',
             searchError: result?.error,
             ...(result?.packaging && {
-              unit: item.unit || result.packaging.options[0].unit,
+              unit: result.packaging.unit ?? (item.unit || result.packaging.options[0].unit),
               targetCapacity: result.packaging.capacity,
               targetMeasureUnit: result.packaging.measureUnit,
               packagingOptions: result.packaging.options,
@@ -1477,10 +1477,10 @@ export default function PesquisaPrecos() {
 
       if (pendingSimilar.length > 0) {
         const reviews = await priceResearchService
-          .reviewSimilar(pendingSimilar.map(({ item, target, materials }) => ({ localId: item.localId, target, materials })))
+          .reviewSimilar(pendingSimilar.map(({ item, kind, target, materials }) => ({ localId: item.localId, kind, target, materials })))
           .catch(() => new Map<string, never>());
-        const completed = await resolveDirectPncpLinks(pendingSimilar.map(({ item, target, materials }) => {
-          const similar = buildSimilarCandidates({ target, materials }, reviews.get(item.localId) ?? null);
+        const completed = await resolveDirectPncpLinks(pendingSimilar.map(({ item, kind, target, materials }) => {
+          const similar = buildSimilarCandidates({ kind, target, materials }, reviews.get(item.localId) ?? null);
           const candidates = [...item.candidates, ...similar];
           totalFound += similar.length;
           return candidates.length > 0 ? { ...item, candidates } : {
@@ -1492,7 +1492,7 @@ export default function PesquisaPrecos() {
         const completedById = new Map(completed.map((item) => [item.localId, withAdjustment(item)]));
         setItems((current) => current.map((x) => completedById.get(x.localId) ?? x));
         if (reviews.size < pendingSimilar.length) {
-          toast.info('O Gemini não avaliou todos os materiais parecidos. Nesses itens, mostrei só os de características mais próximas.');
+          toast.info('O Gemini não avaliou todos os itens. Nesses, deixei os preços mais parecidos desmarcados para você conferir.');
         }
       }
 
@@ -2871,8 +2871,8 @@ export default function PesquisaPrecos() {
                           const selectedCount = candidates.filter((c) => c.selected).length;
                           const isSufficient = selectedCount >= 3;
                           const missing = [
-                            needsProductDescription(item) && 'o produto',
-                            item.catalogClass && !item.catalogCode && 'o CATMAT',
+                            needsProductDescription(item) && (item.catalogType === 'service' ? 'o serviço' : 'o produto'),
+                            item.catalogClass && !item.catalogCode && (item.catalogType === 'service' ? 'o CATSER' : 'o CATMAT'),
                             item.catalogClass && item.quantity <= 0 && 'a quantidade',
                           ].filter(Boolean);
                           const similarToReview = isSufficient ? 0 : candidates.filter((c) => isSimilarCandidate(c) && !c.selected).length;
@@ -2888,6 +2888,11 @@ export default function PesquisaPrecos() {
                               <td className="py-3.5 px-4 text-center font-bold text-text-primary">{item.itemNumber}</td>
                               <td className="py-3.5 px-4 font-medium text-text-secondary leading-normal">
                                 {item.description}
+                                {item.catalogType === 'service' && Boolean(item.referenceUnitCost) && (
+                                  <span className="block text-[11px] text-text-muted">
+                                    No PCA: {item.quantity.toLocaleString('pt-BR')} × {formatCurrency(item.referenceUnitCost ?? 0)}
+                                  </span>
+                                )}
                                 {missing.length > 0 && (
                                   <button
                                     type="button"
@@ -3743,7 +3748,7 @@ export default function PesquisaPrecos() {
                                 </Button>
                                 <span className="font-ui text-xs font-semibold text-text-muted">
                                   {exactOfficialCandidates.length} {exactOfficialCandidates.length === 1 ? 'preço do item' : 'preços do item'}
-                                  {similarOfficialCandidates.length > 0 ? ` · ${similarOfficialCandidates.length} de materiais parecidos` : ''}
+                                  {similarOfficialCandidates.length > 0 ? ` · ${similarOfficialCandidates.length} ${selectedItem.catalogType === 'service' ? 'a conferir' : 'de materiais parecidos'}` : ''}
                                   {hasActiveSearchFilters ? ` · filtro mostra ${filteredOfficialCandidates.length} de ${selectedOfficialCandidates.length}` : ''}
                                 </span>
                               </div>
@@ -3835,9 +3840,39 @@ export default function PesquisaPrecos() {
                               </FilterPanel>
                             </div>
                           )}
+                          {selectedItem.catalogType === 'service' && (
+                            <form
+                              key={`${selectedItem.localId}-${selectedItem.description}`}
+                              className="space-y-1.5"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                const description = String(new FormData(event.currentTarget).get('service') ?? '').trim();
+                                if (description) void searchPrices([{ ...selectedItem, description }], 'live');
+                              }}
+                            >
+                              <Label htmlFor="service-description" className="text-xs">O que será contratado</Label>
+                              <div className="flex flex-col gap-2 sm:flex-row">
+                                <Input
+                                  id="service-description"
+                                  name="service"
+                                  defaultValue={selectedItem.description}
+                                  className="h-9 text-sm sm:flex-1"
+                                />
+                                <Button type="submit" size="sm" variant="outline" className="h-9 text-xs" disabled={isSearching}>
+                                  Buscar de novo
+                                </Button>
+                              </div>
+                              <p className="text-xs text-text-muted">
+                                Quanto mais específico, melhor a comparação. Ex.: "Arbitragem de futsal, por jogo".
+                              </p>
+                              {getServicePriceNote(selectedItem) && (
+                                <p className="text-xs text-text-secondary">{getServicePriceNote(selectedItem)}</p>
+                              )}
+                            </form>
+                          )}
                           {(selectedItem.packagingOptions?.length ?? 0) > 0 && (
                             <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
-                              <span>Embalagem comparada:</span>
+                              <span>{selectedItem.catalogType === 'service' ? 'Unidade comparada:' : 'Embalagem comparada:'}</span>
                               {selectedItem.packagingOptions?.map((option) => {
                                 const isCurrent = option.capacity === selectedItem.targetCapacity && option.measureUnit === selectedItem.targetMeasureUnit;
                                 return (
@@ -3855,6 +3890,9 @@ export default function PesquisaPrecos() {
                                   </Button>
                                 );
                               })}
+                              {selectedItem.catalogType === 'service' && /(^M[EÊ]S|\/M(ÊS)?)$/i.test(selectedItem.unit) && (
+                                <span className="w-full text-text-muted">Preço de um mês. Para o ano inteiro, multiplique a quantidade por 12.</span>
+                              )}
                             </div>
                           )}
                           <div className="overflow-x-auto rounded-radius-xl border border-border-default bg-surface-card">
@@ -3934,7 +3972,11 @@ export default function PesquisaPrecos() {
                                   <TableRow className="bg-surface-subtle/60 hover:bg-surface-subtle/60">
                                     <TableCell colSpan={columnCount} className="px-3 py-2 font-ui text-xs text-text-secondary">
                                       <p className="sticky left-3 w-fit max-w-[calc(100vw-6rem)] whitespace-normal">
-                                        <strong className="text-text-primary">Materiais parecidos.</strong> Poucos preços no CATMAT exato. Marque só os que servem para o seu item.
+                                        {selectedItem.catalogType === 'service' ? (
+                                          <><strong className="text-text-primary">A conferir.</strong> Mesmo CATSER, mas pode ser outro serviço. Marque só os que servem para o seu item.</>
+                                        ) : (
+                                          <><strong className="text-text-primary">Materiais parecidos.</strong> Poucos preços no CATMAT exato. Marque só os que servem para o seu item.</>
+                                        )}
                                       </p>
                                     </TableCell>
                                   </TableRow>
@@ -3968,7 +4010,7 @@ export default function PesquisaPrecos() {
                                         />
                                       )}
                                       <div className="space-y-1.5 flex-1">
-                                        {isSimilar && (
+                                        {isSimilar && selectedItem.catalogType === 'material' && (
                                           <Badge variant="outline" className="text-[10px]">
                                             {candidate.matchType === 'equivalent' ? 'Equivalente' : 'Similar'}
                                           </Badge>

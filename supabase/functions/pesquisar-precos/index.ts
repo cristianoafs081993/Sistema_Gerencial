@@ -17,6 +17,7 @@ import {
   sanitizeReviewGroups,
   shortlistMaterials,
 } from './similarMaterials.ts';
+import { chooseServiceUnit, serviceUnit, serviceUnitOptions, shortlistServices } from './similarServices.ts';
 
 const COMPRAS_API_BASE = 'https://dadosabertos.compras.gov.br';
 const DEFAULT_LIMIT = 100;
@@ -41,6 +42,7 @@ type SearchItem = {
   unit: string;
   targetCapacity: number | null;
   targetMeasureUnit: string | null;
+  referenceUnitCost?: number | null;
 };
 
 type PriceApiRow = Record<string, unknown>;
@@ -774,10 +776,49 @@ async function searchSimilar(requested: SearchItem, filters: SearchFilters) {
 
 type SimilarSearch = NonNullable<Awaited<ReturnType<typeof searchSimilar>>>;
 
+/** O mesmo CATSER reúne serviços diferentes: as compras voltam para avaliação, nenhuma já marcada. */
+async function searchServiceLive(requested: SearchItem, filters: SearchFilters) {
+  const sourceUrl = buildPriceApiUrl(requested, 500, filters);
+  const allRows = (await fetchJson(sourceUrl)).resultado ?? [];
+  const options = serviceUnitOptions(allRows);
+  const unit = chooseServiceUnit(requested, allRows, options);
+  const item = { ...requested, unit, targetCapacity: 1, targetMeasureUnit: unit };
+  const rows = allRows.filter((row) => {
+    if (serviceUnit(row) !== unit) return false;
+    const candidate = mapCandidate(item, row, sourceUrl);
+    return candidate !== null && candidateMatchesFilters(candidate, filters);
+  });
+  const materials = shortlistServices(item, rows).flatMap(({ id, description, label, score, row }) => {
+    const candidate = mapCandidate(item, row, sourceUrl);
+    return candidate ? [{
+      catalogCode: id,
+      description,
+      score,
+      differences: [],
+      candidates: [{ ...candidate, description: label, unitCompatible: true, matchType: undefined, selected: false }],
+    }] : [];
+  });
+  return {
+    localId: requested.localId,
+    candidates: [],
+    similar: materials.length > 0
+      ? { kind: 'service' as const, target: `${requested.description} | Quantidade: ${requested.quantity} ${unit}`.trim(), materials }
+      : undefined,
+    packaging: options.length > 0 ? { unit, capacity: 1, measureUnit: unit, options: options.slice(0, 5) } : undefined,
+    error: materials.length === 0
+      ? hasFilters(filters)
+        ? 'Nenhum preço deste CATSER atende aos filtros.'
+        : 'Nenhum preço homologado nos últimos 12 meses para este CATSER.'
+      : undefined,
+  };
+}
+
 async function searchOneLive(requested: SearchItem, limit: number, filters: SearchFilters = {}) {
   if (!/^\d{4,9}$/.test(requested.catalogCode)) {
     return { localId: requested.localId, candidates: [], error: 'Código CATMAT/CATSER inválido para consulta ao vivo no Compras.gov.br.' };
   }
+
+  if (requested.catalogType === 'service') return searchServiceLive(requested, filters);
 
   const sourceUrl = buildPriceApiUrl(requested, Math.max(limit, DEFAULT_LIMIT), filters);
   const response = await fetchJson(sourceUrl);
@@ -792,7 +833,7 @@ async function searchOneLive(requested: SearchItem, limit: number, filters: Sear
 
   const usable = exact.filter((candidate) => candidate.unitCompatible).length;
   let similar: SimilarSearch | null = null;
-  if (item.catalogType === 'material' && usable < MIN_EXACT_PRICES) {
+  if (usable < MIN_EXACT_PRICES) {
     try {
       similar = await searchSimilar(item, filters);
     } catch (error) {

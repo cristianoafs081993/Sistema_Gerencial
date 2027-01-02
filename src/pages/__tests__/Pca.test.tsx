@@ -114,7 +114,7 @@ describe('Pca: seleção para pesquisa de preços', () => {
     renderPage(() => true);
     fireEvent.click(await screen.findByText('Insumos para unidade industrial'));
     const sheet = await screen.findByRole('dialog');
-    expect(within(sheet).getByText(/Nenhum material desta contratação/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/Nenhum item desta contratação/)).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: 'Pesquisar preços' })).toBeDisabled();
   });
 
