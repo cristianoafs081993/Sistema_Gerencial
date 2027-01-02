@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -278,6 +279,16 @@ function createReportServer(): PriceResearchReportServer {
   };
 }
 
+/** Fica fora do conteúdo da página: ali a janela rolava junto e o "x" sumia atrás do cabeçalho no celular. */
+function ModalOverlay({ children }: { children: ReactNode }) {
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200">
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
 export default function PesquisaPrecos() {
   const { userOrg } = useAuth();
   const queryClient = useQueryClient();
@@ -329,10 +340,6 @@ export default function PesquisaPrecos() {
     if (!currentItem) return true;
     if (!currentItem.description?.trim()) {
       toast.error('A descrição do item é obrigatória.');
-      return false;
-    }
-    if (priceSourceMode === 'live' && !currentItem.catalogCode?.trim()) {
-      toast.error('O código CATMAT/CATSER é obrigatório para consulta ao vivo no Compras.gov.br.');
       return false;
     }
     return true;
@@ -1758,6 +1765,10 @@ export default function PesquisaPrecos() {
 
     // Bloquear Relatório (step 3) se houver itens sem código CATMAT/CATSER
     if (step >= 3) {
+      if (items.some((item) => !item.description?.trim())) {
+        toast.error('A descrição do item é obrigatória.');
+        return;
+      }
       const itemsWithoutCode = items.filter((item) => !item.catalogCode);
       if (itemsWithoutCode.length > 0) {
         toast.error(`Mapeamento pendente: associe um código CATMAT/CATSER para todos os ${itemsWithoutCode.length} item(ns) antes de prosseguir.`);
@@ -1997,8 +2008,8 @@ export default function PesquisaPrecos() {
 
   const renderWizardFooter = () => {
     return (
-      <div className="flex justify-between items-center w-full">
-        <div className="flex gap-2">
+      <div className="flex flex-wrap justify-between items-center gap-2 w-full">
+        <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             variant="outline"
@@ -2988,11 +2999,11 @@ export default function PesquisaPrecos() {
 
               {/* Modal de Configuração do Item */}
               {selectedItemId && selectedItem && itemPanelMode === 'config' && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200">
-                  <div className="relative w-full max-w-4xl bg-surface-card border border-border-default rounded-radius-xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+                <ModalOverlay>
+                  <div className="relative w-full max-w-4xl bg-surface-card border border-border-default rounded-radius-xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[90dvh]">
                     {/* Modal Header */}
                     <div className="px-6 py-4 border-b border-border-default flex items-center justify-between bg-surface-subtle/50">
-                      <div>
+                      <div className="min-w-0">
                         <h3 className="text-sm font-bold text-foreground">
                           Configuração do Item {selectedItem.itemNumber}
                         </h3>
@@ -3002,10 +3013,9 @@ export default function PesquisaPrecos() {
                       </div>
                       <button
                         type="button"
-                        className="h-8 w-8 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-muted hover:text-text-primary"
-                        onClick={() => {
-                          if (validateCurrentItem()) setSelectedItemId(undefined);
-                        }}
+                        aria-label="Fechar"
+                        className="h-10 w-10 shrink-0 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-muted hover:text-text-primary"
+                        onClick={() => setSelectedItemId(undefined)}
                       >
                         ✕
                       </button>
@@ -3245,7 +3255,7 @@ export default function PesquisaPrecos() {
                       </Button>
                     </div>
                   </div>
-                </div>
+                </ModalOverlay>
               )}
             </>
           )}
@@ -3255,11 +3265,11 @@ export default function PesquisaPrecos() {
 
       {/* Modal Adicionar em Lote */}
       {isBatchModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200">
+        <ModalOverlay>
           <div className="relative w-full max-w-lg bg-surface-card border border-border-default rounded-radius-xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col">
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-border-default flex items-center justify-between bg-surface-subtle/50">
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-foreground">
                   Adicionar Itens em Lote
                 </h3>
@@ -3269,7 +3279,8 @@ export default function PesquisaPrecos() {
               </div>
               <button
                 type="button"
-                className="h-8 w-8 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-muted hover:text-text-primary"
+                aria-label="Fechar"
+                className="h-10 w-10 shrink-0 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-muted hover:text-text-primary"
                 onClick={() => setIsBatchModalOpen(false)}
               >
                 ✕
@@ -3316,7 +3327,7 @@ export default function PesquisaPrecos() {
               </Button>
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* STEP 2 CURATION: curadoria panel (inline, shows when selectedItemId is set and mode is curation) */}
@@ -4825,7 +4836,7 @@ export default function PesquisaPrecos() {
         </DialogContent>
       </Dialog>
       {candidateExclusionDraft && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm animate-in fade-in duration-200">
+        <ModalOverlay>
           <div className="w-full max-w-lg rounded-radius-xl border border-border-default bg-surface-card shadow-xl animate-in zoom-in-95 duration-200">
             <div className="border-b border-border-default px-5 py-4">
               <h3 className="font-ui text-sm font-bold text-text-primary">Justificar desconsideração</h3>
@@ -4877,16 +4888,16 @@ export default function PesquisaPrecos() {
               </Button>
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* Modal de Visualização de Evidência */}
       {previewCandidate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-4xl bg-surface-card border border-border-default rounded-radius-xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+        <ModalOverlay>
+          <div className="relative w-full max-w-4xl bg-surface-card border border-border-default rounded-radius-xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[90dvh]">
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-border-default flex items-center justify-between bg-surface-subtle/50">
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-foreground capitalize animate-none">
                   Evidência de Preço — {previewCandidate.sourceLabel}
                 </h3>
@@ -4896,7 +4907,8 @@ export default function PesquisaPrecos() {
               </div>
               <button
                 type="button"
-                className="h-8 w-8 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-muted hover:text-text-primary"
+                aria-label="Fechar"
+                className="h-10 w-10 shrink-0 rounded-full p-0 flex items-center justify-center text-text-secondary hover:bg-muted hover:text-text-primary"
                 onClick={() => setPreviewCandidate(null)}
               >
                 ✕
@@ -4949,7 +4961,7 @@ export default function PesquisaPrecos() {
               </div>
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
 
