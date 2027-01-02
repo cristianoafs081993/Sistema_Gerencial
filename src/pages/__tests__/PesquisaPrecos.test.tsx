@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PesquisaPrecos from '@/pages/PesquisaPrecos';
 import { findCatalogSuggestions } from '@/lib/priceCatalogClient';
 import { parsePriceResearchFile } from '@/lib/priceResearch';
+import type { SimilarVerdict } from '@/lib/similarPrices';
 import { priceResearchService } from '@/services/priceResearch';
 import { priceResearchEmailService } from '@/services/priceResearchEmail';
 import { toast } from 'sonner';
@@ -252,10 +253,12 @@ describe('PesquisaPrecos', () => {
       similar: { kind: 'service', target: 'ARBITRAGEM', materials: [purchase('1', 'Mesmo serviço'), purchase('2', 'Serviço incerto')] },
       packaging: { unit: 'UN', capacity: 1, measureUnit: 'UN', options: [{ unit: 'UN', capacity: 1, measureUnit: 'UN', count: 9 }] },
     }]);
-    mockedService.reviewSimilar.mockResolvedValue(new Map([['pca-1', [
+    const review = createDeferred<Map<string, SimilarVerdict[]>>();
+    mockedService.reviewSimilar.mockReturnValue(review.promise);
+    const verdicts = new Map<string, SimilarVerdict[]>([['pca-1', [
       { catalogCode: '1', verdict: 'equivalent', reason: 'Por jogo' },
       { catalogCode: '2', verdict: 'similar', reason: 'Não diz a modalidade' },
-    ]]]));
+    ]]]);
     renderPage({
       pcaPriceResearch: {
         kind: 'pca-price-research', objectDescription: 'Eventos', institutionUnit: 'Campus Currais Novos', sourceFile: 'PCA 2027',
@@ -263,6 +266,9 @@ describe('PesquisaPrecos', () => {
       },
     });
 
+    expect(await screen.findByText('Gemini conferindo os preços de 1 item')).toBeInTheDocument();
+    expect(screen.getByTestId('item-search-stage')).toHaveTextContent('Gemini conferindo');
+    await act(async () => { review.resolve(verdicts); await review.promise; });
     fireEvent.click(await screen.findByRole('button', { name: '2 cotações' }));
     expect(screen.queryByText(/a conferir/i)).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Usar preço 1' })).toBeChecked();
@@ -451,7 +457,7 @@ describe('PesquisaPrecos', () => {
     await waitFor(() => expect(screen.queryByText('Buscando cotações oficiais...')).not.toBeInTheDocument());
   });
 
-  it('mostra skeleton nas colunas de cotações e preço na tabela de itens enquanto busca cotações', async () => {
+  it('mostra o andamento e a situação do item durante a busca, e devolve os controles no fim', async () => {
     const search = createDeferred<Array<{ localId: string; candidates: typeof candidate[] }>>();
     mockedService.search.mockReturnValueOnce(search.promise);
     const { container } = renderPage();
@@ -460,8 +466,10 @@ describe('PesquisaPrecos', () => {
       target: { files: [new File(['xlsx'], 'custos.xlsx')] },
     });
 
-    // Devemos ver o skeleton das colunas na tabela de itens
-    expect(await screen.findByTestId('item-quotes-skeleton')).toBeInTheDocument();
+    expect(await screen.findByText('Buscando preços: 0 de 1 item')).toBeInTheDocument();
+    expect(screen.getByTestId('item-search-stage')).toHaveTextContent('Buscando');
+    expect(screen.queryByRole('button', { name: 'Buscar preços' })).not.toBeInTheDocument();
+    expect(screen.queryByText('0 cotações')).not.toBeInTheDocument();
     expect(screen.getByTestId('item-price-skeleton')).toBeInTheDocument();
 
     await act(async () => {
@@ -471,8 +479,10 @@ describe('PesquisaPrecos', () => {
 
     // Skeletons devem sumir e mostrar as cotações/preços reais
     await waitFor(() => {
-      expect(screen.queryByTestId('item-quotes-skeleton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('item-search-stage')).not.toBeInTheDocument();
     });
+    expect(screen.queryByText(/Buscando preços/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Buscar preços' })).toBeInTheDocument();
     expect(screen.getByText('1 cotação')).toBeInTheDocument();
     expect(screen.getByText('R$ 20,00')).toBeInTheDocument();
   });

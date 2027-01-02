@@ -63,6 +63,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
@@ -279,6 +280,34 @@ function createReportServer(): PriceResearchReportServer {
   };
 }
 
+type ItemSearchStage = 'queued' | 'searching' | 'reviewing';
+/** `stages` só tem os itens que ainda não ficaram prontos. */
+type SearchProgress = { total: number; isFirstSearch: boolean; stages: Record<string, ItemSearchStage> };
+
+const SEARCH_STAGE_LABELS: Record<ItemSearchStage, string> = {
+  queued: 'Na fila', searching: 'Buscando', reviewing: 'Gemini conferindo',
+};
+
+function SearchProgressCard({ progress }: { progress: SearchProgress }) {
+  const stages = Object.values(progress.stages);
+  const reviewing = stages.filter((stage) => stage === 'reviewing').length;
+  const searched = progress.total - (stages.length - reviewing);
+  const isReviewing = searched === progress.total && reviewing > 0;
+  const items = (count: number) => (count === 1 ? 'item' : 'itens');
+  return (
+    <div role="status" className="rounded-radius-xl border border-primary/30 bg-primary/5 p-4 sm:p-5">
+      <p className="flex items-center gap-2 font-ui text-base font-bold text-text-primary">
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
+        {isReviewing
+          ? `Gemini conferindo os preços de ${reviewing} ${items(reviewing)}`
+          : `Buscando preços: ${searched} de ${progress.total} ${items(progress.total)}`}
+      </p>
+      {/* A conferência do Gemini é uma etapa só, no fim: a barra guarda 15% para ela. */}
+      <Progress className="mt-3 h-2" value={Math.max(4, (searched / progress.total) * 85)} aria-label="Andamento da busca" />
+    </div>
+  );
+}
+
 /** Fica fora do conteúdo da página: ali a janela rolava junto e o "x" sumia atrás do cabeçalho no celular. */
 function ModalOverlay({ children }: { children: ReactNode }) {
   return createPortal(
@@ -360,6 +389,7 @@ export default function PesquisaPrecos() {
   };
   const [isParsing, setIsParsing] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchProgress, setSearchProgress] = useState<SearchProgress | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [loadingResearchId, setLoadingResearchId] = useState<string>();
 
@@ -1410,6 +1440,16 @@ export default function PesquisaPrecos() {
     }
 
     setIsSearching(true);
+    setSearchProgress({
+      total: toSearch.length,
+      isFirstSearch: items.every((item) => item.candidates.length === 0),
+      stages: Object.fromEntries(toSearch.map(({ localId }) => [localId, 'queued' as const])),
+    });
+    const setStage = (localId: string, stage: ItemSearchStage | null) => setSearchProgress((current) => {
+      if (!current) return current;
+      const { [localId]: _previous, ...others } = current.stages;
+      return { ...current, stages: stage ? { ...others, [localId]: stage } : others };
+    });
     setItems((current) => current.map((item) => {
       const match = toSearch.some((t) => t.localId === item.localId);
       return match ? { ...item, searchStatus: 'searching', searchError: undefined } : item;
@@ -1429,6 +1469,7 @@ export default function PesquisaPrecos() {
       while (itemsToSearch.length > 0) {
         const item = itemsToSearch.shift();
         if (!item) break;
+        setStage(item.localId, 'searching');
 
         try {
           const results = await priceResearchService.search([item], searchFilters, {
@@ -1458,9 +1499,11 @@ export default function PesquisaPrecos() {
           }
 
           if (result?.similar) pendingSimilar.push({ item: finalItem, ...result.similar });
+          setStage(item.localId, result?.similar ? 'reviewing' : null);
           setItems((current) => current.map((x) => (x.localId === item.localId ? withAdjustment(finalItem) : x)));
         } catch (error) {
           hasErrors = true;
+          setStage(item.localId, null);
           const errMsg = error instanceof Error ? error.message : 'Falha na pesquisa.';
           toast.error(errMsg);
           setItems((current) => current.map((x) =>
@@ -1518,6 +1561,7 @@ export default function PesquisaPrecos() {
       toast.error('Ocorreu um erro durante a pesquisa de preços.');
     } finally {
       setIsSearching(false);
+      setSearchProgress(null);
     }
   };
 
@@ -2011,6 +2055,10 @@ export default function PesquisaPrecos() {
     );
   }, [recentResearches, searchTerm]);
 
+  /** Na primeira busca a tela mostra só o andamento e os itens; os controles voltam quando ela termina. */
+  const isItemListVisible = activeStep === 2 && items.length > 0 && (!selectedItemId || itemPanelMode === 'config');
+  const isFirstSearchRunning = Boolean(searchProgress?.isFirstSearch) && isItemListVisible;
+
   const renderWizardFooter = () => {
     return (
       <div className="flex flex-wrap justify-between items-center gap-2 w-full">
@@ -2258,7 +2306,7 @@ export default function PesquisaPrecos() {
       ) : (
         <div className="space-y-6 animate-in fade-in duration-300">
           {/* Breadcrumb e Wizard Card Unificado */}
-          <div className="bg-surface-card border border-border-subtle/70 rounded-radius-xl p-6 shadow-soft space-y-4">
+          <div hidden={isFirstSearchRunning} className="bg-surface-card border border-border-subtle/70 rounded-radius-xl p-6 shadow-soft space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="min-w-0">
                 {/* Breadcrumb */}
@@ -2782,11 +2830,12 @@ export default function PesquisaPrecos() {
             </SectionPanel>
           ) : (
             <>
-              {(!selectedItemId || itemPanelMode === 'config') && (
+              {searchProgress && isItemListVisible && <SearchProgressCard progress={searchProgress} />}
+              {isItemListVisible && (
                 <SectionPanel
-                  title="Cesta de Preços por Item"
-                  description="Selecione no mínimo 3 referências compatíveis para homologar o preço estimado."
-                  actions={
+                  title={isFirstSearchRunning ? 'Itens da pesquisa' : 'Cesta de Preços por Item'}
+                  description={isFirstSearchRunning ? undefined : 'Selecione no mínimo 3 referências compatíveis para homologar o preço estimado.'}
+                  actions={isFirstSearchRunning ? undefined : (
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="inline-flex items-center rounded-lg border border-border-default bg-surface-subtle/60 p-0.5 text-xs">
                         <button
@@ -2848,10 +2897,10 @@ export default function PesquisaPrecos() {
                         Adicionar em lote
                       </Button>
                     </div>
-                  }
-                  footer={renderWizardFooter()}
+                  )}
+                  footer={isFirstSearchRunning ? undefined : renderWizardFooter()}
                 >
-                  {localBaseStatus && (
+                  {localBaseStatus && !isFirstSearchRunning && (
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-radius-md border border-border-default/70 bg-surface-subtle/40 px-3 py-2 text-xs text-text-secondary">
                       <div className="flex flex-wrap items-center gap-2">
                         <Database className="h-3.5 w-3.5 text-primary shrink-0" />
@@ -2876,7 +2925,7 @@ export default function PesquisaPrecos() {
                           <th className="py-3 px-2 md:px-4 text-center md:w-16">Item</th>
                           <th className="py-3 px-2 md:px-4">Descrição Técnico-Comercial</th>
                           <th className="hidden py-3 px-2 md:table-cell md:px-4 md:w-40">Mapeamento</th>
-                          <th className="py-3 px-2 md:px-4 text-center md:w-36">Cotações Selecionadas</th>
+                          <th className="py-3 px-2 md:px-4 text-center md:w-36">Cotações<span className="hidden md:inline"> Selecionadas</span></th>
                           <th className="py-3 px-2 md:px-4 text-right md:w-36">Preço Estimado</th>
                           <th className="py-3 px-2 md:px-4 text-center md:w-28">Ação</th>
                         </tr>
@@ -2893,7 +2942,9 @@ export default function PesquisaPrecos() {
                           ].filter(Boolean);
                           const estimatedPrice = getEstimatedUnitPrice(item, method);
                           const currentIndex = items.findIndex((i) => i.localId === item.localId);
+                          const searchStage = searchProgress?.stages[item.localId];
                           const isItemLoading =
+                            Boolean(searchStage) ||
                             item.searchStatus === 'searching' ||
                             item.catalogMatchStatus === 'searching' ||
                             (isSearching && item.catalogCode && item.searchStatus !== 'success' && item.searchStatus !== 'error');
@@ -2926,9 +2977,13 @@ export default function PesquisaPrecos() {
                               <td className="py-3.5 px-2 md:px-4 text-center">
                                 {isItemLoading ? (
                                   <div className="flex items-center justify-center gap-1.5" title="Buscando cotações...">
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary/70 shrink-0" />
-                                    <Skeleton className="h-4 w-16 bg-muted/70" data-testid="item-quotes-skeleton" />
+                                    {searchStage !== 'queued' && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary/70 shrink-0" />}
+                                    <span className="text-text-secondary" data-testid="item-search-stage">{searchStage ? SEARCH_STAGE_LABELS[searchStage] : 'Buscando'}</span>
                                   </div>
+                                ) : !item.catalogCode && candidates.length === 0 && priceSourceMode === 'live' ? (
+                                  <button type="button" className="font-semibold text-warning hover:underline" onClick={() => openItemConfig(item.localId)}>
+                                    {item.catalogType === 'service' ? 'Falta o CATSER' : 'Falta o CATMAT'}
+                                  </button>
                                 ) : (
                                   <button
                                     type="button"
@@ -2942,7 +2997,7 @@ export default function PesquisaPrecos() {
                               <td className="py-3.5 px-2 md:px-4 text-right whitespace-nowrap font-mono font-bold text-text-primary">
                                 {isItemLoading ? (
                                   <div className="flex items-center justify-end gap-1.5" title="Calculando preço estimado...">
-                                    <Skeleton className="h-4 w-20 bg-muted/70" data-testid="item-price-skeleton" />
+                                    <Skeleton className="h-4 w-14 md:w-20 bg-muted/70" data-testid="item-price-skeleton" />
                                   </div>
                                 ) : estimatedPrice > 0 ? (
                                   `R$ ${estimatedPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
