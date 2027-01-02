@@ -93,7 +93,7 @@ import {
 import { findCatalogSuggestions } from '@/lib/priceCatalogClient';
 import type { PriceCatalogSuggestion } from '@/lib/priceCatalog';
 import { getServicePriceNote, needsProductDescription, readPcaPriceResearchDraft } from '@/lib/pcaPriceResearch';
-import { buildSimilarCandidates, formatPackaging, type PackagingOption, type SimilarSearch } from '@/lib/similarPrices';
+import { buildSimilarCandidates, formatPackaging, isServiceUnrecognized, type PackagingOption, type SimilarSearch } from '@/lib/similarPrices';
 import { priceResearchService, type PriceResearchSourceMode } from '@/services/priceResearch';
 import { marketSearchService, type MarketSearchResult } from '@/services/marketSearch';
 import { useAuth } from '@/contexts/AuthContext';
@@ -899,6 +899,7 @@ export default function PesquisaPrecos() {
   ), [filteredOfficialCandidates]);
   const exactOfficialCandidates = filteredOfficialCandidates.filter((candidate) => !isSimilarCandidate(candidate) && (candidate.unitCompatible || candidate.selected));
   const similarOfficialCandidates = filteredOfficialCandidates.filter(isSimilarCandidate);
+  const officialPriceCount = exactOfficialCandidates.length + similarOfficialCandidates.length;
   const otherUnitCandidates = filteredOfficialCandidates.filter((candidate) => !isSimilarCandidate(candidate) && !candidate.unitCompatible && !candidate.selected);
   const showOtherUnits = Boolean(selectedItem) && otherUnitsItemId === selectedItem?.localId;
   const officialCandidatesOutsideFilters = useMemo(() => (
@@ -1498,8 +1499,12 @@ export default function PesquisaPrecos() {
         }));
         const completedById = new Map(completed.map((item) => [item.localId, withAdjustment(item)]));
         setItems((current) => current.map((x) => completedById.get(x.localId) ?? x));
+        const unrecognized = pendingSimilar.filter(({ item, kind }) => isServiceUnrecognized({ kind }, reviews.get(item.localId)));
+        if (unrecognized.length > 0) {
+          toast.warning(`O Gemini não reconheceu o serviço nas compras encontradas (item ${unrecognized.map(({ item }) => item.itemNumber).join(', ')}). Descreva melhor em "O que será contratado" e busque de novo.`);
+        }
         if (reviews.size < pendingSimilar.length) {
-          toast.info('O Gemini não avaliou todos os itens. Nesses, deixei os preços mais parecidos desmarcados para você conferir.');
+          toast.info('O Gemini não avaliou todos os itens. Nesses, entraram os preços de descrição mais próxima.');
         }
       }
 
@@ -2868,12 +2873,12 @@ export default function PesquisaPrecos() {
                     <table className="w-full border-collapse text-left font-ui text-xs">
                       <thead>
                         <tr className="border-b border-border-default bg-surface-subtle text-text-muted font-bold select-none">
-                          <th className="py-3 px-4 text-center w-16">Item</th>
-                          <th className="py-3 px-4">Descrição Técnico-Comercial</th>
-                          <th className="py-3 px-4 w-40">Mapeamento</th>
-                          <th className="py-3 px-4 text-center w-36">Cotações Selecionadas</th>
-                          <th className="py-3 px-4 text-right w-36">Preço Estimado</th>
-                          <th className="py-3 px-4 text-center w-28">Ação</th>
+                          <th className="py-3 px-2 md:px-4 text-center md:w-16">Item</th>
+                          <th className="py-3 px-2 md:px-4">Descrição Técnico-Comercial</th>
+                          <th className="hidden py-3 px-2 md:table-cell md:px-4 md:w-40">Mapeamento</th>
+                          <th className="py-3 px-2 md:px-4 text-center md:w-36">Cotações Selecionadas</th>
+                          <th className="py-3 px-2 md:px-4 text-right md:w-36">Preço Estimado</th>
+                          <th className="py-3 px-2 md:px-4 text-center md:w-28">Ação</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border-default/60">
@@ -2883,10 +2888,9 @@ export default function PesquisaPrecos() {
                           const isSufficient = selectedCount >= 3;
                           const missing = [
                             needsProductDescription(item) && (item.catalogType === 'service' ? 'o serviço' : 'o produto'),
-                            item.catalogClass && !item.catalogCode && (item.catalogType === 'service' ? 'o CATSER' : 'o CATMAT'),
+                            !item.catalogCode && (item.catalogType === 'service' ? 'o CATSER' : 'o CATMAT'),
                             item.catalogClass && item.quantity <= 0 && 'a quantidade',
                           ].filter(Boolean);
-                          const similarToReview = isSufficient ? 0 : candidates.filter((c) => isSimilarCandidate(c) && !c.selected).length;
                           const estimatedPrice = getEstimatedUnitPrice(item, method);
                           const currentIndex = items.findIndex((i) => i.localId === item.localId);
                           const isItemLoading =
@@ -2896,8 +2900,8 @@ export default function PesquisaPrecos() {
 
                           return (
                             <tr key={item.localId} className="hover:bg-surface-subtle/50 transition-colors">
-                              <td className="py-3.5 px-4 text-center font-bold text-text-primary">{item.itemNumber}</td>
-                              <td className="py-3.5 px-4 font-medium text-text-secondary leading-normal">
+                              <td className="py-3.5 px-2 md:px-4 text-center font-bold text-text-primary">{item.itemNumber}</td>
+                              <td className="py-3.5 px-2 md:px-4 font-medium text-text-secondary leading-normal">
                                 {item.description}
                                 {item.catalogType === 'service' && Boolean(item.referenceUnitCost) && (
                                   <span className="block text-[11px] text-text-muted">
@@ -2914,33 +2918,28 @@ export default function PesquisaPrecos() {
                                   </button>
                                 )}
                               </td>
-                              <td className="py-3.5 px-4">
-                                <span className="font-mono text-[10px] bg-surface-subtle border border-border-default px-1.5 py-0.5 rounded text-text-secondary">
+                              <td className="hidden md:table-cell py-3.5 px-2 md:px-4">
+                                <span className="whitespace-nowrap font-mono text-[10px] bg-surface-subtle border border-border-default px-1.5 py-0.5 rounded text-text-secondary">
                                   {item.catalogType === 'material' ? 'CATMAT' : 'CATSER'} {item.catalogCode || 'Pendente'}
                                 </span>
                               </td>
-                              <td className="py-3.5 px-4 text-center">
+                              <td className="py-3.5 px-2 md:px-4 text-center">
                                 {isItemLoading ? (
                                   <div className="flex items-center justify-center gap-1.5" title="Buscando cotações...">
                                     <Loader2 className="h-3.5 w-3.5 animate-spin text-primary/70 shrink-0" />
                                     <Skeleton className="h-4 w-16 bg-muted/70" data-testid="item-quotes-skeleton" />
                                   </div>
                                 ) : (
-                                  <span className={`font-mono font-bold ${isSufficient ? 'text-primary' : 'text-warning'}`}>
-                                    {selectedCount} cotações
-                                  </span>
-                                )}
-                                {!isItemLoading && similarToReview > 0 && (
                                   <button
                                     type="button"
-                                    className="mt-0.5 block w-full text-[11px] font-semibold text-primary hover:underline"
+                                    className={`font-mono font-bold hover:underline md:whitespace-nowrap ${isSufficient ? 'text-primary' : 'text-warning'}`}
                                     onClick={() => openItemCuration(item.localId)}
                                   >
-                                    {similarToReview} {similarToReview === 1 ? 'parecida' : 'parecidas'} a conferir
+                                    {selectedCount} {selectedCount === 1 ? 'cotação' : 'cotações'}
                                   </button>
                                 )}
                               </td>
-                              <td className="py-3.5 px-4 text-right font-mono font-bold text-text-primary">
+                              <td className="py-3.5 px-2 md:px-4 text-right whitespace-nowrap font-mono font-bold text-text-primary">
                                 {isItemLoading ? (
                                   <div className="flex items-center justify-end gap-1.5" title="Calculando preço estimado...">
                                     <Skeleton className="h-4 w-20 bg-muted/70" data-testid="item-price-skeleton" />
@@ -2951,7 +2950,7 @@ export default function PesquisaPrecos() {
                                   <span className="text-text-muted font-normal italic">Pendente</span>
                                 )}
                               </td>
-                              <td className="py-3.5 px-4 text-center">
+                              <td className="py-3.5 px-2 md:px-4 text-center">
                                 <div className="flex gap-1 justify-center items-center">
                                   <Button
                                     type="button"
@@ -3758,8 +3757,7 @@ export default function PesquisaPrecos() {
                                   )}
                                 </Button>
                                 <span className="font-ui text-xs font-semibold text-text-muted">
-                                  {exactOfficialCandidates.length} {exactOfficialCandidates.length === 1 ? 'preço do item' : 'preços do item'}
-                                  {similarOfficialCandidates.length > 0 ? ` · ${similarOfficialCandidates.length} ${selectedItem.catalogType === 'service' ? 'a conferir' : 'de materiais parecidos'}` : ''}
+                                  {officialPriceCount} {officialPriceCount === 1 ? 'preço do item' : 'preços do item'}
                                   {hasActiveSearchFilters ? ` · filtro mostra ${filteredOfficialCandidates.length} de ${selectedOfficialCandidates.length}` : ''}
                                 </span>
                               </div>
@@ -3979,19 +3977,6 @@ export default function PesquisaPrecos() {
                               const isSimilar = isSimilarCandidate(candidate);
                               return (
                                 <Fragment key={candidate.id}>
-                                {candidate === similarOfficialCandidates[0] && (
-                                  <TableRow className="bg-surface-subtle/60 hover:bg-surface-subtle/60">
-                                    <TableCell colSpan={columnCount} className="px-3 py-2 font-ui text-xs text-text-secondary">
-                                      <p className="sticky left-3 w-fit max-w-[calc(100vw-6rem)] whitespace-normal">
-                                        {selectedItem.catalogType === 'service' ? (
-                                          <><strong className="text-text-primary">A conferir.</strong> Mesmo CATSER, mas pode ser outro serviço. Marque só os que servem para o seu item.</>
-                                        ) : (
-                                          <><strong className="text-text-primary">Materiais parecidos.</strong> Poucos preços no CATMAT exato. Marque só os que servem para o seu item.</>
-                                        )}
-                                      </p>
-                                    </TableCell>
-                                  </TableRow>
-                                )}
                                 <TableRow className={candidate.selected ? 'bg-primary/[0.01]' : 'opacity-85'}>
                                   <TableCell className="px-2 py-2.5 align-middle">
                                     <div className="flex justify-center">

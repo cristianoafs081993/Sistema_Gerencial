@@ -62,8 +62,7 @@ export type PriceResearchCandidate = {
   aiScore: number;
   aiReason: string;
   /**
-   * exact = mesmo CATMAT ou mesmo serviço; equivalent e similar ficam a conferir: outros CATMATs do
-   * mesmo PDM ou, em serviço, compras do mesmo CATSER que podem ser outra coisa.
+   * exact = mesmo CATMAT ou CATSER; equivalent e similar = outros CATMATs do mesmo PDM.
    */
   matchType?: 'exact' | 'equivalent' | 'similar';
   selected: boolean;

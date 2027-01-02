@@ -241,7 +241,7 @@ describe('PesquisaPrecos', () => {
     expect(mockedService.search).toHaveBeenCalledTimes(1);
   });
 
-  it('em serviço, marca só o mesmo serviço e refaz a busca com a descrição informada', async () => {
+  it('em serviço, os preços encontrados já entram como cotações, e refaz a busca com a descrição informada', async () => {
     const purchase = (id: string, supplierName: string) => ({
       catalogCode: id, description: supplierName, score: 1, differences: [],
       candidates: [{ ...candidate, id, purchaseItemId: id, supplierName, selected: false }],
@@ -263,9 +263,10 @@ describe('PesquisaPrecos', () => {
       },
     });
 
-    fireEvent.click(await screen.findByText('1 parecida a conferir'));
+    fireEvent.click(await screen.findByRole('button', { name: '2 cotações' }));
+    expect(screen.queryByText(/a conferir/i)).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Usar preço 1' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Usar preço 2' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Usar preço 2' })).toBeChecked();
     expect(mockedService.reviewSimilar).toHaveBeenCalledWith([expect.objectContaining({ kind: 'service' })]);
 
     fireEvent.change(screen.getByLabelText('O que será contratado'), { target: { value: 'Arbitragem de futsal' } });
@@ -314,7 +315,7 @@ describe('PesquisaPrecos', () => {
     fireEvent.click(screen.getByRole('link', { name: /Itens/i }));
     expect(await screen.findByRole('button', { name: /Ver Cotações/i })).toBeInTheDocument();
   }, 15000);
-  it('mostra só os parecidos aprovados pelo Gemini, desmarcados, e recolhe preços em outra unidade', async () => {
+  it('mostra só os parecidos aprovados pelo Gemini, já marcados, e recolhe preços em outra unidade', async () => {
     const other = (id: string, supplierName: string, extra = {}) => ({ ...candidate, id, purchaseItemId: id, supplierName, ...extra });
     mockedService.search.mockResolvedValueOnce([{
       localId: 'item-1',
@@ -343,7 +344,7 @@ describe('PesquisaPrecos', () => {
     expect(await screen.findByText('Parecido aprovado')).toBeInTheDocument();
     expect(screen.getByText('Só muda a embalagem externa')).toBeInTheDocument();
     expect(screen.queryByText('Parecido recusado')).not.toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Usar preço 3' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Usar preço 3' })).toBeChecked();
     expect(mockedService.reviewSimilar).toHaveBeenCalledTimes(1);
 
     expect(screen.queryByText('Outra unidade')).not.toBeInTheDocument();
@@ -472,7 +473,7 @@ describe('PesquisaPrecos', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('item-quotes-skeleton')).not.toBeInTheDocument();
     });
-    expect(screen.getByText('1 cotações')).toBeInTheDocument();
+    expect(screen.getByText('1 cotação')).toBeInTheDocument();
     expect(screen.getByText('R$ 20,00')).toBeInTheDocument();
   });
 

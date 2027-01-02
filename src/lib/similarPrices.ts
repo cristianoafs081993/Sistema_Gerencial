@@ -32,55 +32,57 @@ const MAX_UNREVIEWED_SERVICES = 10;
 const MAX_PRICE_DISTANCE = 5;
 
 /**
- * Compras do mesmo CATSER. Entra marcado só o que o Gemini disse ser o mesmo serviço e tem preço
- * na faixa dos demais; o resto fica a conferir. Nunca fica vazio: sem nada reconhecido, mostra os
- * de texto mais próximo.
+ * Os preços entram marcados: o servidor confere a lista de qualquer forma, então não há um passo à parte.
+ * Só fica desmarcado, com motivo, o preço muito longe dos demais, que distorceria a estimativa.
  */
-function buildServiceCandidates(search: SimilarSearch, verdicts: SimilarVerdict[] | null): PriceResearchCandidate[] {
-  const byId = new Map((verdicts ?? []).map((verdict) => [verdict.catalogCode, verdict]));
-  const toCheck = (materials: SimilarMaterial[], reason: string) => materials
-    .slice(0, MAX_UNREVIEWED_SERVICES)
-    .flatMap((material) => material.candidates.map((candidate) => serviceCandidate(candidate, material.score, reason, false)));
-  if (!verdicts) return toCheck(search.materials, 'Mesmo CATSER; confira se é o mesmo serviço');
-
-  const same = search.materials.filter(({ catalogCode }) => byId.get(catalogCode)?.verdict === 'equivalent');
-  const close = search.materials.filter(({ catalogCode }) => byId.get(catalogCode)?.verdict === 'similar');
-  if (same.length + close.length === 0) return toCheck(search.materials, 'O Gemini não reconheceu o mesmo serviço; confira');
-
-  const prices = same.flatMap(({ candidates }) => candidates.map((candidate) => candidate.comparableUnitPrice)).sort((a, b) => a - b);
+function markCandidates(
+  entries: Array<{ material: SimilarMaterial; reason: string; matchType: PriceResearchCandidate['matchType']; confirmed?: boolean }>,
+): PriceResearchCandidate[] {
+  const pricesOf = (list: typeof entries) => list
+    .flatMap(({ material }) => material.candidates.map(({ comparableUnitPrice }) => comparableUnitPrice)).sort((a, b) => a - b);
+  // A faixa vem dos preços confirmados como iguais, quando há o bastante deles.
+  const confirmed = pricesOf(entries.filter((entry) => entry.confirmed));
+  const prices = confirmed.length >= 3 ? confirmed : pricesOf(entries);
   const median = prices[Math.floor(prices.length / 2)] ?? 0;
   const inRange = (price: number) => prices.length < 3
     || (price <= median * MAX_PRICE_DISTANCE && price >= median / MAX_PRICE_DISTANCE);
-  const build = (materials: SimilarMaterial[], isSame: boolean) => materials.flatMap((material) => material.candidates.map((candidate) => {
-    const reason = byId.get(material.catalogCode)?.reason;
-    if (isSame && !inRange(candidate.comparableUnitPrice)) {
-      return serviceCandidate(candidate, material.score, 'Preço muito longe dos demais; pode ser o contrato inteiro', false);
-    }
-    return serviceCandidate(candidate, material.score, reason || (isSame ? 'Mesmo serviço' : 'Falta informação para confirmar'), isSame);
+  const candidates = entries.flatMap(({ material, reason, matchType }) => material.candidates.map((candidate) => {
+    const selected = inRange(candidate.comparableUnitPrice);
+    return {
+      ...candidate,
+      matchType,
+      aiScore: Math.round(material.score * 100),
+      aiReason: selected ? reason : 'Preço muito longe dos demais',
+      selected,
+      exclusionReason: selected ? '' : 'Preço muito longe dos demais encontrados para o item.',
+    };
   }));
-  const candidates = [...build(same, true), ...build(close, false)];
-  return [...candidates.filter((candidate) => candidate.selected), ...candidates.filter((candidate) => !candidate.selected)];
-}
-
-function serviceCandidate(candidate: PriceResearchCandidate, score: number, reason: string, selected: boolean): PriceResearchCandidate {
-  return {
-    ...candidate,
-    matchType: selected ? 'exact' : 'similar',
-    aiScore: Math.round(score * 100),
-    aiReason: reason,
-    selected,
-    exclusionReason: selected ? '' : `Serviço do mesmo CATSER, não confirmado: ${reason}`,
-  };
+  return [...candidates.filter(({ selected }) => selected), ...candidates.filter(({ selected }) => !selected)];
 }
 
 /**
- * Transforma os materiais parecidos em candidatos desmarcados. Com avaliação do Gemini, sai tudo que
- * ele chama de diferente ou deixa sem resposta; sem avaliação, ficam só os mais próximos.
+ * Compras do mesmo CATSER: primeiro as que o Gemini disse ser o mesmo serviço, depois as que podem ser.
+ * Nunca fica vazio: sem avaliação, ou sem nada reconhecido, entram as de texto mais próximo.
+ */
+function buildServiceCandidates(search: SimilarSearch, verdicts: SimilarVerdict[] | null): PriceResearchCandidate[] {
+  const byId = new Map((verdicts ?? []).map((verdict) => [verdict.catalogCode, verdict]));
+  const withVerdict = (verdict: SimilarVerdict['verdict'], fallback: string) => search.materials
+    .filter(({ catalogCode }) => byId.get(catalogCode)?.verdict === verdict)
+    .map((material) => ({ material, reason: byId.get(material.catalogCode)?.reason || fallback, matchType: 'exact' as const, confirmed: verdict === 'equivalent' }));
+  const reviewed = [...withVerdict('equivalent', 'Mesmo serviço'), ...withVerdict('similar', 'Falta informação para confirmar')];
+  if (reviewed.length > 0) return markCandidates(reviewed);
+  const reason = 'Mesmo CATSER, descrição mais próxima';
+  return markCandidates(search.materials.slice(0, MAX_UNREVIEWED_SERVICES).map((material) => ({ material, reason, matchType: 'exact' as const })));
+}
+
+/**
+ * Transforma os parecidos em cotações do item. Com avaliação do Gemini, sai todo material que ele
+ * chama de diferente ou deixa sem resposta; sem avaliação, ficam só os mais próximos.
  */
 export function buildSimilarCandidates(search: SimilarSearch, verdicts: SimilarVerdict[] | null): PriceResearchCandidate[] {
   if (search.kind === 'service') return buildServiceCandidates(search, verdicts);
   const byCode = new Map((verdicts ?? []).map((verdict) => [verdict.catalogCode, verdict]));
-  return search.materials
+  const entries = search.materials
     .flatMap((material) => {
       const answer = byCode.get(material.catalogCode);
       const verdict = verdicts
@@ -88,22 +90,19 @@ export function buildSimilarCandidates(search: SimilarSearch, verdicts: SimilarV
         : material.score >= MIN_SCORE_WITHOUT_AI ? 'similar' : 'different';
       if (verdict === 'different') return [];
       const reason = answer?.reason || material.differences.slice(0, 2).join('; ') || 'Mesmas características principais';
-      return [{ material, verdict, reason }];
+      return [{ material, matchType: verdict, reason, confirmed: verdict === 'equivalent' }];
     })
     .sort((left, right) => (
-      left.verdict === right.verdict
+      left.matchType === right.matchType
         ? right.material.score - left.material.score
-        : left.verdict === 'equivalent' ? -1 : 1
-    ))
-    .flatMap(({ material, verdict, reason }) => material.candidates.map((candidate) => ({
-      ...candidate,
-      matchType: verdict,
-      aiScore: Math.round(material.score * 100),
-      aiReason: reason,
-      selected: false,
-      exclusionReason: `CATMAT ${material.catalogCode} parecido, não confirmado: ${reason}`,
-    })))
-    .slice(0, MAX_SIMILAR_PRICES);
+        : left.matchType === 'equivalent' ? -1 : 1
+    ));
+  return markCandidates(entries).slice(0, MAX_SIMILAR_PRICES);
+}
+
+/** O Gemini avaliou e disse que nenhuma compra é o serviço pedido: a descrição do item deve estar genérica ou errada. */
+export function isServiceUnrecognized(search: Pick<SimilarSearch, 'kind'>, verdicts: SimilarVerdict[] | undefined) {
+  return search.kind === 'service' && Boolean(verdicts) && verdicts!.every(({ verdict }) => verdict === 'different');
 }
 
 export function formatPackaging(option: Pick<PackagingOption, 'unit' | 'capacity' | 'measureUnit'>) {
