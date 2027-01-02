@@ -624,6 +624,12 @@ describe('PesquisaPrecos', () => {
     });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Informar o produto, o CATMAT, a quantidade' }));
+    // Sem código, a janela fecha pelo "x" e pelo "Confirmar".
+    for (const name of ['Fechar', 'Confirmar']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(screen.queryByText('Configuração do Item 1')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Informar o produto, o CATMAT, a quantidade' }));
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Sugerir código' }));
     expect(await screen.findByText(/só informa a classe/)).toBeInTheDocument();
     expect(mockedCatalogMatcher).not.toHaveBeenCalled();
