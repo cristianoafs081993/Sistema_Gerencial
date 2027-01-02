@@ -117,6 +117,8 @@ export type PriceResearchItem = {
   catalogMatchStatus?: 'idle' | 'searching' | 'success' | 'error';
   catalogSuggestions?: PriceCatalogSuggestion[];
   catalogMatchError?: string;
+  /** Classe do material no PCA, quando ele não traz o CATMAT. Limita a sugestão de códigos. */
+  catalogClass?: string;
   /** Embalagens encontradas quando a unidade do item não diz o conteúdo (CX, FR, RO...). */
   packagingOptions?: import('@/lib/similarPrices').PackagingOption[];
   marketSearchTerm?: string;

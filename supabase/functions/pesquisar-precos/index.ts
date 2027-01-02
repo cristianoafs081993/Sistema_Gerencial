@@ -9,7 +9,10 @@ import {
 import { comparablePrice, normalizeMeasure, packageOptions, withPackage } from './comparablePrice.ts';
 import {
   MIN_EXACT_PRICES,
+  buildCatalogPrompt,
   buildReviewPrompt,
+  MAX_CATALOG_OPTIONS,
+  parseCatalogResponse,
   parseReviewResponse,
   sanitizeReviewGroups,
   shortlistMaterials,
@@ -77,7 +80,8 @@ type SearchRequest = {
   filters?: SearchFilters;
   sourceMode?: SearchSourceMode;
   /** 'avaliar-similares' não busca preços: o Gemini julga os materiais parecidos de vários itens de uma vez. */
-  action?: 'avaliar-similares';
+  /** 'sugerir-catmat' também não: o Gemini aponta, entre os códigos enviados, os que correspondem a cada item. */
+  action?: 'avaliar-similares' | 'sugerir-catmat';
   groups?: unknown;
 };
 
@@ -911,14 +915,18 @@ Deno.serve(async (request) => {
   try {
     const user = await validateUser(request);
     const body = await request.json() as SearchRequest;
-    if (body.action === 'avaliar-similares') {
-      const groups = sanitizeReviewGroups(body.groups);
+    if (body.action === 'avaliar-similares' || body.action === 'sugerir-catmat') {
+      const suggesting = body.action === 'sugerir-catmat';
+      const groups = suggesting
+        ? sanitizeReviewGroups(body.groups, MAX_CATALOG_OPTIONS)
+        : sanitizeReviewGroups(body.groups);
       if (groups.length === 0) return jsonResponse({ error: 'Envie ao menos um item para avaliar.' }, 400);
       const keyAccess = await resolveGeminiKeyForUser(user.id);
       if (!keyAccess.allowed) {
-        return jsonResponse({ reviews: [], aiSkipped: { code: GEMINI_KEY_REQUIRED_CODE, message: GEMINI_KEY_REQUIRED_MESSAGE } });
+        return jsonResponse({ reviews: [], suggestions: [], aiSkipped: { code: GEMINI_KEY_REQUIRED_CODE, message: GEMINI_KEY_REQUIRED_MESSAGE } });
       }
-      const text = await runWithGeminiKey(keyAccess, () => askGemini(buildReviewPrompt(groups)));
+      const text = await runWithGeminiKey(keyAccess, () => askGemini(suggesting ? buildCatalogPrompt(groups) : buildReviewPrompt(groups)));
+      if (suggesting) return jsonResponse({ suggestions: parseCatalogResponse(text, groups) });
       return jsonResponse({ reviews: parseReviewResponse(text, groups) });
     }
     const items = Array.isArray(body.items) ? body.items.slice(0, MAX_ITEMS) : [];

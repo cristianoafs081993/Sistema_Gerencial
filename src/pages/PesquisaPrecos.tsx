@@ -90,7 +90,8 @@ import {
   type PriceResearchSearchFilters,
 } from '@/lib/priceResearch';
 import { findCatalogSuggestions } from '@/lib/priceCatalogClient';
-import { readPcaPriceResearchDraft } from '@/lib/pcaPriceResearch';
+import type { PriceCatalogSuggestion } from '@/lib/priceCatalog';
+import { needsProductDescription, readPcaPriceResearchDraft } from '@/lib/pcaPriceResearch';
 import { buildSimilarCandidates, formatPackaging, type PackagingOption, type SimilarSearch } from '@/lib/similarPrices';
 import { priceResearchService, type PriceResearchSourceMode } from '@/services/priceResearch';
 import { marketSearchService, type MarketSearchResult } from '@/services/marketSearch';
@@ -566,14 +567,17 @@ export default function PesquisaPrecos() {
     setObjectDescription(draft.objectDescription);
     setInstitutionUnit(draft.institutionUnit);
     setSourceFile(draft.sourceFile);
-    // A base local cobre só o RN no último mês; o PCA sempre traz CATMAT, então dá para consultar ao vivo.
+    // A base local cobre só o RN no último mês; os códigos do PCA permitem consultar ao vivo.
     setPriceSourceMode('live');
     setItems(draft.items);
     setItemPanelMode('curation');
     setActiveStep(2);
     toast.success(`${draft.items.length} item(ns) do PCA na pesquisa.`);
 
-    const withoutUnit = draft.items.filter((item) => !item.unit).length;
+    const withoutCode = draft.items.filter((item) => !item.catalogCode).length;
+    if (withoutCode > 0) toast.info(`${withoutCode} item(ns) sem CATMAT no PCA. Informe o produto em cada um para ver os códigos sugeridos.`);
+
+    const withoutUnit = draft.items.filter((item) => item.catalogCode && !item.unit).length;
     if (withoutUnit > 0) {
       toast.info(`${withoutUnit} item(ns) sem unidade no PCA. Usei a unidade mais comum nas compras; confira em cada item.`);
     }
@@ -1236,7 +1240,7 @@ export default function PesquisaPrecos() {
     setActiveStep(2);
   };
 
-  const suggestCatalogForItem = async (item: PriceResearchItem) => {
+  const findSuggestionsByText = async (item: PriceResearchItem) => {
     setVisibleSuggestionsLimit(15);
     updateItem(item.localId, {
       catalogMatchStatus: 'searching',
@@ -1245,7 +1249,9 @@ export default function PesquisaPrecos() {
     });
     try {
       await new Promise((resolve) => window.setTimeout(resolve, 0));
-      const suggestions = await findCatalogSuggestions(item.description, item.catalogType);
+      const suggestions = item.catalogClass && item.catalogType === 'material'
+        ? await findCatalogSuggestions(item.description, item.catalogType, 50, item.catalogClass)
+        : await findCatalogSuggestions(item.description, item.catalogType);
       updateItem(item.localId, {
         catalogMatchStatus: 'success',
         catalogSuggestions: suggestions,
@@ -1253,6 +1259,7 @@ export default function PesquisaPrecos() {
           ? 'Nenhum código semelhante foi localizado. Revise a descrição ou troque o catálogo.'
           : undefined,
       });
+      return suggestions;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Não foi possível consultar o catálogo.';
       updateItem(item.localId, {
@@ -1260,14 +1267,83 @@ export default function PesquisaPrecos() {
         catalogMatchError: message,
       });
       toast.error(message);
+      return [];
     }
   };
 
-  const suggestMissingCatalogCodes = async (targetItems: PriceResearchItem[]) => {
-    const missing = targetItems.filter((item) => !item.catalogCode);
-    for (const item of missing) {
-      await suggestCatalogForItem(item);
+  /** Busca por texto em todos os itens e, depois, uma só rodada do Gemini para pôr os mais prováveis no topo. */
+  const suggestCatalogForItems = async (targetItems: PriceResearchItem[]) => {
+    const groups: Parameters<typeof priceResearchService.suggestCatalogCodes>[0] = [];
+    for (const item of targetItems) {
+      if (needsProductDescription(item)) {
+        updateItem(item.localId, {
+          catalogMatchError: `O PCA só informa a classe "${item.catalogClass}". Escreva na descrição qual é o produto e busque de novo.`,
+        });
+        continue;
+      }
+      const suggestions = await findSuggestionsByText(item);
+      if (item.catalogType === 'material' && suggestions.length > 1) {
+        groups.push({
+          localId: item.localId,
+          target: item.description,
+          materials: suggestions.slice(0, 30).map(({ code, description }) => ({ catalogCode: code, description })),
+        });
+      }
     }
+    if (groups.length === 0) return;
+
+    const picksByItem = await priceResearchService.suggestCatalogCodes(groups).catch(() => null);
+    if (!picksByItem) return;
+    setItems((current) => current.map((item) => {
+      const picks = picksByItem.get(item.localId);
+      const group = groups.find(({ localId }) => localId === item.localId);
+      // A descrição pode ter mudado enquanto o Gemini respondia.
+      if (!picks?.length || !item.catalogSuggestions?.length || group?.target !== item.description) return item;
+      const byCode = new Map(item.catalogSuggestions.map((suggestion) => [suggestion.code, suggestion]));
+      const preferred = picks.flatMap(({ catalogCode, reason }) => {
+        const suggestion = byCode.get(catalogCode);
+        byCode.delete(catalogCode);
+        return suggestion ? [{ ...suggestion, aiReason: reason || 'Corresponde à descrição.' }] : [];
+      });
+      return { ...item, catalogSuggestions: [...preferred, ...byCode.values()] };
+    }));
+  };
+
+  const suggestMissingCatalogCodes = (targetItems: PriceResearchItem[]) => (
+    suggestCatalogForItems(targetItems.filter((item) => !item.catalogCode))
+  );
+
+  const applySuggestion = (item: PriceResearchItem, suggestion: PriceCatalogSuggestion) => {
+    updateItem(item.localId, {
+      catalogType: suggestion.catalogType,
+      catalogCode: suggestion.code,
+      candidates: [],
+      searchStatus: 'idle',
+      searchError: undefined,
+    });
+  };
+
+  /** Uma linha do PCA sem CATMAT pode valer por vários produtos da mesma classe. */
+  const addSuggestionAsItem = (item: PriceResearchItem, suggestion: PriceCatalogSuggestion) => {
+    setItems((current) => [...current, {
+      ...item,
+      localId: `${item.localId}-${suggestion.code}`,
+      itemNumber: String(current.length + 1),
+      description: suggestion.description,
+      catalogCode: suggestion.code,
+      quantity: 0,
+      targetCapacity: null,
+      targetMeasureUnit: null,
+      packagingOptions: undefined,
+      referenceUnitCost: null,
+      candidates: [],
+      searchStatus: 'idle',
+      searchError: undefined,
+      catalogSuggestions: [],
+      marketSearchTerm: undefined,
+      marketSearchResults: undefined,
+    }]);
+    toast.success('Item adicionado. Informe a quantidade dele na lista.');
   };
 
   const handleFile = async (file?: File) => {
@@ -2794,6 +2870,11 @@ export default function PesquisaPrecos() {
                           const candidates = item.candidates || [];
                           const selectedCount = candidates.filter((c) => c.selected).length;
                           const isSufficient = selectedCount >= 3;
+                          const missing = [
+                            needsProductDescription(item) && 'o produto',
+                            item.catalogClass && !item.catalogCode && 'o CATMAT',
+                            item.catalogClass && item.quantity <= 0 && 'a quantidade',
+                          ].filter(Boolean);
                           const similarToReview = isSufficient ? 0 : candidates.filter((c) => isSimilarCandidate(c) && !c.selected).length;
                           const estimatedPrice = getEstimatedUnitPrice(item, method);
                           const currentIndex = items.findIndex((i) => i.localId === item.localId);
@@ -2805,7 +2886,18 @@ export default function PesquisaPrecos() {
                           return (
                             <tr key={item.localId} className="hover:bg-surface-subtle/50 transition-colors">
                               <td className="py-3.5 px-4 text-center font-bold text-text-primary">{item.itemNumber}</td>
-                              <td className="py-3.5 px-4 font-medium text-text-secondary leading-normal">{item.description}</td>
+                              <td className="py-3.5 px-4 font-medium text-text-secondary leading-normal">
+                                {item.description}
+                                {missing.length > 0 && (
+                                  <button
+                                    type="button"
+                                    className="mt-0.5 block text-left text-[11px] font-semibold text-warning hover:underline"
+                                    onClick={() => openItemConfig(item.localId)}
+                                  >
+                                    Informar {missing.join(', ')}
+                                  </button>
+                                )}
+                              </td>
                               <td className="py-3.5 px-4">
                                 <span className="font-mono text-[10px] bg-surface-subtle border border-border-default px-1.5 py-0.5 rounded text-text-secondary">
                                   {item.catalogType === 'material' ? 'CATMAT' : 'CATSER'} {item.catalogCode || 'Pendente'}
@@ -2966,7 +3058,7 @@ export default function PesquisaPrecos() {
                               variant="outline"
                               aria-label="Sugerir código"
                               title="Sugerir códigos similares"
-                              onClick={() => void suggestCatalogForItem(selectedItem)}
+                              onClick={() => void suggestCatalogForItems([selectedItem])}
                               disabled={selectedItem.catalogMatchStatus === 'searching'}
                             >
                               {selectedItem.catalogMatchStatus === 'searching'
@@ -3048,15 +3140,31 @@ export default function PesquisaPrecos() {
                                     isActive && "bg-accent hover:bg-accent"
                                   )}
                                 >
-                                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                  <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2.5">
                                     <Badge variant="outline" className="font-mono text-xs shrink-0">
                                       {suggestion.code}
                                     </Badge>
-                                    <p className="font-ui text-xs font-semibold text-text-primary leading-relaxed break-words min-w-0 flex-1">
-                                      {suggestion.description}
-                                    </p>
+                                    <div className="w-full min-w-0 font-ui text-xs leading-relaxed [overflow-wrap:anywhere] sm:flex-1">
+                                      <p className="font-semibold text-text-primary">{suggestion.description}</p>
+                                      {suggestion.aiReason && (
+                                        <p className="text-primary"><strong>Mais provável:</strong> {suggestion.aiReason}</p>
+                                      )}
+                                    </div>
                                   </div>
 
+                                  {selectedItem.catalogClass && selectedItem.catalogCode && !items.some((item) => item.catalogCode === suggestion.code) && (
+                                    <Button
+                                      type="button"
+                                      size="icon"
+                                      variant="outline"
+                                      className="h-8 w-8 shrink-0"
+                                      aria-label="Adicionar como outro item"
+                                      title="Adicionar como outro item"
+                                      onClick={() => addSuggestionAsItem(selectedItem, suggestion)}
+                                    >
+                                      <Plus className="h-4 w-4" />
+                                    </Button>
+                                  )}
                                   <Button
                                     type="button"
                                     size="icon"
@@ -3069,13 +3177,7 @@ export default function PesquisaPrecos() {
                                     )}
                                     aria-label={isActive ? "Código ativo" : "Usar este código"}
                                     title={isActive ? "Código ativo" : "Usar este código"}
-                                    onClick={() => updateItem(selectedItem.localId, {
-                                      catalogType: suggestion.catalogType,
-                                      catalogCode: suggestion.code,
-                                      candidates: [],
-                                      searchStatus: 'idle',
-                                      searchError: undefined,
-                                    })}
+                                    onClick={() => applySuggestion(selectedItem, suggestion)}
                                   >
                                     {isActive ? <Check className="h-4 w-4 stroke-[2.5]" /> : <Check className="h-4 w-4" />}
                                   </Button>

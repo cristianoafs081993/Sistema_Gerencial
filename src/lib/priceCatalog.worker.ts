@@ -7,6 +7,7 @@ type CatalogMatchRequest = {
   description: string;
   catalogType: PriceCatalogType;
   limit: number;
+  className?: string;
 };
 
 self.addEventListener('message', async (event: MessageEvent<CatalogMatchRequest>) => {
@@ -15,6 +16,7 @@ self.addEventListener('message', async (event: MessageEvent<CatalogMatchRequest>
       event.data.description,
       event.data.catalogType,
       event.data.limit,
+      event.data.className,
     );
     self.postMessage({ id: event.data.id, suggestions });
   } catch (error) {

@@ -240,6 +240,21 @@ export const priceResearchService = {
     return reviews;
   },
 
+  /** O Gemini aponta os códigos mais prováveis entre os achados por texto. Uma requisição a cada 10 itens. */
+  async suggestCatalogCodes(groups: Array<{ localId: string; target: string; materials: Array<{ catalogCode: string; description: string }> }>) {
+    const picks = new Map<string, Array<{ catalogCode: string; reason: string }>>();
+    for (let index = 0; index < groups.length; index += SIMILAR_REVIEW_BATCH) {
+      const { data, error } = await supabase.functions.invoke('pesquisar-precos', {
+        body: { action: 'sugerir-catmat', groups: groups.slice(index, index + SIMILAR_REVIEW_BATCH) },
+      });
+      if (error) break;
+      const response = data as { suggestions?: Array<{ localId: string; picks: Array<{ catalogCode: string; reason: string }> }>; aiSkipped?: unknown };
+      for (const suggestion of response.suggestions ?? []) picks.set(suggestion.localId, suggestion.picks);
+      if (response.aiSkipped) break;
+    }
+    return picks;
+  },
+
   async getLocalBaseStatus(): Promise<PriceResearchLocalBaseStatus> {
     const { data, error } = await supabase.rpc('get_preco_referencia_status');
     if (error || !data || typeof data !== 'object') {

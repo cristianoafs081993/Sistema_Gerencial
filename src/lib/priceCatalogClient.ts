@@ -43,15 +43,16 @@ export function findCatalogSuggestions(
   description: string,
   catalogType: PriceCatalogType,
   limit = 50,
+  className?: string,
 ) {
   if (typeof Worker === 'undefined') {
-    return findCatalogSuggestionsDirect(description, catalogType, limit);
+    return findCatalogSuggestionsDirect(description, catalogType, limit, className);
   }
 
   const id = ++workerRequestId;
   const worker = getMatcherWorker();
   return new Promise<PriceCatalogSuggestion[]>((resolve, reject) => {
     pendingWorkerRequests.set(id, { resolve, reject });
-    worker.postMessage({ id, description, catalogType, limit });
+    worker.postMessage({ id, description, catalogType, limit, className });
   });
 }

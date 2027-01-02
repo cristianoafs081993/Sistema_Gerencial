@@ -20,7 +20,7 @@ vi.mock('@/services/pcaCompras', () => ({
 
 const itens = [
   { numeroItem: 1, codigoItem: '461092', pdmDescricao: 'SAL', descricao: 'TIPO: REFINADO', quantidade: 300, unidadeFornecimento: 'KG' },
-  { numeroItem: 2, codigoItem: null, descricao: 'PRODUTOS QUÍMICOS', quantidade: 0 },
+  { numeroItem: 2, codigoItem: '461093', descricao: 'PRODUTOS QUÍMICOS', quantidade: 0 },
 ].map((raw) => mapPncpPcaItem({
   cnpj: '10877412000168',
   codigoUnidade: '158366',

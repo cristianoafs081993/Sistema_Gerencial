@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { buildSimilarCandidates, formatPackaging, type SimilarSearch } from '@/lib/similarPrices';
+import { filterCatalogEntriesByClass } from '@/lib/priceCatalog';
 import { comparablePrice, packageOptions, withPackage } from '../../../supabase/functions/pesquisar-precos/comparablePrice';
 import {
   buildReviewPrompt,
   compareDescriptions,
   parseAttributes,
+  parseCatalogResponse,
   parseReviewResponse,
   sanitizeReviewGroups,
   shortlistMaterials,
@@ -100,5 +102,23 @@ describe('embalagem do item', () => {
     const tube = withPackage({ ...box, unit: 'TBO' }, packageOptions({ ...box, unit: 'TBO' }, [row('UN', 0, null)]));
     expect(comparablePrice(tube, row('UN', 0, null))).toEqual({ price: 2, compatible: true });
     expect(packageOptions({ ...box, unit: 'UN' }, rows)).toEqual([]);
+  });
+});
+
+describe('sugestão de CATMAT', () => {
+  const groups = sanitizeReviewGroups([{ localId: 'a', target: 'Garrafa térmica', materials: [
+    { catalogCode: '100001', description: 'GARRAFA VIDRO' }, { catalogCode: '100002', description: 'GARRAFA TÉRMICA' },
+  ] }], 30);
+
+  it('descarta códigos inventados ou repetidos pelo Gemini', () => {
+    const codigos = ['100002', '999999', '100002'].map((codigo) => ({ codigo, motivo: 'ok' }));
+    expect(parseCatalogResponse(JSON.stringify({ itens: [{ item: 1, codigos }] }), groups))
+      .toEqual([{ localId: 'a', picks: [{ catalogCode: '100002', reason: 'ok' }] }]);
+    expect(parseCatalogResponse('não é json', groups)).toEqual([]);
+  });
+
+  it('limita o catálogo à classe do PCA', () => {
+    const entry = (code: string, classe: string) => [code, 'X', `GRUPO > ${classe} > PDM`, 'x'] as [string, string, string, string];
+    expect(filterCatalogEntriesByClass([entry('1', 'GARRAFAS E JARROS'), entry('2', 'SACOS')], 'Garrafas e  Jarros').map(([code]) => code)).toEqual(['1']);
   });
 });
