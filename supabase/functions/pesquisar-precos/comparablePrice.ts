@@ -45,7 +45,7 @@ export function normalizeMeasure(value: unknown) {
     KIT: 'KIT', CONJUNTO: 'CJ', CJ: 'CJ',
     FR: 'FR', FRASCO: 'FR',
     GL: 'GL', GALAO: 'GL',
-    RL: 'RL', ROLO: 'RL',
+    RL: 'RL', RO: 'RL', ROLO: 'RL',
     RES: 'RES', RESMA: 'RES',
     PAR: 'PAR', LOTE: 'LOTE',
     SERVICO: 'SERVICO', SV: 'SERVICO',
@@ -63,12 +63,72 @@ function measureScale(unit: string) {
   return null;
 }
 
+/** Embalagens cujo conteúdo varia: "CX" sozinho não diz se são 50 ou 100 unidades. */
+const PACKAGE_UNITS = new Set(['CX', 'PCT', 'EMB', 'FR', 'RL', 'FD', 'BOB', 'GL', 'POTE', 'GRR', 'TBO', 'BR', 'PC', 'LATA', 'SC', 'KIT', 'CJ']);
+/** Peças inteiras: um tubo ou uma barra também aparece como "UN" nas compras. */
+const PIECE_UNITS = new Set(['TBO', 'BR', 'PC', 'POTE', 'GRR']);
+
+export type PackageOption = {
+  unit: string;
+  capacity: number;
+  measureUnit: string;
+  count: number;
+};
+
+function rowPackage(row: Record<string, unknown>): Omit<PackageOption, 'count'> | null {
+  const unit = normalizeMeasure(row.siglaUnidadeFornecimento || row.nomeUnidadeFornecimento);
+  if (!unit) return null;
+  const measureUnit = normalizeMeasure(row.siglaUnidadeMedida || row.nomeUnidadeMedida);
+  const capacity = numberOrNull(row.capacidadeUnidadeFornecimento) ?? 0;
+  if (!measureUnit) return PACKAGE_UNITS.has(unit) ? null : { unit, capacity: 1, measureUnit: unit };
+  return capacity > 0 ? { unit, capacity, measureUnit } : null;
+}
+
+/**
+ * Embalagens encontradas nas compras do mesmo material, da mais comum para a menos comum.
+ * Só vale para item com unidade de embalagem (ou sem unidade); nos demais, a unidade já basta.
+ */
+export function packageOptions(item: ComparableItem, rows: Array<Record<string, unknown>>): PackageOption[] {
+  const unit = normalizeMeasure(item.unit);
+  if (unit && !PACKAGE_UNITS.has(unit)) return [];
+  const groups = new Map<string, PackageOption>();
+  for (const row of rows) {
+    const found = rowPackage(row);
+    if (!found) continue;
+    const isPiece = PIECE_UNITS.has(unit) && found.unit === 'UN' && found.measureUnit === 'UN' && found.capacity === 1;
+    if (unit && found.unit !== unit && !isPiece) continue;
+    const key = `${found.unit}|${found.capacity}|${found.measureUnit}`;
+    const group = groups.get(key);
+    if (group) group.count += 1;
+    else groups.set(key, { ...found, count: 1 });
+  }
+  return [...groups.values()].sort((left, right) => right.count - left.count || left.capacity - right.capacity);
+}
+
+/** Item com a embalagem definida: a informada por quem pesquisa ou, na falta dela, a mais comum. */
+export function withPackage<T extends ComparableItem>(item: T, options: PackageOption[]): T {
+  if (options.length === 0 || (item.targetCapacity && item.targetMeasureUnit)) return item;
+  const [chosen] = options;
+  return { ...item, unit: item.unit || chosen.unit, targetCapacity: chosen.capacity, targetMeasureUnit: chosen.measureUnit };
+}
+
 export function comparablePrice(item: ComparableItem, row: Record<string, unknown>) {
   const originalPrice = numberOrNull(row.precoUnitario) ?? 0;
   const sourceCapacity = supplyCapacity(row);
   const sourceMeasure = normalizeMeasure(row.siglaUnidadeMedida || row.nomeUnidadeMedida || row.siglaUnidadeFornecimento);
   const targetCapacity = item.targetCapacity ?? 1;
   const targetMeasure = normalizeMeasure(item.targetMeasureUnit || item.unit);
+
+  // Embalagem contada em unidades: caixa com 100 só se compara com caixa com 100. Converter pelo
+  // número de peças engana, porque muitos órgãos lançam a caixa inteira como "UN".
+  const targetPackage = normalizeMeasure(item.unit);
+  if (PACKAGE_UNITS.has(targetPackage) && targetMeasure === 'UN' && targetCapacity > 1) {
+    const sourcePackage = normalizeMeasure(row.siglaUnidadeFornecimento || row.nomeUnidadeFornecimento);
+    return {
+      price: originalPrice,
+      compatible: sourcePackage === targetPackage && sourceMeasure === 'UN' && sourceCapacity === targetCapacity,
+    };
+  }
 
   if (sourceMeasure && targetMeasure && sourceMeasure === targetMeasure) {
     if (sourceCapacity <= 0 || targetCapacity <= 0) {

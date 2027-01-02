@@ -49,6 +49,7 @@ vi.mock('@/lib/priceResearch', async () => {
 vi.mock('@/services/priceResearch', () => ({
   priceResearchService: {
     search: vi.fn(),
+    reviewSimilar: vi.fn(),
     listRecent: vi.fn(),
     getById: vi.fn(),
     save: vi.fn(),
@@ -270,6 +271,43 @@ describe('PesquisaPrecos', () => {
     fireEvent.click(screen.getByRole('link', { name: /Itens/i }));
     expect(await screen.findByRole('button', { name: /Ver Cotações/i })).toBeInTheDocument();
   }, 15000);
+  it('mostra só os parecidos aprovados pelo Gemini, desmarcados, e recolhe preços em outra unidade', async () => {
+    const other = (id: string, supplierName: string, extra = {}) => ({ ...candidate, id, purchaseItemId: id, supplierName, ...extra });
+    mockedService.search.mockResolvedValueOnce([{
+      localId: 'item-1',
+      candidates: [
+        { ...candidate, matchType: 'exact' as const },
+        other('2', 'Outra unidade', { unitCompatible: false, selected: false, exclusionReason: 'Unidade não convertida.' }),
+      ],
+      similar: {
+        target: 'CAFÉ, APRESENTAÇÃO: MOÍDO',
+        materials: [
+          { catalogCode: '111', description: 'CAFÉ A', score: 0.9, differences: [], candidates: [other('3', 'Parecido aprovado')] },
+          { catalogCode: '222', description: 'CAFÉ B', score: 0.9, differences: [], candidates: [other('4', 'Parecido recusado')] },
+        ],
+      },
+    }]);
+    mockedService.reviewSimilar.mockResolvedValueOnce(new Map([['item-1', [
+      { catalogCode: '111', verdict: 'equivalent', reason: 'Só muda a embalagem externa' },
+      { catalogCode: '222', verdict: 'different', reason: 'Café em grão' },
+    ]]]));
+    const { container } = renderPage();
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [new File(['xlsx'], 'custos.xlsx')] },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Ver Cotações/i }));
+
+    expect(await screen.findByText('Parecido aprovado')).toBeInTheDocument();
+    expect(screen.getByText('Só muda a embalagem externa')).toBeInTheDocument();
+    expect(screen.queryByText('Parecido recusado')).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Usar preço 3' })).not.toBeChecked();
+    expect(mockedService.reviewSimilar).toHaveBeenCalledTimes(1);
+
+    expect(screen.queryByText('Outra unidade')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Mostrar 1 preço em outra unidade/i }));
+    expect(screen.getByText('Outra unidade')).toBeInTheDocument();
+  }, 15000);
+
   it('aplica filtros da cesta oficial à seleção com justificativa obrigatória', async () => {
     const secondCandidate = {
       ...candidate,
@@ -296,7 +334,7 @@ describe('PesquisaPrecos', () => {
 
     fireEvent.change(screen.getByLabelText(/CNPJ\/CPF/i), { target: { value: '00000000000100' } });
 
-    expect(await screen.findByText(/Exibindo 1 de 2 referência/i)).toBeInTheDocument();
+    expect(await screen.findByText(/filtro mostra 1 de 2/i)).toBeInTheDocument();
     expect(screen.getByText('Fornecedor')).toBeInTheDocument();
     expect(screen.queryByText('Outro fornecedor')).not.toBeInTheDocument();
 
@@ -316,7 +354,7 @@ describe('PesquisaPrecos', () => {
     expect(screen.queryByText(/selecionada\(s\) fora do filtro/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Limpar/i }));
-    expect(await screen.findByText(/Exibindo 2 de 2 referência/i)).toBeInTheDocument();
+    expect(await screen.findByText(/2 preços do item/i)).toBeInTheDocument();
     expect(screen.getByText('Outro fornecedor')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /Usar preço 2/i })).not.toBeChecked();
     expect(screen.getByDisplayValue('Fornecedor fora do filtro de CNPJ definido para a amostra comparável.')).toBeInTheDocument();

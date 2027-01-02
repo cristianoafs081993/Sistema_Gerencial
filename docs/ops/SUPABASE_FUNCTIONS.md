@@ -889,13 +889,15 @@ Local:
 
 Uso:
 
-- recebe itens com descrição, quantidade, unidade e CATMAT/CATSER (opcional no modo `local`), além de `sourceMode` (`'local'` padrão | `'live'`) e `useAi` (`false` padrão);
+- recebe itens com descrição, quantidade, unidade e CATMAT/CATSER (opcional no modo `local`), além de `sourceMode` (`'local'` padrão | `'live'`);
 - no modo `local` (padrão), consulta `search_preco_referencia_local` na base própria `preco_referencia_itens` (sem depender da API externa nem de IA/embeddings), buscando por CATMAT/CATSER com fallback automático por descrição na própria base local;
 - no modo `live` (opcional sob demanda), consulta preços homologados dos últimos 12 meses em `/modulo-pesquisa-preco/*` no Compras.gov.br;
 - aceita filtros avancados opcionais e aplica pos-filtro deterministico para criterios nao suportados diretamente pela fonte;
 - normaliza unidades determinísticas e retorna até 100 candidatos por item;
 - em `comparablePrice.ts`, capacidade `0` do Compras.gov.br sem unidade de medida (UN, KG, L simples) vale `1`; com unidade de medida, o preço segue como unidade a revisar;
-- usa Gemini apenas quando `useAi: true` for solicitado explicitamente;
+- no modo `live`, item com unidade de embalagem (CX, FR, RO...) ou sem unidade assume a embalagem mais comum nas compras do mesmo CATMAT (`packageOptions`/`withPackage`) e devolve as opções em `packaging`; caixa contada em unidades só é comparada com caixa de conteúdo igual;
+- no modo `live`, material com menos de 3 preços comparáveis no CATMAT exato busca o PDM (até 1.500 preços) e devolve em `similar` até 12 CATMATs parecidos, ordenados por medidas e características (`similarMaterials.ts`), sem os de medida mais de 2 vezes diferente;
+- `action: 'avaliar-similares'` não busca preços: recebe até 10 itens com seus materiais parecidos e faz uma única requisição ao Gemini, que classifica cada um como equivalente, similar ou diferente. Se um modelo falhar, tenta o próximo; sem chave ou cota, devolve `reviews` vazio e a tela usa a comparação por código;
 - devolve links diretos do PNCP (`link_pncp` na base local ou resolução complementar no modo `live`).
 
 Dependências:

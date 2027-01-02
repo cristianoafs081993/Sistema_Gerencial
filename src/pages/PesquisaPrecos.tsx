@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -91,6 +91,7 @@ import {
 } from '@/lib/priceResearch';
 import { findCatalogSuggestions } from '@/lib/priceCatalogClient';
 import { readPcaPriceResearchDraft } from '@/lib/pcaPriceResearch';
+import { buildSimilarCandidates, formatPackaging, type PackagingOption, type SimilarSearch } from '@/lib/similarPrices';
 import { priceResearchService, type PriceResearchSourceMode } from '@/services/priceResearch';
 import { marketSearchService, type MarketSearchResult } from '@/services/marketSearch';
 import { useAuth } from '@/contexts/AuthContext';
@@ -212,6 +213,11 @@ function isOfficialCandidate(candidate: PriceResearchCandidate) {
   return candidate.sourceType === 'compras_gov_precos';
 }
 
+/** Preço de outro CATMAT do mesmo PDM: entra desmarcado até alguém conferir. */
+function isSimilarCandidate(candidate: PriceResearchCandidate) {
+  return candidate.matchType === 'equivalent' || candidate.matchType === 'similar';
+}
+
 function isLocalCandidate(candidate: PriceResearchCandidate) {
   return candidate.sourceType === 'custom';
 }
@@ -297,6 +303,7 @@ export default function PesquisaPrecos() {
   const [notes, setNotes] = useState('');
   const [sourceFile, setSourceFile] = useState('');
   const [items, setItems] = useState<PriceResearchItem[]>([]);
+  const [otherUnitsItemId, setOtherUnitsItemId] = useState<string | null>(null);
   const [priceSourceMode, setPriceSourceMode] = useState<PriceResearchSourceMode>('local');
   const [searchFilters, setSearchFilters] = useState<PriceResearchSearchFilters>(EMPTY_SEARCH_FILTERS);
   const [showOfficialFilters, setShowOfficialFilters] = useState(false);
@@ -568,7 +575,7 @@ export default function PesquisaPrecos() {
 
     const withoutUnit = draft.items.filter((item) => !item.unit).length;
     if (withoutUnit > 0) {
-      toast.info(`${withoutUnit} item(ns) sem unidade no PCA. Informe a unidade e refaça a busca para comparar os preços.`);
+      toast.info(`${withoutUnit} item(ns) sem unidade no PCA. Usei a unidade mais comum nas compras; confira em cada item.`);
     }
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
   }, [location.state]);
@@ -879,6 +886,10 @@ export default function PesquisaPrecos() {
   const filteredOfficialCandidateIds = useMemo(() => (
     new Set(filteredOfficialCandidates.map((candidate) => candidate.id))
   ), [filteredOfficialCandidates]);
+  const exactOfficialCandidates = filteredOfficialCandidates.filter((candidate) => !isSimilarCandidate(candidate) && (candidate.unitCompatible || candidate.selected));
+  const similarOfficialCandidates = filteredOfficialCandidates.filter(isSimilarCandidate);
+  const otherUnitCandidates = filteredOfficialCandidates.filter((candidate) => !isSimilarCandidate(candidate) && !candidate.unitCompatible && !candidate.selected);
+  const showOtherUnits = Boolean(selectedItem) && otherUnitsItemId === selectedItem?.localId;
   const officialCandidatesOutsideFilters = useMemo(() => (
     hasActiveSearchFilters
       ? selectedOfficialCandidates.filter((candidate) => !filteredOfficialCandidateIds.has(candidate.id))
@@ -1320,6 +1331,10 @@ export default function PesquisaPrecos() {
       return match ? { ...item, searchStatus: 'searching', searchError: undefined } : item;
     }));
 
+    const withAdjustment = (item: PriceResearchItem) => (globalAdjustmentEnabled
+      ? applyGlobalAdjustmentToItems([item], true, globalAdjustmentIndex, globalAdjustmentManualRate, monetaryAdjustmentReferenceDate)[0]
+      : item);
+    const pendingSimilar: Array<{ item: PriceResearchItem } & SimilarSearch> = [];
     let totalFound = 0;
     let anySuccess = false;
     let hasErrors = false;
@@ -1334,7 +1349,6 @@ export default function PesquisaPrecos() {
         try {
           const results = await priceResearchService.search([item], searchFilters, {
             sourceMode: activeSourceMode,
-            useAi: false,
           });
           const result = results[0];
 
@@ -1343,7 +1357,13 @@ export default function PesquisaPrecos() {
             candidates: result?.candidates ?? [],
             searchStatus: result?.error ? 'error' : 'success',
             searchError: result?.error,
-          };
+            ...(result?.packaging && {
+              unit: item.unit || result.packaging.options[0].unit,
+              targetCapacity: result.packaging.capacity,
+              targetMeasureUnit: result.packaging.measureUnit,
+              packagingOptions: result.packaging.options,
+            }),
+          } satisfies PriceResearchItem;
 
           const resolvedItems = await resolveDirectPncpLinks([searchResultItem]);
           const finalItem = resolvedItems[0];
@@ -1353,22 +1373,8 @@ export default function PesquisaPrecos() {
             totalFound += finalItem.candidates.length;
           }
 
-          setItems((current) => current.map((x) => {
-            if (x.localId === item.localId) {
-              if (globalAdjustmentEnabled) {
-                const adjusted = applyGlobalAdjustmentToItems(
-                  [finalItem],
-                  true,
-                  globalAdjustmentIndex,
-                  globalAdjustmentManualRate,
-                  monetaryAdjustmentReferenceDate
-                );
-                return adjusted[0];
-              }
-              return finalItem;
-            }
-            return x;
-          }));
+          if (result?.similar) pendingSimilar.push({ item: finalItem, ...result.similar });
+          setItems((current) => current.map((x) => (x.localId === item.localId ? withAdjustment(finalItem) : x)));
         } catch (error) {
           hasErrors = true;
           const errMsg = error instanceof Error ? error.message : 'Falha na pesquisa.';
@@ -1392,6 +1398,27 @@ export default function PesquisaPrecos() {
         () => worker()
       );
       await Promise.all(workers);
+
+      if (pendingSimilar.length > 0) {
+        const reviews = await priceResearchService
+          .reviewSimilar(pendingSimilar.map(({ item, target, materials }) => ({ localId: item.localId, target, materials })))
+          .catch(() => new Map<string, never>());
+        const completed = await resolveDirectPncpLinks(pendingSimilar.map(({ item, target, materials }) => {
+          const similar = buildSimilarCandidates({ target, materials }, reviews.get(item.localId) ?? null);
+          const candidates = [...item.candidates, ...similar];
+          totalFound += similar.length;
+          return candidates.length > 0 ? { ...item, candidates } : {
+            ...item,
+            searchStatus: 'error' as const,
+            searchError: 'Nenhum preço nos últimos 12 meses para este CATMAT. Os materiais parecidos não servem para este item.',
+          };
+        }));
+        const completedById = new Map(completed.map((item) => [item.localId, withAdjustment(item)]));
+        setItems((current) => current.map((x) => completedById.get(x.localId) ?? x));
+        if (reviews.size < pendingSimilar.length) {
+          toast.info('O Gemini não avaliou todos os materiais parecidos. Nesses itens, mostrei só os de características mais próximas.');
+        }
+      }
 
       if (anySuccess) {
         toast.success(`${totalFound} referência(s) oficial(is) encontrada(s).`);
@@ -1583,6 +1610,10 @@ export default function PesquisaPrecos() {
     } finally {
       setCapturingCandidateId(null);
     }
+  };
+
+  const choosePackaging = (item: PriceResearchItem, option: PackagingOption) => {
+    void searchPrices([{ ...item, targetCapacity: option.capacity, targetMeasureUnit: option.measureUnit }], 'live');
   };
 
   const searchedCodes = useRef<Record<string, string>>({});
@@ -2763,6 +2794,7 @@ export default function PesquisaPrecos() {
                           const candidates = item.candidates || [];
                           const selectedCount = candidates.filter((c) => c.selected).length;
                           const isSufficient = selectedCount >= 3;
+                          const similarToReview = isSufficient ? 0 : candidates.filter((c) => isSimilarCandidate(c) && !c.selected).length;
                           const estimatedPrice = getEstimatedUnitPrice(item, method);
                           const currentIndex = items.findIndex((i) => i.localId === item.localId);
                           const isItemLoading =
@@ -2789,6 +2821,15 @@ export default function PesquisaPrecos() {
                                   <span className={`font-mono font-bold ${isSufficient ? 'text-primary' : 'text-warning'}`}>
                                     {selectedCount} cotações
                                   </span>
+                                )}
+                                {!isItemLoading && similarToReview > 0 && (
+                                  <button
+                                    type="button"
+                                    className="mt-0.5 block w-full text-[11px] font-semibold text-primary hover:underline"
+                                    onClick={() => openItemCuration(item.localId)}
+                                  >
+                                    {similarToReview} {similarToReview === 1 ? 'parecida' : 'parecidas'} a conferir
+                                  </button>
                                 )}
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono font-bold text-text-primary">
@@ -2942,7 +2983,11 @@ export default function PesquisaPrecos() {
                           <Label>Unidade de Fornecimento</Label>
                           <Select
                             value={selectedItem.unit}
-                            onValueChange={(value) => updateItem(selectedItem.localId, { unit: value })}
+                            onValueChange={(value) => updateItem(selectedItem.localId, {
+                              unit: value,
+                              // O conteúdo achado valia para a embalagem anterior.
+                              ...(selectedItem.packagingOptions && { targetCapacity: null, targetMeasureUnit: null, packagingOptions: undefined }),
+                            })}
                           >
                             <SelectTrigger aria-label="Unidade de fornecimento">
                               <SelectValue placeholder="Selecione a unidade" />
@@ -3595,7 +3640,9 @@ export default function PesquisaPrecos() {
                                   )}
                                 </Button>
                                 <span className="font-ui text-xs font-semibold text-text-muted">
-                                  Exibindo {filteredOfficialCandidates.length} de {selectedOfficialCandidates.length} referência(s)
+                                  {exactOfficialCandidates.length} {exactOfficialCandidates.length === 1 ? 'preço do item' : 'preços do item'}
+                                  {similarOfficialCandidates.length > 0 ? ` · ${similarOfficialCandidates.length} de materiais parecidos` : ''}
+                                  {hasActiveSearchFilters ? ` · filtro mostra ${filteredOfficialCandidates.length} de ${selectedOfficialCandidates.length}` : ''}
                                 </span>
                               </div>
 
@@ -3686,6 +3733,28 @@ export default function PesquisaPrecos() {
                               </FilterPanel>
                             </div>
                           )}
+                          {(selectedItem.packagingOptions?.length ?? 0) > 0 && (
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+                              <span>Embalagem comparada:</span>
+                              {selectedItem.packagingOptions?.map((option) => {
+                                const isCurrent = option.capacity === selectedItem.targetCapacity && option.measureUnit === selectedItem.targetMeasureUnit;
+                                return (
+                                  <Button
+                                    key={`${option.unit}-${option.capacity}-${option.measureUnit}`}
+                                    type="button"
+                                    size="sm"
+                                    variant={isCurrent ? 'secondary' : 'outline'}
+                                    className="h-8 text-xs"
+                                    aria-pressed={isCurrent}
+                                    disabled={isSearching}
+                                    onClick={() => { if (!isCurrent) choosePackaging(selectedItem, option); }}
+                                  >
+                                    {formatPackaging(option)} ({option.count})
+                                  </Button>
+                                );
+                              })}
+                            </div>
+                          )}
                           <div className="overflow-x-auto rounded-radius-xl border border-border-default bg-surface-card">
                             <Table>
                         <TableHeader>
@@ -3709,7 +3778,12 @@ export default function PesquisaPrecos() {
                         </TableHeader>
                         <TableBody>
                           {(() => {
-                            const pncpCandidates = filteredOfficialCandidates;
+                            const columnCount = globalAdjustmentEnabled ? 9 : 8;
+                            const pncpCandidates = [
+                              ...exactOfficialCandidates,
+                              ...similarOfficialCandidates,
+                              ...(showOtherUnits ? otherUnitCandidates : []),
+                            ];
                             if (isSearching) {
                               return (
                                 <TableSkeletonRows
@@ -3741,17 +3815,29 @@ export default function PesquisaPrecos() {
                               );
                             }
 
-                            return pncpCandidates.length === 0 ? (
+                            return filteredOfficialCandidates.length === 0 ? (
                               <TableRow>
                                 <TableCell colSpan={globalAdjustmentEnabled ? 9 : 8} className="text-center py-8 text-text-muted text-xs">
                                   {selectedOfficialCandidates.length === 0 ? 'Nenhuma cotação do PNCP localizada para este item.' : 'Nenhuma cotação do PNCP atende aos filtros atuais.'}
                                 </TableCell>
                               </TableRow>
                             ) : (
-                              pncpCandidates.map((candidate) => {
+                              <>
+                              {pncpCandidates.map((candidate) => {
                               const isExcludedWithoutReason = !candidate.selected && !candidate.exclusionReason.trim();
+                              const isSimilar = isSimilarCandidate(candidate);
                               return (
-                                <TableRow key={candidate.id} className={candidate.selected ? 'bg-primary/[0.01]' : 'opacity-85'}>
+                                <Fragment key={candidate.id}>
+                                {candidate === similarOfficialCandidates[0] && (
+                                  <TableRow className="bg-surface-subtle/60 hover:bg-surface-subtle/60">
+                                    <TableCell colSpan={columnCount} className="px-3 py-2 font-ui text-xs text-text-secondary">
+                                      <p className="sticky left-3 w-fit max-w-[calc(100vw-6rem)] whitespace-normal">
+                                        <strong className="text-text-primary">Materiais parecidos.</strong> Poucos preços no CATMAT exato. Marque só os que servem para o seu item.
+                                      </p>
+                                    </TableCell>
+                                  </TableRow>
+                                )}
+                                <TableRow className={candidate.selected ? 'bg-primary/[0.01]' : 'opacity-85'}>
                                   <TableCell className="px-2 py-2.5 align-middle">
                                     <div className="flex justify-center">
                                       <Checkbox
@@ -3780,6 +3866,11 @@ export default function PesquisaPrecos() {
                                         />
                                       )}
                                       <div className="space-y-1.5 flex-1">
+                                        {isSimilar && (
+                                          <Badge variant="outline" className="text-[10px]">
+                                            {candidate.matchType === 'equivalent' ? 'Equivalente' : 'Similar'}
+                                          </Badge>
+                                        )}
                                         {shouldShowCandidateAiReason(candidate.aiReason) && (
                                           <p className="font-ui text-sm text-text-primary leading-normal font-semibold">{candidate.aiReason}</p>
                                         )}
@@ -3835,7 +3926,7 @@ export default function PesquisaPrecos() {
                                              );
                                            })()}
                                         </div>
-                                        {!candidate.selected && (
+                                        {!candidate.selected && !(isSimilar && candidate.exclusionReason.trim()) && (
                                           <div className="mt-2.5 relative flex items-center max-w-[280px]">
                                             <Input
                                               aria-label={`Justificativa para desconsiderar ${candidate.purchaseItemId}`}
@@ -3912,8 +4003,26 @@ export default function PesquisaPrecos() {
                                     </Button>
                                   </TableCell>
                                 </TableRow>
+                                </Fragment>
                               );
-                            })
+                            })}
+                              {otherUnitCandidates.length > 0 && (
+                                <TableRow>
+                                  <TableCell colSpan={columnCount} className="px-3 py-2 text-center">
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-8 text-xs"
+                                      aria-expanded={showOtherUnits}
+                                      onClick={() => setOtherUnitsItemId(showOtherUnits ? null : selectedItem.localId)}
+                                    >
+                                      {showOtherUnits ? 'Ocultar' : 'Mostrar'} {otherUnitCandidates.length} {otherUnitCandidates.length === 1 ? 'preço' : 'preços'} em outra unidade
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              )}
+                              </>
                           );
                         })()}
                               </TableBody>

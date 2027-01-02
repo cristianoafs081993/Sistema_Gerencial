@@ -6,12 +6,21 @@ import {
   resolveGeminiKeyForUser,
   runWithGeminiKey,
 } from '../_shared/gemini_key.ts';
-import { comparablePrice, normalizeMeasure } from './comparablePrice.ts';
+import { comparablePrice, normalizeMeasure, packageOptions, withPackage } from './comparablePrice.ts';
+import {
+  MIN_EXACT_PRICES,
+  buildReviewPrompt,
+  parseReviewResponse,
+  sanitizeReviewGroups,
+  shortlistMaterials,
+} from './similarMaterials.ts';
 
 const COMPRAS_API_BASE = 'https://dadosabertos.compras.gov.br';
 const DEFAULT_LIMIT = 100;
 const MAX_ITEMS = 25;
-const MAX_CANDIDATES_FOR_AI = 100;
+const MAX_PDM_PAGES = 3;
+const MAX_PRICES_PER_MATERIAL = 5;
+const GEMINI_TIMEOUT_MS = 60000;
 const REQUEST_TIMEOUT_MS = 60000;
 
 const corsHeaders = {
@@ -67,7 +76,9 @@ type SearchRequest = {
   limit?: number;
   filters?: SearchFilters;
   sourceMode?: SearchSourceMode;
-  useAi?: boolean;
+  /** 'avaliar-similares' não busca preços: o Gemini julga os materiais parecidos de vários itens de uma vez. */
+  action?: 'avaliar-similares';
+  groups?: unknown;
 };
 
 class HttpError extends Error {
@@ -108,6 +119,7 @@ type RankedCandidate = {
   selected: boolean;
   exclusionReason: string;
   rawData: PriceApiRow;
+  matchType?: 'exact';
 };
 
 function jsonResponse(body: unknown, status = 200) {
@@ -359,7 +371,7 @@ function textSimilarity(left: unknown, right: unknown) {
   return intersection / new Set([...leftTokens, ...rightTokens]).size;
 }
 
-function buildPriceApiUrl(item: SearchItem, pageSize = 100, filters: SearchFilters = {}) {
+function buildPriceApiUrl(item: SearchItem, pageSize = 100, filters: SearchFilters = {}, pdm?: { code: string; page: number }) {
   const endpoint = item.catalogType === 'service'
     ? '/modulo-pesquisa-preco/3_consultarServico'
     : '/modulo-pesquisa-preco/1_consultarMaterial';
@@ -369,11 +381,13 @@ function buildPriceApiUrl(item: SearchItem, pageSize = 100, filters: SearchFilte
   start.setUTCDate(start.getUTCDate() + 1);
 
   const params = new URLSearchParams({
-    pagina: '1',
+    pagina: String(pdm?.page ?? 1),
     tamanhoPagina: String(Math.max(10, Math.min(500, pageSize))),
     ...(item.catalogType === 'service'
       ? { codigoItemCatalogo: item.catalogCode }
-      : { tipo: 'codigoItemCatalogo', codigo: item.catalogCode }),
+      : pdm
+        ? { tipo: 'codigoPdm', codigo: pdm.code }
+        : { tipo: 'codigoItemCatalogo', codigo: item.catalogCode }),
     dataCompraInicio: filters.startDate || start.toISOString().slice(0, 10),
     dataCompraFim: filters.endDate || end.toISOString().slice(0, 10),
   });
@@ -390,7 +404,7 @@ async function fetchJson(url: string) {
     });
     const text = await response.text();
     if (!response.ok) throw new Error(`API Compras.gov ${response.status}: ${text.slice(0, 300)}`);
-    return JSON.parse(text) as { resultado?: PriceApiRow[] };
+    return JSON.parse(text) as { resultado?: PriceApiRow[]; totalPaginas?: number };
   } finally {
     clearTimeout(timer);
   }
@@ -537,7 +551,7 @@ function mapCandidate(item: SearchItem, row: PriceApiRow, sourceUrl: string): Ra
 
   const originalUnitLabel = [
     textOrNull(row.siglaUnidadeFornecimento) ?? textOrNull(row.nomeUnidadeFornecimento),
-    numberOrNull(row.capacidadeUnidadeFornecimento),
+    numberOrNull(row.capacidadeUnidadeFornecimento) || null,
     textOrNull(row.siglaUnidadeMedida) ?? textOrNull(row.nomeUnidadeMedida),
   ].filter((value) => value !== null && value !== '').join(' ');
 
@@ -585,93 +599,52 @@ function mapCandidate(item: SearchItem, row: PriceApiRow, sourceUrl: string): Ra
     selected: comparison.compatible,
     exclusionReason: comparison.compatible ? '' : 'Unidade de fornecimento não convertida automaticamente.',
     rawData: row,
+    matchType: 'exact',
   };
 }
 
-async function rankWithGemini(item: SearchItem, candidates: RankedCandidate[]) {
+/** Resposta JSON do Gemini, ou null quando não há chave, cota ou resposta a tempo. */
+async function askGemini(prompt: string): Promise<string | null> {
   let apiKey: string | null;
   try {
     apiKey = contextGeminiKey(Deno.env.get('GEMINI_API_KEY')
       ?? Deno.env.get('GOOGLE_GENERATIVE_AI_API_KEY')
       ?? Deno.env.get('GOOGLE_API_KEY'));
   } catch {
-    return candidates;
+    return null;
   }
-  if (!apiKey || candidates.length === 0) return candidates;
+  if (!apiKey) return null;
 
   const model = Deno.env.get('GEMINI_PRICE_RESEARCH_MODEL') ?? 'gemini-3.8-flash';
-  const prompt = `Você auxilia uma pesquisa de preços pública. Classifique somente a aderência técnica dos registros oficiais ao item solicitado.
-Não altere preços, não invente dados e não conclua conformidade jurídica.
-Retorne JSON puro no formato {"rankings":[{"id":"...","score":0-100,"reason":"frase curta"}]}.
-
-ITEM:
-${JSON.stringify({
-    description: item.description,
-    catalogType: item.catalogType,
-    catalogCode: item.catalogCode,
-    quantity: item.quantity,
-    unit: item.unit,
-    targetCapacity: item.targetCapacity,
-    targetMeasureUnit: item.targetMeasureUnit,
-  })}
-
-CANDIDATOS:
-${JSON.stringify(candidates.slice(0, MAX_CANDIDATES_FOR_AI).map((candidate) => ({
-    id: candidate.id,
-    description: candidate.description,
-    detailedDescription: candidate.detailedDescription,
-    originalUnitLabel: candidate.originalUnitLabel,
-    unitCompatible: candidate.unitCompatible,
-    quantity: candidate.quantity,
-    state: candidate.state,
-    resultDate: candidate.resultDate,
-  })))}`;
-
-  const candidateModels = [...new Set([model, 'gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter(Boolean))];
-  for (const m of candidateModels) {
+  const signal = AbortSignal.timeout(GEMINI_TIMEOUT_MS);
+  for (const m of new Set([model, 'gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'])) {
     try {
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${apiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.1,
-              responseMimeType: 'application/json',
-            },
+            generationConfig: { temperature: 0, responseMimeType: 'application/json' },
           }),
+          signal,
         },
       );
-      if (!response.ok) continue;
-      const payload = await response.json() as Record<string, unknown>;
-      const text = ((payload.candidates as Array<Record<string, unknown>> | undefined)?.[0]
-        ?.content as Record<string, unknown> | undefined)?.parts as Array<Record<string, unknown>> | undefined;
-      const parsed = JSON.parse(String(text?.[0]?.text ?? '{}')) as {
-        rankings?: Array<{ id?: string; score?: number; reason?: string }>;
+      if (!response.ok) {
+        console.warn(`[pesquisar-precos] Gemini ${m} respondeu ${response.status}`);
+        continue;
+      }
+      const payload = await response.json() as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
-      const rankingMap = new Map(
-        (parsed.rankings ?? [])
-          .filter((ranking) => ranking.id)
-          .map((ranking) => [ranking.id as string, ranking]),
-      );
-
-      return candidates.map((candidate) => {
-        const ranking = rankingMap.get(candidate.id);
-        if (!ranking) return candidate;
-        return {
-          ...candidate,
-          aiScore: Math.max(0, Math.min(100, Number(ranking.score ?? candidate.aiScore))),
-          aiReason: textOrNull(ranking.reason) ?? candidate.aiReason,
-        };
-      });
+      const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('');
+      if (text) return text;
     } catch {
-      // try next model
+      if (signal.aborted) return null;
     }
   }
-
-  return candidates;
+  return null;
 }
 
 function finalizeCandidates(candidates: RankedCandidate[], limit: number) {
@@ -754,29 +727,85 @@ async function searchOneLocal(
   };
 }
 
-async function searchOneLive(item: SearchItem, limit: number, filters: SearchFilters = {}, useAi = false) {
-  if (!/^\d{4,9}$/.test(item.catalogCode)) {
-    return { localId: item.localId, candidates: [], error: 'Código CATMAT/CATSER inválido para consulta ao vivo no Compras.gov.br.' };
+/** Preços de materiais do mesmo PDM que servem de referência, para itens com poucos preços no CATMAT exato. */
+async function searchSimilar(requested: SearchItem, filters: SearchFilters) {
+  const catalog = await fetchJson(
+    `${COMPRAS_API_BASE}/modulo-material/4_consultarItemMaterial?pagina=1&tamanhoPagina=10&codigoItem=${requested.catalogCode}`,
+  );
+  const material = catalog.resultado?.[0];
+  const pdmCode = textOrNull(material?.codigoPdm);
+  const description = textOrNull(material?.descricaoItem);
+  if (!pdmCode || !description) return null;
+
+  const sourceUrl = buildPriceApiUrl(requested, 500, filters, { code: pdmCode, page: 1 });
+  const first = await fetchJson(sourceUrl);
+  const pages = Math.min(MAX_PDM_PAGES, first.totalPaginas ?? 1);
+  const others = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, index) =>
+    fetchJson(buildPriceApiUrl(requested, 500, filters, { code: pdmCode, page: index + 2 })).catch(() => ({ resultado: [] })),
+  ));
+  const allRows = [first, ...others].flatMap((page) => page.resultado ?? []);
+  const item = withPackage(requested, packageOptions(requested, allRows));
+  const rows = allRows
+    // Só vai para a comparação o que já pode virar preço: unidade conversível e dentro dos filtros.
+    .filter((row) => {
+      const candidate = mapCandidate(item, row, sourceUrl);
+      return candidate?.unitCompatible && candidateMatchesFilters(candidate, { ...filters, catalogCode: undefined });
+    });
+
+  const dateOf = (candidate: RankedCandidate) => candidate.resultDate ?? candidate.purchaseDate ?? '';
+  const materials = shortlistMaterials(description, requested.catalogCode, rows).map((similar) => ({
+    catalogCode: similar.catalogCode,
+    description: similar.description,
+    score: similar.score,
+    differences: similar.differences,
+    candidates: similar.rows
+      .map((row) => mapCandidate(item, row, sourceUrl))
+      .filter((candidate): candidate is RankedCandidate => candidate !== null)
+      .sort((left, right) => dateOf(right).localeCompare(dateOf(left)))
+      .slice(0, MAX_PRICES_PER_MATERIAL)
+      .map((candidate) => ({ ...candidate, matchType: undefined, selected: false })),
+  }));
+  return materials.length > 0 ? { target: description, materials } : null;
+}
+
+type SimilarSearch = NonNullable<Awaited<ReturnType<typeof searchSimilar>>>;
+
+async function searchOneLive(requested: SearchItem, limit: number, filters: SearchFilters = {}) {
+  if (!/^\d{4,9}$/.test(requested.catalogCode)) {
+    return { localId: requested.localId, candidates: [], error: 'Código CATMAT/CATSER inválido para consulta ao vivo no Compras.gov.br.' };
   }
 
-  const sourceUrl = buildPriceApiUrl(item, Math.max(limit, DEFAULT_LIMIT), filters);
+  const sourceUrl = buildPriceApiUrl(requested, Math.max(limit, DEFAULT_LIMIT), filters);
   const response = await fetchJson(sourceUrl);
+  const packages = packageOptions(requested, response.resultado ?? []);
+  const item = withPackage(requested, packages);
   const unique = new Map<string, RankedCandidate>();
   for (const row of response.resultado ?? []) {
     const candidate = mapCandidate(item, row, sourceUrl);
     if (candidate && candidateMatchesFilters(candidate, filters) && !unique.has(candidate.id)) unique.set(candidate.id, candidate);
   }
+  const exact = finalizeCandidates(Array.from(unique.values()), limit);
 
-  const initiallyRanked = Array.from(unique.values())
-    .sort((left, right) => right.aiScore - left.aiScore)
-    .slice(0, MAX_CANDIDATES_FOR_AI);
-  const ranked = useAi ? await rankWithGemini(item, initiallyRanked) : initiallyRanked;
-  const selected = finalizeCandidates(ranked, limit);
+  const usable = exact.filter((candidate) => candidate.unitCompatible).length;
+  let similar: SimilarSearch | null = null;
+  if (item.catalogType === 'material' && usable < MIN_EXACT_PRICES) {
+    try {
+      similar = await searchSimilar(item, filters);
+    } catch (error) {
+      console.warn('[pesquisar-precos] busca por PDM falhou:', error instanceof Error ? error.message : String(error));
+    }
+  }
 
   return {
     localId: item.localId,
-    candidates: selected,
-    error: selected.length === 0 ? 'Nenhum preço homologado foi encontrado nos últimos 12 meses.' : undefined,
+    candidates: exact,
+    similar: similar ?? undefined,
+    packaging: packages.length > 0
+      ? { capacity: item.targetCapacity, measureUnit: item.targetMeasureUnit, options: packages.slice(0, 5) }
+      : undefined,
+    error: exact.length === 0 && !similar
+      ? 'Nenhum preço homologado nos últimos 12 meses para este CATMAT nem para materiais parecidos.'
+      : undefined,
   };
 }
 
@@ -882,13 +911,21 @@ Deno.serve(async (request) => {
   try {
     const user = await validateUser(request);
     const body = await request.json() as SearchRequest;
+    if (body.action === 'avaliar-similares') {
+      const groups = sanitizeReviewGroups(body.groups);
+      if (groups.length === 0) return jsonResponse({ error: 'Envie ao menos um item para avaliar.' }, 400);
+      const keyAccess = await resolveGeminiKeyForUser(user.id);
+      if (!keyAccess.allowed) {
+        return jsonResponse({ reviews: [], aiSkipped: { code: GEMINI_KEY_REQUIRED_CODE, message: GEMINI_KEY_REQUIRED_MESSAGE } });
+      }
+      const text = await runWithGeminiKey(keyAccess, () => askGemini(buildReviewPrompt(groups)));
+      return jsonResponse({ reviews: parseReviewResponse(text, groups) });
+    }
     const items = Array.isArray(body.items) ? body.items.slice(0, MAX_ITEMS) : [];
     if (items.length === 0) return jsonResponse({ error: 'Envie ao menos um item para pesquisa.' }, 400);
     const limit = Math.max(3, Math.min(100, Number(body.limit ?? DEFAULT_LIMIT)));
     const filters = normalizeFilters(body.filters);
     const sourceMode: SearchSourceMode = body.sourceMode === 'live' ? 'live' : 'local';
-    // IA desativada por padrão até o fluxo determinístico estar validado
-    const useAi = body.useAi === true;
 
     const serviceClient = createClient(requireEnv('SUPABASE_URL'), requireEnv('SUPABASE_SERVICE_ROLE_KEY'), {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -901,7 +938,7 @@ Deno.serve(async (request) => {
           items.slice(index, index + 3).map((item) =>
             (sourceMode === 'local'
               ? searchOneLocal(serviceClient, item, limit, filters)
-              : searchOneLive(item, limit, filters, useAi)
+              : searchOneLive(item, limit, filters)
             ).catch((error) => ({
               localId: item.localId,
               candidates: [],
@@ -913,24 +950,17 @@ Deno.serve(async (request) => {
       return collected;
     };
 
-    let results;
-    let aiRankingSkipped: { code: string; message: string } | undefined;
-    if (useAi && sourceMode === 'live') {
-      const keyAccess = await resolveGeminiKeyForUser(user.id);
-      results = await runWithGeminiKey(keyAccess, runSearch);
-      if (!keyAccess.allowed) {
-        aiRankingSkipped = { code: GEMINI_KEY_REQUIRED_CODE, message: GEMINI_KEY_REQUIRED_MESSAGE };
-      }
-    } else {
-      results = await runSearch();
-    }
+    const results = await runSearch();
 
-    const allCandidates = results.flatMap((r) => r.candidates || []);
+    const allCandidates = results.flatMap((r) => [
+      ...(r.candidates || []),
+      ...((r as { similar?: SimilarSearch }).similar?.materials ?? []).flatMap((material) => material.candidates),
+    ]);
     if (allCandidates.length > 0 && sourceMode === 'live') {
       await resolvePncpSearchUrls(serviceClient, allCandidates);
     }
 
-    return jsonResponse(aiRankingSkipped ? { results, aiRankingSkipped } : { results, sourceMode });
+    return jsonResponse({ results, sourceMode });
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500;
     return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, status);
