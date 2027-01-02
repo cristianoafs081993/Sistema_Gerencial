@@ -142,7 +142,7 @@ function SelecaoPrecosBar({
         <Button type="button" size="sm" variant="ghost" className="h-9 text-xs" onClick={onClear}>
           Limpar
         </Button>
-        <Button type="button" size="sm" className="h-9 gap-1.5 text-xs" onClick={onSearch}>
+        <Button type="button" size="sm" className="h-9 gap-1.5 text-xs" onClick={() => onSearch()}>
           <SearchCheck className="h-3.5 w-3.5" /> Pesquisar preços
         </Button>
       </div>
@@ -154,7 +154,8 @@ type SelecaoPrecos = {
   keys: Set<string>;
   onToggle: (itens: PcaItem[], checked: boolean) => void;
   onClear: () => void;
-  onSearch: () => void;
+  /** Sem argumento, pesquisa os itens marcados; com itens, pesquisa só eles. */
+  onSearch: (itens?: PcaItem[]) => void;
 };
 
 function CicloDetalheSheet({
@@ -520,6 +521,23 @@ function CicloDetalheSheet({
             onSearch={selecao.onSearch}
             className="border-t"
           />
+        ) : selecao ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-3">
+            <span className="min-w-0 flex-1 text-xs text-text-secondary">
+              {mostrarSelecao
+                ? 'Marque os materiais ou pesquise todos de uma vez.'
+                : 'Nenhum material desta contratação tem CATMAT e quantidade no PCA.'}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 gap-1.5 text-xs"
+              disabled={!mostrarSelecao}
+              onClick={() => selecao.onSearch(itensPesquisaveis)}
+            >
+              <SearchCheck className="h-3.5 w-3.5" /> Pesquisar preços{mostrarSelecao ? ` (${itensPesquisaveis.length})` : ''}
+            </Button>
+          </div>
         ) : null}
       </SheetContent>
     </Sheet>
@@ -635,8 +653,8 @@ export default function Pca() {
   );
 
   const limparSelecao = () => setItensSelecionados(new Map());
-  const pesquisarPrecos = () => {
-    const draft = buildPcaPriceResearchDraft(Array.from(itensSelecionados.values()), {
+  const pesquisarPrecos = (itens = Array.from(itensSelecionados.values())) => {
+    const draft = buildPcaPriceResearchDraft(itens, {
       ano,
       campusNome: campusNome(campusUasg),
       codigoUasg: campusUasg,

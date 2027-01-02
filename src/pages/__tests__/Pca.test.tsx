@@ -85,10 +85,44 @@ describe('Pca: seleção para pesquisa de preços', () => {
     expect(state.pcaPriceResearch.items[0]).toMatchObject({ catalogCode: '461092', quantity: 300, unit: 'KG' });
   });
 
+  it('pesquisa todos os materiais da contratação sem precisar marcar', async () => {
+    renderPage(() => true);
+    fireEvent.click(await screen.findByText('Insumos para unidade industrial'));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Pesquisar preços (1)' }));
+
+    const state = JSON.parse((await screen.findByTestId('destino')).textContent ?? '{}');
+    expect(state.pcaPriceResearch.items).toHaveLength(1);
+    expect(state.pcaPriceResearch.items[0]).toMatchObject({ catalogCode: '461092', quantity: 300 });
+  });
+
+  it('pesquisa os marcados pela barra da página, com o painel fechado', async () => {
+    renderPage(() => true);
+    fireEvent.click(await screen.findByText('Insumos para unidade industrial'));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /Selecionar todos/ }));
+    fireEvent.keyDown(sheet, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Pesquisar preços' }));
+
+    const state = JSON.parse((await screen.findByTestId('destino')).textContent ?? '{}');
+    expect(state.pcaPriceResearch.items).toHaveLength(1);
+  });
+
+  it('explica quando nenhum item da contratação pode ser pesquisado', async () => {
+    const semCatmat = contratacoes.map((c) => ({ ...c, itens: c.itens.filter((item) => !item.codigoItemCatalogo) }));
+    vi.mocked(pcaComprasService.getCampusPcaContext).mockResolvedValue({ contratacoes: semCatmat, warnings: [] } as never);
+    renderPage(() => true);
+    fireEvent.click(await screen.findByText('Insumos para unidade industrial'));
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByText(/Nenhum material desta contratação/)).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Pesquisar preços' })).toBeDisabled();
+  });
+
   it('não mostra a seleção para quem não acessa a Pesquisa de Preços', async () => {
     renderPage((id) => id !== 'pesquisa-precos');
     fireEvent.click(await screen.findByText('Insumos para unidade industrial'));
     const sheet = await screen.findByRole('dialog');
     expect(within(sheet).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: /Pesquisar preços/ })).not.toBeInTheDocument();
   });
 });
