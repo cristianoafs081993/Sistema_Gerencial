@@ -116,6 +116,25 @@ export type AtasRegistroPrecosSyncRun = {
   details: Record<string, unknown>;
 };
 
+export type AtaVigenteMatch = {
+  ataKey: string;
+  numeroAta: string;
+  numeroCompra: string | null;
+  anoCompra: number | null;
+  unidadeGerenciadoraCodigo: string;
+  unidadeGerenciadoraNome: string | null;
+  dataVigenciaInicial: string | null;
+  dataVigenciaFinal: string | null;
+  objeto: string | null;
+  numeroItem: string;
+  codigoItem: string | null;
+  descricaoItem: string;
+  fornecedorNome: string | null;
+  fornecedorNi: string | null;
+  quantidadeHomologada: number | null;
+  valorUnitario: number | null;
+};
+
 export type AtasRegistroPrecosSyncResult = {
   runId: string;
   status: 'success' | 'partial_success' | 'error';
@@ -1046,5 +1065,98 @@ export const atasRegistroPrecosService = {
       }, {}),
       errors,
     };
+  },
+
+  /**
+   * Busca rapida (somente leitura em Postgres) de itens em Atas de Registro de Precos
+   * vigentes do IFRN para exibir o alerta "Ja existe Ata vigente no IFRN?" na Pesquisa de Precos.
+   */
+  async findVigentesParaPesquisa(input: {
+    query?: string;
+    catalogCode?: string;
+    limit?: number;
+  }): Promise<AtaVigenteMatch[]> {
+    const cleanCode = (input.catalogCode || '').replace(/\D/g, '').trim();
+    const cleanQuery = (input.query || '').trim();
+    const limit = Math.min(Math.max(input.limit ?? 8, 1), 20);
+    if (!cleanCode && cleanQuery.length < 3) return [];
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const { data: vigentesAtas, error: atasError } = await supabase
+      .from('atas_registro_precos')
+      .select('ata_key,numero_ata,numero_compra,ano_compra,unidade_gerenciadora_codigo,unidade_gerenciadora_nome,data_vigencia_inicial,data_vigencia_final,objeto')
+      .gte('data_vigencia_final', todayIso)
+      .limit(500);
+
+    if (atasError || !vigentesAtas || vigentesAtas.length === 0) return [];
+
+    const ataByKey = new Map<string, DbRow>();
+    const ataKeys: string[] = [];
+    for (const row of vigentesAtas as DbRow[]) {
+      const key = stringOrNull(row.ata_key);
+      if (key) {
+        ataByKey.set(key, row);
+        ataKeys.push(key);
+      }
+    }
+    if (ataKeys.length === 0) return [];
+
+    let itemQuery = supabase
+      .from('atas_registro_precos_itens')
+      .select('ata_key,numero_item,codigo_item,descricao_item,fornecedor_nome,fornecedor_ni,quantidade_homologada,valor_unitario')
+      .in('ata_key', ataKeys.slice(0, 200))
+      .gt('valor_unitario', 0)
+      .order('valor_unitario', { ascending: true })
+      .limit(limit * 3);
+
+    if (cleanCode.length >= 4) {
+      itemQuery = itemQuery.eq('codigo_item', cleanCode);
+    } else {
+      const keywords = normalizeCatalogText(cleanQuery)
+        .split(' ')
+        .filter((word) => word.length >= 3)
+        .slice(0, 3);
+      if (keywords.length === 0) return [];
+      for (const kw of keywords) {
+        itemQuery = itemQuery.ilike('descricao_item', `%${escapeIlike(kw)}%`);
+      }
+    }
+
+    const { data: matchedItems, error: itemsError } = await itemQuery;
+    if (itemsError || !matchedItems) return [];
+
+    const seen = new Set<string>();
+    const matches: AtaVigenteMatch[] = [];
+    for (const raw of matchedItems as DbRow[]) {
+      const ataKey = stringOrNull(raw.ata_key);
+      if (!ataKey) continue;
+      const ata = ataByKey.get(ataKey);
+      if (!ata) continue;
+      const numeroItem = stringOrNull(raw.numero_item) || '1';
+      const dedupeKey = `${ataKey}::${numeroItem}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      matches.push({
+        ataKey,
+        numeroAta: stringOrNull(ata.numero_ata) || ataKey,
+        numeroCompra: stringOrNull(ata.numero_compra),
+        anoCompra: numberOrNull(ata.ano_compra),
+        unidadeGerenciadoraCodigo: stringOrNull(ata.unidade_gerenciadora_codigo) || '',
+        unidadeGerenciadoraNome: stringOrNull(ata.unidade_gerenciadora_nome),
+        dataVigenciaInicial: stringOrNull(ata.data_vigencia_inicial),
+        dataVigenciaFinal: stringOrNull(ata.data_vigencia_final),
+        objeto: stringOrNull(ata.objeto),
+        numeroItem,
+        codigoItem: stringOrNull(raw.codigo_item),
+        descricaoItem: stringOrNull(raw.descricao_item) || 'Item da Ata',
+        fornecedorNome: stringOrNull(raw.fornecedor_nome),
+        fornecedorNi: stringOrNull(raw.fornecedor_ni),
+        quantidadeHomologada: numberOrNull(raw.quantidade_homologada),
+        valorUnitario: numberOrNull(raw.valor_unitario),
+      });
+      if (matches.length >= limit) break;
+    }
+
+    return matches;
   },
 };

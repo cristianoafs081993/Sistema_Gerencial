@@ -21,13 +21,17 @@ export type PriceResearchMethod = 'median' | 'mean' | 'minimum';
 
 export type PriceResearchCandidateSourceType =
   | 'compras_gov_precos'
+  | 'ata_ifrn'
   | 'amazon'
+  | 'mercadolivre'
   | 'magalu'
   | 'americanas'
   | 'casasbahia'
   | 'kabum'
+  | 'kalunga'
   | 'dell'
   | 'lenovo'
+  | 'web'
   | 'custom';
 
 export type PriceResearchCandidate = {
@@ -994,8 +998,8 @@ export function buildPriceResearchManagementSummary(data: PriceResearchReportDat
     itemsCount: data.items.length,
     selectedQuotesCount: allCandidates.filter((candidate) => candidate.selected).length,
     excludedQuotesCount: allCandidates.filter((candidate) => !candidate.selected).length,
-    officialQuotesCount: allCandidates.filter((candidate) => candidate.sourceType === 'compras_gov_precos').length,
-    marketQuotesCount: allCandidates.filter((candidate) => candidate.sourceType !== 'compras_gov_precos' && candidate.sourceType !== 'custom').length,
+    officialQuotesCount: allCandidates.filter((candidate) => candidate.sourceType === 'compras_gov_precos' || candidate.sourceType === 'ata_ifrn').length,
+    marketQuotesCount: allCandidates.filter((candidate) => candidate.sourceType !== 'compras_gov_precos' && candidate.sourceType !== 'ata_ifrn' && candidate.sourceType !== 'custom').length,
     localQuotesCount: allCandidates.filter((candidate) => candidate.sourceType === 'custom').length,
     estimatedTotal: abcRows.reduce((total, row) => total + row.estimatedTotal, 0),
     abcClassTotals: {
@@ -1116,7 +1120,7 @@ function hasMeaningfulJustification(value: unknown) {
 }
 
 function isOfficialPrice(candidate: PriceResearchCandidate) {
-  return candidate.sourceType === 'compras_gov_precos';
+  return candidate.sourceType === 'compras_gov_precos' || candidate.sourceType === 'ata_ifrn';
 }
 
 function isDirectSupplierPrice(candidate: PriceResearchCandidate) {
@@ -1208,14 +1212,14 @@ export function analyzePriceResearchCompliance(data: PriceResearchReportData): P
 
     if (!item.catalogCode) {
       addFinding({
-        severity: 'error',
+        severity: 'info',
         scope: 'item',
         itemId: item.localId,
         itemNumber: item.itemNumber,
         ruleLabel: 'IN 65/2021, art. 3º, VII',
-        message: `Item ${item.itemNumber}: código CATMAT/CATSER ausente.`,
-        evidence: 'O item não possui código de catálogo confirmado.',
-        recommendedAction: 'Confirme um CATMAT/CATSER antes de consultar e documentar os preços.',
+        message: `Item ${item.itemNumber}: código CATMAT/CATSER não informado (opcional na busca textual).`,
+        evidence: 'O item foi pesquisado por descrição textual sem código de catálogo fixado.',
+        recommendedAction: 'Opcionalmente vincule um CATMAT/CATSER se desejar complementar com busca por código no Compras.gov.br.',
       });
     }
 

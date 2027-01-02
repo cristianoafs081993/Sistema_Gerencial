@@ -94,6 +94,14 @@ Arquivo: `src/components/design-system/RouteLoadingFallback.tsx`
 
 Fallback acessivel para rotas carregadas sob demanda. O modo `screen` renderiza o `AppSplash` em tela cheia (paginas publicas e fora do shell) e o modo `content` renderiza o `PageLoadingSkeleton`, preservando o shell global nas paginas autenticadas. Ambos anunciam o carregamento com `role="status"`, `aria-live="polite"` e `aria-busy`.
 
+### Blocos da Pesquisa de Preços (`src/components/price-research/`)
+
+- `PriceBasketSidebar`: painel lateral fixo da cesta do item atual com troca rápida de método (`Mediana`, `Média`, `Menor`), CV% semântico (IN 65/2021), selos de Inciso I–IV, alerta de outlier (`±25%`), menu de exclusão com justificativas prontas e trilha recolhível de cotações desconsideradas.
+- `MarketSearchDrawer`: `Sheet` lateral para pesquisa em lojas via Extensão SIAGES (`v1.9.184`) com captura automática de print/frete e fallback manual por link + colagem `Ctrl+V`.
+- `LocalSupplierDrawer`: `Sheet` lateral para registro de proposta direta de fornecedor (Inciso IV) e atalho para `SupplierEmailDialog`.
+- `ReportExportDrawer`: `Sheet` lateral sob demanda para formalização do processo (pré-preenchido com campus e servidor), correção monetária, checklist IN 65/2021, minuta de Despacho SUAP e exportação PDF/HTML (QR Code)/XLSX/CSV.
+- `SavedResearchesDrawer`: `Sheet` lateral para listar, filtrar, retomar e excluir pesquisas salvas.
+
 ### `TablePagination`
 
 Arquivo: `src/components/design-system/TablePagination.tsx`
@@ -151,6 +159,14 @@ Skeleton reutilizavel para linhas tabulares.
 Arquivo: `src/components/design-system/RouteLoadingFallback.tsx`
 
 Fallback acessivel para rotas carregadas sob demanda. O modo `screen` renderiza o `AppSplash` em tela cheia (paginas publicas e fora do shell) e o modo `content` renderiza o `PageLoadingSkeleton`, preservando o shell global nas paginas autenticadas. Ambos anunciam o carregamento com `role="status"`, `aria-live="polite"` e `aria-busy`.
+
+### Blocos da Pesquisa de Preços (`src/components/price-research/`)
+
+- `PriceBasketSidebar`: painel lateral fixo da cesta do item atual com troca rápida de método (`Mediana`, `Média`, `Menor`), CV% semântico (IN 65/2021), selos de Inciso I–IV, alerta de outlier (`±25%`), menu de exclusão com justificativas prontas e trilha recolhível de cotações desconsideradas.
+- `MarketSearchDrawer`: `Sheet` lateral para pesquisa em lojas via Extensão SIAGES (`v1.9.184`) com captura automática de print/frete e fallback manual por link + colagem `Ctrl+V`.
+- `LocalSupplierDrawer`: `Sheet` lateral para registro de proposta direta de fornecedor (Inciso IV) e atalho para `SupplierEmailDialog`.
+- `ReportExportDrawer`: `Sheet` lateral sob demanda para formalização do processo (pré-preenchido com campus e servidor), correção monetária, checklist IN 65/2021, minuta de Despacho SUAP e exportação PDF/HTML (QR Code)/XLSX/CSV.
+- `SavedResearchesDrawer`: `Sheet` lateral para listar, filtrar, retomar e excluir pesquisas salvas.
 
 ### `TablePagination`
 

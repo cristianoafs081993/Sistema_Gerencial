@@ -208,11 +208,17 @@ export const priceResearchService = {
   async search(
     items: PriceResearchSearchItem[],
     filters: PriceResearchSearchFilters = {},
-    options: { sourceMode?: PriceResearchSourceMode } = {},
+    options: { sourceMode?: PriceResearchSourceMode; useAi?: boolean } = {},
   ): Promise<PriceResearchSearchResult[]> {
     const sourceMode: PriceResearchSourceMode = options.sourceMode ?? 'local';
     const { data, error } = await supabase.functions.invoke('pesquisar-precos', {
-      body: { items, limit: 100, filters, sourceMode },
+      body: {
+        items,
+        limit: 100,
+        filters,
+        sourceMode,
+        ...(typeof options.useAi === 'boolean' ? { useAi: options.useAi } : {}),
+      },
     });
 
     if (error) throw normalizePriceResearchFunctionError(error);
