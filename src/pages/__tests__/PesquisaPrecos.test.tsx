@@ -50,6 +50,7 @@ vi.mock('@/services/priceResearch', () => ({
   priceResearchService: {
     search: vi.fn(),
     reviewSimilar: vi.fn(),
+    suggestCatalogCodes: vi.fn(),
     listRecent: vi.fn(),
     getById: vi.fn(),
     save: vi.fn(),
@@ -213,7 +214,9 @@ describe('PesquisaPrecos', () => {
     mockedEmailService.searchGlobalSuppliers.mockResolvedValue([]);
     mockedEmailService.sendQuotation.mockResolvedValue({ results: [], summary: { sent: 0, failed: 0 } });
     mockedParser.mockResolvedValue([importedItem]);
+    mockedCatalogMatcher.mockReset();
     mockedCatalogMatcher.mockResolvedValue([]);
+    mockedService.suggestCatalogCodes.mockResolvedValue(new Map());
   });
 
   it('abre a pesquisa preenchida com os itens vindos do PCA e busca ao vivo', async () => {
@@ -565,6 +568,37 @@ describe('PesquisaPrecos', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Usar este código' }));
 
     expect(screen.getByDisplayValue('606523')).toBeInTheDocument();
+  });
+
+  it('sugere CATMAT na classe do PCA depois que o produto é descrito, com os do Gemini no topo', async () => {
+    const suggestion = (code: string, description: string) => ({
+      code, description, catalogType: 'material' as const, context: 'X > GARRAFAS E JARROS > GARRAFA', score: 60, reason: '',
+    });
+    mockedCatalogMatcher.mockResolvedValue([suggestion('100001', 'GARRAFA VIDRO'), suggestion('100002', 'GARRAFA TÉRMICA 1 L')]);
+    mockedService.suggestCatalogCodes.mockResolvedValue(new Map([['pca-1', [{ catalogCode: '100002', reason: 'térmica de 1 litro' }]]]));
+    renderPage({
+      pcaPriceResearch: {
+        kind: 'pca-price-research', objectDescription: 'x', institutionUnit: 'Campus', sourceFile: 'PCA 2027',
+        items: [{ ...importedItem, localId: 'pca-1', catalogCode: '', catalogClass: 'GARRAFAS E JARROS', description: 'GARRAFAS E JARROS', quantity: 0 }],
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Informar o produto, o CATMAT, a quantidade' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sugerir código' }));
+    expect(await screen.findByText(/só informa a classe/)).toBeInTheDocument();
+    expect(mockedCatalogMatcher).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Descrição Técnico-Comercial do Item'), { target: { value: 'Garrafa térmica 1 litro' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sugerir código' }));
+    expect(await screen.findByText('térmica de 1 litro')).toBeInTheDocument();
+    expect(mockedCatalogMatcher).toHaveBeenCalledWith('Garrafa térmica 1 litro', 'material', 50, 'GARRAFAS E JARROS');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Usar este código' })[0]);
+    expect(screen.getByDisplayValue('100002')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar como outro item' }));
+    await waitFor(() => expect(mockedService.search).toHaveBeenCalledWith(
+      [expect.objectContaining({ catalogCode: '100001', quantity: 0 })], expect.any(Object), expect.any(Object),
+    ));
   });
 
   it('permite excluir um preço e exige justificativa visível', async () => {

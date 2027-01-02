@@ -5,6 +5,7 @@ import { mapPncpPcaItem, type PcaItem } from '@/lib/pcaCompras';
 import {
   buildPcaPriceResearchDraft,
   getPcaItemPriceResearchBlock,
+  needsProductDescription,
   readPcaPriceResearchDraft,
 } from '@/lib/pcaPriceResearch';
 import { comparablePrice } from '../../../supabase/functions/pesquisar-precos/comparablePrice';
@@ -35,10 +36,10 @@ function pcaItem(patch: Partial<PcaItem>): PcaItem {
 const context = { ano: 2027, campusNome: 'Currais Novos', codigoUasg: '158366' };
 
 describe('pcaPriceResearch', () => {
-  it('só aceita material com CATMAT e quantidade', () => {
+  it('aceita material; com CATMAT exige quantidade', () => {
     expect(getPcaItemPriceResearchBlock(pcaItem({}))).toBeNull();
     expect(getPcaItemPriceResearchBlock(pcaItem({ tipoItem: 'S' }))).toMatch(/materiais/);
-    expect(getPcaItemPriceResearchBlock(pcaItem({ codigoItemCatalogo: null }))).toMatch(/CATMAT/);
+    expect(getPcaItemPriceResearchBlock(pcaItem({ codigoItemCatalogo: null, quantidadeItem: 0 }))).toBeNull();
     expect(getPcaItemPriceResearchBlock(pcaItem({ quantidadeItem: 0 }))).toMatch(/quantidade/);
   });
 
@@ -74,6 +75,16 @@ describe('pcaPriceResearch', () => {
     expect(draft.items[0]).toMatchObject({ quantity: 400, referenceUnitCost: 3 });
     expect(draft.items[1]).toMatchObject({ unit: 'FR', targetCapacity: 20, targetMeasureUnit: 'ML', itemNumber: '2' });
     expect(draft.sourceFile).toContain('158366-2/2027, 158366-3/2027');
+  });
+
+  it('leva itens sem CATMAT com a classe, uma linha por classe, sem inventar código', () => {
+    const semCodigo = { codigoItemCatalogo: null, nomePdmMaterial: null, descricaoItemCatalogo: 'GARRAFAS E  JARROS', nomeClasseMaterial: 'GARRAFAS E JARROS', quantidadeItem: 0 };
+    const draft = buildPcaPriceResearchDraft([pcaItem({ key: 'a', ...semCodigo }), pcaItem({ key: 'b', ...semCodigo }), pcaItem({ key: 'c' })], context);
+    expect(draft.items).toHaveLength(2);
+    expect(draft.items[0]).toMatchObject({ catalogCode: '', catalogClass: 'GARRAFAS E JARROS', quantity: 0 });
+    expect(needsProductDescription(draft.items[0])).toBe(true);
+    expect(needsProductDescription({ ...draft.items[0], description: 'Garrafa térmica 1 L' })).toBe(false);
+    expect(needsProductDescription(draft.items[1])).toBe(false);
   });
 
   it('não inventa unidade quando o PCA não informa', () => {

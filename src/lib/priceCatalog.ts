@@ -8,6 +8,8 @@ export type PriceCatalogSuggestion = {
   score: number;
   rawScore?: number;
   reason: string;
+  /** Motivo do Gemini, quando ele apontou este código como um dos mais prováveis. */
+  aiReason?: string;
 };
 
 type CompactCatalogEntry = [
@@ -202,12 +204,24 @@ export function rankCatalogEntries(
   return suggestions;
 }
 
+/** Entradas da classe informada; o contexto do catálogo é "GRUPO > CLASSE > PDM". */
+export function filterCatalogEntriesByClass(entries: CompactCatalogEntry[], className: string) {
+  const target = normalizeCatalogText(className);
+  return entries.filter(([, , context]) => normalizeCatalogText(context.split(' > ')[1]) === target);
+}
+
 export async function findCatalogSuggestionsDirect(
   description: string,
   catalogType: PriceCatalogType,
   limit = 50,
+  className?: string,
 ) {
   const catalog = await loadCatalog(catalogType);
+  if (className) {
+    const inClass = rankCatalogEntries(description, catalogType, filterCatalogEntriesByClass(catalog.entries, className), limit);
+    // A classe do PCA pode estar errada ou ser "ITENS DIVERSOS": sem nada bom nela, vale o catálogo inteiro.
+    if ((inClass[0]?.score ?? 0) >= 50) return inClass;
+  }
   return rankCatalogEntries(description, catalogType, catalog.entries, limit);
 }
 
